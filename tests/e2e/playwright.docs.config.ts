@@ -15,6 +15,9 @@ export default defineConfig({
     deviceScaleFactor: 1,
     colorScheme: 'light',
     ignoreHTTPSErrors: true,
+    // A control the UI no longer has fails in seconds, not at the test's timeout.
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
     trace: 'off',
     video: 'off',
   },
