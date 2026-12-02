@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Website: Fors's mark is an F, and the docs are wider.** The header's mark and the favicon show *F* instead of the
+  hub icon; a docs page is up to 1600 px wide instead of 1280 (its header and footer too), so tables need less
+  sideways scrolling on a wide screen.
 - **Security updates (admin UI tooling).** The admin UI's build and test tools no longer pull in `cross-spawn`,
   `minimatch` and `glob` versions with the advisories GHSA-ghv9-86vm-4v8m, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4,
   GHSA-hqmv-qgp3-jx75 and GHSA-qxr8-q827-836c (none is in the shipped bundle): `package.json` overrides them to
