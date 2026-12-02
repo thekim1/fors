@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Admin UI: a filter chip's focus ring goes round the whole chip.** The ring of a chip's select or text field was
+  drawn inside the chip and cut through the filter's name ("Kind:"); it now goes round the whole chip, and the ×'s ring
+  stays inside it. A select chip is at most 20rem wide, so a long value ends in "…" instead of widening the chip to its
+  longest option. No migration and no configuration change.
+
 - **Website: Fors's mark is an F, and the docs are wider.** The header's mark and the favicon show *F* instead of the
   hub icon; a docs page is up to 1600 px wide instead of 1280 (its header and footer too), so tables need less
   sideways scrolling on a wide screen.
