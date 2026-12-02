@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Security updates (admin UI tooling).** The admin UI's build and test tools no longer pull in `cross-spawn`,
+  `minimatch` and `glob` versions with the advisories GHSA-ghv9-86vm-4v8m, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4,
+  GHSA-hqmv-qgp3-jx75 and GHSA-qxr8-q827-836c (none is in the shipped bundle): `package.json` overrides them to
+  `cross-spawn` 7.1.2, `minimatch` 11.0.9 and `glob` 14.0.6. No migration and no configuration change.
+
 ## 0.14.0 - 2026-11-28
 
 Minor release: the admin UI follows Källa's layout rules on every page (the layout audit, steps 0 to 10: a user menu,
