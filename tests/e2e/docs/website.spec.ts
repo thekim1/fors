@@ -101,7 +101,8 @@ test('website screenshots', async ({ page }) => {
       await page.screenshot({ path: `${out}/budgets-${theme}.png` })
 
       await open(page, '/usage', theme)
-      await page.getByRole('button', { name: '24 hours' }).click()
+      // The period is a filter chip with a select (PeriodPicker), not a row of buttons.
+      await page.locator('[data-test=filters] [data-test=chip-select]').first().selectOption({ label: 'Last 24 hours' })
       await page.waitForLoadState('networkidle')
       await page.waitForTimeout(1500)
       await page.screenshot({ path: `${out}/usage-${theme}.png` })
