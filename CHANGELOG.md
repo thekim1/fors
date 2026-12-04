@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Admin UI: *Your access* names the running release.** The user menu's *Your access* shows *Version*, for example
+  *Fors 0.14.0*. `/bff/user` returns it only after sign-in, so the sign-in page does not tell anyone which version
+  runs. No migration and no configuration change.
+
 - **Admin UI: a filter chip's focus ring goes round the whole chip.** The ring of a chip's select or text field was
   drawn inside the chip and cut through the filter's name ("Kind:"); it now goes round the whole chip, and the ×'s ring
   stays inside it. A select chip is at most 20rem wide, so a long value ends in "…" instead of widening the chip to its

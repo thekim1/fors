@@ -284,9 +284,12 @@ public static partial class AdminAuthentication
                 Secure = true, HttpOnly = false, SameSite = SameSiteMode.Lax, Path = "/",
             });
             var auth = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            var signedIn = http.User.Identity?.IsAuthenticated == true;
             return Results.Ok(new
             {
-                isAuthenticated = http.User.Identity?.IsAuthenticated == true,
+                isAuthenticated = signedIn,
+                // The running release, under Your access; only after sign-in, so the sign-in page does not tell which version runs.
+                version = signedIn ? Settings.ReleaseCheck.CurrentVersion : null,
                 environment = environment.EnvironmentName,
                 name = http.User.Identity?.Name,
                 email = http.User.FindFirstValue("email"),
