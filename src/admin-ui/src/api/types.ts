@@ -103,6 +103,8 @@ export interface ProblemDetails {
 // ---------- BFF ----------
 export interface BffUser {
   isAuthenticated: boolean
+  /** The running Fors release (for example 0.14.0; 0.0.0-local for a local build), after sign-in only; shown under Your access. */
+  version?: string | null
   /** ASP.NET Core environment name of the admin API, for example Development or Production. */
   environment?: string
   name: string | null

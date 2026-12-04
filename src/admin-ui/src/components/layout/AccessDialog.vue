@@ -10,7 +10,8 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 /**
  * *Your access* from the user menu (thekim1/fors#127): the roles, departments and teams of the session, from
  * `/bff/user`, and where each came from as far as Fors knows it. A department code's source is recorded
- * (`departmentSources`); a role's is not, since a role claim and a mapped role group give the same claim.
+ * (`departmentSources`); a role's is not, since a role claim and a mapped role group give the same claim. Version is
+ * the running release, from the same document.
  */
 defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
@@ -54,6 +55,9 @@ const teams = computed(() => auth.user?.teamCodes ?? [])
           <li v-for="t in teams" :key="t"><code>{{ t }}</code> <span class="text-small text-fg-2">from the team claim</span></li>
         </ul>
         <span v-else data-test="access-teams">None</span>
+      </DetailRow>
+      <DetailRow v-if="auth.user?.version" label="Version">
+        <span class="tabular" data-test="access-version">Fors {{ auth.user.version }}</span>
       </DetailRow>
     </dl>
     <p class="text-small text-fg-2" data-test="access-source">

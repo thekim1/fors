@@ -42,6 +42,23 @@ public sealed class AdminApiTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task Bff_user_names_the_running_release_only_after_sign_in()
+    {
+        // Your access shows it; the sign-in page must not tell anyone which version runs.
+        using var anonymous = await fixture.ClientAsync(null);
+        using (var before = await anonymous.GetAsync("/bff/user", TestContext.Current.CancellationToken))
+        {
+            (await AdminFixture.ReadAsync(before))["version"].ShouldBeNull();
+        }
+
+        using var client = await fixture.ClientAsync("viewer");
+        using var after = await client.GetAsync("/bff/user", TestContext.Current.CancellationToken);
+        var version = (await AdminFixture.ReadAsync(after))["version"]!.GetValue<string>();
+        version.ShouldBe(Fors.AdminApi.Settings.ReleaseCheck.CurrentVersion);
+        version.ShouldNotContain('+'); // the release, without the commit
+    }
+
+    [Fact]
     public async Task Logout_returns_provider_redirect_with_client_and_protected_local_callback_state()
     {
         using var client = await fixture.ClientAsync();

@@ -25,6 +25,7 @@ function signIn(user: Partial<BffUser> = {}): void {
     departmentSources: [{ code: '1100', source: 'claim' }, { code: '2200', source: 'group' }],
     teamCodes: ['AI'],
     sessionExpiresAt: null,
+    version: '0.14.0',
     ...user,
   }
   useAuthStore().status = 'authenticated'
@@ -131,6 +132,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
     expect(departments).toEqual(['1100 from the department claim', '2200 from a member group of the department'])
     expect(dialog.querySelector('[data-test=access-teams]')?.textContent).toContain('AI')
     expect(dialog.querySelector('[data-test=access-source]')?.textContent).toContain('Fors does not record which')
+    expect(dialog.querySelector('[data-test=access-version]')?.textContent).toBe('Fors 0.14.0')
     ;[...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click()
     await flushPromises()
     expect(document.body.querySelector('dialog')).toBeNull()
