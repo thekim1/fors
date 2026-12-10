@@ -24,7 +24,8 @@ The project is not a production approval, legal attestation or WCAG certificatio
 
 ## In progress: GDM AI provider (branch `feat/gdm-provider-support`)
 
-A draft PR carries the first phase. It is not merged, and the later phases below are not done.
+Draft PR [thekim1/fors#157](https://github.com/thekim1/fors/pull/157) carries the first phase. It is not merged, and
+the later phases below are not done.
 
 - **Done in this branch:** provider type `Gdm` (`https://ai.gdm.se/api/v1`, Bearer); GDM's public model catalogue
   (`Admin:GdmCatalogUrl`, default `https://ai.gdm.se/`, read with `RSC: 1`, no credential) for model type, context
