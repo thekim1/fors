@@ -54,7 +54,7 @@ public sealed class GdmCatalog
 public static class GdmModelKinds
 {
     /// <summary>GDM's billing name for document conversion with <c>quality=advanced</c>; not in <c>/models</c>.</summary>
-    public const string AdvancedDocument = "docling-advanced";
+    public const string AdvancedDocument = Fors.Domain.Providers.GdmDocumentQuality.AdvancedModel;
 
     private static readonly Dictionary<string, ModelKind> Known = new(StringComparer.OrdinalIgnoreCase)
     {

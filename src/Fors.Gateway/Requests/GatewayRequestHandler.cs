@@ -249,6 +249,13 @@ public sealed class GatewayRequestHandler(
             return;
         }
 
+        // 7a. GDM bills quality=advanced as docling-advanced: a plain docling deployment would be charged the standard price.
+        if (endpoint == GatewayEndpoint.DocumentConversion && selected.Candidates.Any(c => GdmDocumentQuality.BillsAdvancedAsStandard(c.ModelDeployment!, body)))
+        {
+            await stages.RejectAsync(http, state, GatewayError.DocumentQualityAdvanced(GdmDocumentQuality.AdvancedModel), RequestOutcome.Rejected);
+            return;
+        }
+
         // 7b. The team's and key's request policy (output-token cap, system prompt, parameter defaults and overrides).
         //     After the PII guard and the rules, which see what the client sent; before the budget estimate it changes.
         if (policy is not null && PolicyPromptTokens(info, RequestPolicies.Apply(body, endpoint, policy)) is > 0 and var promptTokens)
@@ -353,6 +360,11 @@ public sealed class GatewayRequestHandler(
             // of the last candidate reuses its body: the rewrite for the same deployment gives the same result.
             var attemptBody = i == candidates.Count - 1 ? body : (JsonObject)body.DeepClone();
             RequestRewriter.Apply(attemptBody, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed);
+            if (state.Endpoint == GatewayEndpoint.DocumentConversion && GdmDocumentQuality.IsAdvanced(deployment))
+            {
+                // Billed as docling-advanced, so GDM must convert it that way whatever the client sent.
+                attemptBody[GdmDocumentQuality.Field] = GdmDocumentQuality.Advanced;
+            }
 
             ProviderResult result;
             // In flight until the attempt ends (a relayed stream included); feeds least-loaded balancing.
@@ -406,9 +418,10 @@ public sealed class GatewayRequestHandler(
                     using (json)
                     using (usageWriter.TrackPending())
                     {
-                        // A reranker billed per search reports no tokens: charged by the request-size estimate.
-                        var usage = GatewayEndpoints.Info(state.Endpoint).EstimatesUnreportedUsage && json.Usage == default
-                            ? new TokenUsage(state.EstimatedInputTokens, 0, 0)
+                        // A reranker billed per search reports no tokens: charged by the request-size estimate. A document
+                        // conversion without a page count is charged by the page estimate rather than nothing.
+                        var usage = GatewayEndpoints.Info(state.Endpoint) is { EstimatesUnreportedUsage: true } estimating && json.Usage == default
+                            ? estimating.IsDocumentUpload ? new TokenUsage(0, 0, 0, Pages: state.EstimatedPages) : new TokenUsage(state.EstimatedInputTokens, 0, 0)
                             : json.Usage;
                         await stages.RecordSuccessAsync(state, provider);
                         if (await guard.GuardAnswerAsync(http, state, snapshot, state.Key!, json.Body, ct) is { } withheld)

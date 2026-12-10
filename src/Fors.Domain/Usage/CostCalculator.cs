@@ -170,11 +170,21 @@ public static class CostCalculator
     public static decimal ImageMegapixels(JsonObject body)
     {
         ArgumentNullException.ThrowIfNull(body);
+        return ImageMegapixels(body["size"] is JsonValue size && size.TryGetValue<string>(out var text) ? text : null,
+            RequestRewriter.RequestedImageCount(body));
+    }
+
+    /// <summary>
+    /// The megapixels of <paramref name="images"/> pictures of <paramref name="size"/> (WIDTHxHEIGHT; 1024×1024 when it
+    /// is missing, <c>auto</c> or not a size).
+    /// </summary>
+    public static decimal ImageMegapixels(string? size, int images)
+    {
         var width = 1024;
         var height = 1024;
-        if (body["size"] is JsonValue size && size.TryGetValue<string>(out var text))
+        if (size is not null)
         {
-            var parts = text.Split(['x', 'X'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var parts = size.Split(['x', 'X'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var h) &&
                 w is > 0 and <= 16_384 && h is > 0 and <= 16_384)
             {
@@ -182,8 +192,7 @@ public static class CostCalculator
             }
         }
 
-        var images = RequestRewriter.RequestedImageCount(body);
-        return Math.Round(width * (decimal)height * images / 1_000_000m, 6, MidpointRounding.AwayFromZero);
+        return Math.Round(width * (decimal)height * Math.Max(images, 0) / 1_000_000m, 6, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>Conservative characters per second of synthesized speech, used to reserve budget before the call.</summary>

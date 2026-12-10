@@ -313,16 +313,15 @@ public sealed class RealtimeEventPolicy(
         ArgumentNullException.ThrowIfNull(evt);
         if (kind == RealtimeClientEvent.SessionUpdate)
         {
-            if (evt["session"] is JsonObject config)
+            if (evt["session"] is JsonObject config && RewriteModels(config) is { } refused)
             {
-                if (RewriteModels(config) is { } refused)
-                {
-                    return (refused, 0);
-                }
+                return (refused, 0);
             }
-            else if (evt["model"] is JsonValue)
+
+            if (evt.ContainsKey("model"))
             {
-                // GDM/vLLM's session.update carries the model at the top level.
+                // GDM/vLLM's session.update carries the model at the top level; it is pinned to the routed model even
+                // when a session object is sent too, so a client cannot switch to a model it was not authorised for.
                 evt["model"] = session.UpstreamModel;
             }
         }

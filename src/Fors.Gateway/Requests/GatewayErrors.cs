@@ -127,6 +127,8 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
         $"The pictures are too large (at most {maxBytes / (1024 * 1024)} MB together). Reduce their resolution or compress them.");
     public static GatewayError DocumentFields(int maxDocuments) => new(400, GatewayErrorCodes.InvalidRequest,
         $"Send the documents in the 'files' field (at most {maxDocuments}).");
+    public static GatewayError DocumentQualityAdvanced(string model) => new(400, GatewayErrorCodes.InvalidRequest,
+        $"quality=advanced is billed as a separate model. Use the model '{model}' for advanced document conversion.");
     public static GatewayError DocumentMissing { get; } = new(400, GatewayErrorCodes.InvalidRequest,
         "The document is missing. Send it in the 'files' field (for example pdf, docx, pptx, xlsx, html, md, csv or an image).");
     public static GatewayError DocumentsTooLarge(long maxBytes) => new(413, GatewayErrorCodes.RequestTooLarge,

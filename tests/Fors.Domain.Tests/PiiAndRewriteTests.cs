@@ -187,6 +187,22 @@ public class PiiJsonScannerTests
         body["messages"]![0]!["content"]![0]!["file"]!["file_data"]!.GetValue<string>().ShouldBe(Payload);
     }
 
+    [Fact]
+    public void Images_and_videos_are_skipped_only_when_they_hold_media()
+    {
+        var base64 = new string('A', 300) + "1212121212" + new string('B', 300);
+        var media = JsonNode.Parse($$"""
+            {"images":["data:image/png;base64,QUJD191212121212","{{base64}}"],"videos":["{{base64}}"]}
+            """)!;
+        PiiJsonScanner.Scan(media, redact: true).HasPii.ShouldBeFalse();
+
+        var text = JsonNode.Parse("""
+            {"messages":[{"role":"user","content":"hej"}],"metadata":{"images":["personnummer 19121212-1212"],"videos":["191212121212"]}}
+            """)!;
+        PiiJsonScanner.Scan(text, redact: false).Counts[PiiCategory.Personnummer].ShouldBe(2);
+        PiiJsonScanner.Text(text, 1000).ShouldContain("19121212-1212");
+    }
+
     [Theory]
     [InlineData(PiiPolicy.Allow, PiiDecision.Forward)]
     [InlineData(PiiPolicy.Redact, PiiDecision.ForwardRedacted)]

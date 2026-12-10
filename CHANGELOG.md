@@ -8,9 +8,15 @@
   with migrations `GdmDocumentConversion` and `GdmImageMegapixels`; `fors_retention_step` is replaced in both. GDM
   live transcription uses its vLLM protocol at `wss://<gateway>/v1/realtime/gdm` (16 kHz PCM,
   `transcription.done` with `audio_seconds`); the OpenAI Realtime endpoints are unchanged. GDM FLUX images are billed
-  by `size × n` megapixels × `perMegapixelUsd`; the public per-megapixel and per-page prices are converted from SEK
-  with `Admin:GdmSekPerUsd`. Discovery also offers GDM's twentieth billing model `docling-advanced` (not in
-  `/models`) with upstream model `docling`, so a routing rule can price `quality=advanced` pages separately.
+  by the megapixels of the pictures returned (the answer's `size`, else the requested one) × `perMegapixelUsd`; the
+  public per-megapixel and per-page prices are converted from SEK with `Admin:GdmSekPerUsd`. Discovery also offers
+  GDM's twentieth billing model `docling-advanced` (not in `/models`) with upstream model `docling`; the gateway
+  always sends it with `quality=advanced` and refuses `quality=advanced` on plain GDM `docling`, so advanced pages are
+  never charged the standard price. A document answer without a page count is charged `DocumentPageEstimate` pages.
+  A GDM live session cannot switch its model with a top-level `model` next to a `session` object; GDM live sessions
+  are left out of the latency metrics like the other live sessions; the PII scan skips `images`/`videos` arrays only
+  when they hold media (data URLs or long base64). `Microsoft.Bcl.Cryptography` is pinned to 10.0.16
+  (GHSA-jhxf-6qff-p2jg).
   `GdmCatalogService` health (last read/error) is shown in Settings. The proxy examples allow 100 MB bodies for
   document conversion. **Rolling update: no** for adding these providers/models: older
   instances do not know the new provider type, model kinds, capabilities or usage columns; upgrade every instance

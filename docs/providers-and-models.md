@@ -38,16 +38,18 @@ request and response shapes:
 
 - speech is billed from its `X-Audio-Duration-Seconds`;
 - document conversion is billed from `usage.pages` (formats without pages count as one page-equivalent), with a
-  configurable `Gateway:DocumentPageEstimate` reservation until the answer arrives;
+  configurable `Gateway:DocumentPageEstimate` reservation until the answer arrives (an answer without a page count is
+  charged that estimate);
 - decisions and forecasts are billed from the usage they report.
 
 GDM's live transcription uses vLLM's WebSocket protocol rather than OpenAI Realtime, so it is served at
 `/v1/realtime/gdm` with GDM's event shapes (top-level `session.update.model`, 16 kHz PCM, `transcription.done` with
 `audio_seconds`). GDM's `quality=advanced` document conversion is billed as the model `docling-advanced`, which is not
 in GDM's `/models`, so discovery offers it alongside `docling` with upstream model `docling` and a manual price unless
-the public catalogue lists one. Give it its per-page price and route advanced requests to it with a routing rule
-(`params["quality"] == "advanced"`, target `docling-advanced`); the provider receives the same `docling` request with
-the `quality` field. Without the rule, advanced requests use the standard `docling` price.
+the public catalogue lists one. Give it its per-page price; clients ask for `docling-advanced` (or a routing rule
+`params["quality"] == "advanced"` targets it). The provider receives a `docling` request that always has
+`quality=advanced`, whatever the client sent. A `quality=advanced` request routed to plain GDM `docling` is refused
+(400), so advanced pages are never charged at the standard price.
 
 ### Reranking (optional)
 

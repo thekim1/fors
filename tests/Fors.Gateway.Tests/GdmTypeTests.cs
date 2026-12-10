@@ -103,6 +103,62 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public async Task Document_conversion_without_a_page_count_is_charged_by_the_page_estimate()
+    {
+        using var response = await ConvertAsync("docsnousage/document", quality: null, "NOUSAGE-" + Guid.NewGuid().ToString("N"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var usage = await fixture.UsageAsync(response);
+        usage.Pages.ShouldBe(100); // Gateway:DocumentPageEstimate
+        usage.CostUsd.ShouldBe(0.1m); // 100 pages at $0.001
+    }
+
+    [Fact]
+    public async Task Gdm_advanced_document_conversion_is_refused_on_standard_docling()
+    {
+        using var response = await ConvertAsync("gdmdocs/docling", "advanced", "ADVSTD-" + Guid.NewGuid().ToString("N"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("docling-advanced");
+        (await fixture.UsageAsync(response)).Outcome.ShouldBe(RequestOutcome.Rejected);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("standard")]
+    public async Task Gdm_docling_advanced_is_always_sent_with_quality_advanced(string? quality)
+    {
+        var marker = "ADV-" + Guid.NewGuid().ToString("N");
+        using var response = await ConvertAsync("gdmdocs/docling-advanced", quality, marker);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var sent = await fixture.UpstreamBodyAsync("gdmdocs", marker);
+        sent.ShouldContain("name=quality");
+        sent.ShouldContain("advanced");
+        sent.ShouldNotContain("standard");
+        var usage = await fixture.UsageAsync(response);
+        usage.Pages.ShouldBe(2);
+        usage.CostUsd.ShouldBe(0.02m); // 2 pages at the advanced $0.01
+    }
+
+    private async Task<HttpResponseMessage> ConvertAsync(string model, string? quality, string marker)
+    {
+        var key = await fixture.CreateKeyAsync();
+        using var form = new MultipartFormDataContent { { new StringContent(model), "model" } };
+        if (quality is not null)
+        {
+            form.Add(new StringContent(quality), "quality");
+        }
+
+        var file = new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.7 " + marker));
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "files", "rapport.pdf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents/convert") { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Secret);
+        return await fixture.Client.SendAsync(request, Ct);
+    }
+
+    [Fact]
     public async Task Speech_is_passed_through_as_audio_and_charged_by_its_reported_duration()
     {
         var marker = "SPEECH-" + Guid.NewGuid().ToString("N");
@@ -146,6 +202,18 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
         usage.Endpoint.ShouldBe(GatewayEndpoint.ImageGenerations);
         usage.Megapixels.ShouldBe(2.097152m); // two 1024×1024 pictures
         usage.CostUsd.ShouldBe(0.083886m); // 2.097152 MP at $0.04 per megapixel, stored to six decimals
+    }
+
+    [Fact]
+    public async Task Image_megapixels_are_charged_for_the_pictures_returned_at_the_answered_size()
+    {
+        var sent = new JsonObject { ["model"] = "imgmpone/image", ["prompt"] = "En röd stuga", ["size"] = "1024x1024", ["n"] = 4 };
+        using var response = await fixture.SendRawAsync(await fixture.CreateKeyAsync(), "/v1/images/generations", sent.ToJsonString());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var usage = await fixture.UsageAsync(response);
+        usage.Megapixels.ShouldBe(0.262144m); // one 512×512 picture, not four 1024×1024
+        usage.CostUsd.ShouldBe(0.010486m);
     }
 
     [Fact]

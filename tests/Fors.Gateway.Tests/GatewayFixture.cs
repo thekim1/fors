@@ -187,6 +187,41 @@ public sealed class GatewayFixture : IAsyncLifetime
                 _models.Add(deployment.Name, deployment);
             }
 
+            // A document server that answers without usage: charged by the page estimate.
+            {
+                var price = new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) };
+                var deployment = new ModelDeployment { Name = "docsnousage/document", UpstreamModel = "docsnousage-document", Kind = ModelKind.DocumentConversion, Prices = [price] };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = "docsnousage", Type = ProviderType.OpenAICompatible, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/docsnousage/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [deployment],
+                });
+                _models.Add(deployment.Name, deployment);
+            }
+
+            // GDM docling: standard and advanced share the upstream model; the advanced deployment is billed as docling-advanced.
+            {
+                var standard = new ModelDeployment
+                {
+                    Name = "gdmdocs/docling", UpstreamModel = "docling", Kind = ModelKind.DocumentConversion,
+                    Prices = [new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
+                };
+                var advanced = new ModelDeployment
+                {
+                    Name = "gdmdocs/docling-advanced", UpstreamModel = "docling", BaseModel = "docling-advanced", Kind = ModelKind.DocumentConversion,
+                    Prices = [new ModelPrice { PerPageUsd = 0.01m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
+                };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = "gdmdocs", Type = ProviderType.Gdm, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/gdmdocs/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [standard, advanced],
+                });
+                _models.Add(standard.Name, standard);
+                _models.Add(advanced.Name, advanced);
+            }
+
             MapDocuments();
 
             // Images: imgpic bills per picture (DALL·E: no usage in the answer), imgtokens by tokens (gpt-image-1), imgfail is down.
@@ -195,6 +230,7 @@ public sealed class GatewayFixture : IAsyncLifetime
                 ("imgpic", new ModelPrice { PerImageUsd = 0.04m }),
                 ("imgtokens", new ModelPrice { InputPerMillionUsd = 5, OutputPerMillionUsd = 40 }),
                 ("imgmp", new ModelPrice { PerMegapixelUsd = 0.04m }),
+                ("imgmpone", new ModelPrice { PerMegapixelUsd = 0.04m }),
                 ("imgfail", new ModelPrice { PerImageUsd = 0.04m }),
             })
             {
@@ -382,6 +418,12 @@ public sealed class GatewayFixture : IAsyncLifetime
         Upstream.Given(Request.Create().WithPath("/docs/v1/documents/convert").UsingPost())
             .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
                 .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success","processing_time":1.42,"errors":[],"usage":{"pages":12,"unit":"pages"}}"""));
+        Upstream.Given(Request.Create().WithPath("/docsnousage/v1/documents/convert").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+                .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success"}"""));
+        Upstream.Given(Request.Create().WithPath("/gdmdocs/v1/documents/convert").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+                .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success","usage":{"pages":2,"unit":"pages"}}"""));
     }
 
     private void MapImages()
@@ -393,6 +435,9 @@ public sealed class GatewayFixture : IAsyncLifetime
             .WithBody("""{"created":1,"data":[{"b64_json":"AAAA"}],"usage":{"total_tokens":1500,"input_tokens":500,"output_tokens":1000,"input_tokens_details":{"text_tokens":100,"image_tokens":400}}}"""));
         Upstream.Given(Images("imgmp")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
             .WithBody("""{"created":1,"data":[{"b64_json":"AAAA"},{"b64_json":"BBBB"}]}"""));
+        // Asked for more pictures than it returns, at a size the answer reports.
+        Upstream.Given(Images("imgmpone")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+            .WithBody("""{"created":1,"size":"512x512","data":[{"b64_json":"AAAA"}]}"""));
         Upstream.Given(Images("imgfail")).RespondWith(Response.Create().WithStatusCode(503).WithHeader("Content-Type", "application/json")
             .WithBody("""{"error":{"message":"Fake provider unavailable","type":"server_error"}}"""));
     }

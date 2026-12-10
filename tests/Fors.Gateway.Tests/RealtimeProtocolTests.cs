@@ -165,6 +165,11 @@ public sealed class RealtimeProtocolTests
         policy.Apply(update, RealtimeClientEvent.SessionUpdate).Rejection.ShouldBeNull();
         update["model"]!.GetValue<string>().ShouldBe("pianissimo-sv-live");
 
+        // A session object does not let a top-level model through: the session stays on the routed model.
+        var sneaky = (JsonObject)JsonNode.Parse("""{"type":"session.update","session":{},"model":"other-model"}""")!;
+        policy.Apply(sneaky, RealtimeClientEvent.SessionUpdate).Rejection.ShouldBeNull();
+        sneaky["model"]!.GetValue<string>().ShouldBe("pianissimo-sv-live");
+
         var error = JsonNode.Parse(RealtimeEvents.VllmError("model_not_found", "The model does not exist."))!;
         error["type"]!.GetValue<string>().ShouldBe("error");
         error["code"]!.GetValue<string>().ShouldBe("model_not_found");

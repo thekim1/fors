@@ -571,7 +571,10 @@ and invalidate the gateway catalogue.
   `page_range`. The answer is passed through as the provider sent it. Only providers with the `DocumentConversion`
   capability are used. Uploads are limited to `Gateway:MaxDocumentRequestBodyBytes` (100 MB) and held in memory, never
   on disk. Billing: `usage.pages` × `perPageUsd`. Before the answer, `Gateway:DocumentPageEstimate` pages are reserved;
-  the actual count is used afterwards, so a document with more pages can exceed a hard budget by the difference.
+  the actual count is used afterwards, so a document with more pages can exceed a hard budget by the difference. An
+  answer without `usage.pages` is charged the estimate. On a GDM provider, `quality=advanced` is billed as the model
+  `docling-advanced` (always sent upstream as `docling` with `quality=advanced`); asking a plain `docling` deployment for
+  it is refused with 400.
 - `POST /v1/systemone` (GDM decisions) and `POST /v1/forecast` (GDM forecasts): the provider's JSON is passed through
   unchanged (apart from the model name) and the answer comes back as sent. Only models of kind `Decision` /
   `Forecast` on providers with the `Decision` / `Forecast` capability are used. Billing: `usage.input_tokens` and

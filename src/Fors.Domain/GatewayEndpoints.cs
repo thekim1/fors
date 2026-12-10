@@ -58,7 +58,8 @@ public sealed record GatewayEndpointInfo(
 
     /// <summary>
     /// An answer without token counts is charged by the request-size estimate instead of nothing: rerankers that bill per
-    /// search (Cohere's <c>meta.billed_units.search_units</c>, as on Azure AI Foundry) report no tokens.
+    /// search (Cohere's <c>meta.billed_units.search_units</c>, as on Azure AI Foundry) report no tokens. A document
+    /// conversion without a page count is charged by the page estimate (<c>Gateway:DocumentPageEstimate</c>).
     /// </summary>
     public bool EstimatesUnreportedUsage { get; init; }
 
@@ -120,7 +121,7 @@ public static class GatewayEndpoints
         new(GatewayEndpoint.AudioSpeech, "audio_speech", "/v1/audio/speech", "audio/speech", ProviderCapabilities.AudioSpeech,
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.SpeechSynthesis) { IsBinaryResponse = true, IgnoresContextWindow = true },
         new(GatewayEndpoint.DocumentConversion, "document_conversion", "/v1/documents/convert", "documents/convert", ProviderCapabilities.DocumentConversion,
-            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.DocumentConversion) { IsDocumentUpload = true, IgnoresContextWindow = true },
+            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.DocumentConversion) { IsDocumentUpload = true, IgnoresContextWindow = true, EstimatesUnreportedUsage = true },
         new(GatewayEndpoint.SystemOne, "systemone", "/v1/systemone", "systemone", ProviderCapabilities.Decision,
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.Decision) { IgnoresContextWindow = true },
         new(GatewayEndpoint.Forecast, "forecast", "/v1/forecast", "forecast", ProviderCapabilities.Forecast,

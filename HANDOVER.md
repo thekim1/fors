@@ -22,44 +22,21 @@ Everything in the original scope and the routing rules feature is implemented, t
 The project is not a production approval, legal attestation or WCAG certification (see the release gates in
 [docs/security-and-compliance.md](docs/security-and-compliance.md)).
 
-## In progress: GDM AI provider (branch `feat/gdm-provider-support`)
+## GDM AI provider (thekim1/fors#157)
 
-Draft PR [thekim1/fors#157](https://github.com/thekim1/fors/pull/157) carries the complete implementation. It is
-not merged; only real-GDM verification and the baseline audit remain.
+Merged. Provider type `Gdm` with chat, embeddings, images (per megapixel), rerank, speech to text, text to speech,
+document conversion (per page; `docling-advanced` is always sent with `quality=advanced`, and `quality=advanced` on
+plain GDM `docling` is refused), SystemOne, forecasts and GDM live transcription (`/v1/realtime/gdm`, vLLM protocol).
+Prices come from GDM's public catalogue (`GdmCatalogService`, SEK converted with `Admin:GdmSekPerUsd`).
 
-- **Done in this branch:** provider type `Gdm` (`https://ai.gdm.se/api/v1`, Bearer); GDM's public model catalogue
-  (`Admin:GdmCatalogUrl`, default `https://ai.gdm.se/`, read with `RSC: 1`, no credential) for model type, context
-  window and list price, with a built-in map of the current ids as fallback; `Admin:GdmSekPerUsd` to convert the
-  public SEK prices (empty = manual prices); token, per-hour, per-page and per-megapixel prices in the daily price
-  update; chat, embeddings, images, rerank, recorded speech to text, text to speech (`/v1/audio/speech`), document
-  conversion (`/v1/documents/convert`), SystemOne decisions (`/v1/systemone`), forecasts (`/v1/forecast`) and GDM
-  live transcription (`/v1/realtime/gdm`, vLLM protocol, 16 kHz PCM, `transcription.done`); the new
-  `AudioTranslations` capability so GDM is not offered a translation endpoint it does not document; per-page and
-  per-megapixel price/usage columns (`GdmDocumentConversion`, `GdmImageMegapixels` migrations, retention updated);
-  GDM catalogue health in Settings; discovery of GDM's twentieth billing model `docling-advanced` (sent upstream as
-  `docling`) so `quality=advanced` can have its own per-page price through a routing rule. Tests:
-  `GdmCatalogTests`, `GdmTypeTests`, `RealtimeProtocolTests`, updated domain/provider/price/Data API/retention tests.
-- **Next phases:** (1) verify every endpoint and price against a real GDM key and capture fixtures (no key was
-  available), including that `docling-advanced` is billed as expected and the public catalogue's model list has not
-  changed; (2) consider exposing GDM's Anthropic Messages endpoint through the same provider if callers need it
-  (today they can use chat completions); (3) update docs/site screenshots when the UI is final; (4) resolve the
-  baseline `Microsoft.Bcl.Cryptography` audit on `main`, run the full gate and mark the PR ready. Advanced document
-  conversion needs an admin price and a `params["quality"] == "advanced"` routing rule targeting
-  `docling-advanced`; without it, advanced requests use `docling`'s standard price. The realtime endpoint is native
-  GDM/vLLM protocol, not OpenAI Realtime; translating it to the OpenAI Realtime event shapes is possible later if
-  callers require one endpoint.
+- **Not yet done:** verify every endpoint and price against a real GDM key and capture fixtures (no key was
+  available), including how GDM bills `docling-advanced` and whether the public catalogue's model list has changed;
+  consider GDM's Anthropic Messages endpoint if callers need it; update docs/site screenshots when the UI is final.
 - **Important:** GDM's `/api/v1/models` returns only ids. The public catalogue is an undocumented Next.js payload;
-  keep it behind `GdmCatalogService` and validate it. It is not a replacement for the pricing API the user has asked
-  GDM for. Do not guess an exchange rate. Add a GDM provider or new model kinds only after every instance runs this
-  version (older instances do not know `Gdm` or the new kinds). The worktree used for this branch is
-  `/home/kim/.local/share/opencode/worktree/fb06d3/gdm-provider-support`; the main checkout has unrelated
-  uncommitted UI/docs changes and was left untouched.
-- **Verification:** Release build and the backend suites pass (Domain 617, Gateway 512, Admin API 463, Data API
-  29, Integration 74). The admin UI lint, typecheck, 407 Vitest tests and production build pass in the scratch copy.
-  `scripts/Test-BeforePush.ps1` stops at its .NET vulnerability audit because `Microsoft.Bcl.Cryptography` 10.0.2 has
-  advisory GHSA-jhxf-6qff-p2jg; the same failure exists on `main`, so it is not introduced by this branch. The UI
-  checks were run separately in a scratch copy (the script stops before them). Keep the PR a draft until that
-  baseline audit is resolved and the full gate is green.
+  keep it behind `GdmCatalogService` and validate it. It is not a replacement for the pricing API asked of GDM. Do not
+  guess an exchange rate. Add a GDM provider or the new model kinds only after every instance runs this version.
+- `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in `Directory.Packages.props` (and referenced by AdminApi and
+  DataApi) for GHSA-jhxf-6qff-p2jg; remove the pin when `Microsoft.IdentityModel.Tokens` depends on a fixed version.
 
 ## Open items
 
