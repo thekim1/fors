@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Security update: .NET 10.0.16.** The service images are built on `aspnet:10.0.16-noble-chiseled-extra`
+  (CVE-2026-128145, CVE-2026-133285 in the .NET runtime; CVE-2026-133298, CVE-2026-136568 in ASP.NET Core) and the
+  ASP.NET Core, EF Core and Extensions packages are 10.0.16. glibc CVE-2026-136270 is fixed in Ubuntu but not yet in
+  Microsoft's image; it is accepted in `.trivyignore.yaml` until 2027-01-15, and the image is re-pinned when a rebuilt
+  digest is published.
 - **GDM AI provider: document conversion, live transcription and exact image pricing.** `/v1/documents/convert`
   takes GDM's multipart `files` form and bills `usage.pages` × `perPageUsd`; `Gateway:DocumentPageEstimate` (default
   100) is the pre-answer reservation. `pages` and `megapixels` are new usage/monthly-total columns and Data API fields,

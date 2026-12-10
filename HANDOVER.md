@@ -40,6 +40,11 @@ Prices come from GDM's public catalogue (`GdmCatalogService`, SEK converted with
 
 ## Open items
 
+0. **Base image glibc CVE (until 2027-01-15):** `.trivyignore.yaml` accepts CVE-2026-136270 because Microsoft's
+   `aspnet:10.0.16-noble-chiseled-extra` still has glibc 2.39-0ubuntu8.12. When `docker buildx imagetools inspect` shows
+   a new digest, re-pin it in `Directory.Build.targets`, run the Trivy step from `verify.yml` without the entry and
+   remove it. The entry expires on its own, and CI fails again after that date.
+
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open
    menus, sheets, chips and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
