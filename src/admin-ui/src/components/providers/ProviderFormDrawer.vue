@@ -51,10 +51,7 @@ const clearCredential = ref(false)
 const residency = ref<DataResidency>('OnPrem')
 const DEFAULT_ENDPOINTS: ProviderCapability[] = ['ChatCompletions', 'Streaming', 'Embeddings']
 const capabilities = ref<ProviderCapability[]>([...DEFAULT_ENDPOINTS])
-// The gateway does not expose these endpoint types yet; keep them out of the picker until they are implemented.
-const selectableCapabilities = PROVIDER_CAPABILITIES.filter(
-  (c) => !['AudioSpeech', 'DocumentConversion', 'Decision', 'Forecast'].includes(c),
-)
+const selectableCapabilities = PROVIDER_CAPABILITIES
 /** Only an OpenAI-compatible server has endpoints to choose; other types serve what their API offers. */
 const chooseEndpoints = computed(() => TYPE_CAPABILITIES[type.value] === null)
 const typeSupports = computed(() =>

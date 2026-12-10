@@ -43,7 +43,8 @@ public sealed partial class RealtimeRelay(
     RealtimeEventPolicy policy,
     RealtimeMeter meter,
     int maxMessageBytes,
-    ILogger logger) : IDisposable
+    ILogger logger,
+    bool vllm = false) : IDisposable
 {
     private const int InitialBufferBytes = 16 * 1024;
     private static readonly TimeSpan CloseGrace = TimeSpan.FromSeconds(5);
@@ -105,7 +106,7 @@ public sealed partial class RealtimeRelay(
             {
                 if (length == buffer.Length && !Grow(ref buffer, length))
                 {
-                    await SendToClientAsync(RealtimeEvents.Error(GatewayError.EventTooLarge(maxMessageBytes), null), ct);
+                    await SendToClientAsync(Error(GatewayError.EventTooLarge(maxMessageBytes), null), ct);
                     await CloseBothAsync(WebSocketCloseStatus.MessageTooBig, "message_too_large");
                     return RealtimeEndReason.Closed;
                 }
@@ -148,7 +149,7 @@ public sealed partial class RealtimeRelay(
         if (type != WebSocketMessageType.Text)
         {
             // The protocol is JSON text; binary audio would bypass metering.
-            await SendToClientAsync(RealtimeEvents.Error(GatewayError.BinaryMessagesNotSupported, null), ct);
+            await SendToClientAsync(Error(GatewayError.BinaryMessagesNotSupported, null), ct);
             return;
         }
 
@@ -169,7 +170,7 @@ public sealed partial class RealtimeRelay(
         {
             // Not passed on: an event with a repeated property is valid to the provider, which may read another value than the
             // policy checked.
-            await SendToClientAsync(RealtimeEvents.Error(GatewayError.InvalidJson, null), ct);
+            await SendToClientAsync(Error(GatewayError.InvalidJson, null), ct);
             return;
         }
 
@@ -183,7 +184,7 @@ public sealed partial class RealtimeRelay(
         if (rejection is not null)
         {
             var eventId = evt["event_id"] is JsonValue id && id.TryGetValue<string>(out var s) ? s : null;
-            await SendToClientAsync(RealtimeEvents.Error(rejection, eventId), ct);
+            await SendToClientAsync(Error(rejection, eventId), ct);
             return;
         }
 
@@ -246,7 +247,7 @@ public sealed partial class RealtimeRelay(
         catch (WebSocketException ex)
         {
             LogUpstreamLost(logger, ex.WebSocketErrorCode.ToString());
-            await SendToClientAsync(RealtimeEvents.Error(GatewayError.ProviderDisconnected, null, "server_error"), CancellationToken.None);
+            await SendToClientAsync(Error(GatewayError.ProviderDisconnected, null, "server_error"), CancellationToken.None);
             await CloseClientAsync(WebSocketCloseStatus.EndpointUnavailable, GatewayError.ProviderDisconnected.Code);
             return RealtimeEndReason.ProviderFailed;
         }
@@ -318,11 +319,17 @@ public sealed partial class RealtimeRelay(
         }
 
         Volatile.Write(ref _stop, stop);
-        await SendToClientAsync(RealtimeEvents.Error(stop.Error, null,
+        await SendToClientAsync(Error(stop.Error, null,
             stop.Reason == RealtimeEndReason.BudgetExceeded ? "insufficient_quota" : "invalid_request_error"), CancellationToken.None);
         await CloseBothAsync(stop.CloseStatus, stop.Error.Code);
         return stop.Reason;
     }
+
+    private byte[] Error(GatewayError error, string? clientEventId, string type = "invalid_request_error") =>
+        vllm ? RealtimeEvents.VllmError(error) : RealtimeEvents.Error(error, clientEventId, type);
+
+    private byte[] Error(string code, string message, string? clientEventId, string type = "invalid_request_error") =>
+        vllm ? RealtimeEvents.VllmError(code, message) : RealtimeEvents.Error(code, message, clientEventId, type);
 
     private bool Grow(ref byte[] buffer, int length)
     {

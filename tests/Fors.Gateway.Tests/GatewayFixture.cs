@@ -173,11 +173,28 @@ public sealed class GatewayFixture : IAsyncLifetime
 
             MapTts();
 
+            // Document conversion: one JSON answer with usage.pages.
+            foreach (var (name, model) in new[] { ("docs", "document") })
+            {
+                var price = new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) };
+                var deployment = new ModelDeployment { Name = name + "/" + model, UpstreamModel = name + "-" + model, Kind = ModelKind.DocumentConversion, Prices = [price] };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = name, Type = ProviderType.OpenAICompatible, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/{name}/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [deployment],
+                });
+                _models.Add(deployment.Name, deployment);
+            }
+
+            MapDocuments();
+
             // Images: imgpic bills per picture (DALL·E: no usage in the answer), imgtokens by tokens (gpt-image-1), imgfail is down.
             foreach (var (name, price) in new[]
             {
                 ("imgpic", new ModelPrice { PerImageUsd = 0.04m }),
                 ("imgtokens", new ModelPrice { InputPerMillionUsd = 5, OutputPerMillionUsd = 40 }),
+                ("imgmp", new ModelPrice { PerMegapixelUsd = 0.04m }),
                 ("imgfail", new ModelPrice { PerImageUsd = 0.04m }),
             })
             {
@@ -195,20 +212,24 @@ public sealed class GatewayFixture : IAsyncLifetime
             MapImages();
 
             // Live audio: providers on the scripted WebSocket upstream, told apart by base path (livefail refuses the handshake).
-            foreach (var (name, residency) in new[] { ("live", DataResidency.Eu), ("livefail", DataResidency.Eu), ("liveonprem", DataResidency.OnPrem) })
+            foreach (var (name, residency) in new[] { ("live", DataResidency.Eu), ("livefail", DataResidency.Eu), ("liveonprem", DataResidency.OnPrem), ("gdm", DataResidency.Eu) })
             {
+                var gdm = name == "gdm";
                 var provider = new ProviderAccount
                 {
                     Name = name, Type = ProviderType.OpenAICompatible, Residency = residency, BaseUrl = $"{Realtime.Url}/{name}/v1",
                     AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
-                    Capabilities = ProviderCapabilities.Realtime | ProviderCapabilities.AudioTranscriptions, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow,
+                    Capabilities = gdm ? ProviderCapabilities.VllmRealtime : ProviderCapabilities.Realtime | ProviderCapabilities.AudioTranscriptions,
+                    TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow,
                 };
-                foreach (var (model, kind, price) in new[]
-                {
-                    ("whisper", ModelKind.Transcription, new ModelPrice { AudioPerMinuteUsd = 0.006m }),
-                    ("realtime", ModelKind.Realtime, new ModelPrice { InputPerMillionUsd = 4, CachedInputPerMillionUsd = 0.4m, OutputPerMillionUsd = 16, AudioInputPerMillionUsd = 32, AudioOutputPerMillionUsd = 64 }),
-                    ("interpret", ModelKind.SpeechTranslation, new ModelPrice { AudioPerMinuteUsd = 0.02m }),
-                })
+                var models = gdm
+                    ? new[] { ("live", ModelKind.Realtime, new ModelPrice { AudioPerMinuteUsd = 0.006m }) }
+                    : [
+                        ("whisper", ModelKind.Transcription, new ModelPrice { AudioPerMinuteUsd = 0.006m }),
+                        ("realtime", ModelKind.Realtime, new ModelPrice { InputPerMillionUsd = 4, CachedInputPerMillionUsd = 0.4m, OutputPerMillionUsd = 16, AudioInputPerMillionUsd = 32, AudioOutputPerMillionUsd = 64 }),
+                        ("interpret", ModelKind.SpeechTranslation, new ModelPrice { AudioPerMinuteUsd = 0.02m }),
+                    ];
+                foreach (var (model, kind, price) in models)
                 {
                     price.EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1);
                     var deployment = new ModelDeployment { Name = name + "/" + model, UpstreamModel = name + "-" + model, Kind = kind, Prices = [price] };
@@ -356,6 +377,13 @@ public sealed class GatewayFixture : IAsyncLifetime
                 .WithBody(Wav(4.93)));
     }
 
+    private void MapDocuments()
+    {
+        Upstream.Given(Request.Create().WithPath("/docs/v1/documents/convert").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+                .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success","processing_time":1.42,"errors":[],"usage":{"pages":12,"unit":"pages"}}"""));
+    }
+
     private void MapImages()
     {
         IRequestBuilder Images(string provider) => Request.Create().WithPath($"/{provider}/v1/images/*").UsingPost();
@@ -363,6 +391,8 @@ public sealed class GatewayFixture : IAsyncLifetime
             .WithBody("""{"created":1,"data":[{"b64_json":"AAAA","revised_prompt":"a"},{"url":"https://example.invalid/b.png"}]}"""));
         Upstream.Given(Images("imgtokens")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
             .WithBody("""{"created":1,"data":[{"b64_json":"AAAA"}],"usage":{"total_tokens":1500,"input_tokens":500,"output_tokens":1000,"input_tokens_details":{"text_tokens":100,"image_tokens":400}}}"""));
+        Upstream.Given(Images("imgmp")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+            .WithBody("""{"created":1,"data":[{"b64_json":"AAAA"},{"b64_json":"BBBB"}]}"""));
         Upstream.Given(Images("imgfail")).RespondWith(Response.Create().WithStatusCode(503).WithHeader("Content-Type", "application/json")
             .WithBody("""{"error":{"message":"Fake provider unavailable","type":"server_error"}}"""));
     }

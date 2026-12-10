@@ -64,6 +64,7 @@ const endpointOptions = [
   { value: 'document_conversion', label: 'Document conversion' },
   { value: 'systemone', label: 'Decisions (SystemOne)' },
   { value: 'forecast', label: 'Forecast' },
+  { value: 'realtime_gdm', label: 'Live transcription (GDM)' },
 ]
 const keyOptions = computed(() => [{ value: '', label: 'No key' }, ...keys.items.map((k) => ({ value: k.id, label: `${k.name} · ${k.prefix}` }))])
 const teamOptions = computed(() => [{ value: '', label: 'No team' }, ...teams.items.map((t) => ({ value: t.id, label: `${t.name} · ${t.departmentName}` }))])

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain.ContentGuard;
 using Fors.Domain.Entities;
+using Fors.Domain.Requests;
 
 namespace Fors.Domain.Usage;
 
@@ -16,14 +17,15 @@ namespace Fors.Domain.Usage;
 /// <c>cache_creation_input_tokens</c>), already included in <paramref name="InputTokens"/>.
 /// </summary>
 public readonly record struct TokenUsage(long InputTokens, long CachedInputTokens, long OutputTokens, decimal AudioSeconds = 0,
-    long AudioInputTokens = 0, long AudioOutputTokens = 0, int Images = 0, long CacheWriteInputTokens = 0)
+    long AudioInputTokens = 0, long AudioOutputTokens = 0, int Images = 0, long CacheWriteInputTokens = 0, long Pages = 0,
+    decimal Megapixels = 0)
 {
     public long Total => InputTokens + OutputTokens;
 
     public static TokenUsage operator +(TokenUsage a, TokenUsage b) => new(
         a.InputTokens + b.InputTokens, a.CachedInputTokens + b.CachedInputTokens, a.OutputTokens + b.OutputTokens,
         a.AudioSeconds + b.AudioSeconds, a.AudioInputTokens + b.AudioInputTokens, a.AudioOutputTokens + b.AudioOutputTokens, a.Images + b.Images,
-        a.CacheWriteInputTokens + b.CacheWriteInputTokens);
+        a.CacheWriteInputTokens + b.CacheWriteInputTokens, a.Pages + b.Pages, a.Megapixels + b.Megapixels);
 }
 
 public static class CostCalculator
@@ -61,7 +63,9 @@ public static class CostCalculator
                    + (output - audioOut) * price.OutputPerMillionUsd
                    + audioOut * price.AudioOutputPerMillionUsd) / Million
                   + Math.Max(usage.AudioSeconds, 0) / 60m * price.AudioPerMinuteUsd
-                  + Math.Max(usage.Images, 0) * price.PerImageUsd;
+                  + Math.Max(usage.Images, 0) * price.PerImageUsd
+                   + Math.Max(usage.Pages, 0) * price.PerPageUsd
+                   + Math.Max(usage.Megapixels, 0) * price.PerMegapixelUsd;
         return Math.Round(usd, 8, MidpointRounding.AwayFromZero);
     }
 
@@ -156,8 +160,31 @@ public static class CostCalculator
     /// <see cref="TokenUsage.Images"/> and token pricing through the output tokens. Each model has one of the two prices,
     /// so the other part costs nothing.
     /// </summary>
-    public static TokenUsage EstimateImages(long promptTokens, int images) =>
-        new(promptTokens, 0, (long)images * ImageOutputTokensEstimate, Images: images);
+    public static TokenUsage EstimateImages(long promptTokens, int images, decimal megapixels = 0) =>
+        new(promptTokens, 0, (long)images * ImageOutputTokensEstimate, Images: images, Megapixels: megapixels);
+
+    /// <summary>
+    /// The generated megapixels an image request asks for: <c>size</c> (WIDTHxHEIGHT, default 1024×1024) times
+    /// <c>n</c>. GDM bills its FLUX models this way; token-billed image models ignore the field.
+    /// </summary>
+    public static decimal ImageMegapixels(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var width = 1024;
+        var height = 1024;
+        if (body["size"] is JsonValue size && size.TryGetValue<string>(out var text))
+        {
+            var parts = text.Split(['x', 'X'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var h) &&
+                w is > 0 and <= 16_384 && h is > 0 and <= 16_384)
+            {
+                (width, height) = (w, h);
+            }
+        }
+
+        var images = RequestRewriter.RequestedImageCount(body);
+        return Math.Round(width * (decimal)height * images / 1_000_000m, 6, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>Conservative characters per second of synthesized speech, used to reserve budget before the call.</summary>
     public const int SpeechCharactersPerSecond = 10;
@@ -169,6 +196,13 @@ public static class CostCalculator
     /// </summary>
     public static TokenUsage EstimateSpeech(int inputCharacters) =>
         new(0, 0, 0, Math.Max(1, Math.Ceiling(Math.Max(inputCharacters, 0) / (decimal)SpeechCharactersPerSecond)));
+
+    /// <summary>
+    /// Pre-flight estimate for a document conversion, in pages. The provider's page count is known only after the
+    /// conversion, so the reservation uses the administrator's estimate (Gateway:DocumentPageEstimate) and is
+    /// reconciled to the actual count. A document with more pages can exceed a hard budget by the difference.
+    /// </summary>
+    public static TokenUsage EstimatePages(long pages) => new(0, 0, 0, Pages: Math.Max(0, pages));
 
     /// <summary>
     /// Pre-flight estimate for <paramref name="audioSeconds"/> of a live session, for the budget reservation: the

@@ -34,6 +34,12 @@ public sealed class ModelPrice
     /// <summary>Price per generated image in USD (DALL·E, FLUX …). Token-billed image models (gpt-image-1) use the token prices instead; a model may have both.</summary>
     public decimal PerImageUsd { get; set; }
 
+    /// <summary>Price per converted document page, or page-equivalent for formats without pages, in USD (GDM docling).</summary>
+    public decimal PerPageUsd { get; set; }
+
+    /// <summary>Price per generated megapixel in USD (GDM FLUX): width × height × pictures.</summary>
+    public decimal PerMegapixelUsd { get; set; }
+
     /// <summary>Where the price came from, e.g. <c>models.dev anthropic/claude-opus-4-5</c>; null when an admin entered it.</summary>
     public string? Source { get; set; }
 }

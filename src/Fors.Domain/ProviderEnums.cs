@@ -77,6 +77,9 @@ public enum ProviderCapabilities
 
     /// <summary><c>/forecast</c>: time-series forecasts.</summary>
     Forecast = 8192,
+
+    /// <summary>Live transcription over WebSocket with the vLLM protocol (GDM), not OpenAI Realtime.</summary>
+    VllmRealtime = 16384,
 }
 
 public enum ModelKind

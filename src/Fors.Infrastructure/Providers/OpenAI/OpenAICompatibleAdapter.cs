@@ -36,6 +36,11 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
             return await SendImageAsync(call, cancellationToken);
         }
 
+        if (call.Endpoint == GatewayEndpoint.DocumentConversion)
+        {
+            return await SendDocumentAsync(call, cancellationToken);
+        }
+
         if (GatewayEndpoints.Info(call.Endpoint).IsBinaryResponse)
         {
             return await SendBinaryAsync(call, cancellationToken);
@@ -179,8 +184,45 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
 
         using (response)
         {
+            return await ReadCompleteAsync(response!, call.Body, static (response, buffer, length, body) =>
+                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadImageUsage(buffer.AsSpan(0, length), body), buffer),
+                timeout.Token, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Document conversion: the form fields and files go upstream as <c>multipart/form-data</c>. The answer is JSON,
+    /// passed on as received, with <c>usage.pages</c> for billing.
+    /// </summary>
+    private async Task<ProviderResult> SendDocumentAsync(ProviderCall call, CancellationToken cancellationToken)
+    {
+        if (call.Documents is not { Files.Count: > 0 } documents)
+        {
+            return ProviderFailure.EndpointNotSupported;
+        }
+
+        using var timeout = CreateTimeout(call, cancellationToken);
+        var uri = ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint));
+        var form = FormFields(call.Body);
+        foreach (var file in documents.Files)
+        {
+            var content = new ReadOnlyMemoryContent(file.Data);
+            content.Headers.ContentType = MediaTypeHeaderValue.TryParse(file.ContentType, out var type)
+                ? type
+                : new MediaTypeHeaderValue("application/octet-stream");
+            form.Add(content, file.Field, file.FileName);
+        }
+
+        var (response, failure) = await SendRawAsync(uri, form, call, timeout, cancellationToken);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        using (response)
+        {
             return await ReadCompleteAsync(response!, 0, static (response, buffer, length, _) =>
-                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadImageUsage(buffer.AsSpan(0, length)), buffer),
+                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadUsage(buffer.AsSpan(0, length)), buffer),
                 timeout.Token, cancellationToken);
         }
     }

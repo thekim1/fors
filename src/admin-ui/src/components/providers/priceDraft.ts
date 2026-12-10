@@ -22,15 +22,19 @@ export interface PriceDraft {
   audioOut: string
   /** USD per generated picture, for image models billed per picture. Empty means 0. */
   image: string
+  /** USD per converted document page (GDM docling). Empty means 0. */
+  page: string
+  /** USD per generated megapixel (GDM FLUX). Empty means 0. */
+  megapixel: string
   from: string
 }
 
 export type PriceErrors = Partial<Record<keyof PriceDraft, string>>
 
-export const emptyPriceDraft = (): PriceDraft => ({ input: '', cached: '', cacheWrite: '', output: '', audio: '', audioUnit: 'minute', audioIn: '', audioOut: '', image: '', from: '' })
+export const emptyPriceDraft = (): PriceDraft => ({ input: '', cached: '', cacheWrite: '', output: '', audio: '', audioUnit: 'minute', audioIn: '', audioOut: '', image: '', page: '', megapixel: '', from: '' })
 
 export const isPriceDraftEmpty = (d: PriceDraft): boolean =>
-  !d.input.trim() && !d.cached.trim() && !d.cacheWrite.trim() && !d.output.trim() && !d.audio.trim() && !d.audioIn.trim() && !d.audioOut.trim() && !d.image.trim() && !d.from.trim()
+  !d.input.trim() && !d.cached.trim() && !d.cacheWrite.trim() && !d.output.trim() && !d.audio.trim() && !d.audioIn.trim() && !d.audioOut.trim() && !d.image.trim() && !d.page.trim() && !d.megapixel.trim() && !d.from.trim()
 
 const parse = (value: string): number => Number(value.replace(',', '.'))
 const invalid = (value: string): boolean => value.trim() === '' || !Number.isFinite(parse(value)) || parse(value) < 0
@@ -46,6 +50,8 @@ export function validatePrice(d: PriceDraft): PriceErrors {
   if (d.audioIn.trim() && invalid(d.audioIn)) errors.audioIn = message
   if (d.audioOut.trim() && invalid(d.audioOut)) errors.audioOut = message
   if (d.image.trim() && invalid(d.image)) errors.image = message
+  if (d.page.trim() && invalid(d.page)) errors.page = message
+  if (d.megapixel.trim() && invalid(d.megapixel)) errors.megapixel = message
   if (d.from && Number.isNaN(new Date(d.from).getTime())) errors.from = 'Enter a valid date and time.'
   return errors
 }
@@ -74,6 +80,8 @@ export function toNewPrice(d: PriceDraft): NewPrice {
     audioInputPerMillionUsd: d.audioIn.trim() ? parse(d.audioIn) : 0,
     audioOutputPerMillionUsd: d.audioOut.trim() ? parse(d.audioOut) : 0,
     perImageUsd: d.image.trim() ? parse(d.image) : 0,
+    perPageUsd: d.page.trim() ? parse(d.page) : 0,
+    perMegapixelUsd: d.megapixel.trim() ? parse(d.megapixel) : 0,
     cacheWriteInputPerMillionUsd: d.cacheWrite.trim() ? parse(d.cacheWrite) : null,
     effectiveFrom: d.from ? new Date(d.from).toISOString() : null,
   }

@@ -37,6 +37,22 @@ describe('priceDraft per-image price', () => {
     expect(formatAudioPrice(0.0010002)).toBe('0,0010002 per min')
   })
 
+  it('sends the per-page price, and counts it as a filled-in draft', () => {
+    expect(toNewPrice({ ...base, page: '0,10' }).perPageUsd).toBe(0.1)
+    expect(toNewPrice(base).perPageUsd).toBe(0)
+    expect(isPriceDraftEmpty({ ...emptyPriceDraft(), page: '0.10' })).toBe(false)
+    expect(validatePrice({ ...base, page: '-1' }).page).toBeTruthy()
+    expect(validatePrice({ ...base, page: '' }).page).toBeUndefined()
+  })
+
+  it('sends the per-megapixel price, and counts it as a filled-in draft', () => {
+    expect(toNewPrice({ ...base, megapixel: '0,04' }).perMegapixelUsd).toBe(0.04)
+    expect(toNewPrice(base).perMegapixelUsd).toBe(0)
+    expect(isPriceDraftEmpty({ ...emptyPriceDraft(), megapixel: '0.04' })).toBe(false)
+    expect(validatePrice({ ...base, megapixel: '-1' }).megapixel).toBeTruthy()
+    expect(validatePrice({ ...base, megapixel: '' }).megapixel).toBeUndefined()
+  })
+
   it('refuses a negative or non-numeric per-picture price but accepts an empty one', () => {
     expect(validatePrice(base)).toEqual({})
     expect(validatePrice({ ...base, image: '-1' }).image).toBeTruthy()

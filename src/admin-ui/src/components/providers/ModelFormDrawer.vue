@@ -88,6 +88,8 @@ const priceColumns: Column[] = [
   { key: 'audio', label: 'Audio duration', align: 'right' },
   { key: 'audioTokens', label: 'Audio tokens in / out', align: 'right' },
   { key: 'image', label: 'Image', align: 'right' },
+  { key: 'page', label: 'Document page', align: 'right' },
+  { key: 'megapixel', label: 'Image megapixel', align: 'right' },
   { key: 'source', label: 'Source' },
 ]
 
@@ -344,7 +346,7 @@ async function priceAdded(): Promise<void> {
       <p v-else-if="model.priceMode === 'Unlisted'" class="m-0 text-small text-fg-2">
         Not in the provider's price list, so you set the price. If the model is added to the list, its list price takes over.
       </p>
-      <p class="text-small text-fg-3">USD per 1M tokens; audio duration in USD per second, minute or hour; images in USD per picture. A dash means cache writes are billed at the input price, audio tokens as text tokens, or images per token.</p>
+      <p class="text-small text-fg-3">USD per 1M tokens; audio duration in USD per second, minute or hour; images in USD per picture or megapixel; document conversion in USD per page. A dash means cache writes are billed at the input price, audio tokens as text tokens, images per token, or no page/megapixel price.</p>
       <AsyncState :loading="pricesLoading" :error="pricesError" :empty="prices.length === 0" empty-text="No price yet. Usage of this model is not costed." @retry="loadPrices">
         <DataTable :columns="priceColumns" :rows="prices" :row-key="(p) => p.effectiveFrom" caption="Price history">
           <template #cell-from="{ row }">{{ formatDateTime(row.effectiveFrom) }}</template>
@@ -354,6 +356,8 @@ async function priceAdded(): Promise<void> {
           <template #cell-output="{ row }">{{ formatUsd(row.outputPerMillionUsd) }}</template>
           <template #cell-audio="{ row }">{{ row.audioPerMinuteUsd ? formatAudioPrice(row.audioPerMinuteUsd) : '—' }}</template>
           <template #cell-image="{ row }">{{ row.perImageUsd ? formatUsd(row.perImageUsd) : '—' }}</template>
+          <template #cell-page="{ row }">{{ row.perPageUsd ? formatUsd(row.perPageUsd) : '—' }}</template>
+          <template #cell-megapixel="{ row }">{{ row.perMegapixelUsd ? formatUsd(row.perMegapixelUsd) : '—' }}</template>
           <template #cell-source="{ row }"><span :class="row.source ? 'font-mono text-small' : ''">{{ row.source ?? 'Admin' }}</span></template>
           <template #cell-audioTokens="{ row }">
             {{ row.audioInputPerMillionUsd ? formatUsd(row.audioInputPerMillionUsd) : '—' }} / {{ row.audioOutputPerMillionUsd ? formatUsd(row.audioOutputPerMillionUsd) : '—' }}

@@ -10,7 +10,7 @@ namespace Fors.AdminApi.Catalog.Pricing;
 /// </summary>
 public sealed record ListPrice(
     decimal Input, decimal Output, decimal? CacheRead = null, decimal? CacheWrite = null, decimal? AudioInput = null, decimal? AudioOutput = null,
-    decimal? AudioPerMinute = null);
+    decimal? AudioPerMinute = null, decimal? PerPage = null, decimal? PerMegapixel = null);
 
 /// <summary>
 /// A model in the models.dev list: <c>provider/model</c>, its price (null when the list has none) and what it says about the
@@ -248,13 +248,16 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
             AudioOutputPerMillionUsd = list.AudioOutput ?? current?.AudioOutputPerMillionUsd ?? 0,
             AudioPerMinuteUsd = list.AudioPerMinute ?? current?.AudioPerMinuteUsd ?? 0,
             PerImageUsd = current?.PerImageUsd ?? 0,
+            PerPageUsd = list.PerPage ?? current?.PerPageUsd ?? 0,
+            PerMegapixelUsd = list.PerMegapixel ?? current?.PerMegapixelUsd ?? 0,
         };
         return current is not null &&
                current.InputPerMillionUsd == next.InputPerMillionUsd && current.OutputPerMillionUsd == next.OutputPerMillionUsd &&
                current.CachedInputPerMillionUsd == next.CachedInputPerMillionUsd &&
                current.CacheWriteInputPerMillionUsd == next.CacheWriteInputPerMillionUsd &&
                current.AudioInputPerMillionUsd == next.AudioInputPerMillionUsd && current.AudioOutputPerMillionUsd == next.AudioOutputPerMillionUsd &&
-               current.AudioPerMinuteUsd == next.AudioPerMinuteUsd
+               current.AudioPerMinuteUsd == next.AudioPerMinuteUsd && current.PerPageUsd == next.PerPageUsd &&
+               current.PerMegapixelUsd == next.PerMegapixelUsd
             ? null
             : next;
     }

@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain;
 
@@ -69,6 +73,36 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public async Task Document_conversion_forwards_the_multipart_form_and_charges_by_page()
+    {
+        var key = await fixture.CreateKeyAsync();
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("docs/document"), "model" },
+            { new StringContent("standard"), "quality" },
+            { new StringContent("md"), "to_formats" },
+            { new StringContent("md"), "to_formats" },
+        };
+        var file = new ByteArrayContent("%PDF-1.7 test"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "files", "rapport.pdf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents/convert") { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Secret);
+
+        using var response = await fixture.Client.SendAsync(request, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!;
+        body["document"]!["md_content"]!.GetValue<string>().ShouldBe("# Rapport");
+        body["usage"]!["pages"]!.GetValue<int>().ShouldBe(12);
+
+        var usage = await fixture.UsageAsync(response);
+        usage.Endpoint.ShouldBe(GatewayEndpoint.DocumentConversion);
+        usage.Pages.ShouldBe(12);
+        usage.CostUsd.ShouldBe(0.012m); // 12 pages at $0.001
+    }
+
+    [Fact]
     public async Task Speech_is_passed_through_as_audio_and_charged_by_its_reported_duration()
     {
         var marker = "SPEECH-" + Guid.NewGuid().ToString("N");
@@ -96,6 +130,58 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public async Task Image_generation_is_charged_by_requested_megapixels()
+    {
+        var sent = new JsonObject
+        {
+            ["model"] = "imgmp/image",
+            ["prompt"] = "En röd stuga",
+            ["size"] = "1024x1024",
+            ["n"] = 2,
+        };
+        using var response = await fixture.SendRawAsync(await fixture.CreateKeyAsync(), "/v1/images/generations", sent.ToJsonString());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var usage = await fixture.UsageAsync(response);
+        usage.Endpoint.ShouldBe(GatewayEndpoint.ImageGenerations);
+        usage.Megapixels.ShouldBe(2.097152m); // two 1024×1024 pictures
+        usage.CostUsd.ShouldBe(0.083886m); // 2.097152 MP at $0.04 per megapixel, stored to six decimals
+    }
+
+    [Fact]
+    public async Task Gdm_realtime_transcription_is_relayed_and_billed_by_the_reported_audio_seconds()
+    {
+        var key = await fixture.CreateKeyAsync();
+        var alias = await fixture.CreateRouteAsync("gdm/live");
+        using var socket = await fixture.ConnectRealtimeAsync(key, alias, "/v1/realtime/gdm");
+
+        (await ReceiveAsync(socket))["type"]!.GetValue<string>().ShouldBe("session.created");
+        await SendAsync(socket, new JsonObject { ["type"] = "session.update", ["model"] = "pianissimo-sv-live" });
+        // 32,000 bytes = one second of GDM's 16 kHz mono PCM16.
+        await SendAsync(socket, new JsonObject { ["type"] = "input_audio_buffer.append", ["audio"] = Convert.ToBase64String(new byte[32_000]) });
+        await SendAsync(socket, new JsonObject { ["type"] = "input_audio_buffer.commit", ["final"] = true });
+
+        var delta = await ReceiveAsync(socket);
+        delta["type"]!.GetValue<string>().ShouldBe("transcription.delta");
+        delta["delta"]!.GetValue<string>().ShouldBe("Hej från Umeå");
+        var done = await ReceiveAsync(socket);
+        done["type"]!.GetValue<string>().ShouldBe("transcription.done");
+        done["audio_seconds"]!.GetValue<decimal>().ShouldBe(1m);
+        (await ReceiveCloseAsync(socket)).ShouldBe(WebSocketCloseStatus.NormalClosure);
+
+        var upstream = fixture.Realtime.Last("gdm");
+        upstream.Path.ShouldBe("/gdm/v1/realtime");
+        upstream.Query.ShouldBe("?model=gdm-live");
+        upstream.Authorization.ShouldBe("Bearer " + fixture.ProviderSecret);
+        upstream.Received.ShouldContain(e => e["type"]!.GetValue<string>() == "session.update" && e["model"]!.GetValue<string>() == "gdm-live");
+
+        var usage = await fixture.UsageForKeyAsync(key.Id);
+        usage.Endpoint.ShouldBe(GatewayEndpoint.RealtimeGdm);
+        usage.AudioSeconds.ShouldBe(1m);
+        usage.CostUsd.ShouldBe(0.0001m); // 1 s at $0.006 per minute
+    }
+
+    [Fact]
     public async Task Task_kinds_do_not_mix_with_chat_or_each_other()
     {
         var key = await fixture.CreateKeyAsync();
@@ -109,6 +195,47 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
             new JsonObject { ["model"] = "eu/decision", ["messages"] = new JsonArray() }.ToJsonString()))
         {
             chat.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+    }
+
+    private static Task SendAsync(WebSocket socket, JsonObject evt) =>
+        socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(evt), WebSocketMessageType.Text, true, Ct);
+
+    private static async Task<JsonObject> ReceiveAsync(WebSocket socket)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        var buffer = new byte[64 * 1024];
+        var length = 0;
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), cts.Token);
+            length += result.Count;
+        }
+        while (!result.EndOfMessage);
+
+        result.MessageType.ShouldBe(WebSocketMessageType.Text);
+        return (JsonObject)JsonNode.Parse(Encoding.UTF8.GetString(buffer, 0, length))!;
+    }
+
+    private static async Task<WebSocketCloseStatus?> ReceiveCloseAsync(WebSocket socket)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            var result = await socket.ReceiveAsync(buffer, cts.Token);
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                if (socket.State == WebSocketState.CloseReceived)
+                {
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cts.Token);
+                }
+
+                return result.CloseStatus;
+            }
         }
     }
 }

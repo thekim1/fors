@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **GDM AI provider: document conversion, live transcription and exact image pricing.** `/v1/documents/convert`
+  takes GDM's multipart `files` form and bills `usage.pages` × `perPageUsd`; `Gateway:DocumentPageEstimate` (default
+  100) is the pre-answer reservation. `pages` and `megapixels` are new usage/monthly-total columns and Data API fields,
+  with migrations `GdmDocumentConversion` and `GdmImageMegapixels`; `fors_retention_step` is replaced in both. GDM
+  live transcription uses its vLLM protocol at `wss://<gateway>/v1/realtime/gdm` (16 kHz PCM,
+  `transcription.done` with `audio_seconds`); the OpenAI Realtime endpoints are unchanged. GDM FLUX images are billed
+  by `size × n` megapixels × `perMegapixelUsd`; the public per-megapixel and per-page prices are converted from SEK
+  with `Admin:GdmSekPerUsd`. Discovery also offers GDM's twentieth billing model `docling-advanced` (not in
+  `/models`) with upstream model `docling`, so a routing rule can price `quality=advanced` pages separately.
+  `GdmCatalogService` health (last read/error) is shown in Settings. The proxy examples allow 100 MB bodies for
+  document conversion. **Rolling update: no** for adding these providers/models: older
+  instances do not know the new provider type, model kinds, capabilities or usage columns; upgrade every instance
+  before adding them.
 - **GDM AI provider, first phase.** A `Gdm` provider type (`https://ai.gdm.se/api/v1`, Bearer) serves chat, embeddings,
   images, reranking, recorded speech to text, text to speech (`/v1/audio/speech`), SystemOne decisions
   (`/v1/systemone`) and forecasts (`/v1/forecast`). GDM's authenticated model list has only ids, so discovery reads

@@ -30,6 +30,7 @@ public static class GatewayRoutes
         [GatewayEndpoint.DocumentConversion] = "Document conversion to structured text (multipart/form-data with the 'files' field)",
         [GatewayEndpoint.SystemOne] = "Structured decisions (GDM SystemOne-compatible, JSON)",
         [GatewayEndpoint.Forecast] = "Time-series forecasts (GDM-compatible, JSON)",
+        [GatewayEndpoint.RealtimeGdm] = "Live transcription over WebSocket (GDM vLLM-compatible)",
         [GatewayEndpoint.Context] = "What the key is and may use: its integration, assigned keys, teams and departments (docs/integrations.md)",
     };
 

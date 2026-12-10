@@ -21,14 +21,15 @@ public static class ProviderTypes
         ProviderCapabilities.ChatCompletions | ProviderCapabilities.Streaming | ProviderCapabilities.Embeddings;
 
     /// <summary>
-    /// GDM AI: chat, embeddings, images, reranking, recorded speech to text, text to speech, SystemOne decisions and
-    /// forecasts. GDM's live transcription speaks vLLM's realtime protocol, so it is not the OpenAI Realtime
-    /// capability; document conversion is not wired up yet.
+    /// GDM AI: chat, embeddings, images, reranking, recorded speech to text, text to speech, document conversion,
+    /// SystemOne decisions and forecasts. GDM's live transcription speaks vLLM's realtime protocol, so it is not the
+    /// OpenAI Realtime capability.
     /// </summary>
     public const ProviderCapabilities GdmApi =
         ProviderCapabilities.ChatCompletions | ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming |
         ProviderCapabilities.AudioTranscriptions | ProviderCapabilities.Images | ProviderCapabilities.Rerank |
-        ProviderCapabilities.AudioSpeech | ProviderCapabilities.Decision | ProviderCapabilities.Forecast;
+        ProviderCapabilities.AudioSpeech | ProviderCapabilities.DocumentConversion | ProviderCapabilities.Decision |
+        ProviderCapabilities.Forecast | ProviderCapabilities.VllmRealtime;
 
     /// <summary>The type's capabilities, or null for an OpenAI-compatible server (the admin chooses).</summary>
     public static ProviderCapabilities? Fixed(ProviderType type) => type switch

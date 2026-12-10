@@ -54,4 +54,7 @@ public enum GatewayEndpoint
 
     /// <summary><c>POST /v1/forecast</c>: time-series forecasts.</summary>
     Forecast = 17,
+
+    /// <summary><c>GET /v1/realtime/gdm</c> (WebSocket): GDM's vLLM-style live transcription.</summary>
+    RealtimeGdm = 18,
 }

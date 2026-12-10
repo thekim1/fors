@@ -178,7 +178,7 @@ public static class RequestPolicies
     }
 
     /// <summary>The fields the budget estimate reads that <see cref="Apply"/> may change: output tokens and pictures.</summary>
-    private static readonly string[] EstimatedFields = ["max_tokens", "max_completion_tokens", "max_output_tokens", "n", "predictionLength"];
+    private static readonly string[] EstimatedFields = ["max_tokens", "max_completion_tokens", "max_output_tokens", "n", "size", "predictionLength"];
 
     /// <summary>
     /// What <see cref="Apply"/> will do to the budget estimate, without changing <paramref name="body"/>: the characters

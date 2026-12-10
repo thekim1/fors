@@ -125,6 +125,8 @@ public static class GatewayEndpoints
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.Decision) { IgnoresContextWindow = true },
         new(GatewayEndpoint.Forecast, "forecast", "/v1/forecast", "forecast", ProviderCapabilities.Forecast,
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: true, ModelKind.Forecast) { IgnoresContextWindow = true },
+        new(GatewayEndpoint.RealtimeGdm, "realtime_gdm", "/v1/realtime/gdm", "realtime", ProviderCapabilities.VllmRealtime,
+            IsAudio: false, IsRealtime: true, SupportsStreaming: false, HasOutputTokens: true, ModelKind.Realtime),
         new(GatewayEndpoint.Context, "context", "/v1/fors/context", null, ProviderCapabilities.None,
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false) { LegacyClientPath = "/v1/ume/context" },
     ]);

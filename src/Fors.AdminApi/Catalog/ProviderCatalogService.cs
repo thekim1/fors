@@ -242,6 +242,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         OutputPerMillionUsd = input.OutputPerMillionUsd, AudioPerMinuteUsd = input.AudioPerMinuteUsd,
         AudioInputPerMillionUsd = input.AudioInputPerMillionUsd, AudioOutputPerMillionUsd = input.AudioOutputPerMillionUsd,
         PerImageUsd = input.PerImageUsd, CacheWriteInputPerMillionUsd = input.CacheWriteInputPerMillionUsd,
+        PerPageUsd = input.PerPageUsd, PerMegapixelUsd = input.PerMegapixelUsd,
         EffectiveFrom = (input.EffectiveFrom ?? ctx.Now).ToUniversalTime(),
     };
 

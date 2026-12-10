@@ -106,7 +106,7 @@ From [`nginx.conf.example`](../deploy/proxy/nginx.conf.example) and the runbook'
 | `X-Forwarded-For` | Append the client address; list the proxy under *Settings > Trusted proxies* | Append |
 | WebSocket | Pass `Upgrade` and `Connection` (live audio, `/v1/realtime`) | Not needed |
 | Buffering | Response buffering off (streamed tokens), request buffering off (no recordings in proxy temp files) | Default |
-| Body size | `client_max_body_size 52m` in the example covers image edits (50 MB, `Gateway:MaxImageRequestBodyBytes`) and audio uploads (26 MB, `Gateway:MaxAudioRequestBodyBytes`). Raise it with either ([runbook](runbook.md#reverse-proxy-and-pki)) | Default |
+| Body size | `client_max_body_size 100m` in the example covers document conversion (100 MB, `Gateway:MaxDocumentRequestBodyBytes`), image edits (50 MB, `Gateway:MaxImageRequestBodyBytes`) and audio uploads (26 MB, `Gateway:MaxAudioRequestBodyBytes`). Raise it with any of them ([runbook](runbook.md#reverse-proxy-and-pki)) | Default |
 | Timeouts | `proxy_read_timeout` and `proxy_send_timeout` 600 s (long generations; the gateway pings live sessions every 30 s); `proxy_connect_timeout` 5 s | `proxy_connect_timeout` 5 s |
 | Retry | `proxy_next_upstream error timeout non_idempotent`, within 10 s, 2 tries (rolling updates) | Same |
 | Host names | Distinct host names per service: the proxy routes by name | |

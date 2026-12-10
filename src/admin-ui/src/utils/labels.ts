@@ -256,7 +256,7 @@ export const TYPE_CAPABILITIES: Record<import('@/api/types').ProviderType, impor
   Ollama: ['ChatCompletions', 'Streaming', 'Embeddings'],
   OllamaCloud: ['ChatCompletions', 'Streaming'],
   OpenAICompatible: null,
-  Gdm: ['ChatCompletions', 'Streaming', 'Embeddings', 'AudioTranscriptions', 'Images', 'Rerank', 'AudioSpeech', 'Decision', 'Forecast'],
+  Gdm: ['ChatCompletions', 'Streaming', 'Embeddings', 'AudioTranscriptions', 'Images', 'Rerank', 'AudioSpeech', 'DocumentConversion', 'Decision', 'Forecast', 'VllmRealtime'],
 }
 
 export const AUTH_MODE_LABEL: Record<import('@/api/types').ProviderAuthMode, string> = {
@@ -286,6 +286,7 @@ export const CAPABILITY_LABEL: Record<ProviderCapability, string> = {
   DocumentConversion: 'Document conversion',
   Decision: 'Decisions (SystemOne)',
   Forecast: 'Forecast',
+  VllmRealtime: 'Live transcription (vLLM)',
 }
 
 /** The website's guides the admin UI links to (site/content.mjs: /docs/<slug>/). */
@@ -310,6 +311,7 @@ export const CAPABILITY_SHORT: Record<ProviderCapability, string> = {
   DocumentConversion: 'Documents',
   Decision: 'Decisions',
   Forecast: 'Forecast',
+  VllmRealtime: 'Live transcription',
 }
 
 export const OUTCOME_LABEL: Record<RequestOutcome, { label: string; tone: Tone }> = {
@@ -509,4 +511,5 @@ export const ENDPOINT_LABEL: Record<GatewayEndpointName, string> = {
   DocumentConversion: 'Document conversion',
   SystemOne: 'Decisions (SystemOne)',
   Forecast: 'Forecast',
+  RealtimeGdm: 'Live transcription (GDM)',
 }

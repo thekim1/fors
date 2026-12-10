@@ -76,7 +76,7 @@ public sealed class GatewayRequestHandler(
         state.MaxResidency = ceiling;
 
         // 2. Parse body (strict JSON object with a model name; the audio endpoints take a multipart upload instead).
-        var (body, bodyLength, audio, images) = await ReadBodyAsync(http, state, info, ct);
+        var (body, bodyLength, audio, images, documents) = await ReadBodyAsync(http, state, info, ct);
         if (body is null)
         {
             return;
@@ -85,6 +85,7 @@ public sealed class GatewayRequestHandler(
         // The upload stays in memory until the last attempt is done; disposing returns the pooled buffer.
         using var audioLifetime = audio;
         using var imagesLifetime = images;
+        using var documentsLifetime = documents;
 
         if (body["model"] is not JsonValue modelValue || !modelValue.TryGetValue<string>(out var model) || string.IsNullOrWhiteSpace(model))
         {
@@ -104,6 +105,7 @@ public sealed class GatewayRequestHandler(
         //     Large bodies are inspected regardless, so inline images do not count as text in the token estimate.
         var attachments = audio is not null ? new AttachmentScan(AttachmentKinds.Audio, 0, 0)
             : images is not null ? new AttachmentScan(AttachmentKinds.Image, images.ImageCount, 0)
+            : documents is not null ? new AttachmentScan(AttachmentKinds.Document, 0, 0)
             : key.AttachmentPolicy != AttachmentPolicy.Allowed || bodyLength >= AttachmentInspectBytes ? AttachmentScanner.Inspect(body)
             : default;
         if (AttachmentScanner.Disallowed(key.AttachmentPolicy, attachments.Kinds) is var refused and not AttachmentKinds.None)
@@ -139,6 +141,17 @@ public sealed class GatewayRequestHandler(
         {
             // Used if the client leaves before the provider's duration is known; the answer's header replaces it.
             state.EstimatedAudioSeconds = CostCalculator.EstimateSpeech((int)Math.Min(int.MaxValue, bodyLength)).AudioSeconds;
+        }
+
+        if (info.IsDocumentUpload)
+        {
+            // GDM knows the page count only after conversion; the admin sets the reservation estimate.
+            state.EstimatedPages = options.CurrentValue.DocumentPageEstimate;
+        }
+
+        if (info.IsImage)
+        {
+            state.EstimatedMegapixels = CostCalculator.ImageMegapixels(body);
         }
 
         // A free endpoint (token counting) counts no tokens, not even estimated ones (rate limit, a cancelled request).
@@ -257,7 +270,7 @@ public sealed class GatewayRequestHandler(
         // 9. Attempt candidates in order. From here on the reservation must be reconciled whatever happens.
         try
         {
-            await AttemptAsync(http, state, snapshot, body, audio, images, selected, ct);
+            await AttemptAsync(http, state, snapshot, body, audio, images, documents, selected, ct);
         }
         catch (Exception ex) when (!state.Accounted)
         {
@@ -288,7 +301,8 @@ public sealed class GatewayRequestHandler(
 
         return info.IsFree ? default
             : audio is not null ? audioEstimate
-            : info.IsImage ? CostCalculator.EstimateImages(inputTokens, RequestRewriter.RequestedImageCount(counts))
+            : info.IsImage ? CostCalculator.EstimateImages(inputTokens, RequestRewriter.RequestedImageCount(counts), CostCalculator.ImageMegapixels(counts))
+            : info.IsDocumentUpload ? CostCalculator.EstimatePages(options.CurrentValue.DocumentPageEstimate)
             : info.IsBinaryResponse ? CostCalculator.EstimateSpeech((int)Math.Min(int.MaxValue, inputTokens * 4))
             : new TokenUsage(inputTokens, 0, maxOutput);
     }
@@ -313,7 +327,7 @@ public sealed class GatewayRequestHandler(
     /// the usage record count every extra attempt.
     /// </summary>
     private async Task AttemptAsync(HttpContext http, RequestState state, CatalogSnapshot snapshot, JsonObject body, AudioUpload? audio,
-        ImageUploads? images, SelectedRoute route, CancellationToken ct)
+        ImageUploads? images, DocumentUploads? documents, SelectedRoute route, CancellationToken ct)
     {
         var candidates = route.Candidates;
         var now = time.GetUtcNow();
@@ -349,12 +363,12 @@ public sealed class GatewayRequestHandler(
             {
                 result = await _adapters.Resolve(provider.Type)
                     .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, audio, images,
-                        options.CurrentValue.PromptCaching), ct);
+                        options.CurrentValue.PromptCaching, documents), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 state.AddUpstreamTime(time.GetTimestamp() - sent);
-                await accounting.AccountAsync(state, deployment, new TokenUsage(state.EstimatedInputTokens, 0, 0, state.EstimatedAudioSeconds), 499, RequestOutcome.ClientCancelled, null, snapshot);
+                await accounting.AccountAsync(state, deployment, new TokenUsage(state.EstimatedInputTokens, 0, 0, state.EstimatedAudioSeconds, Pages: state.EstimatedPages, Megapixels: state.EstimatedMegapixels), 499, RequestOutcome.ClientCancelled, null, snapshot);
                 return;
             }
 
@@ -556,8 +570,22 @@ public sealed class GatewayRequestHandler(
     /// The request body: a JSON object, or the form fields and files of an audio or image upload. A null body means the
     /// request was refused (the answer has been written and accounted).
     /// </summary>
-    private async Task<(JsonObject? Body, long Length, AudioUpload? Audio, ImageUploads? Images)> ReadBodyAsync(HttpContext http, RequestState state, GatewayEndpointInfo info, CancellationToken ct)
+    private async Task<(JsonObject? Body, long Length, AudioUpload? Audio, ImageUploads? Images, DocumentUploads? Documents)> ReadBodyAsync(
+        HttpContext http, RequestState state, GatewayEndpointInfo info, CancellationToken ct)
     {
+        if (info.IsDocumentUpload)
+        {
+            var form = await DocumentFormReader.ReadAsync(http.Request, AllowBodyOf(http, options.CurrentValue.MaxDocumentRequestBodyBytes), ct);
+            if (form.Error is { } documentError)
+            {
+                await stages.RejectAsync(http, state, documentError, RequestOutcome.Rejected);
+                return default;
+            }
+
+            var fields = form.Fields ?? new JsonObject();
+            return (fields, fields.ToJsonString().Length, null, null, form.Documents);
+        }
+
         if (info.IsAudio)
         {
             var form = await AudioFormReader.ReadAsync(http.Request, AllowBodyOf(http, options.CurrentValue.MaxAudioRequestBodyBytes), ct);
@@ -567,7 +595,7 @@ public sealed class GatewayRequestHandler(
                 return default;
             }
 
-            return (form.Fields ?? new JsonObject(), http.Request.ContentLength ?? form.Audio!.Data.Length, form.Audio, null);
+            return (form.Fields ?? new JsonObject(), http.Request.ContentLength ?? form.Audio!.Data.Length, form.Audio, null, null);
         }
 
         if (info.IsImageUpload)
@@ -581,7 +609,7 @@ public sealed class GatewayRequestHandler(
 
             // The size that counts as text is the form fields', not the pictures' (they are counted per picture).
             var fields = form.Fields ?? new JsonObject();
-            return (fields, fields.ToJsonString().Length, null, form.Images);
+            return (fields, fields.ToJsonString().Length, null, form.Images, null);
         }
 
         if (!http.Request.HasJsonContentType())
@@ -604,7 +632,7 @@ public sealed class GatewayRequestHandler(
             return default;
         }
 
-        return (body, length, null, null);
+        return (body, length, null, null, null);
     }
 
     /// <summary>Raises the server's request body limit to an upload endpoint's own, and returns it.</summary>

@@ -21,7 +21,8 @@ public sealed record ProviderCall(
     bool ClientRequestedStreamUsage,
     AudioUpload? Audio = null,
     ImageUploads? Images = null,
-    PromptCacheMode PromptCaching = PromptCacheMode.Off);
+    PromptCacheMode PromptCaching = PromptCacheMode.Off,
+    DocumentUploads? Documents = null);
 
 /// <summary>
 /// Prompt-cache markers the gateway adds when it translates an OpenAI-format request for Anthropic (a client using
@@ -79,6 +80,31 @@ public sealed class ImageUploads(IReadOnlyList<ImageFile> files, IReadOnlyList<b
 
     /// <summary>The pictures to edit; the optional mask is not one of them.</summary>
     public int ImageCount => Files.Count(f => f.Field != "mask");
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _pooled, null) is { } buffers)
+        {
+            foreach (var buffer in buffers)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+    }
+}
+
+/// <summary>One document of a conversion request: its form field, bytes, name and content type.</summary>
+public sealed record DocumentFile(string Field, ReadOnlyMemory<byte> Data, string FileName, string? ContentType);
+
+/// <summary>
+/// The documents uploaded to <c>/v1/documents/convert</c>, held in memory only (never on disk) for as long as the
+/// request runs, so fallback attempts can send them again. <see cref="Dispose"/> returns the pooled buffers.
+/// </summary>
+public sealed class DocumentUploads(IReadOnlyList<DocumentFile> files, IReadOnlyList<byte[]> pooled) : IDisposable
+{
+    private IReadOnlyList<byte[]>? _pooled = pooled;
+
+    public IReadOnlyList<DocumentFile> Files { get; } = files;
 
     public void Dispose()
     {

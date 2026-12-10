@@ -19,8 +19,8 @@ public static class UsageRecordCopy
     public static IReadOnlyList<string> Columns { get; } =
     [
         "RequestId", "Timestamp", "VirtualKeyId", "TeamId", "DepartmentId", "Endpoint", "RequestedModel", "ProviderAccountId",
-        "ProviderName", "ModelDeploymentId", "UpstreamModel", "InputTokens", "CachedInputTokens", "OutputTokens", "AudioSeconds",
-        "CostUsd", "LatencyMs", "UpstreamMs", "TimeToFirstTokenMs", "ProviderFirstTokenMs", "StatusCode", "Outcome", "FallbackCount", "Streamed",
+        "ProviderName", "ModelDeploymentId", "UpstreamModel", "InputTokens", "CachedInputTokens", "OutputTokens", "AudioSeconds", "Pages",
+        "Megapixels", "CostUsd", "LatencyMs", "UpstreamMs", "TimeToFirstTokenMs", "ProviderFirstTokenMs", "StatusCode", "Outcome", "FallbackCount", "Streamed",
         "PiiActionApplied", "PiiCategories", "ErrorCode", "RoutingRuleId", "RoutingRuleName", "GuardFlags", "ViaKeyId", "RunId", "Step",
     ];
 
@@ -55,6 +55,8 @@ public static class UsageRecordCopy
                 await copy.WriteAsync(r.CachedInputTokens, NpgsqlDbType.Bigint, cancellationToken);
                 await copy.WriteAsync(r.OutputTokens, NpgsqlDbType.Bigint, cancellationToken);
                 await copy.WriteAsync(r.AudioSeconds, NpgsqlDbType.Numeric, cancellationToken);
+                await copy.WriteAsync(r.Pages, NpgsqlDbType.Bigint, cancellationToken);
+                await copy.WriteAsync(r.Megapixels, NpgsqlDbType.Numeric, cancellationToken);
                 await copy.WriteAsync(r.CostUsd, NpgsqlDbType.Numeric, cancellationToken);
                 await copy.WriteAsync(r.LatencyMs, NpgsqlDbType.Integer, cancellationToken);
                 await WriteAsync(copy, r.UpstreamMs, NpgsqlDbType.Integer, cancellationToken);

@@ -48,6 +48,7 @@ public sealed class GdmCatalogTests
             ["bge-reranker-v2-m3"] = ModelKind.Rerank,
             ["clef"] = ModelKind.Decision,
             ["docling"] = ModelKind.DocumentConversion,
+            ["docling-advanced"] = ModelKind.DocumentConversion,
             ["flux2-klein-9b"] = ModelKind.Image,
             ["gemma4-31b-it"] = ModelKind.Chat,
             ["gpt-oss-120b"] = ModelKind.Chat,
@@ -82,8 +83,8 @@ public sealed class GdmCatalogTests
 
         models["gemma"].Price.ShouldBe(new(0.375m, 0.75m));
         models["whisper"].Price!.AudioPerMinute.ShouldBe(0.0031666667m);
-        models["flux"].Price.ShouldBeNull(); // per megapixel is not a token or per-image price
-        models["docling"].Price.ShouldBeNull(); // per page needs its own unit
+        models["flux"].Price!.PerMegapixel.ShouldBe(0.04m);
+        models["docling"].Price!.PerPage.ShouldBe(0.01m);
         GdmPriceConverter.ToDiscoveredPrice(catalog.Find("whisper")!.Price, 10m)!.AudioPerMinuteUsd.ShouldBe(0.0031666667m);
     }
 
@@ -104,6 +105,28 @@ public sealed class GdmCatalogTests
         listed.SourceLabel.ShouldBe("GDM public list: gdm/whisper");
         ModelList.Changed(null, listed.Price!)!.AudioPerMinuteUsd.ShouldBe(0.0081666667m);
         list.Find(provider, "gemma")!.Price.ShouldBe(new ListPrice(0.375m, 0.75m));
+    }
+
+    [Fact]
+    public void Advanced_document_model_keeps_a_price_of_its_own_despite_the_upstream_docling_model()
+    {
+        var catalog = new GdmCatalog(
+        [
+            new("docling", ["document"], null, null, null, null, new(null, null, null, null, 0.1m)),
+        ]);
+        var list = ModelList.Empty.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, 10m));
+        var provider = new ProviderAccount { Name = "gdm", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm, AutoUpdatePrices = true };
+        var advanced = new ModelDeployment
+        {
+            Name = "docling-advanced",
+            UpstreamModel = "docling",
+            BaseModel = "docling-advanced",
+            Kind = ModelKind.DocumentConversion,
+            ProviderAccount = provider,
+        };
+
+        list.Mode(advanced, updatesOn: true).ShouldBe(PriceMode.Unlisted);
+        list.Find(provider, advanced.ModelName).ShouldBeNull();
     }
 
     [Fact]
@@ -161,12 +184,20 @@ public sealed class GdmCatalogTests
             Type = ProviderType.Gdm,
             AuthMode = ProviderAuthMode.Bearer,
             EncryptedCredential = Protector.Protect("secret"),
+            Deployments = [new ModelDeployment { Name = "docling", UpstreamModel = "docling", Kind = ModelKind.DocumentConversion }],
         };
 
         var models = (await ModelDiscovery.DiscoverAsync(provider, http, Protector, true, Ct,
             gdmCatalog: _ => Task.FromResult(catalog), gdmSekPerUsd: 10m)).ToDictionary(m => m.Id);
 
-        models.Count.ShouldBe(8);
+        models.Count.ShouldBe(9); // GDM bills quality=advanced as docling-advanced, although it is not in /models.
+        models[GdmModelKinds.AdvancedDocument].Kind.ShouldBe(ModelKind.DocumentConversion);
+        models[GdmModelKinds.AdvancedDocument].UpstreamModel.ShouldBe("docling");
+        models[GdmModelKinds.AdvancedDocument].BaseModel.ShouldBe(GdmModelKinds.AdvancedDocument);
+        models[GdmModelKinds.AdvancedDocument].Price.ShouldBeNull();
+        models[GdmModelKinds.AdvancedDocument].PriceSource!.ShouldContain("enter its per-page price");
+        models[GdmModelKinds.AdvancedDocument].AlreadyAdded.ShouldBeFalse(); // shares upstream "docling", different billing model
+        models["docling"].AlreadyAdded.ShouldBeTrue();
         models["gemma4-31b-it"].Kind.ShouldBe(ModelKind.Chat);
         models["gemma4-31b-it"].ContextWindow.ShouldBe(262144);
         models["gemma4-31b-it"].Price.ShouldBe(new DiscoveredPrice(0.375m, 0.375m, 0.75m));

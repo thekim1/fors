@@ -130,7 +130,7 @@ internal static class ProviderJson
     /// number of pictures in <c>data</c>, counted without materialising them (each may be megabytes of base64).
     /// Throws <see cref="JsonException"/> for invalid JSON.
     /// </summary>
-    public static TokenUsage ReadImageUsage(ReadOnlySpan<byte> json)
+    public static TokenUsage ReadImageUsage(ReadOnlySpan<byte> json, JsonObject? request = null)
     {
         var reader = new Utf8JsonReader(json);
         TokenUsage usage = default;
@@ -174,7 +174,7 @@ internal static class ProviderJson
         {
         }
 
-        return usage with { Images = images };
+        return usage with { Images = images, Megapixels = request is null ? 0 : CostCalculator.ImageMegapixels(request) };
     }
 
     /// <summary>

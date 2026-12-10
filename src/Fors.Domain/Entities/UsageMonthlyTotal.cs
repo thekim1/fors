@@ -26,5 +26,7 @@ public sealed class UsageMonthlyTotal
     public long CachedInputTokens { get; set; }
     public long OutputTokens { get; set; }
     public decimal AudioSeconds { get; set; }
+    public long Pages { get; set; }
+    public decimal Megapixels { get; set; }
     public decimal CostUsd { get; set; }
 }

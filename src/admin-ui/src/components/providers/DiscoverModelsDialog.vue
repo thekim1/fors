@@ -47,8 +47,16 @@ const saving = ref<string | null>(null)
 const savedId = ref<string | null>(null)
 const rowError = ref<{ id: string; error: unknown } | null>(null)
 
+const upstreamName = (m: DiscoveredModel): string => m.upstreamModel ?? m.id
+
 const existing = (m: DiscoveredModel): Model | undefined =>
-  models.items.find((x) => x.providerId === props.provider?.id && x.upstreamModel === m.id)
+  models.items.find(
+    (x) =>
+      x.providerId === props.provider?.id &&
+      x.upstreamModel === upstreamName(m) &&
+      // GDM's docling and docling-advanced share an upstream model; their billing base model/name tells them apart.
+      (props.provider?.type !== 'Gdm' || (x.baseModel ?? null) === (m.baseModel ?? null) || x.name === m.id),
+  )
 
 /** Other providers with a model of the same name: clients then name the provider (provider/model); nothing falls back by itself. */
 const sharedWith = (m: DiscoveredModel): string[] =>
@@ -62,6 +70,8 @@ const priceToDraft = (p: DiscoveredPrice | null | undefined): PriceDraft => ({
   ...(p?.audioInputPerMillionUsd ? { audioIn: String(p.audioInputPerMillionUsd) } : {}),
   ...(p?.audioOutputPerMillionUsd ? { audioOut: String(p.audioOutputPerMillionUsd) } : {}),
   ...(p?.audioPerMinuteUsd ? { audio: String(p.audioPerMinuteUsd), audioUnit: 'minute' as const } : {}),
+  ...(p?.perPageUsd ? { page: String(p.perPageUsd) } : {}),
+  ...(p?.perMegapixelUsd ? { megapixel: String(p.perMegapixelUsd) } : {}),
   ...(p?.cacheWriteInputPerMillionUsd != null ? { cacheWrite: String(p.cacheWriteInputPerMillionUsd) } : {}),
 })
 
@@ -73,6 +83,10 @@ const hasAudioTokens = (m: DiscoveredModel): boolean =>
 const hasAudioDuration = (m: DiscoveredModel): boolean =>
   m.kind === 'Transcription' || m.kind === 'Realtime' || m.kind === 'SpeechTranslation' || m.kind === 'SpeechSynthesis' ||
   !!priceOf(m)?.audioPerMinuteUsd
+
+const hasPagePrice = (m: DiscoveredModel): boolean => m.kind === 'DocumentConversion' || !!priceOf(m)?.perPageUsd
+
+const hasMegapixelPrice = (m: DiscoveredModel): boolean => m.kind === 'Image' || !!priceOf(m)?.perMegapixelUsd
 
 /** A suggested price is shown until the model is added with a price of its own. */
 const suggestedFrom = (m: DiscoveredModel): string | null => (existing(m)?.currentPrice ? null : m.priceSource)
@@ -252,7 +266,7 @@ function setFeature(m: DiscoveredModel, f: string, on: boolean): void {
   const d = draftFor(m)
   d.features = on ? [...d.features, f] : d.features.filter((x) => x !== f)
 }
-function setPrice(m: DiscoveredModel, key: 'input' | 'cached' | 'output' | 'audio' | 'audioIn' | 'audioOut', value: string): void {
+function setPrice(m: DiscoveredModel, key: 'input' | 'cached' | 'output' | 'audio' | 'audioIn' | 'audioOut' | 'page' | 'megapixel', value: string): void {
   draftFor(m).price[key] = value
 }
 const featureChoices = (m: DiscoveredModel): string[] => [...new Set([...MODEL_FEATURES, ...m.features, ...peek(m).features])]
@@ -262,8 +276,8 @@ function resolvePrice(m: DiscoveredModel): ReturnType<typeof toNewPrice> | null 
   const d = drafts.value[m.id]
   if (!d || isPriceDraftEmpty(d.price)) return null
   const price = { ...d.price, from: '' }
-  // Duration-only speech prices have no token prices: store zeroes rather than making the admin fill them.
-  if (price.audio.trim() && !price.input.trim() && !price.output.trim()) {
+  // Duration/page/megapixel-only prices have no token prices: store zeroes rather than making the admin fill them.
+  if ((price.audio.trim() || price.page.trim() || price.megapixel.trim()) && !price.input.trim() && !price.output.trim()) {
     price.input = price.cached = price.output = '0'
   }
   // Many providers charge the same for cached input, so an empty cached price is filled in rather than rejected.
@@ -276,7 +290,7 @@ function resolvePrice(m: DiscoveredModel): ReturnType<typeof toNewPrice> | null 
 const samePrice = (a: ReturnType<typeof toNewPrice>, b: Model['currentPrice']): boolean =>
   !!b && a.inputPerMillionUsd === b.inputPerMillionUsd && a.cachedInputPerMillionUsd === b.cachedInputPerMillionUsd && a.outputPerMillionUsd === b.outputPerMillionUsd &&
   a.audioInputPerMillionUsd === b.audioInputPerMillionUsd && a.audioOutputPerMillionUsd === b.audioOutputPerMillionUsd &&
-  a.audioPerMinuteUsd === b.audioPerMinuteUsd
+  a.audioPerMinuteUsd === b.audioPerMinuteUsd && a.perPageUsd === b.perPageUsd && a.perMegapixelUsd === b.perMegapixelUsd
 
 async function saveExisting(m: DiscoveredModel): Promise<void> {
   const current = existing(m)
@@ -326,14 +340,14 @@ async function addSelected(): Promise<void> {
       await models.create({
         providerId: props.provider.id,
         name: m.id,
-        upstreamModel: m.id,
+        upstreamModel: upstreamName(m),
         kind: m.kind,
         parameterProfile: m.parameterProfile,
         contextWindow: m.contextWindow,
         isEnabled: true,
         features: featuresOf(m),
         ...(m.description ? { description: m.description } : {}),
-        ...(m.baseModel && m.baseModel !== m.id ? { baseModel: m.baseModel } : {}),
+        ...(m.baseModel ? { baseModel: m.baseModel } : {}),
         ...(m.publisher ? { publisher: m.publisher } : {}),
         // Suggested from the deployment type; the admin can change it in the model.
         ...(m.residency ? { residency: m.residency } : {}),
@@ -411,9 +425,12 @@ async function addSelected(): Promise<void> {
                 <span v-if="m.description" class="text-caption text-fg-2">{{ m.description }}</span>
                 <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-3">
                   <span>{{ KIND_LABEL[m.kind] }}</span>
+                  <span v-if="m.upstreamModel && m.upstreamModel !== m.id">Sent as <span class="font-mono">{{ m.upstreamModel }}</span></span>
                   <span v-if="m.contextWindow">{{ formatNumber(m.contextWindow) }} tokens</span>
                   <span v-if="priceOf(m) && (priceOf(m)!.inputPerMillionUsd || priceOf(m)!.outputPerMillionUsd)">{{ formatUsd(priceOf(m)!.inputPerMillionUsd) }} in / {{ formatUsd(priceOf(m)!.outputPerMillionUsd) }} out per 1M</span>
                   <span v-if="priceOf(m)?.audioPerMinuteUsd">{{ formatUsd(priceOf(m)!.audioPerMinuteUsd) }} per audio min</span>
+                  <span v-if="priceOf(m)?.perPageUsd">{{ formatUsd(priceOf(m)!.perPageUsd) }} per page</span>
+                  <span v-if="priceOf(m)?.perMegapixelUsd">{{ formatUsd(priceOf(m)!.perMegapixelUsd) }} per MP</span>
                   <span v-if="!priceOf(m)">No price</span>
                   <span v-if="m.residency && !m.alreadyAdded">{{ RESIDENCY[m.residency].glyph }} {{ RESIDENCY[m.residency].label }} (from the deployment type)</span>
                   <span v-if="suggestedFrom(m)" :title="suggestedFrom(m)!">{{ suggestedFrom(m)!.split(':')[0] }}<span class="sr-only">: {{ suggestedFrom(m) }}</span></span>
@@ -457,6 +474,8 @@ async function addSelected(): Promise<void> {
                     <TextField :model-value="peek(m).price.audioOut" label="Audio output" inputmode="decimal" hint="Empty bills audio as text." :error="priceErrors[m.id]?.audioOut" @update:model-value="setPrice(m, 'audioOut', $event)" />
                   </template>
                   <TextField v-if="hasAudioDuration(m)" :model-value="peek(m).price.audio" label="Audio duration" inputmode="decimal" hint="USD per minute of audio." :error="priceErrors[m.id]?.audio" @update:model-value="setPrice(m, 'audio', $event)" />
+                  <TextField v-if="hasPagePrice(m)" :model-value="peek(m).price.page" label="Document page" inputmode="decimal" hint="USD per converted page." :error="priceErrors[m.id]?.page" @update:model-value="setPrice(m, 'page', $event)" />
+                  <TextField v-if="hasMegapixelPrice(m)" :model-value="peek(m).price.megapixel" label="Image megapixel" inputmode="decimal" hint="USD per megapixel (width × height × count)." :error="priceErrors[m.id]?.megapixel" @update:model-value="setPrice(m, 'megapixel', $event)" />
                 </div>
                 <p v-if="suggestedFrom(m)" class="text-caption text-fg-3">Suggested from {{ suggestedFrom(m) }}.</p>
                 <p v-if="m.alreadyAdded" class="text-caption text-fg-3">A changed price is added as a new price from now. Earlier requests keep their old price.</p>

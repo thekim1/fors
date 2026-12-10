@@ -244,7 +244,8 @@ public sealed partial class RealtimeRequestHandler(
             var transcription = new RoutingConstraints(endpoint, RouteSelector.EffectiveResidencies(key.AllowedResidencies, null, state.MaxResidency), null, key.AllowedProviders);
             var sessionPolicy = policy = new RealtimeEventPolicy(deployment, name => SameProviderTranscription(snapshot, key, account, transcription, name),
                 key.PiiPolicy, account.Residency == DataResidency.OnPrem, key.AllowProviderTools);
-            var sessionMeter = meter = new RealtimeMeter();
+            var vllm = endpoint == GatewayEndpoint.RealtimeGdm;
+            var sessionMeter = meter = new RealtimeMeter(vllm ? 32_000 : RealtimeMeter.DefaultBytesPerSecond);
             var sessionPrice = price = deployment.PriceAt(now);
             var started = time.GetTimestamp();
             var reservedUsd = estimate;
@@ -295,7 +296,7 @@ public sealed partial class RealtimeRequestHandler(
 
             RealtimeEndReason reason;
             metrics.SessionOpened(endpoint);
-            using (var relay = new RealtimeRelay(client, upstream, sessionPolicy, sessionMeter, settings.MaxMessageBytes, logger))
+            using (var relay = new RealtimeRelay(client, upstream, sessionPolicy, sessionMeter, settings.MaxMessageBytes, logger, vllm))
             {
                 try
                 {

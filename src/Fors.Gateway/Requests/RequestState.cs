@@ -33,6 +33,8 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
     public DataResidency? MaxResidency { get; set; }
     public long EstimatedInputTokens { get; set; }
     public decimal EstimatedAudioSeconds { get; set; }
+    public long EstimatedPages { get; set; }
+    public decimal EstimatedMegapixels { get; set; }
     public bool Streamed { get; set; }
     public int Fallbacks { get; set; }
     public PiiPolicy? PiiAction { get; set; }

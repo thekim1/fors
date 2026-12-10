@@ -53,11 +53,15 @@ public sealed class GdmCatalog
 /// <summary>The public GDM model types, and a fallback for the current models when the public catalogue cannot be read.</summary>
 public static class GdmModelKinds
 {
+    /// <summary>GDM's billing name for document conversion with <c>quality=advanced</c>; not in <c>/models</c>.</summary>
+    public const string AdvancedDocument = "docling-advanced";
+
     private static readonly Dictionary<string, ModelKind> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         ["bge-reranker-v2-m3"] = ModelKind.Rerank,
         ["clef"] = ModelKind.Decision,
         ["docling"] = ModelKind.DocumentConversion,
+        [AdvancedDocument] = ModelKind.DocumentConversion,
         ["flux2-klein-9b"] = ModelKind.Image,
         ["gemma4-31b-it"] = ModelKind.Chat,
         ["gpt-oss-120b"] = ModelKind.Chat,

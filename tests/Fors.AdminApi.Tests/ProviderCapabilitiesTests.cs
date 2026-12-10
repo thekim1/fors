@@ -40,7 +40,7 @@ public sealed class ProviderCapabilitiesTests(AdminFixture fixture)
         var created = await AdminFixture.ReadAsync(create, HttpStatusCode.Created);
 
         created["capabilities"]!.AsArray().Select(c => c!.GetValue<string>()).Order()
-            .ShouldBe(["AudioSpeech", "AudioTranscriptions", "ChatCompletions", "Decision", "Embeddings", "Forecast", "Images", "Rerank", "Streaming"]);
+            .ShouldBe(["AudioSpeech", "AudioTranscriptions", "ChatCompletions", "Decision", "DocumentConversion", "Embeddings", "Forecast", "Images", "Rerank", "Streaming", "VllmRealtime"]);
     }
 
     [Fact]
