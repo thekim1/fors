@@ -175,7 +175,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
 
                 if (models.FillsMissingPrice(m, updatesOn: true))
                 {
-                    AddPrice(ctx, now, m, null, ModelList.Changed(null, listed.Price!)!, listed.Key);
+                    AddPrice(ctx, now, m, null, ModelList.Changed(null, listed.Price!)!, listed);
                     updated++;
                     continue;
                 }
@@ -198,7 +198,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
                     continue;
                 }
 
-                AddPrice(ctx, now, m, current, next, listed.Key);
+                AddPrice(ctx, now, m, current, next, listed);
                 updated++;
             }
 
@@ -207,11 +207,11 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
             return new RunResult(followed, updated, enriched);
         });
 
-    private static void AddPrice(AdminContext ctx, DateTimeOffset now, ModelDeployment m, ModelPrice? current, ModelPrice next, string key)
+    private static void AddPrice(AdminContext ctx, DateTimeOffset now, ModelDeployment m, ModelPrice? current, ModelPrice next, ListModel listed)
     {
         next.ModelDeploymentId = m.Id;
         next.EffectiveFrom = now;
-        next.Source = $"models.dev {key}";
+        next.Source = listed.SourceLabel;
         ctx.Db.ModelPrices.Add(next);
         Audit(ctx, now, AuditActions.Price, m.Id, current is null ? null : PriceDto.Of(current), PriceDto.Of(next));
     }

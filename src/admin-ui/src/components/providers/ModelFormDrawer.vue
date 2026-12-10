@@ -120,11 +120,11 @@ const requestAddressHint = computed(() => {
 const missingAddress = computed(() => !!props.model && foundryRerank.value && props.model.kind === 'Rerank' && !props.model.rerankBaseUrl)
 
 const autoUpdateDescription = computed(() => {
-  if (provider.value && !provider.value.priceList) return 'This provider has no models.dev price list, so you set the price.'
+  if (provider.value && !provider.value.priceList) return 'This provider has no price list, so you set the price.'
   if (azure.value && provider.value?.autoUpdatePrices)
     return 'Azure prices depend on region and deployment type, so you set the price (discovery suggests Azure’s list price). models.dev fills it only while the model has none; Claude follows the models.dev price.'
   if (provider.value && !provider.value.autoUpdatePrices) return 'Turned off for the whole provider, so you set the price. Turn it on in the provider to use this.'
-  return 'Updated daily from the models.dev list price when the model is listed. Turn off to set your own price, for example an agreed discount.'
+  return 'Updated daily from the provider’s list price when the model is listed. Turn off to set your own price, for example an agreed discount.'
 })
 /** Why Add price is off: the model follows the list, as last saved. */
 const followsList = computed(() => props.model?.priceMode === 'List')
@@ -300,7 +300,7 @@ async function priceAdded(): Promise<void> {
         <InlineError v-if="missingAddress" message="This reranker has no request address, so it is not routed. Enter its publisher or a request address." />
       </template>
       <SelectField id="model-profile" v-model="parameterProfile" label="Parameter profile" :options="profileOptions" :error="errors.parameterProfile" />
-      <TextAreaField id="model-description" v-model="description" label="Description" :rows="2" hint="Optional. Shown in the catalogue. Filled from models.dev when empty." />
+      <TextAreaField id="model-description" v-model="description" label="Description" :rows="2" hint="Optional. Shown in the catalogue. Filled from the provider's list when empty." />
       <div class="grid grid-cols-2 gap-4 max-md:grid-cols-1">
         <TextField id="model-context" v-model="contextWindow" short label="Context window (tokens)" type="number" min="1" inputmode="numeric" hint="Optional." :error="errors.contextWindow" />
         <TextField
@@ -323,7 +323,7 @@ async function priceAdded(): Promise<void> {
       <CheckField v-model="isEnabled" label="Enabled" description="Turn off to stop routing to this model." />
       <CheckField
         v-model="autoUpdatePrice"
-        label="Price from models.dev"
+        label="Price from the provider's list"
         :description="autoUpdateDescription"
         :disabled="!!provider && (!provider.priceList || !provider.autoUpdatePrices)"
       />
@@ -338,11 +338,11 @@ async function priceAdded(): Promise<void> {
         <UiButton size="sm" icon="add" :disabled="followsList" @click="addPrice = true">Add price</UiButton>
       </div>
       <p v-if="followsList" class="m-0 text-small text-fg-2">
-        The price follows models.dev (<span class="font-mono">{{ model.priceListKey }}</span>) and is updated daily. To set your own, turn off
-        <em>Price from models.dev</em> and save.
+        The price follows the provider's list (<span class="font-mono">{{ model.priceListKey }}</span>) and is updated daily. To set your own, turn off
+        <em>Price from the provider's list</em> and save.
       </p>
       <p v-else-if="model.priceMode === 'Unlisted'" class="m-0 text-small text-fg-2">
-        Not in models.dev, so you set the price. If the model is added to the list, its list price takes over.
+        Not in the provider's price list, so you set the price. If the model is added to the list, its list price takes over.
       </p>
       <p class="text-small text-fg-3">USD per 1M tokens; audio duration in USD per second, minute or hour; images in USD per picture. A dash means cache writes are billed at the input price, audio tokens as text tokens, or images per token.</p>
       <AsyncState :loading="pricesLoading" :error="pricesError" :empty="prices.length === 0" empty-text="No price yet. Usage of this model is not costed." @retry="loadPrices">

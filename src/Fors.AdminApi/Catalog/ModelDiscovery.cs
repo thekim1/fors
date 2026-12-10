@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.Domain;
 using Fors.Domain.Entities;
@@ -13,7 +14,7 @@ namespace Fors.AdminApi.Catalog;
 public sealed record DiscoveredPrice(
     decimal InputPerMillionUsd, decimal CachedInputPerMillionUsd, decimal OutputPerMillionUsd,
     decimal AudioInputPerMillionUsd = 0, decimal AudioOutputPerMillionUsd = 0, decimal PerImageUsd = 0,
-    decimal? CacheWriteInputPerMillionUsd = null);
+    decimal? CacheWriteInputPerMillionUsd = null, decimal AudioPerMinuteUsd = 0);
 
 public sealed record DiscoveredModel(
     string Id,
@@ -79,7 +80,9 @@ public static partial class ModelDiscovery
     public static async Task<DiscoveredModel[]> DiscoverAsync(
         ProviderAccount provider, HttpClient http, CredentialProtector protector, bool requireHttps, CancellationToken ct,
         Func<CancellationToken, Task<IReadOnlyList<AzurePriceMeter>>>? azurePrices = null,
-        Func<CancellationToken, Task<ModelList>>? modelList = null)
+        Func<CancellationToken, Task<ModelList>>? modelList = null,
+        Func<CancellationToken, Task<GdmCatalog>>? gdmCatalog = null,
+        decimal? gdmSekPerUsd = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(http);
@@ -90,6 +93,7 @@ public static partial class ModelDiscovery
         }
 
         var anthropic = provider.Type == ProviderType.Anthropic;
+        var gdm = provider.Type == ProviderType.Gdm;
         var ollama = provider.Type is ProviderType.Ollama or ProviderType.OllamaCloud;
         // Foundry's /openai/v1/models lists every model the resource could deploy; the project API lists the deployments.
         // Claude on Foundry is an Anthropic provider (…services.ai.azure.com/anthropic/v1) listed from the same project API.
@@ -179,12 +183,29 @@ public static partial class ModelDiscovery
         var existing = provider.Deployments.Select(d => d.UpstreamModel).ToHashSet(StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<AzurePriceMeter> meters = foundry && azurePrices is not null ? await azurePrices(ct) : [];
         var list = modelList is not null && ModelList.ProviderId(provider) is not null ? await modelList(ct) : ModelList.Empty;
+        // GDM's authenticated list has ids only; its public catalogue supplies the type, context and list price. A
+        // failure there must not stop discovery: the known-id map still classifies the models GDM ships today.
+        GdmCatalog? gdmModels = null;
+        if (gdm && gdmCatalog is not null)
+        {
+            try
+            {
+                gdmModels = await gdmCatalog(ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                gdmModels = GdmCatalog.Empty;
+            }
+        }
+
         return [.. items.OfType<JsonObject>()
             .Where(item => !foundry || !anthropic || IsAnthropic(item))
-            .Select(item => foundry ? MapDeployment(item, existing, meters, provider.Residency) : Map(item, existing))
+            .Select(item => gdm ? MapGdm(item, existing, gdmModels, gdmSekPerUsd)
+                : foundry ? MapDeployment(item, existing, meters, provider.Residency)
+                : Map(item, existing))
             .OfType<DiscoveredModel>()
             .Select(m => list.Find(provider, m.BaseModel ?? m.Id) is { } found ? Enrich(m, found) : m)
-            .Where(m => !UnsupportedModel().IsMatch(m.Id) || m.Kind is ModelKind.Transcription or ModelKind.Realtime or ModelKind.SpeechTranslation)
+            .Where(m => m.Kind != ModelKind.Chat || !UnsupportedModel().IsMatch(m.Id))
             .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)];
     }
 
@@ -403,6 +424,35 @@ public static partial class ModelDiscovery
             existing.Contains(id));
     }
 
+    /// <summary>
+    /// A GDM model. The authenticated list gives only the id; the public catalogue gives the type and context. A public
+    /// price is used only when an administrator configured the SEK/USD rate, and only in a unit Fors models.
+    /// </summary>
+    private static DiscoveredModel? MapGdm(JsonObject item, HashSet<string> existing, GdmCatalog? catalog, decimal? sekPerUsd)
+    {
+        if (Map(item, existing) is not { } mapped)
+        {
+            return null;
+        }
+
+        var listed = catalog?.Find(mapped.Id);
+        var price = listed is not null && sekPerUsd is { } rate ? GdmPriceConverter.ToDiscoveredPrice(listed.Price, rate) : null;
+        var priceSource = listed is null ? null
+            : sekPerUsd is null ? "GDM public list price is in SEK; set Admin:GdmSekPerUsd to use it"
+            : price is null ? "GDM public price is per megapixel or page; enter the price in the model"
+            : $"GDM public list: gdm/{mapped.Id}";
+        var features = listed is null ? mapped.Features : GdmPriceConverter.Features(listed.Types).Distinct().Order().ToArray();
+        return mapped with
+        {
+            Kind = listed?.Kind ?? GdmModelKinds.FromId(mapped.Id) ?? mapped.Kind,
+            ContextWindow = listed?.ContextWindow ?? mapped.ContextWindow,
+            Price = price,
+            PriceSource = priceSource,
+            Description = listed?.Description ?? mapped.Description,
+            Features = features.Length > 0 ? features : mapped.Features,
+        };
+    }
+
     private static string? Text(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private static long? Number(JsonObject o, string key) => o[key] switch
@@ -440,7 +490,8 @@ public static partial class ModelDiscovery
     private static DiscoveredModel Enrich(DiscoveredModel m, ListModel listed) => m with
     {
         Price = m.Price ?? (listed.Price is { } p
-            ? new DiscoveredPrice(p.Input, p.CacheRead ?? p.Input, p.Output, p.AudioInput ?? 0, p.AudioOutput ?? 0, CacheWriteInputPerMillionUsd: p.CacheWrite)
+            ? new DiscoveredPrice(p.Input, p.CacheRead ?? p.Input, p.Output, p.AudioInput ?? 0, p.AudioOutput ?? 0,
+                CacheWriteInputPerMillionUsd: p.CacheWrite, AudioPerMinuteUsd: p.AudioPerMinute ?? 0)
             : null),
         PriceSource = m.Price is null && listed.Price is not null ? $"models.dev list price: {listed.Key}" : m.PriceSource,
         Features = m.Features.Length > 0 ? m.Features : listed.Features,

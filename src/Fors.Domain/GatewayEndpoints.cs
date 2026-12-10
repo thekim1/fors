@@ -29,6 +29,12 @@ public sealed record GatewayEndpointInfo(
     /// <summary>A multipart image upload (the files to edit, an optional mask) instead of a JSON body.</summary>
     public bool IsImageUpload { get; init; }
 
+    /// <summary>A multipart document upload (the files to convert) instead of a JSON body.</summary>
+    public bool IsDocumentUpload { get; init; }
+
+    /// <summary>A binary answer (audio/wav) rather than JSON; the provider's content type is passed through.</summary>
+    public bool IsBinaryResponse { get; init; }
+
     /// <summary>Speaks the Anthropic protocol (request, answer and error shape) rather than OpenAI's.</summary>
     public bool IsAnthropic { get; init; }
 
@@ -94,7 +100,7 @@ public static class GatewayEndpoints
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false),
         new(GatewayEndpoint.AudioTranscriptions, "audio_transcriptions", "/v1/audio/transcriptions", "audio/transcriptions", ProviderCapabilities.AudioTranscriptions,
             IsAudio: true, IsRealtime: false, SupportsStreaming: true, HasOutputTokens: true, ModelKind.Transcription),
-        new(GatewayEndpoint.AudioTranslations, "audio_translations", "/v1/audio/translations", "audio/translations", ProviderCapabilities.AudioTranscriptions,
+        new(GatewayEndpoint.AudioTranslations, "audio_translations", "/v1/audio/translations", "audio/translations", ProviderCapabilities.AudioTranslations,
             IsAudio: true, IsRealtime: false, SupportsStreaming: true, HasOutputTokens: true, ModelKind.Transcription),
 
         // Images answer in one piece: streaming (partial images) is not supported, the handler refuses `stream`.
@@ -111,6 +117,14 @@ public static class GatewayEndpoints
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.Rerank) { IgnoresContextWindow = true, EstimatesUnreportedUsage = true },
         new(GatewayEndpoint.RealtimeTranslations, "realtime_translations", "/v1/realtime/translations", "realtime/translations", ProviderCapabilities.Realtime,
             IsAudio: false, IsRealtime: true, SupportsStreaming: false, HasOutputTokens: true, ModelKind.SpeechTranslation),
+        new(GatewayEndpoint.AudioSpeech, "audio_speech", "/v1/audio/speech", "audio/speech", ProviderCapabilities.AudioSpeech,
+            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.SpeechSynthesis) { IsBinaryResponse = true, IgnoresContextWindow = true },
+        new(GatewayEndpoint.DocumentConversion, "document_conversion", "/v1/documents/convert", "documents/convert", ProviderCapabilities.DocumentConversion,
+            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.DocumentConversion) { IsDocumentUpload = true, IgnoresContextWindow = true },
+        new(GatewayEndpoint.SystemOne, "systemone", "/v1/systemone", "systemone", ProviderCapabilities.Decision,
+            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false, ModelKind.Decision) { IgnoresContextWindow = true },
+        new(GatewayEndpoint.Forecast, "forecast", "/v1/forecast", "forecast", ProviderCapabilities.Forecast,
+            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: true, ModelKind.Forecast) { IgnoresContextWindow = true },
         new(GatewayEndpoint.Context, "context", "/v1/fors/context", null, ProviderCapabilities.None,
             IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false) { LegacyClientPath = "/v1/ume/context" },
     ]);

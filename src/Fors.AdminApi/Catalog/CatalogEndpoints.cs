@@ -1,3 +1,4 @@
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Security;
 using Fors.Infrastructure.Security;
@@ -24,9 +25,10 @@ public static class CatalogEndpoints
             TypedResults.Ok(await catalog.DrainAsync(id, input.Drained, ct)))
             .WithName("DrainProvider").WithSummary("Stops (or resumes) routing new requests to a provider");
         providers.MapPost("/{id:guid}/discover-models", async (Guid id, ProviderCatalogService catalog, CredentialProtector protector, IHttpClientFactory clients,
-            AzureRetailPrices azurePrices, ModelListService modelList, IHostEnvironment environment, CancellationToken ct) =>
+            AzureRetailPrices azurePrices, ModelListService modelList, GdmCatalogService gdmCatalog, IHostEnvironment environment, CancellationToken ct) =>
             TypedResults.Ok(await ModelDiscovery.DiscoverAsync(await catalog.ProviderAsync(id, ct), clients.CreateClient(ModelDiscovery.HttpClientName), protector,
-                requireHttps: environment.IsProduction(), ct, azurePrices.GetAsync, c => modelList.GetAsync(c))))
+                requireHttps: environment.IsProduction(), ct, azurePrices.GetAsync, c => modelList.GetAsync(c),
+                c => gdmCatalog.GetAsync(c), gdmCatalog.SekPerUsd)))
             .WithName("DiscoverModels").WithSummary("Lists the models the provider offers");
         providers.MapDelete("/{id:guid}", async (Guid id, bool? deleteModels, ProviderCatalogService catalog, CancellationToken ct) =>
         {

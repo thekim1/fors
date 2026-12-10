@@ -88,6 +88,7 @@ public sealed class ModelListTests
     [InlineData(ProviderType.OpenAICompatible, "https://vllm.internal/v1", null)]
     [InlineData(ProviderType.AzureAIFoundry, "https://res.services.ai.azure.com/api/projects/p", "azure")]
     [InlineData(ProviderType.AzureOpenAI, "https://res.openai.azure.com/openai/v1", "azure")]
+    [InlineData(ProviderType.Gdm, "https://ai.gdm.se/api/v1", "gdm")]
     public void Providers_map_to_the_list_provider_whose_prices_they_pay(ProviderType type, string baseUrl, string? expected) =>
         ModelList.ProviderId(Provider(type, baseUrl)).ShouldBe(expected);
 

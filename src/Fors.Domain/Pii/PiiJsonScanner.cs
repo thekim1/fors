@@ -82,6 +82,12 @@ public static class PiiJsonScanner
                         continue;
                     }
 
+                    // SystemOne's images/videos are base64 media, not text to scan or redact.
+                    if (key is "images" or "videos" && child is JsonArray)
+                    {
+                        continue;
+                    }
+
                     CollectText(child, parts);
                 }
 
@@ -157,6 +163,11 @@ public static class PiiJsonScanner
                     if (key is "image_url" or "data" && child is JsonObject)
                     {
                         continue; // image payloads
+                    }
+
+                    if (key is "images" or "videos" && child is JsonArray)
+                    {
+                        continue; // SystemOne media payloads
                     }
 
                     Walk(child, key, counts, redact);

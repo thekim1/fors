@@ -77,7 +77,8 @@ public sealed class ProviderFailure(int statusCode, FailureKind kind, string rea
 /// <c>pooled</c> is given, <see cref="Body"/> lives in that rented array and <see cref="Dispose"/> returns it.
 /// Transcriptions may also be plain text, SRT or WebVTT; <see cref="ContentType"/> is then the provider's.
 /// </summary>
-public sealed class ProviderJsonResult(int statusCode, ReadOnlyMemory<byte> body, TokenUsage usage, byte[]? pooled = null, string? contentType = null) : ProviderResult, IDisposable
+public sealed class ProviderJsonResult(int statusCode, ReadOnlyMemory<byte> body, TokenUsage usage, byte[]? pooled = null, string? contentType = null,
+        IReadOnlyDictionary<string, string>? responseHeaders = null) : ProviderResult, IDisposable
 {
     private byte[]? _pooled = pooled;
 
@@ -87,6 +88,9 @@ public sealed class ProviderJsonResult(int statusCode, ReadOnlyMemory<byte> body
 
     /// <summary>Null means <c>application/json</c>.</summary>
     public string? ContentType { get; } = contentType;
+
+    /// <summary>Provider headers the gateway passes on (for example speech's <c>X-Audio-Duration-Seconds</c>).</summary>
+    public IReadOnlyDictionary<string, string>? ResponseHeaders { get; } = responseHeaders;
 
     public void Dispose()
     {

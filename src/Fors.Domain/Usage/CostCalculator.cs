@@ -159,6 +159,17 @@ public static class CostCalculator
     public static TokenUsage EstimateImages(long promptTokens, int images) =>
         new(promptTokens, 0, (long)images * ImageOutputTokensEstimate, Images: images);
 
+    /// <summary>Conservative characters per second of synthesized speech, used to reserve budget before the call.</summary>
+    public const int SpeechCharactersPerSecond = 10;
+
+    /// <summary>
+    /// Pre-flight estimate for text to speech: the generated audio's duration from the input length. The provider's
+    /// actual duration replaces it when the answer arrives; a slow speaker can still exceed it, so the reservation is
+    /// an estimate, not a hard upper bound.
+    /// </summary>
+    public static TokenUsage EstimateSpeech(int inputCharacters) =>
+        new(0, 0, 0, Math.Max(1, Math.Ceiling(Math.Max(inputCharacters, 0) / (decimal)SpeechCharactersPerSecond)));
+
     /// <summary>
     /// Pre-flight estimate for <paramref name="audioSeconds"/> of a live session, for the budget reservation: the
     /// transcription estimate plus as much spoken output (interpreting, voice answers), so it covers every way realtime

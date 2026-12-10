@@ -214,8 +214,8 @@ export const PERIOD_LABEL: Record<BudgetPeriod, string> = {
 }
 /** Where a model's price comes from (Model.priceMode). */
 export const PRICE_MODE_LABEL: Record<PriceMode, string> = {
-  List: 'models.dev',
-  Unlisted: 'Set by hand (not in models.dev)',
+  List: 'Price list',
+  Unlisted: 'Set by hand (not in price list)',
   Manual: 'Set by hand',
 }
 
@@ -227,6 +227,10 @@ export const KIND_LABEL: Record<ModelKind, string> = {
   SpeechTranslation: 'Live interpreting',
   Image: 'Image generation',
   Rerank: 'Rerank',
+  SpeechSynthesis: 'Text to speech',
+  DocumentConversion: 'Document conversion',
+  Decision: 'Decision (SystemOne)',
+  Forecast: 'Forecast',
 }
 
 export const PROVIDER_TYPE_LABEL: Record<import('@/api/types').ProviderType, string> = {
@@ -237,6 +241,7 @@ export const PROVIDER_TYPE_LABEL: Record<import('@/api/types').ProviderType, str
   Ollama: 'Ollama',
   OllamaCloud: 'Ollama Cloud',
   OpenAICompatible: 'OpenAI-compatible',
+  Gdm: 'GDM AI',
 }
 
 /**
@@ -244,13 +249,14 @@ export const PROVIDER_TYPE_LABEL: Record<import('@/api/types').ProviderType, str
  * where the admin chooses the endpoints.
  */
 export const TYPE_CAPABILITIES: Record<import('@/api/types').ProviderType, import('@/api/types').ProviderCapability[] | null> = {
-  OpenAI: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AudioTranscriptions', 'Realtime', 'Images'],
-  AzureOpenAI: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AudioTranscriptions', 'Realtime', 'Images'],
-  AzureAIFoundry: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AudioTranscriptions', 'Realtime', 'Images'],
+  OpenAI: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AudioTranscriptions', 'AudioTranslations', 'Realtime', 'Images'],
+  AzureOpenAI: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AudioTranscriptions', 'AudioTranslations', 'Realtime', 'Images'],
+  AzureAIFoundry: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AudioTranscriptions', 'AudioTranslations', 'Realtime', 'Images'],
   Anthropic: ['ChatCompletions', 'Streaming', 'AnthropicMessages'],
   Ollama: ['ChatCompletions', 'Streaming', 'Embeddings'],
   OllamaCloud: ['ChatCompletions', 'Streaming'],
   OpenAICompatible: null,
+  Gdm: ['ChatCompletions', 'Streaming', 'Embeddings', 'AudioTranscriptions', 'Images', 'Rerank', 'AudioSpeech', 'Decision', 'Forecast'],
 }
 
 export const AUTH_MODE_LABEL: Record<import('@/api/types').ProviderAuthMode, string> = {
@@ -275,6 +281,11 @@ export const CAPABILITY_LABEL: Record<ProviderCapability, string> = {
   Realtime: 'Live audio (realtime)',
   Images: 'Image generation and editing',
   Rerank: 'Rerank (Cohere-compatible)',
+  AudioTranslations: 'Speech to English text',
+  AudioSpeech: 'Text to speech',
+  DocumentConversion: 'Document conversion',
+  Decision: 'Decisions (SystemOne)',
+  Forecast: 'Forecast',
 }
 
 /** The website's guides the admin UI links to (site/content.mjs: /docs/<slug>/). */
@@ -294,6 +305,11 @@ export const CAPABILITY_SHORT: Record<ProviderCapability, string> = {
   Realtime: 'Realtime',
   Images: 'Images',
   Rerank: 'Rerank',
+  AudioTranslations: 'Speech to English',
+  AudioSpeech: 'Text to speech',
+  DocumentConversion: 'Documents',
+  Decision: 'Decisions',
+  Forecast: 'Forecast',
 }
 
 export const OUTCOME_LABEL: Record<RequestOutcome, { label: string; tone: Tone }> = {
@@ -488,4 +504,9 @@ export const ENDPOINT_LABEL: Record<GatewayEndpointName, string> = {
   ImageGenerations: 'Image generation',
   ImageEdits: 'Image edits',
   AnthropicCountTokens: 'Token counting',
+  Rerank: 'Rerank',
+  AudioSpeech: 'Text to speech',
+  DocumentConversion: 'Document conversion',
+  SystemOne: 'Decisions (SystemOne)',
+  Forecast: 'Forecast',
 }

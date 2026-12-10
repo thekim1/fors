@@ -135,6 +135,12 @@ public sealed class GatewayRequestHandler(
         // 4. Rate limits (requests and tokens per minute).
         // Audio: from the file's playing time (both the per-minute and the per-token way of pricing speech models).
         var audioEstimate = audio is null ? default : CostCalculator.EstimateTranscription(audio.EstimatedSeconds);
+        if (info.IsBinaryResponse)
+        {
+            // Used if the client leaves before the provider's duration is known; the answer's header replaces it.
+            state.EstimatedAudioSeconds = CostCalculator.EstimateSpeech((int)Math.Min(int.MaxValue, bodyLength)).AudioSeconds;
+        }
+
         // A free endpoint (token counting) counts no tokens, not even estimated ones (rate limit, a cancelled request).
         var estimatedInputTokens = info.IsFree ? 0 : audio is null ? CostCalculator.EstimateInputTokens(bodyLength, attachments) : audioEstimate.InputTokens;
         state.EstimatedInputTokens = estimatedInputTokens;
@@ -273,9 +279,17 @@ public sealed class GatewayRequestHandler(
     private TokenUsage ExpectedUsage(GatewayEndpointInfo info, AudioUpload? audio, TokenUsage audioEstimate, long inputTokens, JsonObject counts)
     {
         long maxOutput = info.HasOutputTokens ? RequestRewriter.RequestedMaxOutputTokens(counts) ?? options.CurrentValue.DefaultOutputTokenEstimate : 0;
+        if (info.Endpoint == GatewayEndpoint.Forecast && counts["predictionLength"] is JsonValue horizon &&
+            horizon.TryGetValue<long>(out var steps) && steps > 0)
+        {
+            // GDM bills forecast output tokens per horizon step (1-1024).
+            maxOutput = Math.Min(steps, 1024);
+        }
+
         return info.IsFree ? default
             : audio is not null ? audioEstimate
             : info.IsImage ? CostCalculator.EstimateImages(inputTokens, RequestRewriter.RequestedImageCount(counts))
+            : info.IsBinaryResponse ? CostCalculator.EstimateSpeech((int)Math.Min(int.MaxValue, inputTokens * 4))
             : new TokenUsage(inputTokens, 0, maxOutput);
     }
 
@@ -405,6 +419,13 @@ public sealed class GatewayRequestHandler(
                         http.Response.StatusCode = json.StatusCode;
                         http.Response.ContentType = json.ContentType ?? "application/json";
                         http.Response.ContentLength = json.Body.Length;
+                        if (json.ResponseHeaders is not null)
+                        {
+                            foreach (var (name, value) in json.ResponseHeaders)
+                            {
+                                http.Response.Headers[name] = value;
+                            }
+                        }
                         await http.Response.Body.WriteAsync(json.Body, CancellationToken.None);
                         await accounting.AccountAsync(state, deployment, usage, json.StatusCode, RequestOutcome.Success, null, snapshot);
                     }

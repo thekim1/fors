@@ -153,9 +153,9 @@ const modelStatusOptions = ([
 const priceOptions = ([
   { value: 'priced', label: 'Has price' },
   { value: 'unpriced', label: 'No price' },
-  { value: 'List', label: 'From models.dev' },
+  { value: 'List', label: 'From price list' },
   { value: 'Manual', label: 'Set by hand' },
-  { value: 'Unlisted', label: 'Not in models.dev' },
+  { value: 'Unlisted', label: 'Not in price list' },
 ])
 
 const filteredModels = computed(() => {

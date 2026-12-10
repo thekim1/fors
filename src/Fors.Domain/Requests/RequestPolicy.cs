@@ -41,6 +41,8 @@ public sealed record RequestPolicy
         "max_tokens", "max_completion_tokens", "max_output_tokens",
         "tools", "tool_choice", "web_search_options", "mcp_servers", "container", "store", "background", "conversation",
         "previous_response_id", "query", "documents",
+        // GDM's decision, forecast, speech and document endpoints: the content and what decides the work.
+        "state", "questions", "images", "videos", "media_kwargs", "series", "pastCovariates", "knownCovariates", "predictionLength",
     };
 
     /// <summary>The team's policy with the key's values on top (parameters merged by name). Null when neither sets anything.</summary>
@@ -176,7 +178,7 @@ public static class RequestPolicies
     }
 
     /// <summary>The fields the budget estimate reads that <see cref="Apply"/> may change: output tokens and pictures.</summary>
-    private static readonly string[] EstimatedFields = ["max_tokens", "max_completion_tokens", "max_output_tokens", "n"];
+    private static readonly string[] EstimatedFields = ["max_tokens", "max_completion_tokens", "max_output_tokens", "n", "predictionLength"];
 
     /// <summary>
     /// What <see cref="Apply"/> will do to the budget estimate, without changing <paramref name="body"/>: the characters

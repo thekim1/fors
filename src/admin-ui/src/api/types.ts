@@ -15,6 +15,7 @@ export const PROVIDER_TYPES = [
   'Ollama',
   'OllamaCloud',
   'OpenAICompatible',
+  'Gdm',
 ] as const
 export type ProviderType = (typeof PROVIDER_TYPES)[number]
 
@@ -31,10 +32,27 @@ export const PROVIDER_CAPABILITIES = [
   'Realtime',
   'Images',
   'Rerank',
+  'AudioTranslations',
+  'AudioSpeech',
+  'DocumentConversion',
+  'Decision',
+  'Forecast',
 ] as const
 export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number]
 
-export const MODEL_KINDS = ['Chat', 'Embedding', 'Transcription', 'Realtime', 'SpeechTranslation', 'Image', 'Rerank'] as const
+export const MODEL_KINDS = [
+  'Chat',
+  'Embedding',
+  'Transcription',
+  'Realtime',
+  'SpeechTranslation',
+  'Image',
+  'Rerank',
+  'SpeechSynthesis',
+  'DocumentConversion',
+  'Decision',
+  'Forecast',
+] as const
 export type ModelKind = (typeof MODEL_KINDS)[number]
 
 export const PARAMETER_PROFILES = ['Standard', 'OpenAIReasoning'] as const
@@ -1000,6 +1018,11 @@ export const GATEWAY_ENDPOINTS = [
   'ImageGenerations',
   'ImageEdits',
   'AnthropicCountTokens',
+  'Rerank',
+  'AudioSpeech',
+  'DocumentConversion',
+  'SystemOne',
+  'Forecast',
 ] as const
 export type GatewayEndpointName = (typeof GATEWAY_ENDPOINTS)[number]
 
@@ -1477,4 +1500,5 @@ export interface DiscoveredPrice {
   audioInputPerMillionUsd?: number
   audioOutputPerMillionUsd?: number
   cacheWriteInputPerMillionUsd?: number | null
+  audioPerMinuteUsd?: number
 }

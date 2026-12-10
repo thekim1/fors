@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **GDM AI provider, first phase.** A `Gdm` provider type (`https://ai.gdm.se/api/v1`, Bearer) serves chat, embeddings,
+  images, reranking, recorded speech to text, text to speech (`/v1/audio/speech`), SystemOne decisions
+  (`/v1/systemone`) and forecasts (`/v1/forecast`). GDM's authenticated model list has only ids, so discovery reads
+  GDM's public model catalogue (`Admin:GdmCatalogUrl`, default `https://ai.gdm.se/`) for model types, context windows
+  and list prices, with a built-in map of the current ids as fallback. Public prices are in SEK; set
+  `Admin:GdmSekPerUsd` to convert them to USD, or leave it empty to keep prices manual. Token and per-hour prices
+  follow the daily price update; per-megapixel image prices and per-page document prices are not converted yet.
+  Text-to-speech is billed from `X-Audio-Duration-Seconds`. No migration. Add a GDM provider only after every gateway
+  instance runs this version: older instances do not know the new provider type or model kinds.
 - **Admin UI: *Your access* names the running release.** The user menu's *Your access* shows *Version*, for example
   *Fors 0.14.0*. `/bff/user` returns it only after sign-in, so the sign-in page does not tell anyone which version
   runs. No migration and no configuration change.

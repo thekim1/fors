@@ -33,6 +33,22 @@ public static class AttachmentScanner
             }
         }
 
+        // SystemOne's top-level media arrays: the files are not OpenAI content parts with a type.
+        if (body["images"] is JsonArray images && images.Count > 0)
+        {
+            found = found with
+            {
+                Kinds = found.Kinds | AttachmentKinds.Image,
+                Images = found.Images + images.Count,
+                ImageChars = found.ImageChars + StringChars(images),
+            };
+        }
+
+        if (body["videos"] is JsonArray videos && videos.Count > 0)
+        {
+            found = found with { Kinds = found.Kinds | AttachmentKinds.Video };
+        }
+
         return found;
     }
 

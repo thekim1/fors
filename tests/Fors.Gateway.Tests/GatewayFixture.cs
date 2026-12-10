@@ -104,11 +104,12 @@ public sealed class GatewayFixture : IAsyncLifetime
                     AuthMode = type == ProviderType.Anthropic ? ProviderAuthMode.XApiKeyHeader : ProviderAuthMode.Bearer,
                     EncryptedCredential = protector.Protect(ProviderSecret),
                     Capabilities = ProviderCapabilities.ChatCompletions | ProviderCapabilities.Streaming |
-                        (type == ProviderType.Anthropic ? ProviderCapabilities.AnthropicMessages : ProviderCapabilities.Embeddings | ProviderCapabilities.Responses | ProviderCapabilities.Rerank),
+                        (type == ProviderType.Anthropic ? ProviderCapabilities.AnthropicMessages : ProviderCapabilities.Embeddings | ProviderCapabilities.Responses | ProviderCapabilities.Rerank |
+                             ProviderCapabilities.Decision | ProviderCapabilities.Forecast),
                     TimeoutSeconds = name == "slow" ? 1 : 10, CreatedAt = DateTimeOffset.UtcNow,
                 };
                 foreach (var model in name == "slow" ? new[] { "slow" }
-                    : name == "eu" ? new[] { "ok", "fail503", "fail429", "quota429", "flaky503", "bad400", "embedding", "rerank" }
+                    : name == "eu" ? new[] { "ok", "fail503", "fail429", "quota429", "flaky503", "bad400", "embedding", "rerank", "decision", "forecast" }
                     : name == "onprem" ? new[] { "ok", "fail503", "fail429", "bad400", "embedding", "guard", "rerank" }
                     : name == "anthropic" ? new[] { "ok", "fail503", "fail429", "bad400", "embedding" }
                     : new[] { "ok", "fail503", "fail429", "bad400", "embedding", "rerank" })
@@ -116,7 +117,14 @@ public sealed class GatewayFixture : IAsyncLifetime
                     var deployment = new ModelDeployment
                     {
                         Name = name + "/" + model, UpstreamModel = name + "-" + model,
-                        Kind = model == "embedding" ? ModelKind.Embedding : model == "rerank" ? ModelKind.Rerank : ModelKind.Chat,
+                        Kind = model switch
+                        {
+                            "embedding" => ModelKind.Embedding,
+                            "rerank" => ModelKind.Rerank,
+                            "decision" => ModelKind.Decision,
+                            "forecast" => ModelKind.Forecast,
+                            _ => ModelKind.Chat,
+                        },
                         Prices = [new ModelPrice { InputPerMillionUsd = 1, CachedInputPerMillionUsd = 0.5m, OutputPerMillionUsd = 2, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
                     };
                     provider.Deployments.Add(deployment);
@@ -148,6 +156,22 @@ public sealed class GatewayFixture : IAsyncLifetime
             }
 
             MapSpeech();
+
+            // Text to speech: binary WAV with duration headers.
+            foreach (var (name, model) in new[] { ("tts", "tts") })
+            {
+                var price = new ModelPrice { AudioPerMinuteUsd = 0.006m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) };
+                var deployment = new ModelDeployment { Name = name + "/" + model, UpstreamModel = name + "-" + model, Kind = ModelKind.SpeechSynthesis, Prices = [price] };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = name, Type = ProviderType.OpenAICompatible, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/{name}/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.AudioSpeech, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [deployment],
+                });
+                _models.Add(deployment.Name, deployment);
+            }
+
+            MapTts();
 
             // Images: imgpic bills per picture (DALL·E: no usage in the answer), imgtokens by tokens (gpt-image-1), imgfail is down.
             foreach (var (name, price) in new[]
@@ -256,6 +280,14 @@ public sealed class GatewayFixture : IAsyncLifetime
             response.WithStatusCode(429).WithHeader("Retry-After", "30")
                 .WithBody("""{"error":{"code":"429","message":"Rate limit exceeded. Try again in 30 seconds."}}""");
         }
+        else if (behavior == "decision")
+        {
+            response.WithStatusCode(200).WithBody("""{"model":"eu-decision","answers":{"outage":{"type":"noul","noul":0.99}},"usage":{"input_tokens":245,"output_tokens":0}}""");
+        }
+        else if (behavior == "forecast")
+        {
+            response.WithStatusCode(200).WithBody("""{"model":"eu-forecast","prediction_length":24,"quantile_levels":[0.1,0.5,0.9],"forecast":[{"variate":0,"quantiles":[[15.64,16.07,16.25]]}],"usage":{"input_tokens":11,"output_tokens":24}}""");
+        }
         else if (behavior.StartsWith("fail", StringComparison.Ordinal) || behavior == "bad400")
         {
             var status = behavior == "fail503" ? 503 : behavior == "fail429" ? 429 : 400;
@@ -311,6 +343,17 @@ public sealed class GatewayFixture : IAsyncLifetime
                 """));
         Upstream.Given(Speech("speechfail")).RespondWith(Response.Create().WithStatusCode(503).WithHeader("Content-Type", "application/json")
             .WithBody("""{"error":{"message":"Fake provider unavailable","type":"server_error"}}"""));
+    }
+
+    private void MapTts()
+    {
+        Upstream.Given(Request.Create().WithPath("/tts/v1/audio/speech").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "audio/wav")
+                .WithHeader("X-Audio-Duration-Seconds", "4.93")
+                .WithHeader("X-Audio-Original-Duration-Seconds", "5.50")
+                .WithHeader("X-Audio-Trimmed-Seconds", "0.57")
+                .WithBody(Wav(4.93)));
     }
 
     private void MapImages()

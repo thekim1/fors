@@ -53,6 +53,20 @@ public sealed class AdminOptions
     /// </summary>
     public bool AutoUpdatePrices { get; set; } = true;
 
+    /// <summary>
+    /// GDM's public model catalogue (types, context windows and SEK list prices), read once a day. Empty turns the
+    /// catalogue off; discovery still lists GDM's model ids and uses the known type map. No provider credential is sent.
+    /// </summary>
+    [RegularExpression("^https?://.+")]
+    public string? GdmCatalogUrl { get; set; } = "https://ai.gdm.se/";
+
+    /// <summary>
+    /// SEK per USD used to turn GDM's public list prices into the USD prices Fors stores, for example 10.5. Null leaves
+    /// GDM prices manual: an exchange rate is an accounting decision, not something the gateway guesses.
+    /// </summary>
+    [Range(typeof(decimal), "0.000001", "1000000")]
+    public decimal? GdmSekPerUsd { get; set; }
+
     /// <summary>Whether the admin API asks GitHub for the latest release, shown in Settings. Turn off where the admin API has no internet access.</summary>
     public bool CheckForReleases { get; set; } = true;
 

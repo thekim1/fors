@@ -277,6 +277,14 @@ public class CostCalculatorTests
     }
 
     [Fact]
+    public void Speech_is_reserved_by_an_estimate_of_the_generated_duration()
+    {
+        var estimate = CostCalculator.EstimateSpeech(500);
+        estimate.AudioSeconds.ShouldBe(50);
+        CostCalculator.Calculate(estimate, new ModelPrice { AudioPerMinuteUsd = 0.006m }).ShouldBe(0.005m);
+    }
+
+    [Fact]
     public void Live_session_estimate_adds_spoken_output()
     {
         var estimate = CostCalculator.EstimateRealtime(60);

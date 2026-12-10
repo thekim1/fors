@@ -22,6 +22,37 @@ Everything in the original scope and the routing rules feature is implemented, t
 The project is not a production approval, legal attestation or WCAG certification (see the release gates in
 [docs/security-and-compliance.md](docs/security-and-compliance.md)).
 
+## In progress: GDM AI provider (branch `feat/gdm-provider-support`)
+
+A draft PR carries the first phase. It is not merged, and the later phases below are not done.
+
+- **Done in this branch:** provider type `Gdm` (`https://ai.gdm.se/api/v1`, Bearer); GDM's public model catalogue
+  (`Admin:GdmCatalogUrl`, default `https://ai.gdm.se/`, read with `RSC: 1`, no credential) for model type, context
+  window and list price, with a built-in map of the current ids as fallback; `Admin:GdmSekPerUsd` to convert the
+  public SEK prices (empty = manual prices); token and per-hour prices in the daily price update; chat, embeddings,
+  images, rerank, recorded speech to text, text to speech (`/v1/audio/speech`, billed from
+  `X-Audio-Duration-Seconds`), SystemOne decisions (`/v1/systemone`) and forecasts (`/v1/forecast`); the new
+  `AudioTranslations` capability so GDM is not offered a translation endpoint it does not document. Tests:
+  `GdmCatalogTests`, `GdmTypeTests`, updated domain/provider/price tests.
+- **Next phases:** (1) document conversion (`/v1/documents/convert`): multipart `files`, `usage.pages`, a `Pages`
+  usage/price unit with migration and retention, per-page price UI/config/Data API, and the `quality=advanced` price
+  (`docling-advanced` is not in GDM's `/models`); (2) GDM realtime transcription: vLLM-style WebSocket events, 16 kHz
+  PCM metering, `transcription.done` with `audio_seconds`, top-level `session.update.model`, and GDM error events
+  (the current `Realtime` capability is deliberately not on the GDM provider); (3) exact image pricing per megapixel
+  (GDM's public image price is currently left for manual per-picture entry); (4) expose GDM catalogue health (`GdmCatalogService.LastError`,
+  loaded-at) in Settings; (5) verify all endpoints and prices against a real GDM key, then update docs/site.
+- **Important:** GDM's `/api/v1/models` returns only ids. The public catalogue is an undocumented Next.js payload;
+  keep it behind `GdmCatalogService` and validate it. It is not a replacement for the pricing API the user has asked
+  GDM for. Do not guess an exchange rate. Add a GDM provider or new model kinds only after every instance runs this
+  version (older instances do not know `Gdm` or the new kinds). The worktree used for this branch is
+  `/home/kim/.local/share/opencode/worktree/fb06d3/gdm-provider-support`; the main checkout has unrelated
+  uncommitted UI/docs changes and was left untouched.
+- **Verification:** Release build, all 1,681 backend tests, and the admin UI lint/typecheck/Vitest/build pass.
+  `scripts/Test-BeforePush.ps1` stops at its .NET vulnerability audit because `Microsoft.Bcl.Cryptography` 10.0.2 has
+  advisory GHSA-jhxf-6qff-p2jg; the same failure exists on `main`, so it is not introduced by this branch. The UI
+  checks were run separately in a scratch copy (the script stops before them). Keep the PR a draft until that
+  baseline audit is resolved and the full gate is green.
+
 ## Open items
 
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its

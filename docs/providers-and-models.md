@@ -13,6 +13,32 @@ request then follows from the model's kind (an embedding model gets `/v1/embeddi
 | Ollama | chat completions, embeddings, streaming |
 | Ollama Cloud | chat completions, streaming |
 | OpenAI-compatible | the endpoints you choose under *Endpoints this server offers* (default chat completions, streaming and embeddings), since they depend on the server (vLLM, LiteLLM, Speaches, an on-prem speech server); *Rerank* can be ticked here |
+| GDM AI | chat completions, embeddings, image generation and editing, speech to text, text to speech, rerank, SystemOne decisions and forecasts; GDM's live transcription and document conversion are not wired up yet |
+
+### GDM AI
+
+GDM AI is a provider type of its own: base URL `https://ai.gdm.se/api/v1`, authentication *Bearer* (GDM also accepts
+`x-api-key` on its Anthropic endpoint, which this provider type does not use yet). Its authenticated `/models` returns
+only model ids, so discovery also reads GDM's **public model catalogue** at `Admin:GdmCatalogUrl`
+(default `https://ai.gdm.se/`) for the type, context window and list price of each model. The public page is read with
+`RSC: 1` and no provider credential or cookie; a failure keeps the last catalogue and falls back to the built-in map of
+GDM's current model ids. The authenticated provider call is still what proves the key and connection.
+
+The public prices are in SEK excluding VAT. Set `Admin:GdmSekPerUsd` (for example `10.5`) to convert them to the USD
+prices and budgets Fors stores; without it, model types and context windows are still imported but prices are entered by
+hand. An exchange rate is an accounting decision, so the gateway does not choose one. Token and per-hour prices are
+converted automatically. GDM's per-megapixel image price and per-page document price are not yet price units in Fors:
+enter those models' prices by hand. The catalogue is merged into the same daily price update as models.dev, and its
+source is recorded as `GDM public list: gdm/<model>`; turning off *Prices from the provider's list* on the provider or
+model keeps a negotiated price.
+
+GDM's OpenAI-compatible endpoints serve chat, embeddings, image generation/editing, reranking and recorded speech to
+text. GDM's own `/api/v1/audio/speech`, `/api/v1/systemone` and `/api/v1/forecast` are exposed by Fors as
+`/v1/audio/speech`, `/v1/systemone` and `/v1/forecast` with the same request and response shapes; speech is billed from
+its `X-Audio-Duration-Seconds`, and decision/forecast from the usage they report. GDM's live transcription uses
+vLLM's WebSocket protocol rather than OpenAI Realtime, and its document conversion is not wired up yet, so those
+models are discovered but are not offered for routing yet. GDM's `/models` includes `docling-advanced` billing only
+through `quality=advanced`; that needs a separate price before advanced document conversion is enabled.
 
 ### Reranking (optional)
 

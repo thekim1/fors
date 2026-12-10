@@ -43,6 +43,7 @@ public sealed class AdminFixture : IAsyncLifetime
             builder.UseSetting("Admin:RequestsPerMinute", "10000");
             builder.UseSetting("Admin:CheckForReleases", "false"); // tests never call GitHub
             builder.UseSetting("Admin:PriceListUrl", "https://models.dev.test/api.json"); // nor models.dev: ModelListJson is served instead
+        builder.UseSetting("Admin:GdmCatalogUrl", ""); // the GDM catalogue is tested separately; admin tests stay offline
             builder.ConfigureTestServices(services =>
             {
                 // A static OIDC configuration, so nothing is fetched from the placeholder authority. It follows the effective

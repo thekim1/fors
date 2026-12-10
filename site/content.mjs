@@ -101,7 +101,7 @@ var reply = await chat.CompleteChatAsync("Sammanfatta ärendet");` },
 # come back as response headers` },
 ]
 
-export const ENDPOINTS = ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1/embeddings', '/v1/audio/transcriptions', '/v1/images/generations', '/v1/realtime', '/v1/models']
+export const ENDPOINTS = ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1/embeddings', '/v1/audio/transcriptions', '/v1/images/generations', '/v1/audio/speech', '/v1/realtime', '/v1/systemone', '/v1/forecast', '/v1/models']
 
 export const PROOF = [
   { value: '0.6 ms', label: 'Added latency', sub: 'Median overhead per chat request, one client' },

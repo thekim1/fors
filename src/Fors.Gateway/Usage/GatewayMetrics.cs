@@ -101,6 +101,7 @@ public sealed class GatewayMetrics
         ProviderType.AzureAIFoundry => "azure.ai.inference",
         ProviderType.Anthropic => "anthropic",
         ProviderType.Ollama or ProviderType.OllamaCloud => "ollama",
+        ProviderType.Gdm => "gdm",
         _ => "openai_compatible",
     };
 

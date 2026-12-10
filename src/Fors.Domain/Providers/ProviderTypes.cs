@@ -10,7 +10,7 @@ public static class ProviderTypes
     /// <summary>The full OpenAI API: OpenAI itself, Azure OpenAI and Azure AI Foundry (Claude on Foundry: see <see cref="FoundryEndpoint"/>).</summary>
     private const ProviderCapabilities OpenAIApi =
         ProviderCapabilities.ChatCompletions | ProviderCapabilities.Embeddings | ProviderCapabilities.Responses | ProviderCapabilities.Streaming |
-        ProviderCapabilities.AudioTranscriptions | ProviderCapabilities.Realtime | ProviderCapabilities.Images;
+        ProviderCapabilities.AudioTranscriptions | ProviderCapabilities.AudioTranslations | ProviderCapabilities.Realtime | ProviderCapabilities.Images;
 
     /// <summary>Anthropic's Messages API; the gateway translates Chat Completions to it.</summary>
     public const ProviderCapabilities AnthropicApi =
@@ -20,6 +20,16 @@ public static class ProviderTypes
     public const ProviderCapabilities CompatibleDefault =
         ProviderCapabilities.ChatCompletions | ProviderCapabilities.Streaming | ProviderCapabilities.Embeddings;
 
+    /// <summary>
+    /// GDM AI: chat, embeddings, images, reranking, recorded speech to text, text to speech, SystemOne decisions and
+    /// forecasts. GDM's live transcription speaks vLLM's realtime protocol, so it is not the OpenAI Realtime
+    /// capability; document conversion is not wired up yet.
+    /// </summary>
+    public const ProviderCapabilities GdmApi =
+        ProviderCapabilities.ChatCompletions | ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming |
+        ProviderCapabilities.AudioTranscriptions | ProviderCapabilities.Images | ProviderCapabilities.Rerank |
+        ProviderCapabilities.AudioSpeech | ProviderCapabilities.Decision | ProviderCapabilities.Forecast;
+
     /// <summary>The type's capabilities, or null for an OpenAI-compatible server (the admin chooses).</summary>
     public static ProviderCapabilities? Fixed(ProviderType type) => type switch
     {
@@ -27,9 +37,24 @@ public static class ProviderTypes
         ProviderType.Anthropic => AnthropicApi,
         ProviderType.Ollama => ProviderCapabilities.ChatCompletions | ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming,
         ProviderType.OllamaCloud => ProviderCapabilities.ChatCompletions | ProviderCapabilities.Streaming,
+        ProviderType.Gdm => GdmApi,
         _ => null,
     };
 
-    /// <summary>What a provider of <paramref name="type"/> serves: fixed by the type, else <paramref name="chosen"/>.</summary>
-    public static ProviderCapabilities Capabilities(ProviderType type, ProviderCapabilities chosen) => Fixed(type) ?? chosen;
+    /// <summary>
+    /// What a provider of <paramref name="type"/> serves: fixed by the type, else <paramref name="chosen"/>. An
+    /// OpenAI-compatible server that offers speech to text keeps the translations it was offered before the two
+    /// capabilities were separated; a fixed type such as GDM states exactly what it serves.
+    /// </summary>
+    public static ProviderCapabilities Capabilities(ProviderType type, ProviderCapabilities chosen)
+    {
+        if (Fixed(type) is { } fixedCapabilities)
+        {
+            return fixedCapabilities;
+        }
+
+        return (chosen & ProviderCapabilities.AudioTranscriptions) != 0
+            ? chosen | ProviderCapabilities.AudioTranslations
+            : chosen;
+    }
 }

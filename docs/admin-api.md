@@ -59,6 +59,10 @@ shows this as a notice.
   needs outbound HTTPS to `models.dev`, or point it at a copy of the file). Once a day they are added to the price history of
   models that follow the list, and empty model details are filled (`Admin:AutoUpdatePrices`, default `true`). An empty
   `Admin:PriceListUrl` turns the list off. See *List prices* in [providers and models](providers-and-models.md#list-prices).
+- GDM's model types, context windows and SEK list prices come from its public catalogue (`Admin:GdmCatalogUrl`, default
+  `https://ai.gdm.se/`, no key; the admin API needs outbound HTTPS to that host). `Admin:GdmSekPerUsd` sets the rate used
+  to convert those prices to USD; unset means GDM prices are manual. See *GDM AI* in
+  [providers and models](providers-and-models.md#gdm-ai).
 - The newest release is read from GitHub (`https://api.github.com/repos/<Admin:ReleaseRepository>/releases/latest`, default
   `thekim1/fors`, no key; the admin API needs outbound HTTPS to `api.github.com`). Set `Admin:CheckForReleases=false`
   (`Admin__CheckForReleases`) where it has no internet access; the running version is still shown.
@@ -131,10 +135,10 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
 
 ## Enums
 - `DataResidency`: `OnPrem`, `Eu`, `External`
-- `ProviderType`: `OpenAI`, `AzureOpenAI`, `AzureAIFoundry`, `Anthropic`, `Ollama`, `OllamaCloud`, `OpenAICompatible`
+- `ProviderType`: `OpenAI`, `AzureOpenAI`, `AzureAIFoundry`, `Anthropic`, `Ollama`, `OllamaCloud`, `OpenAICompatible`, `Gdm`
 - `ProviderAuthMode`: `None`, `Bearer`, `ApiKeyHeader`, `XApiKeyHeader`
-- `ProviderCapabilities` (array of): `ChatCompletions`, `Embeddings`, `Responses`, `AnthropicMessages`, `Streaming`
-- `ModelKind`: `Chat`, `Embedding`; `ParameterProfile`: `Standard`, `OpenAIReasoning`
+- `ProviderCapabilities` (array of): `ChatCompletions`, `Embeddings`, `Responses`, `AnthropicMessages`, `Streaming`, `AudioTranscriptions`, `AudioTranslations`, `AudioSpeech`, `Realtime`, `Images`, `Rerank`, `DocumentConversion`, `Decision`, `Forecast`
+- `ModelKind`: `Chat`, `Embedding`, `Transcription`, `Realtime`, `SpeechTranslation`, `Image`, `Rerank`, `SpeechSynthesis`, `DocumentConversion`, `Decision`, `Forecast`; `ParameterProfile`: `Standard`, `OpenAIReasoning`
 - `PiiPolicy`: `Off`, `Allow`, `Redact`, `Block`, `RerouteToOnPrem`
 - `AttachmentPolicy`: `Allowed` (default), `ImagesOnly`, `None` (text only)
 - `BudgetScope`: `Department`, `Team`, `VirtualKey`; `BudgetPeriod`: `Daily`, `Weekly`, `Monthly`, `Quarterly`, `Yearly`
@@ -295,13 +299,16 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   billed at `inputPerMillionUsd`; `source` is read-only: where the price came from, e.g. `models.dev anthropic/claude-opus-4-5`,
   null when an admin entered it)
 - `ProviderCapabilities`: `ChatCompletions`, `Embeddings`, `Responses`, `AnthropicMessages`, `Streaming`, `AudioTranscriptions`
-  (speech to text), `Realtime` (live audio over WebSocket), `Images` (image generation and editing), `Rerank`
-  (`OpenAICompatible` only; a reranker of an `AzureAIFoundry` provider is served at its own address). A provider's
-  `capabilities` are what it serves: fixed by its type, except for `OpenAICompatible`, where the request's `capabilities`
-  are the endpoints the server offers (see *What a provider serves* in [providers and models](providers-and-models.md)). `ModelKind` (models and
-  routes): `Chat`, `Embedding`, `Transcription`, `Realtime`, `SpeechTranslation`, `Image`, `Rerank`. Discovery adds Whisper and `*-transcribe` models as `Transcription`,
+  (speech to text), `AudioTranslations` (speech to English text), `AudioSpeech` (text to speech), `Realtime` (live audio
+  over WebSocket), `Images` (image generation and editing), `Rerank`, `DocumentConversion`, `Decision` (SystemOne), and
+  `Forecast`. A provider's `capabilities` are what it serves: fixed by its type, except for `OpenAICompatible`, where the
+  request's `capabilities` are the endpoints the server offers (see *What a provider serves* in
+  [providers and models](providers-and-models.md)). `ModelKind` (models and routes): `Chat`, `Embedding`,
+  `Transcription`, `Realtime`, `SpeechTranslation`, `Image`, `Rerank`, `SpeechSynthesis`, `DocumentConversion`,
+  `Decision`, `Forecast`. Discovery adds Whisper and `*-transcribe` models as `Transcription`,
   `*realtime-translate*` as `SpeechTranslation`, other `*realtime*` models as `Realtime` and `gpt-image*`, `dall-e*`,
-  `flux*`, `imagen*` and `stable-diffusion*` models as `Image`; speech synthesis, video and chat-with-audio models are still left out.
+  `flux*`, `imagen*` and `stable-diffusion*` models as `Image`; GDM discovery uses GDM's public catalogue and its
+  type/context/price fields, with a built-in map of its current ids as fallback.
 - `baseUrl` may carry query parameters (e.g. `?api-version=…` for Foundry Voice Live); they are kept after the path the
   gateway appends. Parameters that look like credentials (`*key*`, `*token*`, `*secret*`, `*auth*`, `sig`, `code`) are refused.
 - `Model = { id, providerId, providerName, residency, name, upstreamModel, kind, parameterProfile, contextWindow, isEnabled, features: string[], currentPrice: Price|null, publicName, description|null, autoUpdatePrice, priceMode, priceListKey|null, baseModel|null, residencyOverride|null, publisher|null, requestBaseUrl|null, requestAuthMode|null, rerankBaseUrl|null, maxOutputTokens|null }`
