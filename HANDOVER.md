@@ -24,8 +24,8 @@ The project is not a production approval, legal attestation or WCAG certificatio
 
 ## In progress: GDM AI provider (branch `feat/gdm-provider-support`)
 
-Draft PR [thekim1/fors#157](https://github.com/thekim1/fors/pull/157) carries the first phase. It is not merged, and
-the later phases below are not done.
+Draft PR [thekim1/fors#157](https://github.com/thekim1/fors/pull/157) carries the complete implementation. It is
+not merged; only real-GDM verification and the baseline audit remain.
 
 - **Done in this branch:** provider type `Gdm` (`https://ai.gdm.se/api/v1`, Bearer); GDM's public model catalogue
   (`Admin:GdmCatalogUrl`, default `https://ai.gdm.se/`, read with `RSC: 1`, no credential) for model type, context
@@ -54,7 +54,8 @@ the later phases below are not done.
   version (older instances do not know `Gdm` or the new kinds). The worktree used for this branch is
   `/home/kim/.local/share/opencode/worktree/fb06d3/gdm-provider-support`; the main checkout has unrelated
   uncommitted UI/docs changes and was left untouched.
-- **Verification:** Release build, all 1,681 backend tests, and the admin UI lint/typecheck/Vitest/build pass.
+- **Verification:** Release build and the backend suites pass (Domain 617, Gateway 512, Admin API 463, Data API
+  29, Integration 74). The admin UI lint, typecheck, 407 Vitest tests and production build pass in the scratch copy.
   `scripts/Test-BeforePush.ps1` stops at its .NET vulnerability audit because `Microsoft.Bcl.Cryptography` 10.0.2 has
   advisory GHSA-jhxf-6qff-p2jg; the same failure exists on `main`, so it is not introduced by this branch. The UI
   checks were run separately in a scratch copy (the script stops before them). Keep the PR a draft until that
