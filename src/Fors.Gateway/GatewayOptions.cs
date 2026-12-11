@@ -48,6 +48,20 @@ public sealed class GatewayOptions
     public long MaxImageRequestBodyBytes { get; set; } = 50 * 1024 * 1024;
 
     /// <summary>
+    /// Upload limit for <c>/v1/documents/convert</c> (all files and form fields together). GDM accepts up to 100 MiB.
+    /// The files are held in memory while the request runs.
+    /// </summary>
+    [Range(1024, 512L * 1024 * 1024)]
+    public long MaxDocumentRequestBodyBytes { get; set; } = 100 * 1024 * 1024;
+
+    /// <summary>
+    /// Pages reserved for a document conversion before the provider reports the actual count. GDM's page count is
+    /// known only from the answer, so the reservation is an estimate; the usage record and cost use the actual pages.
+    /// </summary>
+    [Range(1, 100_000)]
+    public int DocumentPageEstimate { get; set; } = 100;
+
+    /// <summary>
     /// How the first target among targets of the same priority is chosen: <c>Weighted</c> (default, shares follow the
     /// weights) or <c>LeastLoaded</c> (the faster, healthier, less busy of two drawn by weight; see docs/routing-rules.md).
     /// </summary>

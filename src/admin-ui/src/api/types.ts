@@ -15,6 +15,7 @@ export const PROVIDER_TYPES = [
   'Ollama',
   'OllamaCloud',
   'OpenAICompatible',
+  'Gdm',
 ] as const
 export type ProviderType = (typeof PROVIDER_TYPES)[number]
 
@@ -31,10 +32,28 @@ export const PROVIDER_CAPABILITIES = [
   'Realtime',
   'Images',
   'Rerank',
+  'AudioTranslations',
+  'AudioSpeech',
+  'DocumentConversion',
+  'Decision',
+  'Forecast',
+  'VllmRealtime',
 ] as const
 export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number]
 
-export const MODEL_KINDS = ['Chat', 'Embedding', 'Transcription', 'Realtime', 'SpeechTranslation', 'Image', 'Rerank'] as const
+export const MODEL_KINDS = [
+  'Chat',
+  'Embedding',
+  'Transcription',
+  'Realtime',
+  'SpeechTranslation',
+  'Image',
+  'Rerank',
+  'SpeechSynthesis',
+  'DocumentConversion',
+  'Decision',
+  'Forecast',
+] as const
 export type ModelKind = (typeof MODEL_KINDS)[number]
 
 export const PARAMETER_PROFILES = ['Standard', 'OpenAIReasoning'] as const
@@ -609,6 +628,10 @@ export interface Price {
   audioOutputPerMillionUsd: number
   /** Image models billed per picture (DALL·E, FLUX). Token-billed image models (gpt-image-1) use the token prices. */
   perImageUsd: number
+  /** Document models billed per converted page (GDM docling). */
+  perPageUsd: number
+  /** Image models billed per generated megapixel (GDM FLUX). */
+  perMegapixelUsd: number
   /** Prompt-cache writes (Anthropic); null bills them at the input price. */
   cacheWriteInputPerMillionUsd: number | null
   effectiveFrom: IsoDateTime
@@ -627,6 +650,10 @@ export interface NewPrice {
   audioOutputPerMillionUsd?: number
   /** Optional, defaults to 0. */
   perImageUsd?: number
+  /** Optional, defaults to 0. */
+  perPageUsd?: number
+  /** Optional, defaults to 0. */
+  perMegapixelUsd?: number
   /** Optional, defaults to null (cache writes billed at the input price). */
   cacheWriteInputPerMillionUsd?: number | null
   /** Optional, defaults to now. */
@@ -853,6 +880,11 @@ export interface ModelPriceSync {
   error: string | null
   nextRunAt: IsoDateTime | null
   running: boolean
+  /** GDM's public catalogue, when configured; prices need gdmSekPerUsd. */
+  gdmCatalogUrl?: string | null
+  gdmCatalogLoadedAt?: IsoDateTime | null
+  gdmCatalogError?: string | null
+  gdmSekPerUsd?: number | null
 }
 
 export interface VersionInfo {
@@ -1000,6 +1032,12 @@ export const GATEWAY_ENDPOINTS = [
   'ImageGenerations',
   'ImageEdits',
   'AnthropicCountTokens',
+  'Rerank',
+  'AudioSpeech',
+  'DocumentConversion',
+  'SystemOne',
+  'Forecast',
+  'RealtimeGdm',
 ] as const
 export type GatewayEndpointName = (typeof GATEWAY_ENDPOINTS)[number]
 
@@ -1468,6 +1506,8 @@ export interface DiscoveredModel {
   publisher: string | null
   /** Where the deployment processes data, suggested from its deployment type; null = the provider's. */
   residency: DataResidency | null
+  /** The model name sent to the provider when it differs from id (GDM docling-advanced is sent as docling). */
+  upstreamModel?: string | null
 }
 
 export interface DiscoveredPrice {
@@ -1477,4 +1517,7 @@ export interface DiscoveredPrice {
   audioInputPerMillionUsd?: number
   audioOutputPerMillionUsd?: number
   cacheWriteInputPerMillionUsd?: number | null
+  audioPerMinuteUsd?: number
+  perPageUsd?: number
+  perMegapixelUsd?: number
 }

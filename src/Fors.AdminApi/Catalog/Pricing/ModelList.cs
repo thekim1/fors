@@ -9,7 +9,8 @@ namespace Fors.AdminApi.Catalog.Pricing;
 /// A list price in USD per million tokens. Null: the list does not give it, so the model's own value is kept.
 /// </summary>
 public sealed record ListPrice(
-    decimal Input, decimal Output, decimal? CacheRead = null, decimal? CacheWrite = null, decimal? AudioInput = null, decimal? AudioOutput = null);
+    decimal Input, decimal Output, decimal? CacheRead = null, decimal? CacheWrite = null, decimal? AudioInput = null, decimal? AudioOutput = null,
+    decimal? AudioPerMinute = null, decimal? PerPage = null, decimal? PerMegapixel = null);
 
 /// <summary>
 /// A model in the models.dev list: <c>provider/model</c>, its price (null when the list has none) and what it says about the
@@ -17,9 +18,12 @@ public sealed record ListPrice(
 /// <c>image generation</c>).
 /// </summary>
 public sealed record ListModel(string Key, ListPrice? Price, string? Description = null, int? ContextWindow = null, string[]? Features = null,
-    int? MaxOutputTokens = null)
+    int? MaxOutputTokens = null, string? Source = null)
 {
     public string[] Features { get; init; } = Features ?? [];
+
+    /// <summary>Where the price came from; null means models.dev.</summary>
+    public string SourceLabel => Source ?? $"models.dev {Key}";
 }
 
 /// <summary>
@@ -40,7 +44,7 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
     public static readonly ModelList Empty = new(new Dictionary<string, IReadOnlyDictionary<string, ListModel>>());
 
     /// <summary>The models.dev providers the gateway's provider types map to (see <see cref="ProviderId"/>); the rest is not kept.</summary>
-    public static readonly string[] Providers = ["anthropic", "azure", "ollama-cloud", "openai", "openrouter"];
+    public static readonly string[] Providers = ["anthropic", "azure", "ollama-cloud", "openai", "openrouter", "gdm"];
 
     public int Count => providers.Values.Sum(p => p.Count);
 
@@ -61,8 +65,21 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
             ProviderType.Ollama when host is "ollama.com" or "www.ollama.com" => "ollama-cloud",
             ProviderType.OpenAI or ProviderType.OpenAICompatible when host == "api.openai.com" => "openai",
             ProviderType.OpenAI or ProviderType.OpenAICompatible when host == "openrouter.ai" => "openrouter",
+            ProviderType.Gdm => "gdm",
             _ => null,
         };
+    }
+
+    /// <summary>A copy with <paramref name="providerId"/> replaced by <paramref name="models"/> (a provider-specific list).</summary>
+    public ModelList WithProvider(string providerId, IReadOnlyDictionary<string, ListModel> models)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
+        ArgumentNullException.ThrowIfNull(models);
+        var copy = new Dictionary<string, IReadOnlyDictionary<string, ListModel>>(providers, StringComparer.OrdinalIgnoreCase)
+        {
+            [providerId] = models,
+        };
+        return new ModelList(copy);
     }
 
     /// <summary>The model; Ollama's <c>:latest</c> and <c>-cloud</c> suffixes are tried without.</summary>
@@ -229,14 +246,18 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
             CacheWriteInputPerMillionUsd = list.CacheWrite ?? current?.CacheWriteInputPerMillionUsd,
             AudioInputPerMillionUsd = list.AudioInput ?? current?.AudioInputPerMillionUsd ?? 0,
             AudioOutputPerMillionUsd = list.AudioOutput ?? current?.AudioOutputPerMillionUsd ?? 0,
-            AudioPerMinuteUsd = current?.AudioPerMinuteUsd ?? 0,
+            AudioPerMinuteUsd = list.AudioPerMinute ?? current?.AudioPerMinuteUsd ?? 0,
             PerImageUsd = current?.PerImageUsd ?? 0,
+            PerPageUsd = list.PerPage ?? current?.PerPageUsd ?? 0,
+            PerMegapixelUsd = list.PerMegapixel ?? current?.PerMegapixelUsd ?? 0,
         };
         return current is not null &&
                current.InputPerMillionUsd == next.InputPerMillionUsd && current.OutputPerMillionUsd == next.OutputPerMillionUsd &&
                current.CachedInputPerMillionUsd == next.CachedInputPerMillionUsd &&
                current.CacheWriteInputPerMillionUsd == next.CacheWriteInputPerMillionUsd &&
-               current.AudioInputPerMillionUsd == next.AudioInputPerMillionUsd && current.AudioOutputPerMillionUsd == next.AudioOutputPerMillionUsd
+               current.AudioInputPerMillionUsd == next.AudioInputPerMillionUsd && current.AudioOutputPerMillionUsd == next.AudioOutputPerMillionUsd &&
+               current.AudioPerMinuteUsd == next.AudioPerMinuteUsd && current.PerPageUsd == next.PerPageUsd &&
+               current.PerMegapixelUsd == next.PerMegapixelUsd
             ? null
             : next;
     }

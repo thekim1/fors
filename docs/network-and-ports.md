@@ -106,7 +106,7 @@ From [`nginx.conf.example`](../deploy/proxy/nginx.conf.example) and the runbook'
 | `X-Forwarded-For` | Append the client address; list the proxy under *Settings > Trusted proxies* | Append |
 | WebSocket | Pass `Upgrade` and `Connection` (live audio, `/v1/realtime`) | Not needed |
 | Buffering | Response buffering off (streamed tokens), request buffering off (no recordings in proxy temp files) | Default |
-| Body size | `client_max_body_size 52m` in the example covers image edits (50 MB, `Gateway:MaxImageRequestBodyBytes`) and audio uploads (26 MB, `Gateway:MaxAudioRequestBodyBytes`). Raise it with either ([runbook](runbook.md#reverse-proxy-and-pki)) | Default |
+| Body size | `client_max_body_size 100m` in the example covers document conversion (100 MB, `Gateway:MaxDocumentRequestBodyBytes`), image edits (50 MB, `Gateway:MaxImageRequestBodyBytes`) and audio uploads (26 MB, `Gateway:MaxAudioRequestBodyBytes`). Raise it with any of them ([runbook](runbook.md#reverse-proxy-and-pki)) | Default |
 | Timeouts | `proxy_read_timeout` and `proxy_send_timeout` 600 s (long generations; the gateway pings live sessions every 30 s); `proxy_connect_timeout` 5 s | `proxy_connect_timeout` 5 s |
 | Retry | `proxy_next_upstream error timeout non_idempotent`, within 10 s, 2 tries (rolling updates) | Same |
 | Host names | Distinct host names per service: the proxy routes by name | |
@@ -161,6 +161,7 @@ an instance metadata service for providers (`ProviderAuthMode` in `src/Fors.Doma
 | Each configured provider's host | 443 or the base URL's port | **Discover models** (lists the provider's models with its credential) | When an admin uses discovery | Admin UI, *Providers* |
 | `models.dev` | 443 HTTPS | Model list prices, once a day | On by default; empty `Admin:PriceListUrl` turns it off, or point it at an internal copy | `Admin:PriceListUrl` (default `https://models.dev/api.json`) |
 | `prices.azure.com` | 443 HTTPS | Azure Retail Prices API: suggested prices for Foundry deployments during discovery | When discovering Foundry models | Fixed host (`src/Fors.AdminApi/Catalog/Pricing/AzureRetailPrices.cs`); region `Admin:AzurePriceRegion` |
+| `ai.gdm.se` | 443 HTTPS | GDM's public model catalogue: model types, context windows and SEK list prices | On by default for the GDM provider's daily list update and discovery; empty `Admin:GdmCatalogUrl` turns it off | `Admin:GdmCatalogUrl` (default `https://ai.gdm.se/`), `Admin:GdmSekPerUsd` for USD conversion |
 | `api.github.com` | 443 HTTPS | Latest release, shown in *Settings > Version* | On by default | `Admin:CheckForReleases=false` turns it off; `Admin:ReleaseRepository` |
 | OpenTelemetry Collector | As for the gateway | Telemetry, admin security events | Only if set | `FORS_OTEL_ENDPOINT` |
 | Redis, Postgres | 6379, 5432 | See *Internal only* | Always | Secret files |
@@ -384,6 +385,7 @@ ALLOW  <gateway host> -> <OIDC authority host>:443          TCP  HTTPS       adm
                                                                              provider tested in the setup wizard)
 ALLOW  <gateway host> -> models.dev:443                     TCP  HTTPS       list prices (or Admin__PriceListUrl=)
 ALLOW  <gateway host> -> prices.azure.com:443               TCP  HTTPS       Foundry price suggestions
+ALLOW  <admin API host> -> ai.gdm.se:443                    TCP  HTTPS       GDM public catalogue (or Admin__GdmCatalogUrl=)
 ALLOW  <gateway host> -> api.github.com:443                 TCP  HTTPS       release check (or Admin__CheckForReleases=false)
 ALLOW  <gateway host> -> <otel collector>:<4317>            TCP  OTLP/gRPC   optional
 ALLOW  <gateway host> -> <alert webhook host>:<port>        TCP  HTTPS       optional

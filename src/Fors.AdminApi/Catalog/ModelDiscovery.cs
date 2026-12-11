@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.Domain;
 using Fors.Domain.Entities;
@@ -13,7 +14,8 @@ namespace Fors.AdminApi.Catalog;
 public sealed record DiscoveredPrice(
     decimal InputPerMillionUsd, decimal CachedInputPerMillionUsd, decimal OutputPerMillionUsd,
     decimal AudioInputPerMillionUsd = 0, decimal AudioOutputPerMillionUsd = 0, decimal PerImageUsd = 0,
-    decimal? CacheWriteInputPerMillionUsd = null);
+    decimal? CacheWriteInputPerMillionUsd = null, decimal AudioPerMinuteUsd = 0, decimal PerPageUsd = 0,
+    decimal PerMegapixelUsd = 0);
 
 public sealed record DiscoveredModel(
     string Id,
@@ -28,7 +30,10 @@ public sealed record DiscoveredModel(
     string? Description = null,
     string? BaseModel = null,
     string? Publisher = null,
-    DataResidency? Residency = null);
+    DataResidency? Residency = null,
+    // What the provider expects when it differs from Id (GDM bills quality=advanced as docling-advanced, but the
+    // request still goes to docling with the quality field). Null means Id.
+    string? UpstreamModel = null);
 
 /// <summary>
 /// Lists the models an upstream provider exposes, using the provider's stored credential. Doubles as a
@@ -79,7 +84,9 @@ public static partial class ModelDiscovery
     public static async Task<DiscoveredModel[]> DiscoverAsync(
         ProviderAccount provider, HttpClient http, CredentialProtector protector, bool requireHttps, CancellationToken ct,
         Func<CancellationToken, Task<IReadOnlyList<AzurePriceMeter>>>? azurePrices = null,
-        Func<CancellationToken, Task<ModelList>>? modelList = null)
+        Func<CancellationToken, Task<ModelList>>? modelList = null,
+        Func<CancellationToken, Task<GdmCatalog>>? gdmCatalog = null,
+        decimal? gdmSekPerUsd = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(http);
@@ -90,6 +97,7 @@ public static partial class ModelDiscovery
         }
 
         var anthropic = provider.Type == ProviderType.Anthropic;
+        var gdm = provider.Type == ProviderType.Gdm;
         var ollama = provider.Type is ProviderType.Ollama or ProviderType.OllamaCloud;
         // Foundry's /openai/v1/models lists every model the resource could deploy; the project API lists the deployments.
         // Claude on Foundry is an Anthropic provider (…services.ai.azure.com/anthropic/v1) listed from the same project API.
@@ -179,13 +187,65 @@ public static partial class ModelDiscovery
         var existing = provider.Deployments.Select(d => d.UpstreamModel).ToHashSet(StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<AzurePriceMeter> meters = foundry && azurePrices is not null ? await azurePrices(ct) : [];
         var list = modelList is not null && ModelList.ProviderId(provider) is not null ? await modelList(ct) : ModelList.Empty;
-        return [.. items.OfType<JsonObject>()
+        // GDM's authenticated list has ids only; its public catalogue supplies the type, context and list price. A
+        // failure there must not stop discovery: the known-id map still classifies the models GDM ships today.
+        GdmCatalog? gdmModels = null;
+        if (gdm && gdmCatalog is not null)
+        {
+            try
+            {
+                gdmModels = await gdmCatalog(ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                gdmModels = GdmCatalog.Empty;
+            }
+        }
+
+        var discovered = items.OfType<JsonObject>()
             .Where(item => !foundry || !anthropic || IsAnthropic(item))
-            .Select(item => foundry ? MapDeployment(item, existing, meters, provider.Residency) : Map(item, existing))
+            .Select(item => gdm ? MapGdm(item, existing, gdmModels, gdmSekPerUsd)
+                : foundry ? MapDeployment(item, existing, meters, provider.Residency)
+                : Map(item, existing))
             .OfType<DiscoveredModel>()
             .Select(m => list.Find(provider, m.BaseModel ?? m.Id) is { } found ? Enrich(m, found) : m)
-            .Where(m => !UnsupportedModel().IsMatch(m.Id) || m.Kind is ModelKind.Transcription or ModelKind.Realtime or ModelKind.SpeechTranslation)
-            .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)];
+            .Where(m => m.Kind != ModelKind.Chat || !UnsupportedModel().IsMatch(m.Id))
+            .ToList();
+
+        // GDM documents quality=advanced as a separate billing model, docling-advanced, but it is not in /models and
+        // the request is still a docling request with quality=advanced. Offer it so an admin can give it its own
+        // per-page price and route advanced requests to it. Its public price is used if GDM publishes one; otherwise
+        // the price is entered by hand, since no price is guessed.
+        if (gdm && discovered.Any(m => string.Equals(m.Id, "docling", StringComparison.OrdinalIgnoreCase)) &&
+            !discovered.Any(m => string.Equals(m.Id, GdmModelKinds.AdvancedDocument, StringComparison.OrdinalIgnoreCase)))
+        {
+            var advanced = MapGdm(new JsonObject { ["id"] = GdmModelKinds.AdvancedDocument }, existing, gdmModels, gdmSekPerUsd)!;
+            discovered.Add(advanced with
+            {
+                Description = "Docling advanced (VLM/Granite Docling) for difficult pages; requests are sent to docling with quality=advanced.",
+                // The price follows this billing name, not the upstream docling model, so it never picks up docling's price.
+                BaseModel = GdmModelKinds.AdvancedDocument,
+                PriceSource = advanced.PriceSource ??
+                    "GDM bills quality=advanced as docling-advanced; enter its per-page price (the public catalogue does not list one)",
+            });
+        }
+
+        if (gdm)
+        {
+            // docling and docling-advanced share the upstream model name; the billing name (BaseModel, or the
+            // discovered name by default) is what tells an added pair apart. Standard and advanced must not mark
+            // each other as already added.
+            bool Added(DiscoveredModel m) => provider.Deployments.Any(d =>
+                string.Equals(d.UpstreamModel, m.UpstreamModel ?? m.Id, StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(d.BaseModel, m.BaseModel, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(d.Name, m.Id, StringComparison.OrdinalIgnoreCase)));
+            for (var i = 0; i < discovered.Count; i++)
+            {
+                discovered[i] = discovered[i] with { AlreadyAdded = Added(discovered[i]) };
+            }
+        }
+
+        return [.. discovered.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary><paramref name="path"/> after the base URL's path; a query string on the base URL (Azure's api-version) is kept.</summary>
@@ -403,6 +463,38 @@ public static partial class ModelDiscovery
             existing.Contains(id));
     }
 
+    /// <summary>
+    /// A GDM model. The authenticated list gives only the id; the public catalogue gives the type and context. A public
+    /// price is used only when an administrator configured the SEK/USD rate, and only in a unit Fors models.
+    /// </summary>
+    private static DiscoveredModel? MapGdm(JsonObject item, HashSet<string> existing, GdmCatalog? catalog, decimal? sekPerUsd)
+    {
+        if (Map(item, existing) is not { } mapped)
+        {
+            return null;
+        }
+
+        var listed = catalog?.Find(mapped.Id);
+        var price = listed is not null && sekPerUsd is { } rate ? GdmPriceConverter.ToDiscoveredPrice(listed.Price, rate) : null;
+        var priceSource = listed is null ? null
+            : sekPerUsd is null ? "GDM public list price is in SEK; set Admin:GdmSekPerUsd to use it"
+            : price is null ? "GDM's public price has no unit Fors stores; enter the price in the model"
+            : $"GDM public list: gdm/{mapped.Id}";
+        var features = listed is null ? mapped.Features : GdmPriceConverter.Features(listed.Types).Distinct().Order().ToArray();
+        var advanced = string.Equals(mapped.Id, GdmModelKinds.AdvancedDocument, StringComparison.OrdinalIgnoreCase);
+        return mapped with
+        {
+            Kind = listed?.Kind ?? GdmModelKinds.FromId(mapped.Id) ?? mapped.Kind,
+            ContextWindow = listed?.ContextWindow ?? mapped.ContextWindow,
+            Price = price,
+            PriceSource = priceSource,
+            Description = listed?.Description ?? mapped.Description,
+            Features = features.Length > 0 ? features : mapped.Features,
+            BaseModel = advanced ? GdmModelKinds.AdvancedDocument : null,
+            UpstreamModel = advanced ? "docling" : null,
+        };
+    }
+
     private static string? Text(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private static long? Number(JsonObject o, string key) => o[key] switch
@@ -440,7 +532,9 @@ public static partial class ModelDiscovery
     private static DiscoveredModel Enrich(DiscoveredModel m, ListModel listed) => m with
     {
         Price = m.Price ?? (listed.Price is { } p
-            ? new DiscoveredPrice(p.Input, p.CacheRead ?? p.Input, p.Output, p.AudioInput ?? 0, p.AudioOutput ?? 0, CacheWriteInputPerMillionUsd: p.CacheWrite)
+            ? new DiscoveredPrice(p.Input, p.CacheRead ?? p.Input, p.Output, p.AudioInput ?? 0, p.AudioOutput ?? 0,
+                CacheWriteInputPerMillionUsd: p.CacheWrite, AudioPerMinuteUsd: p.AudioPerMinute ?? 0, PerPageUsd: p.PerPage ?? 0,
+                PerMegapixelUsd: p.PerMegapixel ?? 0)
             : null),
         PriceSource = m.Price is null && listed.Price is not null ? $"models.dev list price: {listed.Key}" : m.PriceSource,
         Features = m.Features.Length > 0 ? m.Features : listed.Features,

@@ -21,6 +21,9 @@ public sealed class UsageAccumulator
     /// <summary>Audio part of <see cref="OutputTokens"/>.</summary>
     public long AudioOutputTokens { get; set; }
 
+    /// <summary>Document pages, when a document-conversion provider reports usage by page.</summary>
+    public long Pages { get; set; }
+
     public bool Reported { get; set; }
 
     /// <summary>Characters of streamed output, used to estimate tokens if the provider never reports usage.</summary>
@@ -29,7 +32,7 @@ public sealed class UsageAccumulator
     /// <summary>The reported usage, or estimates for what was not reported (audio length comes from the uploaded file).</summary>
     public TokenUsage ToTokenUsage(long estimatedInputTokens, decimal estimatedAudioSeconds = 0) => Reported
         ? new TokenUsage(InputTokens, CachedInputTokens, OutputTokens, AudioSeconds > 0 ? AudioSeconds : estimatedAudioSeconds, AudioInputTokens, AudioOutputTokens,
-            CacheWriteInputTokens: CacheWriteInputTokens)
+            CacheWriteInputTokens: CacheWriteInputTokens, Pages: Pages)
         : new TokenUsage(estimatedInputTokens, 0, OutputCharacters == 0 ? 0 : CostCalculator.EstimateTokens((int)Math.Min(int.MaxValue, OutputCharacters)), estimatedAudioSeconds);
 }
 
@@ -48,6 +51,13 @@ public static class UsageParser
         if (u["seconds"] is JsonValue seconds && seconds.TryGetValue<decimal>(out var s))
         {
             result = new TokenUsage(0, 0, 0, Math.Max(s, 0));
+            return true;
+        }
+
+        // Document conversion billed by page (GDM): {"pages":12,"unit":"pages"}
+        if (u["pages"] is JsonValue pages && pages.TryGetValue<long>(out var pageCount))
+        {
+            result = new TokenUsage(0, 0, 0, Pages: Math.Max(pageCount, 0));
             return true;
         }
 
@@ -100,6 +110,7 @@ public static class UsageParser
         acc.AudioSeconds = usage.AudioSeconds;
         acc.AudioInputTokens = usage.AudioInputTokens;
         acc.AudioOutputTokens = usage.AudioOutputTokens;
+        acc.Pages = usage.Pages;
         acc.Reported = true;
     }
 

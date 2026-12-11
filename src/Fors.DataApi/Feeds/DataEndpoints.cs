@@ -25,7 +25,7 @@ public static class DataEndpoints
                     u.RequestedModel, u.ProviderAccountId, u.ProviderName, u.ModelDeploymentId, u.UpstreamModel, u.InputTokens,
                     u.CachedInputTokens, u.OutputTokens, u.CostUsd, u.LatencyMs, u.StatusCode, u.Outcome, u.FallbackCount,
                     u.Streamed, u.PiiActionApplied, pii ? u.PiiCategories : null, u.ErrorCode, u.RoutingRuleId, u.RoutingRuleName, u.RecordedAt, u.AudioSeconds,
-                    u.UpstreamMs, u.TimeToFirstTokenMs, u.ProviderFirstTokenMs, u.ViaKeyId, u.RunId, u.Step))
+                    u.UpstreamMs, u.TimeToFirstTokenMs, u.ProviderFirstTokenMs, u.ViaKeyId, u.RunId, u.Step, u.Pages, u.Megapixels))
                 .ToListAsync(ct);
             return DataResults.Feed(http, Feeds.Page(rows, cursor, size, Feeds.Cutoff(time, settings)));
         }).RequireAuthorization(DataPermissions.UsageDetail)
@@ -105,7 +105,7 @@ public static class DataEndpoints
                 .Select(m => new { m.Id, m.Name, m.UpstreamModel, m.Kind, ProviderId = m.ProviderAccountId, m.IsEnabled, m.Residency }).ToListAsync(ct)));
         catalog.MapGet("/prices", async (HttpContext http, GatewayDbContext db, CancellationToken ct) => DataResults.List(http,
             await db.ModelPrices.AsNoTracking().OrderBy(p => p.ModelDeploymentId).ThenBy(p => p.EffectiveFrom)
-                .Select(p => new { ModelId = p.ModelDeploymentId, p.EffectiveFrom, p.InputPerMillionUsd, p.CachedInputPerMillionUsd, p.OutputPerMillionUsd, p.AudioPerMinuteUsd, p.AudioInputPerMillionUsd, p.AudioOutputPerMillionUsd, p.PerImageUsd, p.CacheWriteInputPerMillionUsd }).ToListAsync(ct)));
+                .Select(p => new { ModelId = p.ModelDeploymentId, p.EffectiveFrom, p.InputPerMillionUsd, p.CachedInputPerMillionUsd, p.OutputPerMillionUsd, p.AudioPerMinuteUsd, p.AudioInputPerMillionUsd, p.AudioOutputPerMillionUsd, p.PerImageUsd, p.CacheWriteInputPerMillionUsd, p.PerPageUsd, p.PerMegapixelUsd }).ToListAsync(ct)));
         // Cost budgets: limits in USD. Token budgets (Unit Tokens): LimitTokens, counting only Residency when set; their USD limit is 0.
         catalog.MapGet("/budgets", async (HttpContext http, GatewayDbContext db, CancellationToken ct) => DataResults.List(http,
             await db.Budgets.AsNoTracking().OrderBy(b => b.Id)
@@ -149,13 +149,13 @@ public static class DataEndpoints
                 SELECT date_trunc({unit}, "Timestamp" AT TIME ZONE {tz})::date AS "Period", "DepartmentId", "VirtualKeyId",
                        "ModelDeploymentId", "ProviderAccountId", "Endpoint", 1::bigint AS "Requests",
                        CASE WHEN "Outcome" = 'Success' THEN 1 ELSE 0 END::bigint AS "SuccessfulRequests", "InputTokens",
-                       "CachedInputTokens", "OutputTokens", "CostUsd", "AudioSeconds"
+                       "CachedInputTokens", "OutputTokens", "CostUsd", "AudioSeconds", "Pages", "Megapixels"
                 FROM "UsageRecords"
                 WHERE "Timestamp" >= {recordsFrom} AND "Timestamp" < {end}
                 UNION ALL
                 SELECT ("MonthStart" AT TIME ZONE 'Europe/Stockholm')::date, "DepartmentId", "VirtualKeyId",
                        "ModelDeploymentId", "ProviderAccountId", "Endpoint", "Requests", "SuccessfulRequests", "InputTokens",
-                       "CachedInputTokens", "OutputTokens", "CostUsd", "AudioSeconds"
+                       "CachedInputTokens", "OutputTokens", "CostUsd", "AudioSeconds", "Pages", "Megapixels"
                 FROM "UsageMonthlyTotals"
                 WHERE "MonthStart" >= {start} AND "MonthStart" < {totalsUntil}
             ), small AS (
@@ -170,7 +170,7 @@ public static class DataEndpoints
                    sum(u."SuccessfulRequests")::bigint AS "SuccessfulRequests",
                    sum(u."InputTokens")::bigint AS "InputTokens", sum(u."CachedInputTokens")::bigint AS "CachedInputTokens",
                    sum(u."OutputTokens")::bigint AS "OutputTokens", sum(u."CostUsd") AS "CostUsd",
-                   sum(u."AudioSeconds") AS "AudioSeconds"
+                   sum(u."AudioSeconds") AS "AudioSeconds", sum(u."Pages")::bigint AS "Pages", sum(u."Megapixels") AS "Megapixels"
             FROM u LEFT JOIN small ON small."Period" = u."Period" AND small."DepartmentId" = u."DepartmentId"
             GROUP BY 1, 2, 3, 4, 5
             ORDER BY 1, 2, 3, 4, 5
@@ -187,7 +187,7 @@ public static class DataEndpoints
             // Where it was processed: the deployment's own residency when it has one, else its provider's.
             return new AggregateItem(r.Period, r.DepartmentId, department?.CostCenterCode, department?.Name, r.ModelId,
                 model?.Name, r.ProviderId, provider?.Name, model?.Residency ?? provider?.Residency, r.Endpoint,
-                r.Requests, r.SuccessfulRequests, r.InputTokens, r.CachedInputTokens, r.OutputTokens, r.CostUsd, r.AudioSeconds);
+                r.Requests, r.SuccessfulRequests, r.InputTokens, r.CachedInputTokens, r.OutputTokens, r.CostUsd, r.AudioSeconds, r.Pages, r.Megapixels);
         })];
     }
 

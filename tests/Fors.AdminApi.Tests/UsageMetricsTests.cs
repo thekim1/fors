@@ -94,6 +94,23 @@ public sealed class UsageMetricsTests(AdminFixture fixture)
         (await GetAsync(admin, $"{window}&departmentId={own.Department}"))["totals"]!["requests"]!.GetValue<long>().ShouldBe(6);
     }
 
+    [Theory]
+    [InlineData(GatewayEndpoint.RealtimeTranslations)]
+    [InlineData(GatewayEndpoint.RealtimeGdm)]
+    public async Task Every_live_session_endpoint_is_left_out_of_latency(GatewayEndpoint endpoint)
+    {
+        using var admin = await fixture.ClientAsync();
+        var own = await fixture.OrganisationAsync(admin);
+        var now = DateTimeOffset.UtcNow;
+        var hour = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero).AddHours(-2);
+        await SaveAsync([Record(own, hour.AddMinutes(5), "m-live", RequestOutcome.Success, Guid.NewGuid(), latency: 600_000, endpoint: endpoint)]);
+
+        using var viewer = await fixture.ClientAsync("viewer", own.Code);
+        var totals = (await GetAsync(viewer, $"from={Iso(hour)}&to={Iso(hour.AddHours(1))}"))["totals"]!;
+        totals["requests"]!.GetValue<long>().ShouldBe(1);
+        totals["latency"]!["avg"].ShouldBeNull();
+    }
+
     [Fact]
     public async Task Long_periods_are_bucketed_by_day()
     {

@@ -67,6 +67,24 @@ function set(key: keyof PriceDraft, value: string): void {
       :error="errors.image"
       @update:model-value="set('image', $event)"
     />
+    <TextField :id="`${idPrefix}-megapixel`"
+      short
+      :model-value="draft.megapixel"
+      label="Image (USD per megapixel)"
+      inputmode="decimal"
+      hint="Optional. For image models billed by width × height × count, such as GDM FLUX. Use the per-picture field for DALL·E-style pricing."
+      :error="errors.megapixel"
+      @update:model-value="set('megapixel', $event)"
+    />
+    <TextField :id="`${idPrefix}-page`"
+      short
+      :model-value="draft.page"
+      label="Document conversion (USD per page)"
+      inputmode="decimal"
+      hint="Optional. For models billed per converted page or page-equivalent, such as GDM docling."
+      :error="errors.page"
+      @update:model-value="set('page', $event)"
+    />
     <TextField
       v-if="optionalFrom"
       :id="`${idPrefix}-from`"

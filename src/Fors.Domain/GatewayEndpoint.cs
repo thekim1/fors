@@ -42,4 +42,19 @@ public enum GatewayEndpoint
     /// Never sent to a provider; only appears in authentication failures.
     /// </summary>
     Context = 13,
+
+    /// <summary><c>POST /v1/audio/speech</c>: text to speech (binary audio answer).</summary>
+    AudioSpeech = 14,
+
+    /// <summary><c>POST /v1/documents/convert</c>: a document to structured text (multipart upload).</summary>
+    DocumentConversion = 15,
+
+    /// <summary><c>POST /v1/systemone</c>: structured decisions.</summary>
+    SystemOne = 16,
+
+    /// <summary><c>POST /v1/forecast</c>: time-series forecasts.</summary>
+    Forecast = 17,
+
+    /// <summary><c>GET /v1/realtime/gdm</c> (WebSocket): GDM's vLLM-style live transcription.</summary>
+    RealtimeGdm = 18,
 }

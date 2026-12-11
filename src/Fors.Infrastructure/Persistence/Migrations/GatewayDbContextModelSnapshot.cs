@@ -591,6 +591,14 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)");
 
+                    b.Property<decimal>("PerMegapixelUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("PerPageUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<string>("Source")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -1034,6 +1042,10 @@ namespace Fors.Infrastructure.Persistence.Migrations
                     b.Property<long>("InputTokens")
                         .HasColumnType("bigint");
 
+                    b.Property<decimal>("Megapixels")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<Guid?>("ModelDeploymentId")
                         .HasColumnType("uuid");
 
@@ -1041,6 +1053,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Pages")
                         .HasColumnType("bigint");
 
                     b.Property<Guid?>("ProviderAccountId")
@@ -1122,6 +1137,10 @@ namespace Fors.Infrastructure.Persistence.Migrations
                     b.Property<int>("LatencyMs")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("Megapixels")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<Guid?>("ModelDeploymentId")
                         .HasColumnType("uuid");
 
@@ -1131,6 +1150,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Pages")
                         .HasColumnType("bigint");
 
                     b.Property<string>("PiiActionApplied")

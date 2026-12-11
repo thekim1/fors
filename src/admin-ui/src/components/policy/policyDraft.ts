@@ -17,7 +17,9 @@ export const PROTECTED_PARAMETERS = [
   'max_tokens', 'max_completion_tokens', 'max_output_tokens',
   // Provider tools and storage need the key's own permission (Allow provider tools / storage), not a policy.
   'tools', 'tool_choice', 'web_search_options', 'mcp_servers', 'container', 'store', 'background', 'conversation',
-  'previous_response_id',
+  'previous_response_id', 'query', 'documents',
+  // GDM's decision, forecast, speech and document endpoints: the content and what decides the work.
+  'state', 'questions', 'images', 'videos', 'media_kwargs', 'series', 'pastCovariates', 'knownCovariates', 'predictionLength',
 ]
 export const MAX_SYSTEM_PROMPT = 8000
 const MAX_PARAMETERS = 20

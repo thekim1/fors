@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **Security update: .NET 10.0.16.** The service images are built on `aspnet:10.0.16-noble-chiseled-extra`
+  (CVE-2026-128145, CVE-2026-133285 in the .NET runtime; CVE-2026-133298, CVE-2026-136568 in ASP.NET Core) and the
+  ASP.NET Core, EF Core and Extensions packages are 10.0.16. glibc CVE-2026-136270 is fixed in Ubuntu but not yet in
+  Microsoft's image; it is accepted in `.trivyignore.yaml` until 2027-01-15, and the image is re-pinned when a rebuilt
+  digest is published.
+- **GDM AI provider: document conversion, live transcription and exact image pricing.** `/v1/documents/convert`
+  takes GDM's multipart `files` form and bills `usage.pages` × `perPageUsd`; `Gateway:DocumentPageEstimate` (default
+  100) is the pre-answer reservation. `pages` and `megapixels` are new usage/monthly-total columns and Data API fields,
+  with migrations `GdmDocumentConversion` and `GdmImageMegapixels`; `fors_retention_step` is replaced in both. GDM
+  live transcription uses its vLLM protocol at `wss://<gateway>/v1/realtime/gdm` (16 kHz PCM,
+  `transcription.done` with `audio_seconds`); the OpenAI Realtime endpoints are unchanged. GDM FLUX images are billed
+  by the megapixels of the pictures returned (the answer's `size`, else the requested one) × `perMegapixelUsd`; the
+  public per-megapixel and per-page prices are converted from SEK with `Admin:GdmSekPerUsd`. Discovery also offers
+  GDM's twentieth billing model `docling-advanced` (not in `/models`) with upstream model `docling`; the gateway
+  always sends it with `quality=advanced` and refuses `quality=advanced` on plain GDM `docling`, so advanced pages are
+  never charged the standard price. A document answer without a page count is charged `DocumentPageEstimate` pages.
+  A GDM live session cannot switch its model with a top-level `model` next to a `session` object; GDM live sessions
+  are left out of the latency metrics like the other live sessions; the PII scan skips `images`/`videos` arrays only
+  when they hold media (data URLs or long base64). `Microsoft.Bcl.Cryptography` is pinned to 10.0.16
+  (GHSA-jhxf-6qff-p2jg).
+  `GdmCatalogService` health (last read/error) is shown in Settings. The proxy examples allow 100 MB bodies for
+  document conversion. **Rolling update: no** for adding these providers/models: older
+  instances do not know the new provider type, model kinds, capabilities or usage columns; upgrade every instance
+  before adding them.
+- **GDM AI provider, first phase.** A `Gdm` provider type (`https://ai.gdm.se/api/v1`, Bearer) serves chat, embeddings,
+  images, reranking, recorded speech to text, text to speech (`/v1/audio/speech`), SystemOne decisions
+  (`/v1/systemone`) and forecasts (`/v1/forecast`). GDM's authenticated model list has only ids, so discovery reads
+  GDM's public model catalogue (`Admin:GdmCatalogUrl`, default `https://ai.gdm.se/`) for model types, context windows
+  and list prices, with a built-in map of the current ids as fallback. Public prices are in SEK; set
+  `Admin:GdmSekPerUsd` to convert them to USD, or leave it empty to keep prices manual. Token and per-hour prices
+  follow the daily price update; per-megapixel image prices and per-page document prices are not converted yet.
+  Text-to-speech is billed from `X-Audio-Duration-Seconds`. No migration. Add a GDM provider only after every gateway
+  instance runs this version: older instances do not know the new provider type or model kinds.
 - **Admin UI: *Your access* names the running release.** The user menu's *Your access* shows *Version*, for example
   *Fors 0.14.0*. `/bff/user` returns it only after sign-in, so the sign-in page does not tell anyone which version
   runs. No migration and no configuration change.

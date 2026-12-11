@@ -69,6 +69,7 @@ public sealed class RealtimeUpstream : IAsyncDisposable
         var connection = new Connection(provider, http.Request.Path, http.Request.QueryString.Value ?? string.Empty,
             http.Request.Headers.Authorization.ToString(), http.Request.Headers["OpenAI-Beta"].ToString() is { Length: > 0 } beta ? beta : null);
         Connections.Enqueue(connection);
+        var gdm = provider == "gdm";
         using var socket = await http.WebSockets.AcceptWebSocketAsync();
         var session = new JsonObject { ["type"] = translations ? "translation" : "realtime", ["model"] = http.Request.Query["model"].ToString() };
         async Task Send(JsonObject evt) => await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(evt), WebSocketMessageType.Text, true, CancellationToken.None);
@@ -100,6 +101,17 @@ public sealed class RealtimeUpstream : IAsyncDisposable
                 switch (evt["type"]?.GetValue<string>())
                 {
                     case "session.update" or "transcription_session.update":
+                        if (gdm)
+                        {
+                            // GDM/vLLM carries the model at the top level and does not answer with session.updated.
+                            if (evt["model"] is not null)
+                            {
+                                session["model"] = evt["model"]!.DeepClone();
+                            }
+
+                            break;
+                        }
+
                         foreach (var (name, value) in (JsonObject)evt["session"]!)
                         {
                             session[name] = value?.DeepClone();
@@ -118,8 +130,16 @@ public sealed class RealtimeUpstream : IAsyncDisposable
                         break;
 
                     case "input_audio_buffer.commit":
-                        var seconds = audioBytes / 48_000m;
+                        var seconds = audioBytes / (gdm ? 32_000m : 48_000m);
                         audioBytes = 0;
+                        if (gdm)
+                        {
+                            await Send(new JsonObject { ["type"] = "transcription.delta", ["delta"] = "Hej från Umeå", ["audio_start"] = 0, ["audio_end"] = seconds });
+                            await Send(new JsonObject { ["type"] = "transcription.done", ["text"] = "Hej från Umeå", ["audio_seconds"] = seconds });
+                            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
+                            return;
+                        }
+
                         await Send(new JsonObject
                         {
                             ["type"] = "conversation.item.input_audio_transcription.completed",

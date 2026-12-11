@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json.Nodes;
 
 namespace Fors.Domain.Pii;
@@ -37,6 +38,39 @@ public static class PiiJsonScanner
         // Realtime events: base64 audio in input_audio parts, and event ids.
         "audio", "event_id", "previous_item_id", "item_id",
     };
+
+    /// <summary>Raw base64 shorter than this is scanned: a short run of digits is valid base64 and may be an identity number.</summary>
+    private const int MinRawBase64Length = 256;
+
+    private static readonly SearchValues<char> Base64Chars =
+        SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=-_");
+
+    /// <summary>
+    /// An <c>images</c>/<c>videos</c> array is skipped only when every element is media: a <c>data:</c> URL or a long run of
+    /// base64. Text under those names (in metadata, tool arguments or any other endpoint) is still scanned.
+    /// </summary>
+    private static bool IsMedia(JsonArray items)
+    {
+        foreach (var item in items)
+        {
+            if (item is not JsonValue value || !value.TryGetValue<string>(out var text))
+            {
+                return false;
+            }
+
+            if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (text.Length < MinRawBase64Length || text.AsSpan().ContainsAnyExcept(Base64Chars))
+            {
+                return false;
+            }
+        }
+
+        return items.Count > 0;
+    }
 
     public static PiiScanResult Scan(JsonNode? body, bool redact)
     {
@@ -78,6 +112,12 @@ public static class PiiJsonScanner
                     }
 
                     if (key is "image_url" or "data" && child is JsonObject)
+                    {
+                        continue;
+                    }
+
+                    // SystemOne's images/videos are base64 media, not text to scan or redact.
+                    if (key is "images" or "videos" && child is JsonArray media && IsMedia(media))
                     {
                         continue;
                     }
@@ -157,6 +197,11 @@ public static class PiiJsonScanner
                     if (key is "image_url" or "data" && child is JsonObject)
                     {
                         continue; // image payloads
+                    }
+
+                    if (key is "images" or "videos" && child is JsonArray media && IsMedia(media))
+                    {
+                        continue; // SystemOne media payloads
                     }
 
                     Walk(child, key, counts, redact);

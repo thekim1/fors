@@ -104,11 +104,12 @@ public sealed class GatewayFixture : IAsyncLifetime
                     AuthMode = type == ProviderType.Anthropic ? ProviderAuthMode.XApiKeyHeader : ProviderAuthMode.Bearer,
                     EncryptedCredential = protector.Protect(ProviderSecret),
                     Capabilities = ProviderCapabilities.ChatCompletions | ProviderCapabilities.Streaming |
-                        (type == ProviderType.Anthropic ? ProviderCapabilities.AnthropicMessages : ProviderCapabilities.Embeddings | ProviderCapabilities.Responses | ProviderCapabilities.Rerank),
+                        (type == ProviderType.Anthropic ? ProviderCapabilities.AnthropicMessages : ProviderCapabilities.Embeddings | ProviderCapabilities.Responses | ProviderCapabilities.Rerank |
+                             ProviderCapabilities.Decision | ProviderCapabilities.Forecast),
                     TimeoutSeconds = name == "slow" ? 1 : 10, CreatedAt = DateTimeOffset.UtcNow,
                 };
                 foreach (var model in name == "slow" ? new[] { "slow" }
-                    : name == "eu" ? new[] { "ok", "fail503", "fail429", "quota429", "flaky503", "bad400", "embedding", "rerank" }
+                    : name == "eu" ? new[] { "ok", "fail503", "fail429", "quota429", "flaky503", "bad400", "embedding", "rerank", "decision", "forecast" }
                     : name == "onprem" ? new[] { "ok", "fail503", "fail429", "bad400", "embedding", "guard", "rerank" }
                     : name == "anthropic" ? new[] { "ok", "fail503", "fail429", "bad400", "embedding" }
                     : new[] { "ok", "fail503", "fail429", "bad400", "embedding", "rerank" })
@@ -116,7 +117,14 @@ public sealed class GatewayFixture : IAsyncLifetime
                     var deployment = new ModelDeployment
                     {
                         Name = name + "/" + model, UpstreamModel = name + "-" + model,
-                        Kind = model == "embedding" ? ModelKind.Embedding : model == "rerank" ? ModelKind.Rerank : ModelKind.Chat,
+                        Kind = model switch
+                        {
+                            "embedding" => ModelKind.Embedding,
+                            "rerank" => ModelKind.Rerank,
+                            "decision" => ModelKind.Decision,
+                            "forecast" => ModelKind.Forecast,
+                            _ => ModelKind.Chat,
+                        },
                         Prices = [new ModelPrice { InputPerMillionUsd = 1, CachedInputPerMillionUsd = 0.5m, OutputPerMillionUsd = 2, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
                     };
                     provider.Deployments.Add(deployment);
@@ -149,11 +157,80 @@ public sealed class GatewayFixture : IAsyncLifetime
 
             MapSpeech();
 
+            // Text to speech: binary WAV with duration headers.
+            foreach (var (name, model) in new[] { ("tts", "tts") })
+            {
+                var price = new ModelPrice { AudioPerMinuteUsd = 0.006m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) };
+                var deployment = new ModelDeployment { Name = name + "/" + model, UpstreamModel = name + "-" + model, Kind = ModelKind.SpeechSynthesis, Prices = [price] };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = name, Type = ProviderType.OpenAICompatible, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/{name}/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.AudioSpeech, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [deployment],
+                });
+                _models.Add(deployment.Name, deployment);
+            }
+
+            MapTts();
+
+            // Document conversion: one JSON answer with usage.pages.
+            foreach (var (name, model) in new[] { ("docs", "document") })
+            {
+                var price = new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) };
+                var deployment = new ModelDeployment { Name = name + "/" + model, UpstreamModel = name + "-" + model, Kind = ModelKind.DocumentConversion, Prices = [price] };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = name, Type = ProviderType.OpenAICompatible, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/{name}/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [deployment],
+                });
+                _models.Add(deployment.Name, deployment);
+            }
+
+            // A document server that answers without usage: charged by the page estimate.
+            {
+                var price = new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) };
+                var deployment = new ModelDeployment { Name = "docsnousage/document", UpstreamModel = "docsnousage-document", Kind = ModelKind.DocumentConversion, Prices = [price] };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = "docsnousage", Type = ProviderType.OpenAICompatible, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/docsnousage/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [deployment],
+                });
+                _models.Add(deployment.Name, deployment);
+            }
+
+            // GDM docling: standard and advanced share the upstream model; the advanced deployment is billed as docling-advanced.
+            {
+                var standard = new ModelDeployment
+                {
+                    Name = "gdmdocs/docling", UpstreamModel = "docling", Kind = ModelKind.DocumentConversion,
+                    Prices = [new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
+                };
+                var advanced = new ModelDeployment
+                {
+                    Name = "gdmdocs/docling-advanced", UpstreamModel = "docling", BaseModel = "docling-advanced", Kind = ModelKind.DocumentConversion,
+                    Prices = [new ModelPrice { PerPageUsd = 0.01m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
+                };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = "gdmdocs", Type = ProviderType.Gdm, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/gdmdocs/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [standard, advanced],
+                });
+                _models.Add(standard.Name, standard);
+                _models.Add(advanced.Name, advanced);
+            }
+
+            MapDocuments();
+
             // Images: imgpic bills per picture (DALL·E: no usage in the answer), imgtokens by tokens (gpt-image-1), imgfail is down.
             foreach (var (name, price) in new[]
             {
                 ("imgpic", new ModelPrice { PerImageUsd = 0.04m }),
                 ("imgtokens", new ModelPrice { InputPerMillionUsd = 5, OutputPerMillionUsd = 40 }),
+                ("imgmp", new ModelPrice { PerMegapixelUsd = 0.04m }),
+                ("imgmpone", new ModelPrice { PerMegapixelUsd = 0.04m }),
                 ("imgfail", new ModelPrice { PerImageUsd = 0.04m }),
             })
             {
@@ -171,20 +248,24 @@ public sealed class GatewayFixture : IAsyncLifetime
             MapImages();
 
             // Live audio: providers on the scripted WebSocket upstream, told apart by base path (livefail refuses the handshake).
-            foreach (var (name, residency) in new[] { ("live", DataResidency.Eu), ("livefail", DataResidency.Eu), ("liveonprem", DataResidency.OnPrem) })
+            foreach (var (name, residency) in new[] { ("live", DataResidency.Eu), ("livefail", DataResidency.Eu), ("liveonprem", DataResidency.OnPrem), ("gdm", DataResidency.Eu) })
             {
+                var gdm = name == "gdm";
                 var provider = new ProviderAccount
                 {
                     Name = name, Type = ProviderType.OpenAICompatible, Residency = residency, BaseUrl = $"{Realtime.Url}/{name}/v1",
                     AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
-                    Capabilities = ProviderCapabilities.Realtime | ProviderCapabilities.AudioTranscriptions, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow,
+                    Capabilities = gdm ? ProviderCapabilities.VllmRealtime : ProviderCapabilities.Realtime | ProviderCapabilities.AudioTranscriptions,
+                    TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow,
                 };
-                foreach (var (model, kind, price) in new[]
-                {
-                    ("whisper", ModelKind.Transcription, new ModelPrice { AudioPerMinuteUsd = 0.006m }),
-                    ("realtime", ModelKind.Realtime, new ModelPrice { InputPerMillionUsd = 4, CachedInputPerMillionUsd = 0.4m, OutputPerMillionUsd = 16, AudioInputPerMillionUsd = 32, AudioOutputPerMillionUsd = 64 }),
-                    ("interpret", ModelKind.SpeechTranslation, new ModelPrice { AudioPerMinuteUsd = 0.02m }),
-                })
+                var models = gdm
+                    ? new[] { ("live", ModelKind.Realtime, new ModelPrice { AudioPerMinuteUsd = 0.006m }) }
+                    : [
+                        ("whisper", ModelKind.Transcription, new ModelPrice { AudioPerMinuteUsd = 0.006m }),
+                        ("realtime", ModelKind.Realtime, new ModelPrice { InputPerMillionUsd = 4, CachedInputPerMillionUsd = 0.4m, OutputPerMillionUsd = 16, AudioInputPerMillionUsd = 32, AudioOutputPerMillionUsd = 64 }),
+                        ("interpret", ModelKind.SpeechTranslation, new ModelPrice { AudioPerMinuteUsd = 0.02m }),
+                    ];
+                foreach (var (model, kind, price) in models)
                 {
                     price.EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1);
                     var deployment = new ModelDeployment { Name = name + "/" + model, UpstreamModel = name + "-" + model, Kind = kind, Prices = [price] };
@@ -256,6 +337,14 @@ public sealed class GatewayFixture : IAsyncLifetime
             response.WithStatusCode(429).WithHeader("Retry-After", "30")
                 .WithBody("""{"error":{"code":"429","message":"Rate limit exceeded. Try again in 30 seconds."}}""");
         }
+        else if (behavior == "decision")
+        {
+            response.WithStatusCode(200).WithBody("""{"model":"eu-decision","answers":{"outage":{"type":"noul","noul":0.99}},"usage":{"input_tokens":245,"output_tokens":0}}""");
+        }
+        else if (behavior == "forecast")
+        {
+            response.WithStatusCode(200).WithBody("""{"model":"eu-forecast","prediction_length":24,"quantile_levels":[0.1,0.5,0.9],"forecast":[{"variate":0,"quantiles":[[15.64,16.07,16.25]]}],"usage":{"input_tokens":11,"output_tokens":24}}""");
+        }
         else if (behavior.StartsWith("fail", StringComparison.Ordinal) || behavior == "bad400")
         {
             var status = behavior == "fail503" ? 503 : behavior == "fail429" ? 429 : 400;
@@ -313,6 +402,30 @@ public sealed class GatewayFixture : IAsyncLifetime
             .WithBody("""{"error":{"message":"Fake provider unavailable","type":"server_error"}}"""));
     }
 
+    private void MapTts()
+    {
+        Upstream.Given(Request.Create().WithPath("/tts/v1/audio/speech").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "audio/wav")
+                .WithHeader("X-Audio-Duration-Seconds", "4.93")
+                .WithHeader("X-Audio-Original-Duration-Seconds", "5.50")
+                .WithHeader("X-Audio-Trimmed-Seconds", "0.57")
+                .WithBody(Wav(4.93)));
+    }
+
+    private void MapDocuments()
+    {
+        Upstream.Given(Request.Create().WithPath("/docs/v1/documents/convert").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+                .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success","processing_time":1.42,"errors":[],"usage":{"pages":12,"unit":"pages"}}"""));
+        Upstream.Given(Request.Create().WithPath("/docsnousage/v1/documents/convert").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+                .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success"}"""));
+        Upstream.Given(Request.Create().WithPath("/gdmdocs/v1/documents/convert").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+                .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success","usage":{"pages":2,"unit":"pages"}}"""));
+    }
+
     private void MapImages()
     {
         IRequestBuilder Images(string provider) => Request.Create().WithPath($"/{provider}/v1/images/*").UsingPost();
@@ -320,6 +433,11 @@ public sealed class GatewayFixture : IAsyncLifetime
             .WithBody("""{"created":1,"data":[{"b64_json":"AAAA","revised_prompt":"a"},{"url":"https://example.invalid/b.png"}]}"""));
         Upstream.Given(Images("imgtokens")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
             .WithBody("""{"created":1,"data":[{"b64_json":"AAAA"}],"usage":{"total_tokens":1500,"input_tokens":500,"output_tokens":1000,"input_tokens_details":{"text_tokens":100,"image_tokens":400}}}"""));
+        Upstream.Given(Images("imgmp")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+            .WithBody("""{"created":1,"data":[{"b64_json":"AAAA"},{"b64_json":"BBBB"}]}"""));
+        // Asked for more pictures than it returns, at a size the answer reports.
+        Upstream.Given(Images("imgmpone")).RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
+            .WithBody("""{"created":1,"size":"512x512","data":[{"b64_json":"AAAA"}]}"""));
         Upstream.Given(Images("imgfail")).RespondWith(Response.Create().WithStatusCode(503).WithHeader("Content-Type", "application/json")
             .WithBody("""{"error":{"message":"Fake provider unavailable","type":"server_error"}}"""));
     }

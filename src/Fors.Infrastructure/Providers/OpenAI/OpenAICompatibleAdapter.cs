@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -33,6 +34,16 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         if (GatewayEndpoints.Info(call.Endpoint).IsImage)
         {
             return await SendImageAsync(call, cancellationToken);
+        }
+
+        if (call.Endpoint == GatewayEndpoint.DocumentConversion)
+        {
+            return await SendDocumentAsync(call, cancellationToken);
+        }
+
+        if (GatewayEndpoints.Info(call.Endpoint).IsBinaryResponse)
+        {
+            return await SendBinaryAsync(call, cancellationToken);
         }
 
         var chat = call.Endpoint == GatewayEndpoint.ChatCompletions;
@@ -173,10 +184,104 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, 0, static (response, buffer, length, _) =>
-                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadImageUsage(buffer.AsSpan(0, length)), buffer),
+            return await ReadCompleteAsync(response!, call.Body, static (response, buffer, length, body) =>
+                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadImageUsage(buffer.AsSpan(0, length), body), buffer),
                 timeout.Token, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Document conversion: the form fields and files go upstream as <c>multipart/form-data</c>. The answer is JSON,
+    /// passed on as received, with <c>usage.pages</c> for billing.
+    /// </summary>
+    private async Task<ProviderResult> SendDocumentAsync(ProviderCall call, CancellationToken cancellationToken)
+    {
+        if (call.Documents is not { Files.Count: > 0 } documents)
+        {
+            return ProviderFailure.EndpointNotSupported;
+        }
+
+        using var timeout = CreateTimeout(call, cancellationToken);
+        var uri = ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint));
+        var form = FormFields(call.Body);
+        foreach (var file in documents.Files)
+        {
+            var content = new ReadOnlyMemoryContent(file.Data);
+            content.Headers.ContentType = MediaTypeHeaderValue.TryParse(file.ContentType, out var type)
+                ? type
+                : new MediaTypeHeaderValue("application/octet-stream");
+            form.Add(content, file.Field, file.FileName);
+        }
+
+        var (response, failure) = await SendRawAsync(uri, form, call, timeout, cancellationToken);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        using (response)
+        {
+            return await ReadCompleteAsync(response!, 0, static (response, buffer, length, _) =>
+                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadUsage(buffer.AsSpan(0, length)), buffer),
+                timeout.Token, cancellationToken);
+        }
+    }
+
+    /// <summary>Response headers of <c>audio/speech</c> that clients need (the duration is also what billing uses).</summary>
+    private static readonly string[] SpeechResponseHeaders =
+        ["X-Audio-Duration-Seconds", "X-Audio-Original-Duration-Seconds", "X-Audio-Trimmed-Seconds"];
+
+    /// <summary>
+    /// A complete binary answer, such as text to speech. The bytes are passed through with the provider's content type;
+    /// the duration comes from <c>X-Audio-Duration-Seconds</c>, or the WAV header when that header is absent.
+    /// </summary>
+    private async Task<ProviderResult> SendBinaryAsync(ProviderCall call, CancellationToken cancellationToken)
+    {
+        using var timeout = CreateTimeout(call, cancellationToken);
+        var uri = ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint));
+        var (response, failure) = await SendRawAsync(uri, call.Body, call, timeout, cancellationToken);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        using (response)
+        {
+            return await ReadCompleteAsync(response!, 0, static (response, buffer, length, _) =>
+            {
+                var contentType = response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
+                var seconds = Header(response, "X-Audio-Duration-Seconds") is { } text &&
+                              decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0
+                    ? parsed
+                    : AudioDuration.Estimate(buffer.AsSpan(0, length));
+                var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var name in SpeechResponseHeaders)
+                {
+                    if (TryHeader(response, name, out var value))
+                    {
+                        headers[name] = value;
+                    }
+                }
+
+                return new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length),
+                    new TokenUsage(0, 0, 0, seconds), buffer, contentType, headers);
+            }, timeout.Token, cancellationToken);
+        }
+    }
+
+    private static string? Header(HttpResponseMessage response, string name) =>
+        TryHeader(response, name, out var value) ? value : null;
+
+    private static bool TryHeader(HttpResponseMessage response, string name, out string value)
+    {
+        if (response.Headers.TryGetValues(name, out var values) || response.Content.Headers.TryGetValues(name, out values))
+        {
+            value = values.FirstOrDefault() ?? string.Empty;
+            return value.Length > 0;
+        }
+
+        value = string.Empty;
+        return false;
     }
 
     private static MultipartFormDataContent AudioForm(JsonObject fields, AudioUpload audio)

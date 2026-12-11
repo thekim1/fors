@@ -132,7 +132,47 @@ public sealed class RealtimeProtocolTests
             .ShouldBe(new Uri("wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate"));
 
     [Fact]
+    public void Gdm_live_transcription_uses_the_providers_realtime_path() =>
+        RealtimeConnector.BuildUri("https://ai.gdm.se/api/v1", GatewayEndpoint.RealtimeGdm, "pianissimo-sv-live", [])
+            .ShouldBe(new Uri("wss://ai.gdm.se/api/v1/realtime?model=pianissimo-sv-live"));
+
+    [Fact]
     public void Http_paths_keep_a_query_string_on_the_base_url() =>
         ProviderTransport.BuildUri("https://res.openai.azure.com/openai?api-version=2025-04-01-preview", "chat/completions")
             .ShouldBe(new Uri("https://res.openai.azure.com/openai/chat/completions?api-version=2025-04-01-preview"));
+
+    [Fact]
+    public void Gdm_transcription_done_is_read_as_audio_duration()
+    {
+        const string done = """{"type":"transcription.done","text":"Hej","audio_seconds":4.93}""";
+        RealtimeEvents.InspectServer(Encoding.UTF8.GetBytes(done)).ShouldBe(RealtimeServerEvent.TranscriptionDone);
+        RealtimeEvents.TryReadUsage((JsonObject)JsonNode.Parse(done)!, out var usage).ShouldBeTrue();
+        usage.AudioSeconds.ShouldBe(4.93m);
+
+        var meter = new RealtimeMeter(32_000);
+        meter.AddAudio(32_000); // one second of 16 kHz PCM16
+        meter.Add(usage, transcriptionModel: false);
+        meter.Snapshot().Session.AudioSeconds.ShouldBe(4.93m); // the provider's duration wins
+    }
+
+    [Fact]
+    public void Gdm_session_updates_and_errors_use_the_top_level_shape()
+    {
+        var session = new ModelDeployment { Name = "gdm/live", UpstreamModel = "pianissimo-sv-live", Kind = ModelKind.Realtime };
+        var policy = new RealtimeEventPolicy(session, _ => null, PiiPolicy.Off, onPrem: false);
+        var update = (JsonObject)JsonNode.Parse("""{"type":"session.update","model":"pianissimo-sv-live"}""")!;
+
+        policy.Apply(update, RealtimeClientEvent.SessionUpdate).Rejection.ShouldBeNull();
+        update["model"]!.GetValue<string>().ShouldBe("pianissimo-sv-live");
+
+        // A session object does not let a top-level model through: the session stays on the routed model.
+        var sneaky = (JsonObject)JsonNode.Parse("""{"type":"session.update","session":{},"model":"other-model"}""")!;
+        policy.Apply(sneaky, RealtimeClientEvent.SessionUpdate).Rejection.ShouldBeNull();
+        sneaky["model"]!.GetValue<string>().ShouldBe("pianissimo-sv-live");
+
+        var error = JsonNode.Parse(RealtimeEvents.VllmError("model_not_found", "The model does not exist."))!;
+        error["type"]!.GetValue<string>().ShouldBe("error");
+        error["code"]!.GetValue<string>().ShouldBe("model_not_found");
+        error["error"]!.GetValue<string>().ShouldBe("The model does not exist.");
+    }
 }

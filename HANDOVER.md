@@ -22,7 +22,28 @@ Everything in the original scope and the routing rules feature is implemented, t
 The project is not a production approval, legal attestation or WCAG certification (see the release gates in
 [docs/security-and-compliance.md](docs/security-and-compliance.md)).
 
+## GDM AI provider (thekim1/fors#157)
+
+Merged. Provider type `Gdm` with chat, embeddings, images (per megapixel), rerank, speech to text, text to speech,
+document conversion (per page; `docling-advanced` is always sent with `quality=advanced`, and `quality=advanced` on
+plain GDM `docling` is refused), SystemOne, forecasts and GDM live transcription (`/v1/realtime/gdm`, vLLM protocol).
+Prices come from GDM's public catalogue (`GdmCatalogService`, SEK converted with `Admin:GdmSekPerUsd`).
+
+- **Not yet done:** verify every endpoint and price against a real GDM key and capture fixtures (no key was
+  available), including how GDM bills `docling-advanced` and whether the public catalogue's model list has changed;
+  consider GDM's Anthropic Messages endpoint if callers need it; update docs/site screenshots when the UI is final.
+- **Important:** GDM's `/api/v1/models` returns only ids. The public catalogue is an undocumented Next.js payload;
+  keep it behind `GdmCatalogService` and validate it. It is not a replacement for the pricing API asked of GDM. Do not
+  guess an exchange rate. Add a GDM provider or the new model kinds only after every instance runs this version.
+- `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in `Directory.Packages.props` (and referenced by AdminApi and
+  DataApi) for GHSA-jhxf-6qff-p2jg; remove the pin when `Microsoft.IdentityModel.Tokens` depends on a fixed version.
+
 ## Open items
+
+0. **Base image glibc CVE (until 2027-01-15):** `.trivyignore.yaml` accepts CVE-2026-136270 because Microsoft's
+   `aspnet:10.0.16-noble-chiseled-extra` still has glibc 2.39-0ubuntu8.12. When `docker buildx imagetools inspect` shows
+   a new digest, re-pin it in `Directory.Build.targets`, run the Trivy step from `verify.yml` without the entry and
+   remove it. The entry expires on its own, and CI fails again after that date.
 
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open

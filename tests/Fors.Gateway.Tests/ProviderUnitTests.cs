@@ -208,6 +208,13 @@ public sealed class ProviderUnitTests
         ProviderJson.ReadImageUsage(Encoding.UTF8.GetBytes(json)).ShouldBe(new TokenUsage(input, 0, output, Images: images));
 
     [Theory]
+    [InlineData("""{"data":[{},{}]}""", """{"n":4,"size":"1024x1024"}""", 2.097152)] // two returned, four asked for
+    [InlineData("""{"size":"512x512","data":[{}]}""", """{"n":1,"size":"auto"}""", 0.262144)] // the answer's size wins
+    [InlineData("""{"data":[]}""", """{"n":2}""", 0)]
+    public void Image_megapixels_follow_the_pictures_returned(string json, string request, decimal megapixels) =>
+        ProviderJson.ReadImageUsage(Encoding.UTF8.GetBytes(json), (JsonObject)JsonNode.Parse(request)!).Megapixels.ShouldBe(megapixels);
+
+    [Theory]
     [InlineData("""{"data":[{"b64_json":"AAAA"}""")]
     [InlineData("")]
     public void Image_usage_refuses_invalid_json(string json) =>

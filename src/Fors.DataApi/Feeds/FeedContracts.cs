@@ -8,7 +8,7 @@ public sealed record UsageRecordItem(
     long InputTokens, long CachedInputTokens, long OutputTokens, decimal CostUsd, int LatencyMs, int StatusCode,
     RequestOutcome Outcome, int FallbackCount, bool Streamed, PiiPolicy? PiiAction, string? PiiCategories, string? ErrorCode,
     Guid? RoutingRuleId, string? RoutingRuleName, DateTimeOffset RecordedAt, decimal AudioSeconds, int? UpstreamMs, int? TimeToFirstTokenMs,
-    int? ProviderFirstTokenMs, Guid? ViaKeyId, string? RunId, string? Step) : IFeedItem;
+    int? ProviderFirstTokenMs, Guid? ViaKeyId, string? RunId, string? Step, long Pages, decimal Megapixels) : IFeedItem;
 
 public sealed record SecurityRequestItem(
     long Id, string RequestId, DateTimeOffset Timestamp, Guid KeyId, Guid TeamId, Guid DepartmentId, GatewayEndpoint Endpoint,
@@ -32,7 +32,7 @@ public sealed record KeyInventoryItem(
 public sealed record AggregateItem(
     DateOnly Period, Guid? DepartmentId, string? CostCenterCode, string? DepartmentName, Guid? ModelId, string? ModelName, Guid? ProviderId,
     string? ProviderName, DataResidency? Residency, string Endpoint, long Requests, long SuccessfulRequests, long InputTokens,
-    long CachedInputTokens, long OutputTokens, decimal CostUsd, decimal AudioSeconds);
+    long CachedInputTokens, long OutputTokens, decimal CostUsd, decimal AudioSeconds, long Pages, decimal Megapixels);
 
 /// <summary>Raw result of the aggregate query; names are joined in afterwards.</summary>
 public sealed class AggregateRow
@@ -49,4 +49,6 @@ public sealed class AggregateRow
     public long OutputTokens { get; set; }
     public decimal CostUsd { get; set; }
     public decimal AudioSeconds { get; set; }
+    public long Pages { get; set; }
+    public decimal Megapixels { get; set; }
 }

@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Common;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Stores;
@@ -14,7 +15,8 @@ namespace Fors.AdminApi.Catalog.Pricing;
 /// </summary>
 public sealed record ModelListSyncDto(
     bool Enabled, string? PriceListUrl, DateTimeOffset? LastRunAt, int Followed, int Updated, int Enriched, string? Error,
-    DateTimeOffset? NextRunAt, bool Running);
+    DateTimeOffset? NextRunAt, bool Running,
+    string? GdmCatalogUrl = null, DateTimeOffset? GdmCatalogLoadedAt = null, string? GdmCatalogError = null, decimal? GdmSekPerUsd = null);
 
 /// <summary>
 /// Once a day, adds the models.dev list price to the price history of every model that follows it (<see cref="PriceMode.List"/>)
@@ -23,7 +25,7 @@ public sealed record ModelListSyncDto(
 /// applies from the time of the check; earlier usage keeps its price. Several admin API instances may run it at the same
 /// time: a database advisory lock lets one of them do it.
 /// </summary>
-public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelListService list, TimeProvider time, ILogger<ModelListSync> logger)
+public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelListService list, GdmCatalogService gdm, TimeProvider time, ILogger<ModelListSync> logger)
     : BackgroundService
 {
     /// <summary>Written to the audit log as the one who changed the price or details.</summary>
@@ -48,7 +50,8 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
 
     public ModelListSyncDto Status() => new(
         Enabled, list.Enabled ? list.Url : null, _lastRunAt, _result.Followed, _result.Updated, _result.Enriched, _error,
-        Enabled ? _nextRunAt : null, Volatile.Read(ref _running) == 1);
+        Enabled ? _nextRunAt : null, Volatile.Read(ref _running) == 1,
+        gdm.Enabled ? gdm.Url : null, gdm.LoadedAt, gdm.LastError, gdm.SekPerUsd);
 
     /// <summary>Starts a run now unless one is running or already requested.</summary>
     public bool TryTrigger()
@@ -175,7 +178,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
 
                 if (models.FillsMissingPrice(m, updatesOn: true))
                 {
-                    AddPrice(ctx, now, m, null, ModelList.Changed(null, listed.Price!)!, listed.Key);
+                    AddPrice(ctx, now, m, null, ModelList.Changed(null, listed.Price!)!, listed);
                     updated++;
                     continue;
                 }
@@ -198,7 +201,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
                     continue;
                 }
 
-                AddPrice(ctx, now, m, current, next, listed.Key);
+                AddPrice(ctx, now, m, current, next, listed);
                 updated++;
             }
 
@@ -207,11 +210,11 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
             return new RunResult(followed, updated, enriched);
         });
 
-    private static void AddPrice(AdminContext ctx, DateTimeOffset now, ModelDeployment m, ModelPrice? current, ModelPrice next, string key)
+    private static void AddPrice(AdminContext ctx, DateTimeOffset now, ModelDeployment m, ModelPrice? current, ModelPrice next, ListModel listed)
     {
         next.ModelDeploymentId = m.Id;
         next.EffectiveFrom = now;
-        next.Source = $"models.dev {key}";
+        next.Source = listed.SourceLabel;
         ctx.Db.ModelPrices.Add(next);
         Audit(ctx, now, AuditActions.Price, m.Id, current is null ? null : PriceDto.Of(current), PriceDto.Of(next));
     }

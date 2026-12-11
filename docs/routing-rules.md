@@ -280,9 +280,9 @@ position in the text.
 | Variable | Type | Description |
 |---|---|---|
 | `model` | text | The model name at this step (the requested name, or the rewritten one when chaining) |
-| `endpoint` | text | `chat_completions`, `embeddings`, `responses`, `anthropic_messages`, `audio_transcriptions`, `audio_translations`, `image_generations`, `image_edits`, `realtime` or `realtime_translations` |
+| `endpoint` | text | `chat_completions`, `embeddings`, `responses`, `anthropic_messages`, `audio_transcriptions`, `audio_translations`, `image_generations`, `image_edits`, `rerank`, `audio_speech`, `document_conversion`, `systemone`, `forecast`, `realtime`, `realtime_translations` or `realtime_gdm` |
 | `headers` | map of text | Request headers; names are case-insensitive: `headers["x-tier"]` |
-| `params` | map | Top-level request fields that are text, numbers or booleans: `params["temperature"]` (form fields for the audio endpoints, query parameters other than `model` for live audio) |
+| `params` | map | Top-level request fields that are text, numbers or booleans: `params["temperature"]` (form fields for the audio, image-edit and document-conversion uploads, query parameters other than `model` for live audio) |
 | `key_id`, `key_name` | text | The virtual key |
 | `team_id`, `team_name` | text | Its team |
 | `department_id`, `department_name` | text | Its förvaltning |

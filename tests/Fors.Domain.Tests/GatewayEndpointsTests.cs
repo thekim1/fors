@@ -36,6 +36,11 @@ public class GatewayEndpointsTests
     [InlineData(GatewayEndpoint.ImageGenerations, "image_generations", "/v1/images/generations", "images/generations")]
     [InlineData(GatewayEndpoint.ImageEdits, "image_edits", "/v1/images/edits", "images/edits")]
     [InlineData(GatewayEndpoint.Rerank, "rerank", "/v1/rerank", "rerank")]
+    [InlineData(GatewayEndpoint.AudioSpeech, "audio_speech", "/v1/audio/speech", "audio/speech")]
+    [InlineData(GatewayEndpoint.DocumentConversion, "document_conversion", "/v1/documents/convert", "documents/convert")]
+    [InlineData(GatewayEndpoint.SystemOne, "systemone", "/v1/systemone", "systemone")]
+    [InlineData(GatewayEndpoint.Forecast, "forecast", "/v1/forecast", "forecast")]
+    [InlineData(GatewayEndpoint.RealtimeGdm, "realtime_gdm", "/v1/realtime/gdm", "realtime")]
     public void Names_and_paths_are_the_documented_ones(GatewayEndpoint endpoint, string routingName, string clientPath, string? upstreamPath)
     {
         var info = GatewayEndpoints.Info(endpoint);
@@ -50,16 +55,24 @@ public class GatewayEndpointsTests
     [InlineData(GatewayEndpoint.Responses, ProviderCapabilities.Responses)]
     [InlineData(GatewayEndpoint.AnthropicMessages, ProviderCapabilities.AnthropicMessages)]
     [InlineData(GatewayEndpoint.AudioTranscriptions, ProviderCapabilities.AudioTranscriptions)]
-    [InlineData(GatewayEndpoint.AudioTranslations, ProviderCapabilities.AudioTranscriptions)]
+    [InlineData(GatewayEndpoint.AudioTranslations, ProviderCapabilities.AudioTranslations)]
     [InlineData(GatewayEndpoint.Realtime, ProviderCapabilities.Realtime)]
     [InlineData(GatewayEndpoint.RealtimeTranslations, ProviderCapabilities.Realtime)]
     [InlineData(GatewayEndpoint.ImageGenerations, ProviderCapabilities.Images)]
     [InlineData(GatewayEndpoint.ImageEdits, ProviderCapabilities.Images)]
     [InlineData(GatewayEndpoint.Rerank, ProviderCapabilities.Rerank)]
+    [InlineData(GatewayEndpoint.AudioSpeech, ProviderCapabilities.AudioSpeech)]
+    [InlineData(GatewayEndpoint.DocumentConversion, ProviderCapabilities.DocumentConversion)]
+    [InlineData(GatewayEndpoint.SystemOne, ProviderCapabilities.Decision)]
+    [InlineData(GatewayEndpoint.Forecast, ProviderCapabilities.Forecast)]
+    [InlineData(GatewayEndpoint.RealtimeGdm, ProviderCapabilities.VllmRealtime)]
     public void Provider_support_follows_the_required_capability(GatewayEndpoint endpoint, ProviderCapabilities capability)
     {
         new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = ProviderType.OpenAICompatible, Capabilities = capability }.Supports(endpoint).ShouldBeTrue();
-        new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = ProviderType.OpenAICompatible, Capabilities = ~capability & (ProviderCapabilities)0xFF }.Supports(endpoint).ShouldBeFalse();
+        // OpenAI-compatible speech-to-text keeps the translations it had before the capabilities were split.
+        var without = ~capability;
+        if (endpoint == GatewayEndpoint.AudioTranslations) { without &= ~ProviderCapabilities.AudioTranscriptions; }
+        new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = ProviderType.OpenAICompatible, Capabilities = without }.Supports(endpoint).ShouldBeFalse();
     }
 
     [Theory]
@@ -71,11 +84,33 @@ public class GatewayEndpointsTests
     [InlineData(ProviderType.OllamaCloud)]
     public void Rerank_is_optional_and_only_where_an_admin_turns_it_on(ProviderType type)
     {
-        // No fixed provider type serves it; an OpenAI-compatible server only when its Rerank capability is chosen.
+        // OpenAI-compatible servers serve it only when the admin chose the Rerank capability; GDM serves it as part of its API.
         new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = type, Capabilities = (ProviderCapabilities)0x1FF }.Supports(GatewayEndpoint.Rerank).ShouldBeFalse();
         new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = ProviderType.OpenAICompatible, Capabilities = Providers.ProviderTypes.CompatibleDefault }
             .Supports(GatewayEndpoint.Rerank).ShouldBeFalse();
+        new ProviderAccount { Name = "p", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm }.Supports(GatewayEndpoint.Rerank).ShouldBeTrue();
         GatewayEndpoints.Info(GatewayEndpoint.Rerank).IgnoresContextWindow.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Gdm_serves_the_endpoints_of_its_documented_api_only()
+    {
+        var gdm = new ProviderAccount { Name = "gdm", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm };
+
+        gdm.Supports(GatewayEndpoint.ChatCompletions).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.Embeddings).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.ImageGenerations).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.ImageEdits).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.Rerank).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.AudioTranscriptions).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.AudioSpeech).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.DocumentConversion).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.SystemOne).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.Forecast).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.AudioTranslations).ShouldBeFalse(); // not documented by GDM
+        gdm.Supports(GatewayEndpoint.Realtime).ShouldBeFalse(); // vLLM protocol, not OpenAI Realtime
+        gdm.Supports(GatewayEndpoint.RealtimeGdm).ShouldBeTrue();
+        gdm.Supports(GatewayEndpoint.AnthropicMessages).ShouldBeFalse();
     }
 
     [Fact]
@@ -97,6 +132,11 @@ public class GatewayEndpointsTests
     [InlineData(GatewayEndpoint.ImageGenerations, new[] { ModelKind.Image })]
     [InlineData(GatewayEndpoint.ImageEdits, new[] { ModelKind.Image })]
     [InlineData(GatewayEndpoint.Rerank, new[] { ModelKind.Rerank })]
+    [InlineData(GatewayEndpoint.AudioSpeech, new[] { ModelKind.SpeechSynthesis })]
+    [InlineData(GatewayEndpoint.DocumentConversion, new[] { ModelKind.DocumentConversion })]
+    [InlineData(GatewayEndpoint.SystemOne, new[] { ModelKind.Decision })]
+    [InlineData(GatewayEndpoint.Forecast, new[] { ModelKind.Forecast })]
+    [InlineData(GatewayEndpoint.RealtimeGdm, new[] { ModelKind.Realtime })]
     [InlineData(GatewayEndpoint.Models, new ModelKind[0])]
     public void Endpoints_serve_their_model_kinds(GatewayEndpoint endpoint, ModelKind[] kinds)
     {
@@ -112,7 +152,7 @@ public class GatewayEndpointsTests
     public void Flags_mark_audio_realtime_streaming_and_output()
     {
         GatewayEndpoints.All.Where(e => e.IsAudio).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.AudioTranscriptions, GatewayEndpoint.AudioTranslations]);
-        GatewayEndpoints.All.Where(e => e.IsRealtime).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.Realtime, GatewayEndpoint.RealtimeTranslations]);
+        GatewayEndpoints.All.Where(e => e.IsRealtime).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.Realtime, GatewayEndpoint.RealtimeTranslations, GatewayEndpoint.RealtimeGdm]);
         GatewayEndpoints.All.Where(e => e.IsImage).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.ImageGenerations, GatewayEndpoint.ImageEdits]);
         GatewayEndpoints.All.Where(e => e.IsImageUpload).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.ImageEdits]);
         GatewayEndpoints.All.Where(e => e.IsImage).ShouldAllBe(e => !e.SupportsStreaming && e.HasOutputTokens && !e.IsAudio && !e.IsRealtime);

@@ -26,6 +26,11 @@ public static class GatewayRoutes
         [GatewayEndpoint.Realtime] = "Live audio over WebSocket: live transcription and realtime conversation (OpenAI Realtime-compatible)",
         [GatewayEndpoint.Rerank] = "Rerank documents against a query (Cohere-compatible; only providers with the Rerank capability)",
         [GatewayEndpoint.RealtimeTranslations] = "Live interpretation over WebSocket (OpenAI Realtime translations-compatible)",
+        [GatewayEndpoint.AudioSpeech] = "Text to speech (GDM-compatible, binary audio/wav answer)",
+        [GatewayEndpoint.DocumentConversion] = "Document conversion to structured text (multipart/form-data with the 'files' field)",
+        [GatewayEndpoint.SystemOne] = "Structured decisions (GDM SystemOne-compatible, JSON)",
+        [GatewayEndpoint.Forecast] = "Time-series forecasts (GDM-compatible, JSON)",
+        [GatewayEndpoint.RealtimeGdm] = "Live transcription over WebSocket (GDM vLLM-compatible)",
         [GatewayEndpoint.Context] = "What the key is and may use: its integration, assigned keys, teams and departments (docs/integrations.md)",
     };
 
@@ -43,7 +48,11 @@ public static class GatewayRoutes
                     ? llm.MapGet(info.ClientPath, (HttpContext http, RealtimeRequestHandler h) => h.HandleAsync(http, endpoint))
                     : llm.MapPost(info.ClientPath, (HttpContext http, GatewayRequestHandler h) => h.HandleAsync(http, endpoint));
             route.WithSummary(Summaries[endpoint]);
-            if (!info.IsRealtime)
+            if (info.IsBinaryResponse)
+            {
+                route.Produces<byte[]>(200, "audio/wav");
+            }
+            else if (!info.IsRealtime)
             {
                 route.Produces<JsonObject>(200);
             }

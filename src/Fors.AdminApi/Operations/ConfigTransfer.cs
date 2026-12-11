@@ -73,7 +73,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
                 new ModelRequest(Guid.Empty, m.Name, m.UpstreamModel, m.Kind, m.ParameterProfile, m.ContextWindow, m.IsEnabled, Features: m.Features,
                     AutoUpdatePrice: m.AutoUpdatePrice, Description: m.Description, BaseModel: m.BaseModel, Residency: m.Residency,
                     Publisher: m.Publisher, RequestBaseUrl: m.RequestBaseUrl, RequestAuthMode: m.RequestAuthMode, MaxOutputTokens: m.MaxOutputTokens),
-                [.. m.Prices.Select(price => new PriceRequest(price.InputPerMillionUsd, price.CachedInputPerMillionUsd, price.OutputPerMillionUsd, price.EffectiveFrom, price.AudioPerMinuteUsd, price.AudioInputPerMillionUsd, price.AudioOutputPerMillionUsd, price.PerImageUsd, price.CacheWriteInputPerMillionUsd))])))],
+                [.. m.Prices.Select(price => new PriceRequest(price.InputPerMillionUsd, price.CachedInputPerMillionUsd, price.OutputPerMillionUsd, price.EffectiveFrom, price.AudioPerMinuteUsd, price.AudioInputPerMillionUsd, price.AudioOutputPerMillionUsd, price.PerImageUsd, price.CacheWriteInputPerMillionUsd, price.PerPageUsd, price.PerMegapixelUsd))])))],
             [.. routes.Select(r => new ConfigRoute(r.Name, r.Kind, [.. r.Targets.Select(t => new ConfigTarget(names[t.ModelDeploymentId], t.Priority, t.Weight))], r.Description, r.IsEnabled))],
             RoutingRules: [.. globalRules.Select(r => new ConfigRoutingRule(r.Name, [.. r.Targets.Select(t => new RuleTargetRequest(t.Model, t.Weight))], r.Description, r.IsEnabled, r.Priority, r.Condition, r.Chain, [.. r.Fallbacks]))]);
         // Who took a copy of the whole configuration is recorded like a change (admin.change event).
@@ -150,7 +150,8 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
                     }
                     else if (existing.InputPerMillionUsd != price.InputPerMillionUsd || existing.CachedInputPerMillionUsd != price.CachedInputPerMillionUsd || existing.OutputPerMillionUsd != price.OutputPerMillionUsd || existing.AudioPerMinuteUsd != price.AudioPerMinuteUsd
                         || existing.AudioInputPerMillionUsd != price.AudioInputPerMillionUsd || existing.AudioOutputPerMillionUsd != price.AudioOutputPerMillionUsd || existing.PerImageUsd != price.PerImageUsd
-                        || existing.CacheWriteInputPerMillionUsd != price.CacheWriteInputPerMillionUsd)
+                        || existing.CacheWriteInputPerMillionUsd != price.CacheWriteInputPerMillionUsd || existing.PerPageUsd != price.PerPageUsd
+                        || existing.PerMegapixelUsd != price.PerMegapixelUsd)
                     {
                         throw new ApiFaultException(409, "Price history cannot be changed. Add a new effective date.");
                     }

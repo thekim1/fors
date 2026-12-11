@@ -150,6 +150,8 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.AudioInputPerMillionUsd).HasPrecision(18, 6);
             e.Property(x => x.AudioOutputPerMillionUsd).HasPrecision(18, 6);
             e.Property(x => x.PerImageUsd).HasPrecision(18, 6);
+            e.Property(x => x.PerPageUsd).HasPrecision(18, 6);
+            e.Property(x => x.PerMegapixelUsd).HasPrecision(18, 6);
             e.Property(x => x.Source).HasMaxLength(300);
             e.HasIndex(x => new { x.ModelDeploymentId, x.EffectiveFrom }).IsUnique();
         });
@@ -254,6 +256,7 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.UpstreamModel).HasMaxLength(200);
             e.Property(x => x.CostUsd).HasPrecision(18, 8);
             e.Property(x => x.AudioSeconds).HasPrecision(12, 3);
+            e.Property(x => x.Megapixels).HasPrecision(18, 6);
             e.Property(x => x.Endpoint).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.PiiActionApplied).HasConversion<string>().HasMaxLength(30);
@@ -277,6 +280,7 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.ProviderName).HasMaxLength(100);
             e.Property(x => x.CostUsd).HasPrecision(18, 8);
             e.Property(x => x.AudioSeconds).HasPrecision(14, 3);
+            e.Property(x => x.Megapixels).HasPrecision(18, 6);
             e.Property(x => x.Endpoint).HasConversion<string>().HasMaxLength(30);
             e.HasIndex(x => new { x.MonthStart, x.DepartmentId });
             e.HasIndex(x => new { x.VirtualKeyId, x.MonthStart });

@@ -1,14 +1,16 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Common;
 
 namespace Fors.AdminApi.Catalog.Pricing;
 
 /// <summary>
 /// Downloads the models.dev list (<see cref="AdminOptions.PriceListUrl"/>, about 6 MB) at most once a day. A failed download
-/// keeps the last list and is tried again after 30 minutes.
+/// keeps the last list and is tried again after 30 minutes. GDM's public catalogue is merged as the <c>gdm</c> provider
+/// when configured, so its models can follow their own list prices instead of models.dev's.
 /// </summary>
-public sealed partial class ModelListService(IHttpClientFactory clients, IOptions<AdminOptions> options, TimeProvider time, ILogger<ModelListService> logger)
+public sealed partial class ModelListService(IHttpClientFactory clients, IOptions<AdminOptions> options, TimeProvider time, ILogger<ModelListService> logger, GdmCatalogService? gdm = null)
     : IDisposable
 {
     public const string HttpClientName = "model-list";
@@ -90,7 +92,17 @@ public sealed partial class ModelListService(IHttpClientFactory clients, IOption
         client.MaxResponseContentBufferSize = MaxBytes;
         var body = await client.GetByteArrayAsync(new Uri(options.Value.PriceListUrl!), deadline.Token);
         using var document = JsonDocument.Parse(body);
-        return ModelList.Parse(document);
+        var list = ModelList.Parse(document);
+        if (gdm?.Enabled == true)
+        {
+            var catalog = await gdm.GetAsync(ct);
+            if (catalog.Models.Count > 0)
+            {
+                list = list.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, gdm.SekPerUsd));
+            }
+        }
+
+        return list;
     }
 
     public void Dispose() => _gate.Dispose();

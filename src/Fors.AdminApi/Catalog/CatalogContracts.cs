@@ -69,7 +69,11 @@ public sealed record PriceRequest(
     // Image models billed per picture (DALL·E, FLUX). Omitted = 0 (token-billed models such as gpt-image-1 use the token prices).
     [property: Range(typeof(decimal), "0", "1000000")] decimal PerImageUsd = 0,
     // Prompt-cache writes (Anthropic: 1.25x input). Omitted = null (billed at the input price).
-    [property: Range(typeof(decimal), "0", "1000000")] decimal? CacheWriteInputPerMillionUsd = null) : AdminRequest;
+    [property: Range(typeof(decimal), "0", "1000000")] decimal? CacheWriteInputPerMillionUsd = null,
+    // Document models billed per converted page (GDM docling). Omitted = 0.
+    [property: Range(typeof(decimal), "0", "1000000")] decimal PerPageUsd = 0,
+    // Image models billed per megapixel (GDM FLUX). Omitted = 0.
+    [property: Range(typeof(decimal), "0", "1000000")] decimal PerMegapixelUsd = 0) : AdminRequest;
 
 public sealed record ModelRequest(
     Guid ProviderId,
@@ -164,12 +168,12 @@ public sealed record ProviderDto(
 public sealed record PriceDto(
     decimal InputPerMillionUsd, decimal CachedInputPerMillionUsd, decimal OutputPerMillionUsd, decimal AudioPerMinuteUsd,
     decimal AudioInputPerMillionUsd, decimal AudioOutputPerMillionUsd, DateTimeOffset EffectiveFrom, decimal PerImageUsd = 0,
-    decimal? CacheWriteInputPerMillionUsd = null, string? Source = null)
+    decimal? CacheWriteInputPerMillionUsd = null, string? Source = null, decimal PerPageUsd = 0, decimal PerMegapixelUsd = 0)
 {
     /// <summary>The price; <c>source</c> is where it came from (e.g. <c>models.dev anthropic/claude-opus-4-5</c>), null when an admin entered it.</summary>
     public static PriceDto Of(ModelPrice p) => new(
         p.InputPerMillionUsd, p.CachedInputPerMillionUsd, p.OutputPerMillionUsd, p.AudioPerMinuteUsd, p.AudioInputPerMillionUsd,
-        p.AudioOutputPerMillionUsd, p.EffectiveFrom, p.PerImageUsd, p.CacheWriteInputPerMillionUsd, p.Source);
+        p.AudioOutputPerMillionUsd, p.EffectiveFrom, p.PerImageUsd, p.CacheWriteInputPerMillionUsd, p.Source, p.PerPageUsd, p.PerMegapixelUsd);
 }
 
 public sealed record ModelDto(

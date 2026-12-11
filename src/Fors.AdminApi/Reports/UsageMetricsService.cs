@@ -93,7 +93,9 @@ public sealed class UsageMetricsService(AdminContext ctx)
     private static readonly string[] RefusedOutcomes =
         [nameof(RequestOutcome.BudgetExceeded), nameof(RequestOutcome.RateLimited), nameof(RequestOutcome.PiiBlocked), nameof(RequestOutcome.Rejected)];
 
-    private static readonly string[] SessionEndpoints = [nameof(GatewayEndpoint.Realtime), nameof(GatewayEndpoint.RealtimeTranslations)];
+    // Every live session (its latency is the session's length, not a request's).
+    private static readonly string[] SessionEndpoints =
+        [.. GatewayEndpoints.All.Where(e => e is { IsRealtime: true }).Select(e => e.Endpoint.ToString())];
 
     public async Task<UsageMetricsDto> GetAsync(UsageMetricsQuery query, CancellationToken ct)
     {

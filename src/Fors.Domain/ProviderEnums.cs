@@ -22,6 +22,9 @@ public enum ProviderType
     Ollama = 4,
     OllamaCloud = 5,
     OpenAICompatible = 6,
+
+    /// <summary>GDM AI's OpenAI- and Anthropic-compatible inference API, with its own model catalogue.</summary>
+    Gdm = 7,
 }
 
 public enum ProviderAuthMode
@@ -59,6 +62,24 @@ public enum ProviderCapabilities
 
     /// <summary><c>/rerank</c>: Cohere-compatible document reranking (an OpenAI-compatible server that also serves it).</summary>
     Rerank = 256,
+
+    /// <summary><c>/audio/translations</c> (speech to English text). Separate so a provider that only transcribes is not offered translations.</summary>
+    AudioTranslations = 512,
+
+    /// <summary><c>/audio/speech</c>: text to speech.</summary>
+    AudioSpeech = 1024,
+
+    /// <summary><c>/documents/convert</c>: documents to structured text.</summary>
+    DocumentConversion = 2048,
+
+    /// <summary><c>/systemone</c>: structured decisions.</summary>
+    Decision = 4096,
+
+    /// <summary><c>/forecast</c>: time-series forecasts.</summary>
+    Forecast = 8192,
+
+    /// <summary>Live transcription over WebSocket with the vLLM protocol (GDM), not OpenAI Realtime.</summary>
+    VllmRealtime = 16384,
 }
 
 public enum ModelKind
@@ -80,6 +101,18 @@ public enum ModelKind
 
     /// <summary>Rerankers (cross-encoders such as bge-reranker-v2-m3, Cohere Rerank) on <c>/v1/rerank</c>.</summary>
     Rerank = 6,
+
+    /// <summary>Text to speech (GDM's sten-tts …) on <c>/v1/audio/speech</c>.</summary>
+    SpeechSynthesis = 7,
+
+    /// <summary>Document conversion (GDM's docling) on <c>/v1/documents/convert</c>.</summary>
+    DocumentConversion = 8,
+
+    /// <summary>Structured decisions (GDM's SystemOne models clef and laya) on <c>/v1/systemone</c>.</summary>
+    Decision = 9,
+
+    /// <summary>Time-series forecasts (GDM's timestral) on <c>/v1/forecast</c>.</summary>
+    Forecast = 10,
 }
 
 /// <summary>

@@ -153,9 +153,9 @@ const modelStatusOptions = ([
 const priceOptions = ([
   { value: 'priced', label: 'Has price' },
   { value: 'unpriced', label: 'No price' },
-  { value: 'List', label: 'From models.dev' },
+  { value: 'List', label: 'From price list' },
   { value: 'Manual', label: 'Set by hand' },
-  { value: 'Unlisted', label: 'Not in models.dev' },
+  { value: 'Unlisted', label: 'Not in price list' },
 ])
 
 const filteredModels = computed(() => {
@@ -320,7 +320,9 @@ onMounted(load)
         <template #cell-context="{ row }">{{ row.contextWindow == null ? '—' : formatNumber(row.contextWindow) }}</template>
         <template #cell-price="{ row }">
           <span v-if="row.currentPrice?.audioPerMinuteUsd">{{ formatAudioPrice(row.currentPrice.audioPerMinuteUsd) }}</span>
+          <span v-else-if="row.currentPrice?.perMegapixelUsd">{{ formatUsd(row.currentPrice.perMegapixelUsd) }} per MP</span>
           <span v-else-if="row.currentPrice?.perImageUsd">{{ formatUsd(row.currentPrice.perImageUsd) }} per image</span>
+          <span v-else-if="row.currentPrice?.perPageUsd">{{ formatUsd(row.currentPrice.perPageUsd) }} per page</span>
           <span v-else-if="row.currentPrice">{{ formatUsd(row.currentPrice.inputPerMillionUsd) }} / {{ formatUsd(row.currentPrice.outputPerMillionUsd) }}</span>
           <span v-else class="text-fg-3">No price</span>
           <span class="block text-caption text-fg-3">{{ PRICE_MODE_LABEL[row.priceMode] }}</span>

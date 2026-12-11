@@ -41,7 +41,7 @@ server {
     # ssl_certificate     /etc/ssl/@GATEWAY_HOST@.crt;
     # ssl_certificate_key /etc/ssl/@GATEWAY_HOST@.key;
 
-    client_max_body_size 52m;          # image edits (gateway default 50 MB), audio uploads (26 MB), documents
+    client_max_body_size 100m;         # image edits (50 MB), audio (26 MB), documents (100 MB)
     location / {
         proxy_pass https://fors_gateway;
         proxy_http_version 1.1;

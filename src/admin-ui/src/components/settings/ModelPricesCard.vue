@@ -79,6 +79,13 @@ onBeforeUnmount(() => clearTimeout(poll))
           models.dev</em> on a model or provider to set your own prices; models not in the list are priced by hand until they are. Azure
           deployments keep Azure’s list price from discovery and get the models.dev price only while they have none.
         </p>
+        <p v-if="status.gdmCatalogUrl" class="m-0">
+          GDM's public catalogue is read from
+          <span class="font-mono text-small">{{ status.gdmCatalogUrl }}</span>.
+          <template v-if="status.gdmCatalogLoadedAt">Last read {{ formatDateTime(status.gdmCatalogLoadedAt) }}.</template>
+          <template v-if="status.gdmCatalogError"><span class="text-danger">{{ status.gdmCatalogError }}</span> The last read catalogue is kept.</template>
+          <template v-if="!status.gdmSekPerUsd"> GDM prices stay manual until <code class="font-mono text-small">Admin:GdmSekPerUsd</code> is set.</template>
+        </p>
         <template v-if="status.enabled">
           <p class="m-0">
             <template v-if="status.running">Checking now…</template>

@@ -201,8 +201,9 @@ matches your environment; they combine (a proxy in front, with PKI certificates 
   and refused credentials are recorded with the proxy's address. See *Client addresses and trusted proxies* below.
   (No ASP.NET Core forwarded-header setting is involved; scheme and host need no forwarding because the upstream hop is HTTPS.)
 - Gateway host: disable response buffering and allow long reads (streamed completions can run
-  for minutes), and allow bodies of 52 MB: that covers the 50 MB of image edits (`Gateway__MaxImageRequestBodyBytes`)
-  and the 26 MB audio upload limit (`Gateway__MaxAudioRequestBodyBytes`); raise the proxy's limit with either.
+  for minutes), and allow bodies of 100 MB: that covers the 100 MB of document conversion
+  (`Gateway__MaxDocumentRequestBodyBytes`), the 50 MB of image edits (`Gateway__MaxImageRequestBodyBytes`) and the
+  26 MB audio upload limit (`Gateway__MaxAudioRequestBodyBytes`); raise the proxy's limit with any of them.
   Disable request buffering as well, so uploaded recordings and documents are not written to the proxy's temporary
   files. Pass the WebSocket upgrade for live audio (`/v1/realtime`): the `Upgrade` and `Connection` headers, as in the
   nginx example; the gateway pings every 30 s, so the 600 s read timeout does not cut a quiet session.
@@ -223,7 +224,7 @@ matches your environment; they combine (a proxy in front, with PKI certificates 
 | Scheme / Forward host / port | `https` / Docker host / 8443 | `https` / Docker host / 9443 |
 | SSL tab | your certificate, Force SSL, HTTP/2 | same |
 | Websockets Support | **on** (live audio, `/v1/realtime`) | off |
-| Advanced (custom nginx configuration) | `proxy_buffering off; proxy_request_buffering off; proxy_read_timeout 600s; proxy_send_timeout 600s; client_max_body_size 52m;` | `proxy_buffer_size 32k; proxy_buffers 8 32k; proxy_busy_buffers_size 64k; large_client_header_buffers 4 32k;` (the sign-in's cookies outgrow nginx's 4 KB default: without it, `502 Bad Gateway` after signing in until the user clears their cookies) |
+| Advanced (custom nginx configuration) | `proxy_buffering off; proxy_request_buffering off; proxy_read_timeout 600s; proxy_send_timeout 600s; client_max_body_size 100m;` | `proxy_buffer_size 32k; proxy_buffers 8 32k; proxy_busy_buffers_size 64k; large_client_header_buffers 4 32k;` (the sign-in's cookies outgrow nginx's 4 KB default: without it, `502 Bad Gateway` after signing in until the user clears their cookies) |
 
 ### Client addresses and trusted proxies
 

@@ -44,6 +44,19 @@ before the upgrade. During the session the gateway passes events through and onl
 A session is one usage record (endpoint `Realtime` or `RealtimeTranslations`): `latencyMs` is the session length and
 `audioSeconds` the audio streamed. Audio is never stored or logged.
 
+**GDM live transcription** uses vLLM's protocol rather than OpenAI Realtime, so it has its own endpoint:
+
+| Endpoint | Use | Model kind | Upstream |
+|---|---|---|---|
+| `wss://<gateway>/v1/realtime/gdm?model=<alias>` | GDM `pianissimo-sv-live` | *Realtime (live)* (`Realtime`) | `wss://ai.gdm.se/api/v1/realtime?model=<upstream>` |
+
+The gateway keeps the GDM event shapes: `session.update` carries the model at the top level, audio is base64 16 kHz
+16-bit mono PCM in `input_audio_buffer.append`, and the provider answers `transcription.delta` and
+`transcription.done` (`text`, `audio_seconds`). A gateway-generated refusal uses GDM's `{ type, code, error }` shape.
+`transcription.done`'s `audio_seconds` is the billed duration; without it the gateway counts the bytes sent at
+32,000 bytes/s. The model's price is entered per audio hour (GDM's public list price is converted to USD with
+`Admin:GdmSekPerUsd`).
+
 **Providers.** OpenAI (`https://api.openai.com/v1`), Azure OpenAI and Azure AI Foundry (`https://<resource>.openai.azure.com/openai/v1`
 or `…services.ai.azure.com/openai/v1`), Foundry Voice Live for other models in Sweden
 (`https://<resource>.services.ai.azure.com/voice-live?api-version=2026-04-10`; base URLs may now carry query parameters,

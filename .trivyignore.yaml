@@ -1,0 +1,9 @@
+# Fixable CVEs accepted in the pinned runtime image (Directory.Build.targets) until Microsoft publishes a rebuilt image.
+# Each entry expires: after expired_at the scan fails again, so re-pin the digest (or extend with a reason) by then.
+# Remove an entry as soon as `docker buildx imagetools inspect` shows a newer digest that clears it.
+vulnerabilities:
+  - id: CVE-2026-136270
+    # glibc 2.39-0ubuntu8.12 in aspnet:10.0.16-noble-chiseled-extra; fixed in Ubuntu's 8.13, not yet in Microsoft's
+    # image (checked 2026-12-11).
+    statement: Waiting for Microsoft to rebuild aspnet:10.0.16-noble-chiseled-extra with glibc 2.39-0ubuntu8.13.
+    expired_at: 2027-01-15

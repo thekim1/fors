@@ -1,5 +1,6 @@
 using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Common;
 using Fors.AdminApi.DataAccess;
@@ -63,6 +64,8 @@ public static class AdminServices
         services.AddHttpClient(AzureRetailPrices.HttpClientName);
         services.AddSingleton<ModelListService>();
         services.AddHttpClient(ModelListService.HttpClientName);
+        services.AddSingleton<GdmCatalogService>();
+        services.AddHttpClient(GdmCatalogService.HttpClientName);
 
         services.AddScoped<OperationsService>();
         services.AddScoped<ProviderStabilityService>();

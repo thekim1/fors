@@ -41,6 +41,9 @@ public enum RealtimeServerEvent
 
     /// <summary><c>conversation.item.input_audio_transcription.completed</c>: usage of the input transcription model.</summary>
     InputTranscriptionCompleted = 3,
+
+    /// <summary>GDM/vLLM <c>transcription.done</c>: the final transcript and the audio duration to bill.</summary>
+    TranscriptionDone = 4,
 }
 
 /// <summary>Forward-only reading of the top-level <c>type</c> (and audio length) of realtime events, without building a tree.</summary>
@@ -114,7 +117,9 @@ public static class RealtimeEvents
                             ? RealtimeServerEvent.SessionState
                             : reader.ValueTextEquals("conversation.item.input_audio_transcription.completed"u8)
                                 ? RealtimeServerEvent.InputTranscriptionCompleted
-                                : RealtimeServerEvent.Other;
+                                : reader.ValueTextEquals("transcription.done"u8)
+                                    ? RealtimeServerEvent.TranscriptionDone
+                                    : RealtimeServerEvent.Other;
                 }
 
                 reader.Skip();
@@ -149,6 +154,13 @@ public static class RealtimeEvents
     public static bool TryReadUsage(JsonObject evt, out TokenUsage usage)
     {
         ArgumentNullException.ThrowIfNull(evt);
+        // GDM/vLLM's final transcription event carries the billed audio length at the top level.
+        if (evt["audio_seconds"] is JsonValue seconds && seconds.TryGetValue<decimal>(out var s))
+        {
+            usage = new TokenUsage(0, 0, 0, Math.Max(s, 0));
+            return true;
+        }
+
         return UsageParser.TryRead(evt["usage"], out usage) || UsageParser.TryRead(evt["response"]?["usage"], out usage);
     }
 
@@ -175,6 +187,12 @@ public static class RealtimeEvents
             },
         });
 
+    /// <summary>A GDM/vLLM-style error event: <c>{ "type":"error", "code":"…", "error":"…" }</c>.</summary>
+    public static byte[] VllmError(GatewayError error) => VllmError(error.Code, error.Message);
+
+    public static byte[] VllmError(string code, string message) =>
+        JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["type"] = "error", ["code"] = code, ["error"] = message });
+
     internal static long Base64Bytes(ReadOnlySpan<byte> base64)
     {
         var padding = base64.Length > 0 && base64[^1] == '=' ? base64.Length > 1 && base64[^2] == '=' ? 2 : 1 : 0;
@@ -198,8 +216,11 @@ public sealed class RealtimeMeter
     public const int DefaultBytesPerSecond = 48_000;
 
     private readonly Lock _lock = new();
-    private int _bytesPerSecond = DefaultBytesPerSecond;
+    private int _bytesPerSecond;
     private decimal _countedSeconds;
+
+    public RealtimeMeter(int defaultBytesPerSecond = DefaultBytesPerSecond) =>
+        _bytesPerSecond = Math.Max(1, defaultBytesPerSecond);
     private TokenUsage _session;
     private TokenUsage _transcription;
 
@@ -290,9 +311,19 @@ public sealed class RealtimeEventPolicy(
     public (GatewayError? Rejection, long AudioBytes) Apply(JsonObject evt, RealtimeClientEvent kind)
     {
         ArgumentNullException.ThrowIfNull(evt);
-        if (kind == RealtimeClientEvent.SessionUpdate && evt["session"] is JsonObject config && RewriteModels(config) is { } refused)
+        if (kind == RealtimeClientEvent.SessionUpdate)
         {
-            return (refused, 0);
+            if (evt["session"] is JsonObject config && RewriteModels(config) is { } refused)
+            {
+                return (refused, 0);
+            }
+
+            if (evt.ContainsKey("model"))
+            {
+                // GDM/vLLM's session.update carries the model at the top level; it is pinned to the routed model even
+                // when a session object is sent too, so a client cannot switch to a model it was not authorised for.
+                evt["model"] = session.UpstreamModel;
+            }
         }
 
         if (!allowProviderTools && kind is RealtimeClientEvent.SessionUpdate or RealtimeClientEvent.ResponseCreate &&

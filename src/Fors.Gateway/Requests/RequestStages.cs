@@ -561,6 +561,7 @@ public sealed partial class RequestStages(
     private static readonly HashSet<string> ContentFields = new(StringComparer.OrdinalIgnoreCase)
     {
         "messages", "input", "prompt", "system", "instructions", "tools", "contents",
+        "state", "questions", "images", "videos", "media_kwargs", "series", "pastCovariates", "knownCovariates",
     };
 
     /// <summary>

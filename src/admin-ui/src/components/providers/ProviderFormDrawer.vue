@@ -51,6 +51,7 @@ const clearCredential = ref(false)
 const residency = ref<DataResidency>('OnPrem')
 const DEFAULT_ENDPOINTS: ProviderCapability[] = ['ChatCompletions', 'Streaming', 'Embeddings']
 const capabilities = ref<ProviderCapability[]>([...DEFAULT_ENDPOINTS])
+const selectableCapabilities = PROVIDER_CAPABILITIES
 /** Only an OpenAI-compatible server has endpoints to choose; other types serve what their API offers. */
 const chooseEndpoints = computed(() => TYPE_CAPABILITIES[type.value] === null)
 const typeSupports = computed(() =>
@@ -65,7 +66,9 @@ const autoUpdatePrices = ref(true)
 const baseUrlHint = computed(() =>
   type.value === 'AzureAIFoundry'
     ? 'Paste the project endpoint from the Foundry portal (…services.ai.azure.com/api/projects/<project>). Discover models lists that project’s deployments, Claude included; requests go to the resource’s …/openai/v1, and Claude’s to …/anthropic/v1.'
-    : undefined,
+    : type.value === 'Gdm'
+      ? 'GDM AI: use https://ai.gdm.se/api/v1 with a Bearer token. Discover models reads the model types from GDM’s public catalogue; set Admin:GdmSekPerUsd to use its list prices.'
+      : undefined,
 )
 const busy = ref(false)
 const drainBusy = ref(false)
@@ -269,7 +272,7 @@ async function remove(): Promise<void> {
       >
         <div id="prov-capabilities" class="flex flex-wrap gap-2">
           <ToggleChip
-            v-for="c in PROVIDER_CAPABILITIES"
+            v-for="c in selectableCapabilities"
             :key="c"
             :label="CAPABILITY_LABEL[c]"
             :model-value="capabilities.includes(c)"
@@ -281,8 +284,8 @@ async function remove(): Promise<void> {
       <CheckField v-model="isEnabled" label="Enabled" description="Turn off to stop routing to this provider." />
       <CheckField
         v-model="autoUpdatePrices"
-        label="Prices from models.dev"
-        description="Models follow the models.dev list price, updated daily, unless a model opts out (Anthropic, Ollama Cloud, OpenAI, OpenRouter, and Claude on Azure). Other Azure deployments keep their own price and get the models.dev price only while they have none. Turn off to set every price yourself."
+        label="Prices from the provider's list"
+        description="Models follow the provider's list price, updated daily, unless a model opts out (Anthropic, Ollama Cloud, OpenAI, OpenRouter, Claude on Azure, and GDM when Admin:GdmSekPerUsd is set). Other Azure deployments keep their own price and get the models.dev price only while they have none. Turn off to set every price yourself."
       />
     </form>
 

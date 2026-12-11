@@ -91,6 +91,8 @@ public sealed partial class RequestAccounting(
             CachedInputTokens = usage.CachedInputTokens,
             OutputTokens = usage.OutputTokens,
             AudioSeconds = decimal.Round(usage.AudioSeconds, 3),
+            Pages = usage.Pages,
+            Megapixels = decimal.Round(usage.Megapixels, 6),
             CostUsd = decimal.Round(costUsd, 6),
             LatencyMs = Milliseconds(time.GetElapsedTime(state.StartTimestamp)),
             UpstreamMs = state.UpstreamTicks is { } upstream ? Milliseconds(time.GetElapsedTime(0, upstream)) : null,

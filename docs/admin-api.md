@@ -59,6 +59,10 @@ shows this as a notice.
   needs outbound HTTPS to `models.dev`, or point it at a copy of the file). Once a day they are added to the price history of
   models that follow the list, and empty model details are filled (`Admin:AutoUpdatePrices`, default `true`). An empty
   `Admin:PriceListUrl` turns the list off. See *List prices* in [providers and models](providers-and-models.md#list-prices).
+- GDM's model types, context windows and SEK list prices come from its public catalogue (`Admin:GdmCatalogUrl`, default
+  `https://ai.gdm.se/`, no key; the admin API needs outbound HTTPS to that host). `Admin:GdmSekPerUsd` sets the rate used
+  to convert those prices to USD; unset means GDM prices are manual. See *GDM AI* in
+  [providers and models](providers-and-models.md#gdm-ai).
 - The newest release is read from GitHub (`https://api.github.com/repos/<Admin:ReleaseRepository>/releases/latest`, default
   `thekim1/fors`, no key; the admin API needs outbound HTTPS to `api.github.com`). Set `Admin:CheckForReleases=false`
   (`Admin__CheckForReleases`) where it has no internet access; the running version is still shown.
@@ -131,10 +135,10 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
 
 ## Enums
 - `DataResidency`: `OnPrem`, `Eu`, `External`
-- `ProviderType`: `OpenAI`, `AzureOpenAI`, `AzureAIFoundry`, `Anthropic`, `Ollama`, `OllamaCloud`, `OpenAICompatible`
+- `ProviderType`: `OpenAI`, `AzureOpenAI`, `AzureAIFoundry`, `Anthropic`, `Ollama`, `OllamaCloud`, `OpenAICompatible`, `Gdm`
 - `ProviderAuthMode`: `None`, `Bearer`, `ApiKeyHeader`, `XApiKeyHeader`
-- `ProviderCapabilities` (array of): `ChatCompletions`, `Embeddings`, `Responses`, `AnthropicMessages`, `Streaming`
-- `ModelKind`: `Chat`, `Embedding`; `ParameterProfile`: `Standard`, `OpenAIReasoning`
+- `ProviderCapabilities` (array of): `ChatCompletions`, `Embeddings`, `Responses`, `AnthropicMessages`, `Streaming`, `AudioTranscriptions`, `AudioTranslations`, `AudioSpeech`, `Realtime`, `Images`, `Rerank`, `DocumentConversion`, `Decision`, `Forecast`
+- `ModelKind`: `Chat`, `Embedding`, `Transcription`, `Realtime`, `SpeechTranslation`, `Image`, `Rerank`, `SpeechSynthesis`, `DocumentConversion`, `Decision`, `Forecast`; `ParameterProfile`: `Standard`, `OpenAIReasoning`
 - `PiiPolicy`: `Off`, `Allow`, `Redact`, `Block`, `RerouteToOnPrem`
 - `AttachmentPolicy`: `Allowed` (default), `ImagesOnly`, `None` (text only)
 - `BudgetScope`: `Department`, `Team`, `VirtualKey`; `BudgetPeriod`: `Daily`, `Weekly`, `Monthly`, `Quarterly`, `Yearly`
@@ -284,24 +288,29 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   kept while the base URL's scheme, host and port stay the same: moving the provider elsewhere without a new `credential`
   (or `""`) answers `400` with a field error on `credential`.
 - `POST /api/providers/{id}/drain` `{ drained: boolean }` → `Provider` · `DELETE /api/providers/{id}?deleteModels=` (409 if models exist; `deleteModels=true` deletes them with the provider in one transaction, each audited as a model `delete`, and is 409 naming the route or rule while a route or routing rule uses one of them)
-- `POST /api/providers/{id}/discover-models` → `DiscoveredModel[] = { id, displayName, kind, parameterProfile, contextWindow|null, features: string[], price: { inputPerMillionUsd, cachedInputPerMillionUsd, outputPerMillionUsd, cacheWriteInputPerMillionUsd? }|null, priceSource|null, alreadyAdded, description|null, baseModel|null, publisher|null, residency|null }`. Calls the provider's `/models` with the stored credential, so it doubles as a connection test (502/504 on failure). Context size, features and price are included only when the provider reports them; when the provider is in the models.dev list, a model gets what the provider does not report from it (price, capabilities, context window, description; `priceSource` says where a suggested price came from). A Foundry deployment is looked up by the model behind it (`baseModel`); an Azure AI Foundry provider lists the project's Claude deployments too (the gateway sends them to the resource's Anthropic API), an Anthropic provider at a Foundry address only those. For a Foundry deployment, `publisher` is its `modelPublisher` and `residency` a suggestion from its deployment type (`sku.name`: `Global*` → `External`, `DataZone*` → `Eu` when the provider is `Eu`, else `External`, regional or unknown → null, the provider's); a deployment whose name or capabilities say rerank has kind `Rerank`. Azure OpenAI is unsupported (400). In Production the provider address must be https (400 otherwise), like the gateway; one attempt, 20 s timeout.
-- `Price = { inputPerMillionUsd, cachedInputPerMillionUsd, cacheWriteInputPerMillionUsd|null, outputPerMillionUsd, audioPerMinuteUsd, audioInputPerMillionUsd, audioOutputPerMillionUsd, perImageUsd, effectiveFrom, source|null }`
+- `POST /api/providers/{id}/discover-models` → `DiscoveredModel[] = { id, displayName, kind, parameterProfile, contextWindow|null, features: string[], price: { inputPerMillionUsd, cachedInputPerMillionUsd, outputPerMillionUsd, cacheWriteInputPerMillionUsd?, audioPerMinuteUsd?, perPageUsd?, perMegapixelUsd? }|null, priceSource|null, alreadyAdded, description|null, baseModel|null, publisher|null, residency|null, upstreamModel|null }`. Calls the provider's `/models` with the stored credential, so it doubles as a connection test (502/504 on failure). Context size, features and price are included only when the provider reports them; when the provider is in the models.dev list, a model gets what the provider does not report from it (price, capabilities, context window, description; `priceSource` says where a suggested price came from). A Foundry deployment is looked up by the model behind it (`baseModel`); an Azure AI Foundry provider lists the project's Claude deployments too (the gateway sends them to the resource's Anthropic API), an Anthropic provider at a Foundry address only those. For a Foundry deployment, `publisher` is its `modelPublisher` and `residency` a suggestion from its deployment type (`sku.name`: `Global*` → `External`, `DataZone*` → `Eu` when the provider is `Eu`, else `External`, regional or unknown → null, the provider's); a deployment whose name or capabilities say rerank has kind `Rerank`. GDM discovery adds `docling-advanced` next to `docling`: GDM bills `quality=advanced` under that name although it is not in `/models`; its `upstreamModel` is `docling`, so a routing rule can send advanced requests to it without changing the provider call. Its `baseModel` is its own billing name, so it never inherits `docling`'s list price; its per-page price is manual unless GDM's public catalogue lists one. Azure OpenAI is unsupported (400). In Production the provider address must be https (400 otherwise), like the gateway; one attempt, 20 s timeout.
+- `Price = { inputPerMillionUsd, cachedInputPerMillionUsd, cacheWriteInputPerMillionUsd|null, outputPerMillionUsd, audioPerMinuteUsd, audioInputPerMillionUsd, audioOutputPerMillionUsd, perImageUsd, perPageUsd, perMegapixelUsd, effectiveFrom, source|null }`
   (`audioPerMinuteUsd` is for models billed by the duration of the input audio, such as Whisper and gpt-realtime-translate,
   up to ten decimals: a price per hour is sent divided by 60, one per second multiplied by 60; with it set and
   `audioInputPerMillionUsd` at 0, audio input tokens are covered by the duration and not billed as text; `audioInputPerMillionUsd`
   and `audioOutputPerMillionUsd` price the audio part of the tokens of realtime and gpt-4o-transcribe models, 0 = billed
-  as text tokens; `perImageUsd` is for image models billed per picture, such as DALL·E; all four omitted on create = 0;
+  as text tokens; `perImageUsd` is for image models billed per picture, such as DALL·E, and `perMegapixelUsd` for
+  image models billed by generated area, such as GDM FLUX (width × height × count); `perPageUsd` is for document
+  conversion billed per page or page-equivalent, such as GDM docling; those three omitted on create = 0;
   `cacheWriteInputPerMillionUsd` prices prompt-cache writes (Anthropic `cache_creation_input_tokens`), omitted or null =
   billed at `inputPerMillionUsd`; `source` is read-only: where the price came from, e.g. `models.dev anthropic/claude-opus-4-5`,
   null when an admin entered it)
 - `ProviderCapabilities`: `ChatCompletions`, `Embeddings`, `Responses`, `AnthropicMessages`, `Streaming`, `AudioTranscriptions`
-  (speech to text), `Realtime` (live audio over WebSocket), `Images` (image generation and editing), `Rerank`
-  (`OpenAICompatible` only; a reranker of an `AzureAIFoundry` provider is served at its own address). A provider's
-  `capabilities` are what it serves: fixed by its type, except for `OpenAICompatible`, where the request's `capabilities`
-  are the endpoints the server offers (see *What a provider serves* in [providers and models](providers-and-models.md)). `ModelKind` (models and
-  routes): `Chat`, `Embedding`, `Transcription`, `Realtime`, `SpeechTranslation`, `Image`, `Rerank`. Discovery adds Whisper and `*-transcribe` models as `Transcription`,
+  (speech to text), `AudioTranslations` (speech to English text), `AudioSpeech` (text to speech), `Realtime` (live audio
+  over WebSocket), `Images` (image generation and editing), `Rerank`, `DocumentConversion`, `Decision` (SystemOne), and
+  `Forecast`, `VllmRealtime`. A provider's `capabilities` are what it serves: fixed by its type, except for `OpenAICompatible`, where the
+  request's `capabilities` are the endpoints the server offers (see *What a provider serves* in
+  [providers and models](providers-and-models.md)). `ModelKind` (models and routes): `Chat`, `Embedding`,
+  `Transcription`, `Realtime`, `SpeechTranslation`, `Image`, `Rerank`, `SpeechSynthesis`, `DocumentConversion`,
+  `Decision`, `Forecast`. Discovery adds Whisper and `*-transcribe` models as `Transcription`,
   `*realtime-translate*` as `SpeechTranslation`, other `*realtime*` models as `Realtime` and `gpt-image*`, `dall-e*`,
-  `flux*`, `imagen*` and `stable-diffusion*` models as `Image`; speech synthesis, video and chat-with-audio models are still left out.
+  `flux*`, `imagen*` and `stable-diffusion*` models as `Image`; GDM discovery uses GDM's public catalogue and its
+  type/context/price fields, with a built-in map of its current ids as fallback.
 - `baseUrl` may carry query parameters (e.g. `?api-version=…` for Foundry Voice Live); they are kept after the path the
   gateway appends. Parameters that look like credentials (`*key*`, `*token*`, `*secret*`, `*auth*`, `sig`, `code`) are refused.
 - `Model = { id, providerId, providerName, residency, name, upstreamModel, kind, parameterProfile, contextWindow, isEnabled, features: string[], currentPrice: Price|null, publicName, description|null, autoUpdatePrice, priceMode, priceListKey|null, baseModel|null, residencyOverride|null, publisher|null, requestBaseUrl|null, requestAuthMode|null, rerankBaseUrl|null, maxOutputTokens|null }`
@@ -533,7 +542,9 @@ and invalidate the gateway catalogue.
   with the recording in `file` and the text fields `model` (a `Transcription` alias or model), `language`, `prompt`,
   `response_format` (`json`, `text`, `srt`, `vtt`, `verbose_json`), `temperature`, `stream`, `timestamp_granularities[]` …;
   every field except `file` and `model` is passed on unchanged. The answer comes back in the provider's format and
-  content type. Only providers with the `AudioTranscriptions` capability are used. Uploads are limited to
+  content type. Only providers with the `AudioTranscriptions` capability are used (`AudioTranslations` for `/audio/translations`; an
+  OpenAI-compatible server offering transcriptions keeps the translations it had before the capabilities were split).
+  Uploads are limited to
   `Gateway:MaxAudioRequestBodyBytes` (26 MB) and held in memory, never on disk. The PII policy scans `prompt`; the
   recording itself counts as an audio attachment, so keys set to `ImagesOnly` or `None` get `attachment_not_allowed`.
   Billing: provider-reported duration (`usage.seconds` or the `duration` of `verbose_json`) × `audioPerMinuteUsd`, plus
@@ -546,8 +557,29 @@ and invalidate the gateway catalogue.
   capability are used. Edits are limited to `Gateway:MaxImageRequestBodyBytes` (50 MB for all pictures together) and held in memory,
   never on disk. `stream` is refused with `400 invalid_request`. The PII policy scans the text fields; the pictures count as image
   attachments, so keys set to `None` get `attachment_not_allowed` on edits. Billing: the number of pictures in `data` ×
-  `perImageUsd`, plus reported tokens × token prices (gpt-image-1).
-- Live audio: see [below](#live-audio-realtime).
+  `perImageUsd`, plus reported tokens × token prices (gpt-image-1). Image models priced per megapixel are billed
+  `size` (WIDTHxHEIGHT, default 1024×1024) × `n` × `perMegapixelUsd`; the requested size is used because GDM bills the
+  created pictures' dimensions.
+- `POST /v1/audio/speech` (text to speech): JSON `model` (a `SpeechSynthesis` alias or model), `input`, and the
+  provider's fields (`voice`, `language`, `normalize`, `trim_silence`). The answer is passed through as binary with the
+  provider's content type (`audio/wav` for GDM) and its `X-Audio-Duration-Seconds`,
+  `X-Audio-Original-Duration-Seconds` and `X-Audio-Trimmed-Seconds` headers. Only providers with the `AudioSpeech`
+  capability are used. Billing: the reported duration × `audioPerMinuteUsd`; without the header the WAV duration is
+  read from the bytes.
+- `POST /v1/documents/convert` (document conversion): `multipart/form-data` with the documents in `files` and the text
+  fields `model` (a `DocumentConversion` alias or model), `to_formats` (repeatable), `quality`, `do_ocr`, `table_mode`,
+  `page_range`. The answer is passed through as the provider sent it. Only providers with the `DocumentConversion`
+  capability are used. Uploads are limited to `Gateway:MaxDocumentRequestBodyBytes` (100 MB) and held in memory, never
+  on disk. Billing: `usage.pages` × `perPageUsd`. Before the answer, `Gateway:DocumentPageEstimate` pages are reserved;
+  the actual count is used afterwards, so a document with more pages can exceed a hard budget by the difference. An
+  answer without `usage.pages` is charged the estimate. On a GDM provider, `quality=advanced` is billed as the model
+  `docling-advanced` (always sent upstream as `docling` with `quality=advanced`); asking a plain `docling` deployment for
+  it is refused with 400.
+- `POST /v1/systemone` (GDM decisions) and `POST /v1/forecast` (GDM forecasts): the provider's JSON is passed through
+  unchanged (apart from the model name) and the answer comes back as sent. Only models of kind `Decision` /
+  `Forecast` on providers with the `Decision` / `Forecast` capability are used. Billing: `usage.input_tokens` and
+  `usage.output_tokens` × the model's token prices; a forecast's output reservation uses `predictionLength`.
+- Live audio: see [below](#live-audio-realtime); GDM's vLLM-protocol live transcription is at `/v1/realtime/gdm`.
 - Request headers the gateway reads (not passed to providers): `x-fors-session` (keeps a conversation on one target),
   `x-fors-max-residency` ([residency ceiling](#residency-ceiling-per-request)), `x-fors-on-behalf-of` (an integration's
   credential key makes the request as one of its assigned keys, echoed on the answer), `x-fors-run-id` and `x-fors-step`

@@ -128,13 +128,15 @@ internal static class ProviderJson
     /// <summary>
     /// Usage of an image answer: the top-level <c>usage</c> object (token-billed models such as gpt-image-1) and the
     /// number of pictures in <c>data</c>, counted without materialising them (each may be megabytes of base64).
-    /// Throws <see cref="JsonException"/> for invalid JSON.
+    /// Megapixels are billed for the pictures returned, at the answer's <c>size</c> when it has one, otherwise at the
+    /// size <paramref name="request"/> asked for. Throws <see cref="JsonException"/> for invalid JSON.
     /// </summary>
-    public static TokenUsage ReadImageUsage(ReadOnlySpan<byte> json)
+    public static TokenUsage ReadImageUsage(ReadOnlySpan<byte> json, JsonObject? request = null)
     {
         var reader = new Utf8JsonReader(json);
         TokenUsage usage = default;
         var images = 0;
+        string? answeredSize = null;
         if (!reader.Read())
         {
             throw new JsonException("Empty response body.");
@@ -150,6 +152,7 @@ internal static class ProviderJson
             {
                 var isUsage = reader.ValueTextEquals("usage"u8);
                 var isData = reader.ValueTextEquals("data"u8);
+                var isSize = reader.ValueTextEquals("size"u8);
                 reader.Read();
                 if (isUsage && reader.TokenType == JsonTokenType.StartObject)
                 {
@@ -163,6 +166,10 @@ internal static class ProviderJson
                         reader.Skip();
                     }
                 }
+                else if (isSize && reader.TokenType == JsonTokenType.String)
+                {
+                    answeredSize = reader.GetString();
+                }
                 else
                 {
                     reader.Skip();
@@ -174,7 +181,9 @@ internal static class ProviderJson
         {
         }
 
-        return usage with { Images = images };
+        var requestedSize = request?["size"] is JsonValue size && size.TryGetValue<string>(out var text) ? text : null;
+        var megapixels = request is null ? 0 : CostCalculator.ImageMegapixels(answeredSize ?? requestedSize, images);
+        return usage with { Images = images, Megapixels = megapixels };
     }
 
     /// <summary>
