@@ -90,7 +90,8 @@ addresses listed under *Settings > Trusted proxies* ([client addresses](client-a
 
 **Health and monitoring.** `/health/live`, `/health/ready` and `/version` are on the same HTTPS listener as the API, without
 authentication; they return only an aggregate status (`src/Fors.ServiceDefaults/Extensions.cs`). There is no
-metrics scrape endpoint: telemetry is pushed over OTLP (*Outbound*). A load balancer monitors `GET /health/ready` over
+metrics scrape endpoint: telemetry is pushed over OTLP (*Outbound*); what to alert on is in the
+[runbook](runbook.md#alerting). A load balancer monitors `GET /health/ready` over
 HTTPS and expects 200 ([updates without downtime](zero-downtime-updates.md#set-it-up)).
 
 ### What the reverse proxy must allow
@@ -416,6 +417,6 @@ Change a port in one place; the internal 8443 stays as it is.
 | Internal 8443 of every app | `Kestrel__Endpoints__Https__Url` and the probe's `FORS_HEALTHCHECK_URL`; Kubernetes `containerPort`/Service `port` | Compose files; `deploy/kubernetes/base/*.yaml`. Keep at 8443 |
 | Postgres 5432, Redis 6379 | Postgres default port; `tls-port` in `redis.conf`; the connection strings | `deploy/redis/redis.conf`; `deploy/secrets/<service>/ConnectionStrings__*` |
 | Gateway operations URL | `FORS_GATEWAY_OPERATIONS_URL` → `Gateway__OperationsUrl` (default `https://gateway:8443`) | `deploy/.env`; Kubernetes `fors-adminapi-config` |
-| OTLP endpoint | `FORS_OTEL_ENDPOINT` → `OTEL_EXPORTER_OTLP_ENDPOINT`; Kubernetes ConfigMap literal | `deploy/.env`, overlay |
+| OTLP endpoint | `FORS_OTEL_ENDPOINT` → `OTEL_EXPORTER_OTLP_ENDPOINT`; the gateway's trace sampling `FORS_OTEL_TRACES_SAMPLER`, `FORS_OTEL_TRACES_SAMPLER_ARG` → `OTEL_TRACES_SAMPLER*`; Kubernetes ConfigMap literals | `deploy/.env`, overlay |
 | Proxy upstreams | Generated from the ports above | `deploy/proxy/nginx.conf` (from `nginx.conf.example`) |
 | Provider hosts and ports | The provider's base URL | Admin UI (database), not a file |

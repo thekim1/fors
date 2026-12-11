@@ -38,6 +38,7 @@
 #                             groups and no extra scope; openid, profile and email are always requested)
 #   FORS_OIDC_GROUPS_GATEWAY_ADMIN / _DEPARTMENT_ADMIN / _VIEWER / _TEAM_ADMIN  (see docs/runbook.md, "Identity provider")
 #   FORS_OTEL_ENDPOINT         OTLP collector for logs, traces and security events (off when empty)
+#   FORS_OTEL_TRACES_SAMPLER, FORS_OTEL_TRACES_SAMPLER_ARG  the gateway's trace sampling (parentbased_traceidratio, 0.1)
 #   FORS_SOURCE_ADDRESS        client address kept for refused keys: Truncated (default), Full or None
 #   (behind a reverse proxy, list it under Settings > Trusted proxies in the admin UI; FORS_FORWARDED_HEADERS is gone)
 #   COMPOSE_PROFILES=data     also start the read-only Data API (DATAAPI_IMAGE, FORS_DATA_PORT 10443, FORS_DATA_HOST,
@@ -234,6 +235,9 @@ services:
       # hands out the authority saved in the setup wizard.
       Gateway__OidcAuthority: ${FORS_OIDC_AUTHORITY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
+      # Traces: a share of the requests that start here; a caller's (parent's) decision wins (docs/runbook.md, "Alerting").
+      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: gateway
       SSL_CERT_FILE: /run/certs/ca.pem
       DOTNET_SHUTDOWNTIMEOUTSECONDS: "50"

@@ -92,6 +92,9 @@ services:
       # Client addresses come from Settings > Trusted proxies in the admin UI, never from this switch.
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "false"
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
+      # Traces: a share of the requests that start here; a caller's (parent's) decision wins (docs/runbook.md, "Alerting").
+      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: gateway
       SSL_CERT_FILE: /run/certs/ca.pem
       DOTNET_SHUTDOWNTIMEOUTSECONDS: "50"

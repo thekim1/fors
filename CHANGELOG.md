@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Alerting and trace sampling.** The runbook has an *Alerting* section: how the OTLP telemetry reaches a monitoring
+  system (a collector exporter, or Prometheus scraping the collector; Fors still has no scrape endpoint) and which
+  gateway metrics to alert on. With `FORS_OTEL_ENDPOINT` set, the gateway now keeps a tenth of the traces that start
+  there (`parentbased_traceidratio`, `0.1`; `FORS_OTEL_TRACES_SAMPLER` and `FORS_OTEL_TRACES_SAMPLER_ARG`, in
+  Kubernetes `OTEL_TRACES_SAMPLER*` in `fors-gateway-config`) instead of all of them; a caller's `traceparent` decision
+  still wins. Set the argument to `1.0` to keep every trace. Metrics are unchanged. **Rolling update: yes.**
 - **Security update: .NET 10.0.16.** The service images are built on `aspnet:10.0.16-noble-chiseled-extra`
   (CVE-2026-128145, CVE-2026-133285 in the .NET runtime; CVE-2026-133298, CVE-2026-136568 in ASP.NET Core) and the
   ASP.NET Core, EF Core and Extensions packages are 10.0.16. glibc CVE-2026-136270 is fixed in Ubuntu but not yet in

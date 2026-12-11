@@ -453,7 +453,8 @@ log records in the category `Fors.Security`; event names and fields are listed i
    `deploy/otel/collector-siem.example.yaml`: it keeps only the security category and sends it to syslog
    (RFC 5424 over TLS), with Splunk HEC, Elastic and Azure Monitor (Sentinel) as commented alternatives.
 2. Set `FORS_OTEL_ENDPOINT` (for example `https://otel-collector.internal:4317`) in `deploy/.env` or the Portainer
-   stack. Both services then export logs, traces and metrics over OTLP; when it is empty nothing is exported.
+   stack. Both services then export logs, traces and metrics over OTLP; when it is empty nothing is exported. The
+   gateway keeps a tenth of its traces (see *Alerting*, which also lists the metrics to alert on).
    Traces cover requests and provider calls, not single Redis commands: Redis command tracing holds every traced
    request in memory for 10 s, about 400 MB at 16 000 requests/s. Turn it on for a short investigation only, with
    `Aspire__StackExchange__Redis__DisableTracing=false`.
@@ -469,6 +470,40 @@ reason, endpoint, key and client network), `UsageRecords` (PII actions and refus
 refused keys; record the choice in your DPIA. Behind a reverse proxy the gateway sees only the proxy's address until the
 proxy is listed under *Settings > Trusted proxies* (see *Client addresses and trusted proxies*). The gateway ignores
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, which would believe `X-Forwarded-For` from any caller.
+
+## Alerting
+
+Fors has no metrics endpoint for anything to scrape. The services push logs, traces and metrics over OTLP to the
+collector set in `FORS_OTEL_ENDPOINT` (*Security events and SIEM* above), so the collector decides where they go:
+
+- **An OTLP backend** (Elastic, Grafana, Datadog, Azure Monitor and most current agents): add a `metrics` pipeline
+  with that backend's exporter.
+- **Prometheus:** add the collector's `prometheus` exporter and scrape the collector, not the containers. Names change
+  on the way: `fors.gateway.requests` becomes `fors_gateway_requests_total`.
+
+Alert rules live in the monitoring system. `/health/ready` is for the load balancer, and the admin UI's *Health &
+operations* page is for people who already have it open; neither pages anyone. Start with these and tune the thresholds to your normal
+traffic:
+
+| Signal | Alert when | Likely cause |
+|---|---|---|
+| `fors.gateway.requests`, `outcome="ProviderError"` as a share of all | It rises for 5 minutes | A provider is failing and fallback is exhausted; see *Monitor > Health & operations* for open circuits |
+| `fors.gateway.fallbacks` | It jumps above its usual rate | A provider is failing; fallback is still answering |
+| `fors.gateway.usage_queue.depth` | It keeps growing for 5 minutes, or passes 5 000 (of 10 000) | The database is slow or down; a full queue holds callers back (*Queue grows* below) |
+| `fors.gateway.request.duration`, `fors.gateway.time_to_first_token` (ms), p95 | Well above the usual for 10 minutes | A slow provider; compare `fors.gateway.provider.time_to_first_token` and `fors.gateway.overhead` to see whether the gateway or the provider adds the time |
+| `fors.gateway.requests`, `outcome="BudgetExceeded"` or `"RateLimited"` | A sudden rise | A budget or limit has been reached; not an outage, but the owners want to know |
+| `gateway.auth.failed` (log, `Fors.Security`) | Bursts | Probing with made-up keys or a revoked key still in use. Route to the SIEM, not the pager |
+
+`fors.gateway.requests` counts accepted requests; refused keys are only in `gateway.auth.failed` and the
+`AuthFailures` table.
+
+**Traces.** The gateway keeps a share of the traces that start there: `FORS_OTEL_TRACES_SAMPLER`
+(`parentbased_traceidratio`) and `FORS_OTEL_TRACES_SAMPLER_ARG` (`0.1`, so a tenth; Kubernetes: `OTEL_TRACES_SAMPLER*`
+in `fors-gateway-config`). A request that carries a `traceparent` follows its caller's decision, so a platform such as
+Källa sets the rate for its own requests. A request that is not sampled records no spans, which keeps tracing cheap on
+the request path; metrics are unaffected because they count every request. Raise the share (`1.0` keeps all) only for
+an investigation. The admin API and Data API keep every trace; their traffic is small. Local runs under Aspire set no
+sampler and keep every trace.
 
 ## Health and troubleshooting
 
