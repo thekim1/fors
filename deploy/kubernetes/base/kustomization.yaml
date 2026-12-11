@@ -17,6 +17,9 @@ configMapGenerator:
   - name: fors-gateway-config
     literals:
       - Gateway__Security__SourceAddress=Truncated
+      # Traces: a share of the requests that start here; a caller's decision wins (docs/runbook.md, "Alerting").
+      - OTEL_TRACES_SAMPLER=parentbased_traceidratio
+      - OTEL_TRACES_SAMPLER_ARG=0.1
   - name: fors-adminapi-config
     literals:
       # No Oidc__* here: sign-in is set in the setup wizard unless the overlay declares it, and every Oidc__* an overlay
