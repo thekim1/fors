@@ -11,6 +11,25 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
+## 0.15.0: the GDM AI provider, and .NET 10.0.16
+
+- **Rolling update: yes** from 0.14.0, 0.13.0 and 0.12.2. The two migrations (`GdmDocumentConversion`,
+  `GdmImageMegapixels`) only add columns with defaults (`Pages`, `Megapixels`, `PerPageUsd`, `PerMegapixelUsd`) and
+  replace `fors_retention_step` with a version that knows them, so 0.14.0 keeps running against the new schema. From
+  0.12.0, 0.12.1 or 0.11, upgrade straight to 0.15.0 and follow the 0.12.2 steps below.
+- **Add a GDM provider only after every gateway, admin API and Data API instance runs 0.15.0**: older instances do not
+  know the provider type, its model kinds or the new usage columns.
+- **Optional settings, all with defaults:** `Admin:GdmSekPerUsd` (empty: GDM's SEK prices stay manual; set it to convert
+  them to USD), `Admin:GdmCatalogUrl` (`https://ai.gdm.se/`), `Gateway:DocumentPageEstimate` (100 pages reserved before
+  a document answer). A proxy of your own in front of the gateway: allow 100 MB request bodies if you use document
+  conversion (`client_max_body_size 100m;`, as in `deploy/proxy/nginx.conf.example`).
+- **Trace sampling:** with `FORS_OTEL_ENDPOINT` set, the gateway keeps a tenth of the traces that start there.
+  `FORS_OTEL_TRACES_SAMPLER_ARG=1.0` keeps every trace, as before (Kubernetes: `OTEL_TRACES_SAMPLER_ARG` in
+  `fors-gateway-config`).
+- **Also in 0.15.0, nothing to do:** the images are built on .NET 10.0.16 (glibc CVE-2026-136270, not yet fixed in
+  Microsoft's image, is accepted in `.trivyignore.yaml` until 2027-01-15); *Your access* shows the running version;
+  filter chips' focus rings; the website's mark.
+
 ## 0.14.0: the admin UI's layout rules, and the Compose upgrade reads the installation
 
 - **Rolling update: yes** from 0.13.0 and 0.12.2. No migration, no configuration change. From 0.12.0 or 0.12.1, upgrade
