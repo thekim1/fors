@@ -110,9 +110,18 @@ public sealed class ShutdownDrainTests
             await Task.Delay(20, Ct);
         }
 
+        // Refused either way: the connect is reset (the listener is gone, as seen on the release runner of 0.15.0), or it is
+        // accepted and closed without an answer.
         using var late = new System.Net.Sockets.TcpClient();
-        await late.ConnectAsync(IPAddress.Loopback, port, Ct);
-        (await SendAsync(late)).ShouldBeEmpty();
+        try
+        {
+            await late.ConnectAsync(IPAddress.Loopback, port, Ct);
+            (await SendAsync(late)).ShouldBeEmpty();
+        }
+        catch (System.Net.Sockets.SocketException e) when (e.SocketErrorCode is System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionRefused)
+        {
+        }
+
         var answer = await SendAsync(early);
         answer.ShouldStartWith("HTTP/1.1 200");
         answer.ShouldContain("Connection: close");
