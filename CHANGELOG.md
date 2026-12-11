@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-11
+
+Minor release: the **GDM AI provider** (chat, embeddings, images billed per megapixel, reranking, speech, document
+conversion billed per page, live transcription, SystemOne and forecasts, with prices from GDM's public catalogue),
+**.NET 10.0.16** for four high runtime and ASP.NET Core advisories, trace sampling at a tenth by default and the
+runbook's *Alerting* section, and *Your access* names the running release. Two additive migrations
+(`GdmDocumentConversion`, `GdmImageMegapixels`); no required configuration change. **Rolling update: yes** from 0.14.0,
+0.13.0 and 0.12.2; add a GDM provider only once every instance runs 0.15.0.
+
 - **Alerting and trace sampling.** The runbook has an *Alerting* section: how the OTLP telemetry reaches a monitoring
   system (a collector exporter, or Prometheus scraping the collector; Fors still has no scrape endpoint) and which
   gateway metrics to alert on. With `FORS_OTEL_ENDPOINT` set, the gateway now keeps a tenth of the traces that start
