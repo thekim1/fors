@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Admin API and Data API: no SQL in the log.** They log Entity Framework Core at `Warning`, as the gateway already
+  did, so each database command is no longer an Information line (the SQL text, not its values). Set
+  `Logging__LogLevel__Microsoft.EntityFrameworkCore=Information` to see the commands again. No migration.
+
 - **Admin UI: Settings is laid out as in Källa.** The page shows one section at a time, chosen in a grouped list at the
   side (a *Section* picker on a phone), and the address names the section, for example `/settings/retention`. Search
   opens a section directly, *Model prices* too. Opening another section with unsaved changes asks first. No migration
