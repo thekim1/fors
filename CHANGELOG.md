@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Admin UI: Settings is laid out as in Källa.** The page shows one section at a time, chosen in a grouped list at the
+  side (a *Section* picker on a phone), and the address names the section, for example `/settings/retention`. Search
+  opens a section directly, *Model prices* too. Opening another section with unsaved changes asks first. No migration
+  and no configuration change.
+
 ## 0.15.0 - 2026-12-11
 
 Minor release: the **GDM AI provider** (chat, embeddings, images billed per megapixel, reranking, speech, document

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { SignInSettings } from '@/api/types'
 import { signInSettings } from '@/test/fixtures'
-import SignInCard from './SignInCard.vue'
+import SignInSection from './SignInSection.vue'
 
 const signIn = vi.fn()
 vi.mock('@/api', () => ({
@@ -11,14 +11,14 @@ vi.mock('@/api', () => ({
 
 async function mountCard(value: SignInSettings) {
   signIn.mockResolvedValue(value)
-  const wrapper = mount(SignInCard)
+  const wrapper = mount(SignInSection)
   await flushPromises()
   return wrapper
 }
 
 beforeEach(() => signIn.mockReset())
 
-describe('SignInCard', () => {
+describe('SignInSection', () => {
   it('shows each value with its source, and says the values change only in setup mode', async () => {
     const wrapper = await mountCard(signInSettings({
       authority: { value: 'https://idp.example.org/realms/fors', source: 'wizard', locked: false },

@@ -1,5 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { Role } from '@/api/types'
+import { SETTINGS_SECTIONS } from '@/components/settings/settingsPage'
 
 /** A place inside a page (a tab or a card) that search can jump straight to. */
 export interface NavSection {
@@ -208,14 +209,7 @@ export const navGroups: NavGroup[] = [
         icon: 'settings',
         description: 'Proxies, retention, logging, branding, sign-in and version',
         keywords: ['configuration', 'update'],
-        sections: [
-          { label: 'Trusted proxies', to: { name: 'settings', hash: '#proxies-h' }, keywords: ['client address', 'ip', 'forwarded'] },
-          { label: 'Data retention', to: { name: 'settings', hash: '#retention-h' }, keywords: ['delete', 'purge', 'gdpr', 'days'] },
-          { label: 'Request logging', to: { name: 'settings', hash: '#request-log-h' }, keywords: ['log', 'prompts'] },
-          { label: 'Branding', to: { name: 'settings', hash: '#branding-h' }, keywords: ['logo', 'organisation', 'name', 'municipality'] },
-          { label: 'Sign-in', to: { name: 'settings', hash: '#sign-in-h' }, keywords: ['oidc', 'identity provider', 'authority', 'client secret', 'setup'] },
-          { label: 'Version', to: { name: 'settings', hash: '#version-h' }, keywords: ['update', 'release', 'upgrade'] },
-        ],
+        sections: SETTINGS_SECTIONS.map((s) => ({ label: s.label, to: { name: 'settings', params: { section: s.id } }, keywords: [...s.keywords] })),
         roles: GATEWAY_ADMIN,
         badge: 'update',
       },

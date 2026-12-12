@@ -5,7 +5,7 @@ import type { Branding } from '@/api/types'
 import { inlineOverlay } from '@/test/fixtures'
 import { button } from '@/test/helpers'
 import { useBrandingStore } from '@/stores/branding'
-import BrandingCard from './BrandingCard.vue'
+import BrandingSection from './BrandingSection.vue'
 
 const branding = vi.fn()
 const updateBranding = vi.fn()
@@ -32,7 +32,7 @@ const value = (overrides: Partial<Branding> = {}): Branding => ({
 async function mountCard(initial: Branding) {
   setActivePinia(createPinia())
   branding.mockResolvedValue(initial)
-  const wrapper = mount(BrandingCard, { global: { stubs: { UiDialog: inlineOverlay } } })
+  const wrapper = mount(BrandingSection, { global: { stubs: { UiDialog: inlineOverlay } } })
   await flushPromises()
   return wrapper
 }
@@ -47,7 +47,7 @@ beforeEach(() => {
   for (const mock of [branding, updateBranding, uploadLogo, removeLogo]) mock.mockReset()
 })
 
-describe('BrandingCard', () => {
+describe('BrandingSection', () => {
   it('shows the current name and the built-in icon without a logo', async () => {
     const wrapper = await mountCard(value())
     expect((wrapper.find('#branding-name').element as HTMLInputElement).value).toBe('Umeå kommun')

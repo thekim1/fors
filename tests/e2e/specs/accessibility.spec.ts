@@ -147,7 +147,7 @@ for (const theme of themes) {
     await expect(page.getByLabel('From')).toBeVisible()
     await scan(page, `${theme}: filter chips with a custom period`)
 
-    await ready(page, '/settings')
+    await ready(page, '/settings/branding')
     const name = page.getByLabel('Organisation name')
     await name.fill(`${await name.inputValue()} (a11y)`)
     const bar = page.getByRole('region', { name: 'Unsaved changes' })
@@ -181,8 +181,8 @@ for (const theme of themes) {
   })
 }
 
-// Settings (Q6 A): grouped sections with a menu, and the proxy list as chips; scanned with chips in each theme.
-test('settings: the section picker moves to its heading, and the proxy chips pass axe', async ({ page }) => {
+// Settings: one section at a time, as in Källa, and the proxy list as chips; scanned with chips in each theme.
+test('settings: the section list and the phone picker open a section, and the proxy chips pass axe', async ({ page }) => {
   await login(page)
   for (const theme of themes) {
     await useTheme(page, theme)
@@ -200,11 +200,32 @@ test('settings: the section picker moves to its heading, and the proxy chips pas
     await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
     await expect(page.locator('[data-test="address-chip"]')).toHaveCount(0)
   }
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Data retention' }).click()
+  await expect(page).toHaveURL(/\/settings\/retention$/)
+  await expect(page.getByRole('heading', { name: 'Data retention' })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
-  await ready(page, '/settings')
-  await page.getByLabel('Section', { exact: true }).selectOption({ label: 'This console' })
-  await expect(page.getByRole('heading', { name: 'This console' })).toBeFocused()
+  await page.getByLabel('Section', { exact: true }).selectOption({ label: 'Branding' })
+  await expect(page).toHaveURL(/\/settings\/branding$/)
+  await expect(page.getByRole('heading', { name: 'Branding' })).toBeVisible()
 })
+
+// Each section is a page of its own; `pages` has only the first. Axe at 1 280 and 390 px, reflow at 320 px.
+for (const theme of themes) {
+  test(`settings: every section passes axe and reflows in ${theme}`, async ({ page }) => {
+    await login(page)
+    await useTheme(page, theme)
+    for (const section of ['retention', 'request-logging', 'model-prices', 'branding', 'sign-in', 'version']) {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await ready(page, `/settings/${section}`)
+      await scan(page, `${theme}: /settings/${section}`)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await scan(page, `${theme}, 390 px: /settings/${section}`)
+      await page.setViewportSize({ width: 320, height: 900 })
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+      expect.soft(overflow, `320px: /settings/${section}`).toBe(false)
+    }
+  })
+}
 
 // Layout rule 10: on a phone the primary action spans the header beside a ⋯ that holds the secondary actions.
 test('phone headers: the primary action across the width, the secondary ones in a ⋯', async ({ page }) => {

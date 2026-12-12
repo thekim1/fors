@@ -1,79 +1,73 @@
 <script setup lang="ts">
-import { nextTick, provide, reactive, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import { CARD_HEADING_LEVEL } from '@/components/ui/UiCard.vue'
-import BrandingCard from '@/components/settings/BrandingCard.vue'
-import RequestLogCard from '@/components/settings/RequestLogCard.vue'
-import ModelPricesCard from '@/components/settings/ModelPricesCard.vue'
-import RetentionCard from '@/components/settings/RetentionCard.vue'
-import SignInCard from '@/components/settings/SignInCard.vue'
-import TrustedProxiesCard from '@/components/settings/TrustedProxiesCard.vue'
-import VersionCard from '@/components/settings/VersionCard.vue'
+import SelectField from '@/components/ui/SelectField.vue'
+import BrandingSection from '@/components/settings/BrandingSection.vue'
+import ModelPricesSection from '@/components/settings/ModelPricesSection.vue'
+import RequestLogSection from '@/components/settings/RequestLogSection.vue'
+import RetentionSection from '@/components/settings/RetentionSection.vue'
+import SignInSection from '@/components/settings/SignInSection.vue'
+import TrustedProxiesSection from '@/components/settings/TrustedProxiesSection.vue'
+import VersionSection from '@/components/settings/VersionSection.vue'
+import { SETTINGS_GROUPS, SETTINGS_SECTIONS, settingsSection } from '@/components/settings/settingsPage'
 
-// Each card with fields saves through its own save bar (layout rule 7); leaving the page with any of them unsaved asks once.
-const unsaved = reactive({ proxies: false, retention: false, branding: false })
-useUnsavedGuard(() => Object.values(unsaved).some(Boolean))
+// The sections in a grouped list (a select on phones), the chosen one on the page. The address names it (`/settings/retention`).
+const props = defineProps<{ section?: string }>()
+const router = useRouter()
+const current = computed(() => settingsSection(props.section))
+const options = SETTINGS_SECTIONS.map((s) => ({ value: s.id, label: s.label }))
 
-// Rule 4: the cards are grouped by the question people come with, under h2 headings, so the cards' own headings are h3.
-provide(CARD_HEADING_LEVEL, 3)
-const SECTIONS = [
-  { id: 'settings-network', label: 'Network' },
-  { id: 'settings-data', label: 'Data' },
-  { id: 'settings-prices', label: 'Prices' },
-  { id: 'settings-console', label: 'This console' },
-] as const
-const picked = ref('')
+// Layout rule 7: another section is another address, so the route guard asks before unsaved changes are left.
+const dirty = ref(false)
+useUnsavedGuard(() => dirty.value)
+watch(() => current.value.id, () => (dirty.value = false))
 
-/** Moves to a section and its heading, as a skip link does, without changing the address. */
 async function go(id: string): Promise<void> {
-  const heading = document.getElementById(`${id}-h`)
-  if (!heading) return
-  heading.scrollIntoView({ block: 'start' })
-  heading.focus({ preventScroll: true })
-  await nextTick()
-  picked.value = ''
+  const refused = await router.push({ name: 'settings', params: { section: id } })
+  // The guard kept the page here, so the select shows the open section again.
+  const select = document.getElementById('settings-section')
+  if (refused && select instanceof HTMLSelectElement) select.value = current.value.id
 }
 </script>
 
 <template>
-  <PageHeader title="Settings" description="Gateway-wide settings. Only gateway admins can change them." />
-
-  <nav aria-label="Settings sections" class="mb-8 max-md:mb-6" data-test="settings-sections">
-    <ul class="flex flex-wrap gap-x-5 gap-y-2 max-md:hidden">
-      <li v-for="s in SECTIONS" :key="s.id">
-        <a :href="`#${s.id}`" class="text-small font-medium text-accent-ink underline" @click.prevent="go(s.id)">{{ s.label }}</a>
-      </li>
-    </ul>
-    <div class="flex items-center gap-2 md:hidden">
-      <label for="settings-section" class="text-small font-medium text-fg-2">Section</label>
-      <select id="settings-section" v-model="picked" class="field-input max-w-64 max-md:h-11" @change="go(picked)">
-        <option value="" disabled>Go to…</option>
-        <option v-for="s in SECTIONS" :key="s.id" :value="s.id">{{ s.label }}</option>
-      </select>
+  <PageHeader title="Settings" description="Gateway-wide settings. Only gateway admins can change them. Each section is saved on its own." />
+  <div class="grid gap-8 md:grid-cols-[14rem_1fr]">
+    <nav aria-label="Settings sections" class="max-md:hidden" data-test="settings-sections">
+      <section v-for="g in SETTINGS_GROUPS" :key="g.id" class="mb-5" :aria-labelledby="`settings-group-${g.id}`">
+        <h2 :id="`settings-group-${g.id}`" class="px-2 pb-1 text-caption font-medium uppercase tracking-wide text-fg-3">{{ g.label }}</h2>
+        <ul class="grid gap-0.5">
+          <li v-for="s in g.sections" :key="s.id">
+            <RouterLink
+              :to="{ name: 'settings', params: { section: s.id } }"
+              :aria-current="s.id === current.id ? 'page' : undefined"
+              class="flex h-ctl items-center rounded-control px-2.5 text-small text-fg-2 hover:bg-hover hover:text-fg aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-fg aria-[current=page]:shadow-1"
+              :data-test="`settings-link-${s.id}`"
+            >
+              {{ s.label }}
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </nav>
+    <div class="md:hidden">
+      <SelectField id="settings-section" :model-value="current.id" label="Section" :options="options" @update:model-value="go" />
     </div>
-  </nav>
-
-  <section :id="SECTIONS[0].id" aria-labelledby="settings-network-h" class="mb-10 flex scroll-mt-6 flex-col gap-6">
-    <h2 id="settings-network-h" tabindex="-1" class="text-title-2 outline-none">Network</h2>
-    <TrustedProxiesCard @dirty="unsaved.proxies = $event" />
-  </section>
-
-  <section :id="SECTIONS[1].id" aria-labelledby="settings-data-h" class="mb-10 flex scroll-mt-6 flex-col gap-6">
-    <h2 id="settings-data-h" tabindex="-1" class="text-title-2 outline-none">Data</h2>
-    <RetentionCard @dirty="unsaved.retention = $event" />
-    <RequestLogCard />
-  </section>
-
-  <section :id="SECTIONS[2].id" aria-labelledby="settings-prices-h" class="mb-10 flex scroll-mt-6 flex-col gap-6">
-    <h2 id="settings-prices-h" tabindex="-1" class="text-title-2 outline-none">Prices</h2>
-    <ModelPricesCard />
-  </section>
-
-  <section :id="SECTIONS[3].id" aria-labelledby="settings-console-h" class="flex scroll-mt-6 flex-col gap-6">
-    <h2 id="settings-console-h" tabindex="-1" class="text-title-2 outline-none">This console</h2>
-    <BrandingCard @dirty="unsaved.branding = $event" />
-    <SignInCard />
-    <VersionCard />
-  </section>
+    <section class="min-w-0" aria-labelledby="settings-section-title" data-test="settings-section">
+      <h2 id="settings-section-title" class="text-title-3 font-semibold">{{ current.label }}</h2>
+      <p class="mb-6 mt-1 text-fg-2">{{ current.description }}</p>
+      <!-- A page form is at most 680 px wide (layout rule 3). -->
+      <div class="max-w-[680px]">
+        <TrustedProxiesSection v-if="current.id === 'trusted-proxies'" @dirty="dirty = $event" />
+        <RetentionSection v-else-if="current.id === 'retention'" @dirty="dirty = $event" />
+        <RequestLogSection v-else-if="current.id === 'request-logging'" />
+        <ModelPricesSection v-else-if="current.id === 'model-prices'" />
+        <BrandingSection v-else-if="current.id === 'branding'" @dirty="dirty = $event" />
+        <SignInSection v-else-if="current.id === 'sign-in'" />
+        <VersionSection v-else />
+      </div>
+    </section>
+  </div>
 </template>

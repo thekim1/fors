@@ -193,6 +193,9 @@ Version.
 
 Recommendation: **A**.
 
+Replaced on 2026-12-04: Settings shows one section at a time, as Källa's Settings page does, with the same groups in a
+list at the side and the section in the address (`/settings/retention`). The sections are no longer cards.
+
 ### Q7: Status badges for the normal state
 
 Rule 8 gives a badge only to the state that needs attention. Today *Active*, *Enabled* and *Healthy* are green badges
