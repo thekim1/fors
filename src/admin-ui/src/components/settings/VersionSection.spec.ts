@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { VersionInfo } from '@/api/types'
-import VersionCard from './VersionCard.vue'
+import VersionSection from './VersionSection.vue'
 
 const version = vi.fn()
 vi.mock('@/api', () => ({
@@ -23,14 +23,14 @@ const info = (overrides: Partial<VersionInfo> = {}): VersionInfo => ({
 async function mountCard(initial: VersionInfo) {
   setActivePinia(createPinia())
   version.mockResolvedValue(initial)
-  const wrapper = mount(VersionCard)
+  const wrapper = mount(VersionSection)
   await flushPromises()
   return wrapper
 }
 
 beforeEach(() => version.mockReset())
 
-describe('VersionCard', () => {
+describe('VersionSection', () => {
   it('shows the running version and links the newer release', async () => {
     const wrapper = await mountCard(info())
     expect(wrapper.text()).toContain('0.6.0')

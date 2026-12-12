@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ModelPriceSync } from '@/api/types'
-import ModelPricesCard from './ModelPricesCard.vue'
+import ModelPricesSection from './ModelPricesSection.vue'
 
 const modelPrices = vi.fn()
 const runModelPrices = vi.fn()
@@ -26,7 +26,7 @@ const status = (overrides: Partial<ModelPriceSync> = {}): ModelPriceSync => ({
 async function mountCard(initial: ModelPriceSync) {
   setActivePinia(createPinia())
   modelPrices.mockResolvedValue(initial)
-  const wrapper = mount(ModelPricesCard)
+  const wrapper = mount(ModelPricesSection)
   await flushPromises()
   return wrapper
 }
@@ -36,12 +36,12 @@ beforeEach(() => {
   runModelPrices.mockReset()
 })
 
-describe('ModelPricesCard', () => {
+describe('ModelPricesSection', () => {
   it('says it is loading until the status arrives, not an empty card', async () => {
     setActivePinia(createPinia())
     let answer!: (value: ModelPriceSync) => void
     modelPrices.mockReturnValue(new Promise<ModelPriceSync>((resolve) => (answer = resolve)))
-    const wrapper = mount(ModelPricesCard)
+    const wrapper = mount(ModelPricesSection)
     await flushPromises()
     expect(wrapper.find('[role=status]').text()).toContain('Loading')
 

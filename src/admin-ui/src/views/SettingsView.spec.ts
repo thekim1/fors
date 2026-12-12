@@ -1,70 +1,84 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import UiCard, { CARD_HEADING_LEVEL } from '@/components/ui/UiCard.vue'
 import SettingsView from './SettingsView.vue'
 
-const cards = ['TrustedProxiesCard', 'RetentionCard', 'RequestLogCard', 'ModelPricesCard', 'BrandingCard', 'SignInCard', 'VersionCard']
+// The sections load their own data; here only the page around them is under test. A click makes one unsaved.
+const names = ['TrustedProxiesSection', 'RetentionSection', 'RequestLogSection', 'ModelPricesSection', 'BrandingSection', 'SignInSection', 'VersionSection']
+const stubs = Object.fromEntries(names.map((name) => [
+  name,
+  defineComponent({ name, emits: ['dirty'], setup: (_, { emit }) => () => h('button', { 'data-section': name, onClick: () => emit('dirty', true) }) }),
+]))
 
-function mountView() {
-  setActivePinia(createPinia())
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
-  return mount(SettingsView, {
-    attachTo: document.body,
-    global: { plugins: [router], stubs: Object.fromEntries(cards.map((c) => [c, { template: `<div data-card="${c}" />` }])) },
+async function open(path: string) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/settings/:section?', name: 'settings', component: SettingsView, props: true },
+      { path: '/other', component: { render: () => null } },
+    ],
   })
+  await router.push(path)
+  const wrapper = mount({ render: () => h(RouterView) }, { attachTo: document.body, global: { plugins: [router], stubs } })
+  await flushPromises()
+  return { router, wrapper, shown: () => wrapper.findAll('[data-section]').map((s) => s.attributes('data-section')) }
 }
 
-// The cards load their own data; here only the page's leave guard is under test.
-const card = (name: string) =>
-  defineComponent({ name, emits: ['dirty'], setup: (_, { emit }) => () => h('button', { 'data-test': name, onClick: () => emit('dirty', true) }) })
-const guardStubs = Object.fromEntries(cards.map((n) => [n, card(n)]))
-
-describe('SettingsView', () => {
-  it('asks once before leaving while any card has unsaved changes', async () => {
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/settings', component: SettingsView }, { path: '/other', component: { render: () => null } }],
-    })
-    await router.push('/settings')
-    const wrapper = mount({ render: () => h(RouterView) }, { global: { plugins: [router], stubs: guardStubs } })
-    await flushPromises()
-
-    await wrapper.get('[data-test=RetentionCard]').trigger('click')
-    await wrapper.get('[data-test=BrandingCard]').trigger('click')
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    await router.push('/other')
-    expect(confirm).toHaveBeenCalledTimes(1)
-    expect(router.currentRoute.value.path).toBe('/settings')
-
-    confirm.mockReturnValue(true)
-    await router.push('/other')
-    expect(router.currentRoute.value.path).toBe('/other')
-  })
+afterEach(() => {
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
 })
 
-describe('SettingsView (Q6 A)', () => {
-  it('groups the cards under headings by the question, in that order, with a section menu that moves to each', async () => {
-    const wrapper = mountView()
-    expect(wrapper.findAll('h2').map((x) => x.text())).toEqual(['Network', 'Data', 'Prices', 'This console'])
-    expect(wrapper.findAll('section').map((s) => s.findAll('[data-card]').map((c) => c.attributes('data-card')))).toEqual([
-      ['TrustedProxiesCard'], ['RetentionCard', 'RequestLogCard'], ['ModelPricesCard'], ['BrandingCard', 'SignInCard', 'VersionCard'],
-    ])
+describe('SettingsView', () => {
+  it('lists the sections grouped by the question, and opens the first without a section or with an unknown one', async () => {
+    for (const path of ['/settings', '/settings/no-such-section']) {
+      const { wrapper, shown } = await open(path)
+      const nav = wrapper.get('[data-test=settings-sections]')
+      expect(nav.findAll('h2').map((x) => x.text())).toEqual(['Network', 'Data', 'Prices', 'This console'])
+      expect(nav.findAll('section').map((s) => s.findAll('a').map((a) => a.text()))).toEqual([
+        ['Trusted proxies'], ['Data retention', 'Request logging'], ['Model prices'], ['Branding', 'Sign-in', 'Version'],
+      ])
+      expect(nav.findAll('[aria-current=page]').map((a) => a.text())).toEqual(['Trusted proxies'])
+      expect(shown()).toEqual(['TrustedProxiesSection'])
+      wrapper.unmount()
+    }
+  })
 
-    Element.prototype.scrollIntoView = vi.fn()
-    await wrapper.get('nav a[href="#settings-prices"]').trigger('click')
-    expect(document.activeElement?.id).toBe('settings-prices-h')
-
-    await wrapper.get('nav select').setValue('settings-console')
-    expect(document.activeElement?.id).toBe('settings-console-h')
+  it('shows the section the address names, and its own form only', async () => {
+    const { wrapper, shown } = await open('/settings')
+    const found: (string | undefined)[] = []
+    for (const link of wrapper.findAll('[data-test=settings-sections] a')) {
+      await link.trigger('click')
+      await flushPromises()
+      expect(wrapper.get('#settings-section-title').text()).toBe(link.text())
+      found.push(...shown())
+    }
+    expect(found).toEqual(names)
     wrapper.unmount()
   })
 
-  it("gives a card's heading the level the page asks for", () => {
-    const grouped = mount(UiCard, { props: { title: 'Branding', headingId: 'b' }, global: { provide: { [CARD_HEADING_LEVEL as symbol]: 3 } } })
-    expect(grouped.find('h3#b').text()).toBe('Branding')
-    expect(mount(UiCard, { props: { title: 'Alone', headingId: 'a' } }).find('h2#a').exists()).toBe(true)
+  it('asks before another section or page opens while the open one has unsaved changes', async () => {
+    const { router, wrapper, shown } = await open('/settings/retention')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await wrapper.get('[data-section]').trigger('click')
+
+    const picker = wrapper.get('select#settings-section')
+    await picker.setValue('branding')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(shown()).toEqual(['RetentionSection'])
+    expect((picker.element as HTMLSelectElement).value).toBe('retention')
+
+    confirm.mockReturnValue(true)
+    await picker.setValue('branding')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/settings/branding')
+    expect(shown()).toEqual(['BrandingSection'])
+
+    // What was left is gone, so leaving the page does not ask again.
+    await router.push('/other')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
   })
 })

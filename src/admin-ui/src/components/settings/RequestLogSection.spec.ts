@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { RequestLogSettings } from '@/api/types'
 import { inlineOverlay } from '@/test/fixtures'
 import { button } from '@/test/helpers'
-import RequestLogCard from './RequestLogCard.vue'
+import RequestLogSection from './RequestLogSection.vue'
 
 const requestLog = vi.fn()
 const updateRequestLog = vi.fn()
@@ -27,7 +27,7 @@ const settings = (overrides: Partial<RequestLogSettings> = {}): RequestLogSettin
 async function mountCard(initial: RequestLogSettings) {
   setActivePinia(createPinia())
   requestLog.mockResolvedValue(initial)
-  const wrapper = mount(RequestLogCard, { global: { stubs: { UiDialog: inlineOverlay, RouterLink: { template: '<a><slot /></a>' } } } })
+  const wrapper = mount(RequestLogSection, { global: { stubs: { UiDialog: inlineOverlay, RouterLink: { template: '<a><slot /></a>' } } } })
   await flushPromises()
   return wrapper
 }
@@ -37,7 +37,7 @@ beforeEach(() => {
   updateRequestLog.mockReset()
 })
 
-describe('RequestLogCard', () => {
+describe('RequestLogSection', () => {
   it('explains that every request is recorded while off', async () => {
     const wrapper = await mountCard(settings())
     expect(wrapper.text()).toContain('Off: problem requests only')

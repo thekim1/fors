@@ -15,7 +15,6 @@ import InlineError from '@/components/ui/InlineError.vue'
 import SaveBar from '@/components/ui/SaveBar.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 
 /** Same limits as the admin API (Branding.MaxOrganisationNameLength, Branding.MaxLogoBytes). */
 const MAX_NAME = 80
@@ -123,56 +122,49 @@ onMounted(load)
 </script>
 
 <template>
-  <UiCard title="Branding" meta="Admin console" heading-id="branding-h" class="max-w-[680px]">
-    <AsyncState :loading="loading" :error="loadError" :empty="!store.branding" @retry="load">
-      <p class="m-0 text-fg-2">
-        The logo and organisation name shown at the top of the menu and on the sign-in page, for everyone who opens the console. Changes show
-        at once for you and within 30 seconds for others.
-      </p>
-
-      <form class="mt-4 flex flex-col items-start gap-3" novalidate @submit.prevent="saveName">
-        <div class="w-full max-w-md">
-          <TextField
-            :id="ids.organisationName"
-            v-model="name"
-            label="Organisation name"
-            :placeholder="'Umeå kommun'"
-            :error="errors.organisationName"
-            :hint="`Shown under “Fors”. At most ${MAX_NAME} characters; leave empty to show no name.`"
-          />
-        </div>
-        <InlineError v-if="formError" :message="formError" />
-        <SaveBar :changes="changes" :saving="savingName" consequence="Shows at once for you and within 30 seconds for others" @save="saveName" @discard="discard" />
-      </form>
-
-      <div class="mt-6 flex flex-col gap-3">
-        <h4 class="m-0 text-body font-semibold text-fg">Logo</h4>
-        <div class="flex items-center gap-3">
-          <BrandMark size="lg" />
-          <span class="text-small text-fg-2">{{ store.logoUrl ? 'Your logo' : 'The built-in icon (no logo set)' }}</span>
-        </div>
-        <p class="m-0 text-small text-fg-3">PNG, JPEG, WebP or SVG, at most 256 KB. Shown at 36 × 36 pixels; a square image works best. SVG files may not contain scripts.</p>
-        <input
-          ref="fileInput"
-          type="file"
-          class="sr-only"
-          accept="image/png,image/jpeg,image/webp,image/svg+xml"
-          tabindex="-1"
-          aria-hidden="true"
-          @change="onFile"
+  <AsyncState :loading="loading" :error="loadError" :empty="!store.branding" @retry="load">
+    <form class="flex flex-col items-start gap-3" novalidate @submit.prevent="saveName">
+      <div class="w-full max-w-md">
+        <TextField
+          :id="ids.organisationName"
+          v-model="name"
+          label="Organisation name"
+          :placeholder="'Umeå kommun'"
+          :error="errors.organisationName"
+          :hint="`Shown under “Fors”. At most ${MAX_NAME} characters; leave empty to show no name.`"
         />
-        <div class="flex flex-wrap gap-3">
-          <UiButton icon="upload" :loading="uploading" @click="fileInput?.click()">{{ store.logoUrl ? 'Replace logo…' : 'Upload logo…' }}</UiButton>
-          <UiButton v-if="store.logoUrl" variant="quiet" icon="delete" @click="removeOpen = true">Remove logo…</UiButton>
-        </div>
-        <InlineError v-if="logoError" :message="logoError" />
       </div>
+      <InlineError v-if="formError" :message="formError" />
+      <SaveBar :changes="changes" :saving="savingName" consequence="Shows at once for you and within 30 seconds for others" @save="saveName" @discard="discard" />
+    </form>
 
-      <p v-if="store.branding?.updatedAt" class="mb-0 mt-4 text-small text-fg-3">
-        Last changed {{ formatDateTime(store.branding.updatedAt) }}. Changes are in the audit log.
-      </p>
-    </AsyncState>
-  </UiCard>
+    <div class="mt-6 flex flex-col gap-3">
+      <h3 class="m-0 text-body font-semibold text-fg">Logo</h3>
+      <div class="flex items-center gap-3">
+        <BrandMark size="lg" />
+        <span class="text-small text-fg-2">{{ store.logoUrl ? 'Your logo' : 'The built-in icon (no logo set)' }}</span>
+      </div>
+      <p class="m-0 text-small text-fg-3">PNG, JPEG, WebP or SVG, at most 256 KB. Shown at 36 × 36 pixels; a square image works best. SVG files may not contain scripts.</p>
+      <input
+        ref="fileInput"
+        type="file"
+        class="sr-only"
+        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        tabindex="-1"
+        aria-hidden="true"
+        @change="onFile"
+      />
+      <div class="flex flex-wrap gap-3">
+        <UiButton icon="upload" :loading="uploading" @click="fileInput?.click()">{{ store.logoUrl ? 'Replace logo…' : 'Upload logo…' }}</UiButton>
+        <UiButton v-if="store.logoUrl" variant="quiet" icon="delete" @click="removeOpen = true">Remove logo…</UiButton>
+      </div>
+      <InlineError v-if="logoError" :message="logoError" />
+    </div>
+
+    <p v-if="store.branding?.updatedAt" class="mb-0 mt-4 text-small text-fg-3">
+      Last changed {{ formatDateTime(store.branding.updatedAt) }}. Changes are in the audit log.
+    </p>
+  </AsyncState>
 
   <ConfirmDialog
     v-model:open="removeOpen"

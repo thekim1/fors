@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { NetworkSettings } from '@/api/types'
 import { inlineOverlay } from '@/test/fixtures'
 import { button } from '@/test/helpers'
-import TrustedProxiesCard from './TrustedProxiesCard.vue'
+import TrustedProxiesSection from './TrustedProxiesSection.vue'
 
 const network = vi.fn()
 const updateNetwork = vi.fn()
@@ -27,7 +27,7 @@ const settings = (overrides: Partial<NetworkSettings> = {}): NetworkSettings => 
 async function mountCard(initial: NetworkSettings) {
   setActivePinia(createPinia())
   network.mockResolvedValue(initial)
-  const wrapper = mount(TrustedProxiesCard, { global: { stubs: { UiDialog: inlineOverlay } } })
+  const wrapper = mount(TrustedProxiesSection, { global: { stubs: { UiDialog: inlineOverlay } } })
   await flushPromises()
   return wrapper
 }
@@ -47,7 +47,7 @@ beforeEach(() => {
   updateNetwork.mockReset()
 })
 
-describe('TrustedProxiesCard', () => {
+describe('TrustedProxiesSection', () => {
   it('turns typed and pasted addresses into chips, marks one that is not an address, and removes a chip', async () => {
     const wrapper = await mountCard(settings())
     await enter(wrapper, '10.0.0.5')

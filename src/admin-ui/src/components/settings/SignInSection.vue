@@ -7,7 +7,6 @@ import { SIGN_IN_SOURCE } from '@/utils/labels'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 
 // The admin console's sign-in values, read only: they change only in setup mode or in the deployment, never from a session.
 const settings = ref<SignInSettings | null>(null)
@@ -57,35 +56,33 @@ const secretText = computed(() => {
 </script>
 
 <template>
-  <UiCard title="Sign-in" meta="Identity provider" heading-id="sign-in-h" class="max-w-[680px]">
-    <AsyncState :loading="loading" :error="loadError" :empty="!settings" @retry="load">
-      <template v-if="settings">
-        <dl class="m-0" data-test="sign-in-values">
-          <DetailRow v-for="r in rows" :key="r.key" :label="r.label">
-            <span class="flex flex-wrap items-center gap-2" :data-test="`sign-in-${r.key}`">
-              <span v-if="r.value" class="break-all font-mono text-small">{{ r.value }}</span>
-              <span v-else class="text-fg-3">Not set</span>
-              <UiBadge :tone="SIGN_IN_SOURCE[r.source].tone" :label="SIGN_IN_SOURCE[r.source].label" :dot="false" />
-            </span>
-          </DetailRow>
-          <DetailRow label="Client secret">
-            <span class="flex flex-wrap items-center gap-2" data-test="sign-in-clientSecret">
-              <span :class="{ 'text-danger': settings.clientSecret.unreadable }">{{ secretText }}</span>
-              <UiBadge
-                v-if="settings.clientSecret.set" :tone="SIGN_IN_SOURCE[settings.clientSecret.source].tone"
-                :label="SIGN_IN_SOURCE[settings.clientSecret.source].label" :dot="false"
-              />
-            </span>
-          </DetailRow>
-        </dl>
-        <p class="mb-0 mt-3 text-small text-fg-3">
-          <template v-if="settings.updatedAt">Last changed in setup {{ formatDateTime(settings.updatedAt) }}. </template>
-          These values change only in setup mode, never here. To open it again, give <code class="font-mono">Setup:Reopen</code>
-          (<code class="font-mono">FORS_SETUP_REOPEN</code>) a new value, for example today’s date, and restart the admin API: setup opens for an hour,
-          with a setup code in the admin API’s log, and the current sign-in keeps working meanwhile. A value set by the deployment
-          (<code class="font-mono">Oidc:*</code>) always wins and is changed there.
-        </p>
-      </template>
-    </AsyncState>
-  </UiCard>
+  <AsyncState :loading="loading" :error="loadError" :empty="!settings" @retry="load">
+    <template v-if="settings">
+      <dl class="m-0" data-test="sign-in-values">
+        <DetailRow v-for="r in rows" :key="r.key" :label="r.label">
+          <span class="flex flex-wrap items-center gap-2" :data-test="`sign-in-${r.key}`">
+            <span v-if="r.value" class="break-all font-mono text-small">{{ r.value }}</span>
+            <span v-else class="text-fg-3">Not set</span>
+            <UiBadge :tone="SIGN_IN_SOURCE[r.source].tone" :label="SIGN_IN_SOURCE[r.source].label" :dot="false" />
+          </span>
+        </DetailRow>
+        <DetailRow label="Client secret">
+          <span class="flex flex-wrap items-center gap-2" data-test="sign-in-clientSecret">
+            <span :class="{ 'text-danger': settings.clientSecret.unreadable }">{{ secretText }}</span>
+            <UiBadge
+              v-if="settings.clientSecret.set" :tone="SIGN_IN_SOURCE[settings.clientSecret.source].tone"
+              :label="SIGN_IN_SOURCE[settings.clientSecret.source].label" :dot="false"
+            />
+          </span>
+        </DetailRow>
+      </dl>
+      <p class="mb-0 mt-3 text-small text-fg-3">
+        <template v-if="settings.updatedAt">Last changed in setup {{ formatDateTime(settings.updatedAt) }}. </template>
+        These values change only in setup mode, never here. To open it again, give <code class="font-mono">Setup:Reopen</code>
+        (<code class="font-mono">FORS_SETUP_REOPEN</code>) a new value, for example today’s date, and restart the admin API: setup opens for an hour,
+        with a setup code in the admin API’s log, and the current sign-in keeps working meanwhile. A value set by the deployment
+        (<code class="font-mono">Oidc:*</code>) always wins and is changed there.
+      </p>
+    </template>
+  </AsyncState>
 </template>

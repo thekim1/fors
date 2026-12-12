@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { RetentionSettings } from '@/api/types'
 import { inlineOverlay } from '@/test/fixtures'
 import { button } from '@/test/helpers'
-import RetentionCard from './RetentionCard.vue'
+import RetentionSection from './RetentionSection.vue'
 
 const retention = vi.fn()
 const updateRetention = vi.fn()
@@ -37,7 +37,7 @@ const settings = (overrides: Partial<RetentionSettings> = {}): RetentionSettings
 async function mountCard(initial: RetentionSettings) {
   setActivePinia(createPinia())
   retention.mockResolvedValue(initial)
-  const wrapper = mount(RetentionCard, { global: { stubs: { UiDialog: inlineOverlay } } })
+  const wrapper = mount(RetentionSection, { global: { stubs: { UiDialog: inlineOverlay } } })
   await flushPromises()
   return wrapper
 }
@@ -46,7 +46,7 @@ beforeEach(() => {
   for (const fn of [retention, updateRetention, runRetention]) fn.mockReset()
 })
 
-describe('RetentionCard', () => {
+describe('RetentionSection', () => {
   it('shows the settings, what will be removed and the last run', async () => {
     const wrapper = await mountCard(settings({ usageRetainedFrom: '2025-09-01T00:00:00+02:00', lastRunAt: '2026-10-12T01:00:00Z', lastRunDeleted: 1234 }))
     expect((wrapper.find('#retention-usage').element as HTMLInputElement).value).toBe('365')

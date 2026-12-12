@@ -156,7 +156,7 @@ test.describe.serial('setup wizard', () => {
 
     // Setup is closed for everyone now.
     expect((await page.request.get('/bff/setup/state')).status()).toBe(404)
-    await page.goto('/settings')
-    await expect(page.locator('#sign-in-h')).toBeVisible()
+    await page.goto('/settings/sign-in')
+    await expect(page.locator('[data-test="sign-in-values"]')).toBeVisible()
   })
 })

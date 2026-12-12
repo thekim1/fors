@@ -10,7 +10,7 @@ The side menu groups pages by the job you came to do. You only see the pages you
 | Access | Keys, Organisation, Integrations, Data API access | Give applications, platforms such as a RAG system ([integrations](integrations.md)) and reporting tools access, and set up departments and teams |
 | Models & routing | Catalogue, Providers & models, Routes, Routing rules | See which models can be called, connect providers, and decide where requests go |
 | Cost & compliance | Budgets & alerts, PII incidents, Audit log | Limit spend, follow up personal data findings and see who changed what |
-| System | Settings | Grouped as *Network* (trusted proxies), *Data* (retention, request logging), *Prices* (model prices) and *This console* (branding, sign-in, version), with a section menu at the top (a *Section* picker on a phone) |
+| System | Settings | One section at a time, chosen in a list at the side (a *Section* picker on a phone): *Network* (trusted proxies), *Data* (data retention, request logging), *Prices* (model prices) and *This console* (branding, sign-in, version). The address names the section (`/settings/retention`) |
 
 **Search** (the search box at the top, or **Ctrl K** / **⌘ K**) finds pages and the parts inside them, also by words
 that are not in the page name: *retention* opens **Settings › Data retention**, *circuit* opens **Health & operations**,
@@ -190,7 +190,7 @@ whether to delete the rules or deactivate them until a new team or department is
 ## Version and new releases
 
 **Settings > Version** (gateway-admin) shows the version the admin API runs and the newest release on GitHub, with a link to
-its release notes. When a newer release exists the card says so and **Settings** in the side menu gets a **New** badge (a dot
+its release notes. When a newer release exists the section says so and **Settings** in the side menu gets a **New** badge (a dot
 when the menu is collapsed). Local builds show *Development build* and are never reported as out of date. The admin API asks
 GitHub at most every 6 hours; with `Admin:CheckForReleases=false` (no internet access) only the running version is shown.
 The data comes from `GET /api/settings/version` ([docs/admin-api.md](admin-api.md)).
