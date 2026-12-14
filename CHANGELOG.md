@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.1 - 2026-12-14
+
+Patch release: **GDM prices from GDM's model status API**, with **Riksbanken's daily SEK/USD rate** as a per-provider
+choice (off by default), **Settings laid out as in Källa** (one section at a time, the section in the address), and the
+admin API and Data API no longer log SQL at Information. One additive migration (`ProviderRiksbankExchangeRate`); no
+required configuration change. **Rolling update: yes** from 0.15.0.
+
 - **GDM prices from the model status API, and Riksbanken's rate per provider.** The GDM catalogue is now read from
   GDM's JSON model status (`Admin:GdmCatalogUrl`, new default `https://ai.gdm.se/api/model-status`, still no key)
   instead of the public page's Next.js payload; a configured `https://ai.gdm.se/` keeps working. A GDM provider can turn
@@ -16,7 +23,6 @@
 - **Admin API and Data API: no SQL in the log.** They log Entity Framework Core at `Warning`, as the gateway already
   did, so each database command is no longer an Information line (the SQL text, not its values). Set
   `Logging__LogLevel__Microsoft.EntityFrameworkCore=Information` to see the commands again. No migration.
-
 - **Admin UI: Settings is laid out as in Källa.** The page shows one section at a time, chosen in a grouped list at the
   side (a *Section* picker on a phone), and the address names the section, for example `/settings/retention`. Search
   opens a section directly, *Model prices* too. Opening another section with unsaved changes asks first. No migration
