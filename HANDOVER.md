@@ -31,8 +31,10 @@ Prices come from GDM's public model status JSON (`GdmCatalogService`, `https://a
 converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate (`RiksbankExchangeRateService`,
 `riksbankExchangeRate`, off by default; the price list `gdm-riksbank`).
 
-- **Not yet done:** verify every endpoint and price against a real GDM key and capture fixtures (no key was
-  available), including how GDM bills `docling-advanced` and whether the public catalogue's model list has changed;
+- **Checked with a real key (2026-12-14):** `/api/v1/models` lists the same 20 ids as `/api/model-status`, and chat
+  usage parses (GDM sends `prompt_tokens_details: null` and a top-level `reasoning_tokens`; fixture in
+  `ProviderUnitTests`).
+- **Not yet done:** verify the other endpoints and their billing against a real GDM key and capture fixtures, including how GDM bills `docling-advanced` and whether the public catalogue's model list has changed;
   consider GDM's Anthropic Messages endpoint if callers need it; update docs/site screenshots when the UI is final.
 - **Important:** GDM's `/api/v1/models` returns only ids. The model status API is public but undocumented; keep it
   behind `GdmCatalogService` and validate it (the parser still reads the old Next.js page payload too). Do not guess an
