@@ -44,6 +44,31 @@ public sealed class ProviderCapabilitiesTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task Riksbank_rate_is_off_by_default_chosen_per_gdm_provider_and_only_for_gdm()
+    {
+        using var client = await fixture.ClientAsync();
+        var name = "gdm-" + Guid.NewGuid().ToString("N")[..8];
+        using var create = await client.PostAsJsonAsync("/api/providers", Body(name, "Gdm", "https://ai.gdm.se/api/v1", null), Ct);
+        var created = await AdminFixture.ReadAsync(create, HttpStatusCode.Created);
+        (created["riksbankExchangeRate"]!.GetValue<bool>(), created["priceList"]!.GetValue<string>()).ShouldBe((false, "gdm"));
+
+        object Gdm(string type, bool? riksbank) => new
+        {
+            name, baseUrl = "https://ai.gdm.se/api/v1", type, authMode = "Bearer", residency = "Eu", timeoutSeconds = 10, isEnabled = true,
+            riksbankExchangeRate = riksbank,
+        };
+        using var on = await client.PutAsJsonAsync($"/api/providers/{created["id"]}", Gdm("Gdm", true), Ct);
+        var turnedOn = await AdminFixture.ReadAsync(on);
+        (turnedOn["riksbankExchangeRate"]!.GetValue<bool>(), turnedOn["priceList"]!.GetValue<string>()).ShouldBe((true, "gdm-riksbank"));
+
+        using var kept = await client.PutAsJsonAsync($"/api/providers/{created["id"]}", Gdm("Gdm", null), Ct);
+        (await AdminFixture.ReadAsync(kept))["riksbankExchangeRate"]!.GetValue<bool>().ShouldBeTrue();
+
+        using var other = await client.PutAsJsonAsync($"/api/providers/{created["id"]}", Gdm("OpenAICompatible", true), Ct);
+        (await AdminFixture.ReadAsync(other))["riksbankExchangeRate"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task OpenAI_compatible_servers_keep_the_endpoints_chosen_and_start_with_chat_and_embeddings()
     {
         using var client = await fixture.ClientAsync();

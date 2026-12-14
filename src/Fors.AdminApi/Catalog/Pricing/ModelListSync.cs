@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Common;
+using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Stores;
 
@@ -16,7 +17,8 @@ namespace Fors.AdminApi.Catalog.Pricing;
 public sealed record ModelListSyncDto(
     bool Enabled, string? PriceListUrl, DateTimeOffset? LastRunAt, int Followed, int Updated, int Enriched, string? Error,
     DateTimeOffset? NextRunAt, bool Running,
-    string? GdmCatalogUrl = null, DateTimeOffset? GdmCatalogLoadedAt = null, string? GdmCatalogError = null, decimal? GdmSekPerUsd = null);
+    string? GdmCatalogUrl = null, DateTimeOffset? GdmCatalogLoadedAt = null, string? GdmCatalogError = null, decimal? GdmSekPerUsd = null,
+    string? RiksbankRateUrl = null, decimal? RiksbankSekPerUsd = null, DateOnly? RiksbankRateDate = null, string? RiksbankRateError = null);
 
 /// <summary>
 /// Once a day, adds the models.dev list price to the price history of every model that follows it (<see cref="PriceMode.List"/>)
@@ -25,7 +27,8 @@ public sealed record ModelListSyncDto(
 /// applies from the time of the check; earlier usage keeps its price. Several admin API instances may run it at the same
 /// time: a database advisory lock lets one of them do it.
 /// </summary>
-public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelListService list, GdmCatalogService gdm, TimeProvider time, ILogger<ModelListSync> logger)
+public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelListService list, GdmCatalogService gdm, RiksbankExchangeRateService riksbank,
+    TimeProvider time, ILogger<ModelListSync> logger)
     : BackgroundService
 {
     /// <summary>Written to the audit log as the one who changed the price or details.</summary>
@@ -51,7 +54,8 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
     public ModelListSyncDto Status() => new(
         Enabled, list.Enabled ? list.Url : null, _lastRunAt, _result.Followed, _result.Updated, _result.Enriched, _error,
         Enabled ? _nextRunAt : null, Volatile.Read(ref _running) == 1,
-        gdm.Enabled ? gdm.Url : null, gdm.LoadedAt, gdm.LastError, gdm.SekPerUsd);
+        gdm.Enabled ? gdm.Url : null, gdm.LoadedAt, gdm.LastError, gdm.SekPerUsd,
+        riksbank.Enabled ? riksbank.Url : null, riksbank.Current?.SekPerUsd, riksbank.Current?.Date, riksbank.LastError);
 
     /// <summary>Starts a run now unless one is running or already requested.</summary>
     public bool TryTrigger()
@@ -107,6 +111,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
 
         try
         {
+            await CheckRiksbankInUseAsync(cancellationToken);
             var models = await list.GetAsync(cancellationToken, reload: true);
             if (list.LastError is { } listError)
             {
@@ -138,6 +143,21 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
         finally
         {
             Volatile.Write(ref _running, 0);
+        }
+    }
+
+    /// <summary>Riksbanken is asked for its rate only while a GDM provider uses it; a failed check leaves the last answer.</summary>
+    private async Task CheckRiksbankInUseAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var ctx = scope.ServiceProvider.GetRequiredService<AdminContext>();
+            riksbank.InUse = await ctx.Db.ProviderAccounts.AnyAsync(p => p.Type == ProviderType.Gdm && p.RiksbankExchangeRate, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogRiksbankCheckFailed(logger, ex);
         }
     }
 
@@ -196,7 +216,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
                 }
 
                 var current = m.PriceAt(now);
-                if (ModelList.Changed(current, listed.Price!) is not { } next)
+                if (ModelList.Changed(current, listed.Price!, listed.PriceTolerance) is not { } next)
                 {
                     continue;
                 }
@@ -234,6 +254,9 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Model list update: {Followed} models follow the list price, {Updated} prices updated, {Enriched} models given details")]
     private static partial void LogRun(ILogger logger, int followed, int updated, int enriched);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not check whether a GDM provider uses Riksbanken's rate")]
+    private static partial void LogRiksbankCheckFailed(ILogger logger, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Model list update failed; prices and details are unchanged")]
     private static partial void LogRunFailed(ILogger logger, Exception ex);

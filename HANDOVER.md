@@ -27,14 +27,18 @@ The project is not a production approval, legal attestation or WCAG certificatio
 Merged. Provider type `Gdm` with chat, embeddings, images (per megapixel), rerank, speech to text, text to speech,
 document conversion (per page; `docling-advanced` is always sent with `quality=advanced`, and `quality=advanced` on
 plain GDM `docling` is refused), SystemOne, forecasts and GDM live transcription (`/v1/realtime/gdm`, vLLM protocol).
-Prices come from GDM's public catalogue (`GdmCatalogService`, SEK converted with `Admin:GdmSekPerUsd`).
+Prices come from GDM's public model status JSON (`GdmCatalogService`, `https://ai.gdm.se/api/model-status`), SEK
+converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate (`RiksbankExchangeRateService`,
+`riksbankExchangeRate`, off by default; the price list `gdm-riksbank`).
 
-- **Not yet done:** verify every endpoint and price against a real GDM key and capture fixtures (no key was
-  available), including how GDM bills `docling-advanced` and whether the public catalogue's model list has changed;
+- **Checked with a real key (2026-12-14):** `/api/v1/models` lists the same 20 ids as `/api/model-status`, and chat
+  usage parses (GDM sends `prompt_tokens_details: null` and a top-level `reasoning_tokens`; fixture in
+  `ProviderUnitTests`).
+- **Not yet done:** verify the other endpoints and their billing against a real GDM key and capture fixtures, including how GDM bills `docling-advanced` and whether the public catalogue's model list has changed;
   consider GDM's Anthropic Messages endpoint if callers need it; update docs/site screenshots when the UI is final.
-- **Important:** GDM's `/api/v1/models` returns only ids. The public catalogue is an undocumented Next.js payload;
-  keep it behind `GdmCatalogService` and validate it. It is not a replacement for the pricing API asked of GDM. Do not
-  guess an exchange rate. Add a GDM provider or the new model kinds only after every instance runs this version.
+- **Important:** GDM's `/api/v1/models` returns only ids. The model status API is public but undocumented; keep it
+  behind `GdmCatalogService` and validate it (the parser still reads the old Next.js page payload too). Do not guess an
+  exchange rate: Riksbanken's is used only for providers whose admin turned it on. Add a GDM provider or the new model kinds only after every instance runs this version.
 - `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in `Directory.Packages.props` (and referenced by AdminApi and
   DataApi) for GHSA-jhxf-6qff-p2jg; remove the pin when `Microsoft.IdentityModel.Tokens` depends on a fixed version.
 

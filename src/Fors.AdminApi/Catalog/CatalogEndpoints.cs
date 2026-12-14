@@ -1,6 +1,7 @@
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Security;
+using Fors.Domain;
 using Fors.Infrastructure.Security;
 
 namespace Fors.AdminApi.Catalog;
@@ -25,10 +26,17 @@ public static class CatalogEndpoints
             TypedResults.Ok(await catalog.DrainAsync(id, input.Drained, ct)))
             .WithName("DrainProvider").WithSummary("Stops (or resumes) routing new requests to a provider");
         providers.MapPost("/{id:guid}/discover-models", async (Guid id, ProviderCatalogService catalog, CredentialProtector protector, IHttpClientFactory clients,
-            AzureRetailPrices azurePrices, ModelListService modelList, GdmCatalogService gdmCatalog, IHostEnvironment environment, CancellationToken ct) =>
-            TypedResults.Ok(await ModelDiscovery.DiscoverAsync(await catalog.ProviderAsync(id, ct), clients.CreateClient(ModelDiscovery.HttpClientName), protector,
+            AzureRetailPrices azurePrices, ModelListService modelList, GdmCatalogService gdmCatalog, RiksbankExchangeRateService riksbank,
+            IHostEnvironment environment, CancellationToken ct) =>
+        {
+            var provider = await catalog.ProviderAsync(id, ct);
+            var gdmRate = provider.Type != ProviderType.Gdm ? null
+                : provider.RiksbankExchangeRate ? await riksbank.UseAsync(ct)
+                : gdmCatalog.SekPerUsd is { } fixedRate ? new GdmExchangeRate(fixedRate) : null;
+            return TypedResults.Ok(await ModelDiscovery.DiscoverAsync(provider, clients.CreateClient(ModelDiscovery.HttpClientName), protector,
                 requireHttps: environment.IsProduction(), ct, azurePrices.GetAsync, c => modelList.GetAsync(c),
-                c => gdmCatalog.GetAsync(c), gdmCatalog.SekPerUsd)))
+                c => gdmCatalog.GetAsync(c), gdmRate));
+        })
             .WithName("DiscoverModels").WithSummary("Lists the models the provider offers");
         providers.MapDelete("/{id:guid}", async (Guid id, bool? deleteModels, ProviderCatalogService catalog, CancellationToken ct) =>
         {

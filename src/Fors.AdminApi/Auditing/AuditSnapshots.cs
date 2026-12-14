@@ -58,11 +58,12 @@ public sealed record DataApiKeyAudit(
 
 public sealed record ProviderAudit(
     Guid Id, string Name, string? DisplayName, ProviderType Type, string BaseUrl, ProviderAuthMode AuthMode, bool HasCredential,
-    DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, bool AutoUpdatePrices)
+    DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, bool AutoUpdatePrices,
+    bool RiksbankExchangeRate = false)
 {
     public static ProviderAudit Of(ProviderAccount p) => new(
         p.Id, p.Name, p.DisplayName, p.Type, p.BaseUrl, p.AuthMode, !string.IsNullOrEmpty(p.EncryptedCredential), p.Residency,
-        ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.AutoUpdatePrices);
+        ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.AutoUpdatePrices, p.RiksbankExchangeRate);
 }
 
 public sealed record CircuitAudit(CircuitState State);

@@ -24,7 +24,9 @@ public sealed record ProviderRequest(
     [property: StringLength(200)] string? DisplayName = null,
     [property: StringLength(2000), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Credential = null,
     // The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on).
-    bool? AutoUpdatePrices = null) : AdminRequest, IValidatableObject
+    bool? AutoUpdatePrices = null,
+    // GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off).
+    bool? RiksbankExchangeRate = null) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -153,16 +155,17 @@ public sealed record DrainRequest(bool Drained) : AdminRequest;
 public sealed record ProviderDto(
     Guid Id, string Name, string? DisplayName, ProviderType Type, string BaseUrl, ProviderAuthMode AuthMode, bool HasCredential,
     DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, DateTimeOffset CreatedAt,
-    int DeploymentCount, bool AutoUpdatePrices, string? PriceList)
+    int DeploymentCount, bool AutoUpdatePrices, string? PriceList, bool RiksbankExchangeRate = false)
 {
     /// <summary>
     /// The provider; <c>autoUpdatePrices</c>: its models follow the models.dev list price unless a model opts out. <c>priceList</c>:
     /// the models.dev provider its models are looked up in, null when it has none (then every price is set by an admin).
+    /// <c>riksbankExchangeRate</c>: a GDM provider converts its SEK list prices at Riksbanken's latest rate.
     /// </summary>
     public static ProviderDto Of(ProviderAccount p) => new(
         p.Id, p.Name, p.DisplayName, p.Type, p.BaseUrl, p.AuthMode, !string.IsNullOrEmpty(p.EncryptedCredential), p.Residency,
         ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.CreatedAt, p.Deployments.Count,
-        p.AutoUpdatePrices, ModelList.ProviderId(p));
+        p.AutoUpdatePrices, ModelList.ProviderId(p), p.RiksbankExchangeRate);
 }
 
 public sealed record PriceDto(

@@ -36,6 +36,12 @@ public sealed class ProviderAccount
     /// <summary>The provider's models follow the models.dev list price (each model can opt out). Off, admins set every price.</summary>
     public bool AutoUpdatePrices { get; set; } = true;
 
+    /// <summary>
+    /// GDM only: convert the provider's SEK list prices at Riksbanken's latest SEK/USD rate instead of the fixed
+    /// <c>Admin:GdmSekPerUsd</c>. Off by default: the exchange rate is the adopting organisation's accounting decision.
+    /// </summary>
+    public bool RiksbankExchangeRate { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
     public List<ModelDeployment> Deployments { get; set; } = [];
 
@@ -67,6 +73,7 @@ public sealed class ProviderAccount
         IsDrained = IsDrained,
         TimeoutSeconds = TimeoutSeconds,
         AutoUpdatePrices = AutoUpdatePrices,
+        RiksbankExchangeRate = RiksbankExchangeRate,
         CreatedAt = CreatedAt,
     };
 }

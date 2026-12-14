@@ -82,7 +82,18 @@ onBeforeUnmount(() => clearTimeout(poll))
         <span class="font-mono text-small">{{ status.gdmCatalogUrl }}</span>.
         <template v-if="status.gdmCatalogLoadedAt">Last read {{ formatDateTime(status.gdmCatalogLoadedAt) }}.</template>
         <template v-if="status.gdmCatalogError"><span class="text-danger">{{ status.gdmCatalogError }}</span> The last read catalogue is kept.</template>
-        <template v-if="!status.gdmSekPerUsd"> GDM prices stay manual until <code class="font-mono text-small">Admin:GdmSekPerUsd</code> is set.</template>
+        <template v-if="!status.gdmSekPerUsd">
+          GDM prices stay manual until <code class="font-mono text-small">Admin:GdmSekPerUsd</code> is set, except for providers that use
+          Riksbanken's rate.
+        </template>
+      </p>
+      <p v-if="status.gdmCatalogUrl && status.riksbankRateUrl" class="m-0">
+        GDM providers that choose it convert SEK at Riksbanken's latest rate:
+        <template v-if="status.riksbankSekPerUsd">
+          {{ status.riksbankSekPerUsd }} SEK/USD<template v-if="status.riksbankRateDate"> ({{ status.riksbankRateDate }})</template>.
+        </template>
+        <template v-else>not read yet.</template>
+        <template v-if="status.riksbankRateError"> <span class="text-danger">{{ status.riksbankRateError }}</span> The last good rate is kept.</template>
       </p>
       <template v-if="status.enabled">
         <p class="m-0">

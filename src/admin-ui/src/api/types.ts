@@ -594,6 +594,8 @@ export interface Provider {
   autoUpdatePrices: boolean
   /** The models.dev provider its models are looked up in; null when it has none (every price is set by hand). */
   priceList: string | null
+  /** GDM only: SEK list prices are converted at Riksbanken's latest SEK/USD rate instead of Admin:GdmSekPerUsd. */
+  riksbankExchangeRate?: boolean
 }
 
 export interface ProviderRequest {
@@ -611,6 +613,8 @@ export interface ProviderRequest {
   isEnabled: boolean
   /** Optional; omitted keeps it (a new provider: on). */
   autoUpdatePrices?: boolean
+  /** GDM only. Optional; omitted keeps it (a new provider: off). */
+  riksbankExchangeRate?: boolean
 }
 
 export interface DrainRequest {
@@ -885,6 +889,12 @@ export interface ModelPriceSync {
   gdmCatalogLoadedAt?: IsoDateTime | null
   gdmCatalogError?: string | null
   gdmSekPerUsd?: number | null
+  /** Riksbanken's SEK/USD rate for GDM providers that use it; null when Admin:RiksbankRateUrl is empty. */
+  riksbankRateUrl?: string | null
+  riksbankSekPerUsd?: number | null
+  /** The banking day of the rate, yyyy-mm-dd. */
+  riksbankRateDate?: string | null
+  riksbankRateError?: string | null
 }
 
 export interface VersionInfo {

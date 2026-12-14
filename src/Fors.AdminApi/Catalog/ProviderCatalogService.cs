@@ -98,6 +98,8 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         p.Residency = input.Residency; p.TimeoutSeconds = input.TimeoutSeconds; p.IsEnabled = input.IsEnabled;
         if (input.Credential is not null) { p.EncryptedCredential = input.Credential.Length == 0 ? null : protector.Protect(input.Credential); }
         if (input.AutoUpdatePrices is { } auto) { p.AutoUpdatePrices = auto; }
+        if (input.RiksbankExchangeRate is { } riksbank) { p.RiksbankExchangeRate = riksbank; }
+        if (p.Type != ProviderType.Gdm) { p.RiksbankExchangeRate = false; } // only GDM publishes SEK prices
         // Only an OpenAI-compatible server reads it; the others store their fixed set, which a change to OpenAI-compatible starts from.
         p.Capabilities = ProviderTypes.Fixed(p.Type)
             ?? (input.Capabilities is { } chosen ? chosen.Aggregate(ProviderCapabilities.None, (a, b) => a | b)

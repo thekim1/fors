@@ -86,7 +86,7 @@ public static partial class ModelDiscovery
         Func<CancellationToken, Task<IReadOnlyList<AzurePriceMeter>>>? azurePrices = null,
         Func<CancellationToken, Task<ModelList>>? modelList = null,
         Func<CancellationToken, Task<GdmCatalog>>? gdmCatalog = null,
-        decimal? gdmSekPerUsd = null)
+        GdmExchangeRate? gdmRate = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(http);
@@ -204,7 +204,7 @@ public static partial class ModelDiscovery
 
         var discovered = items.OfType<JsonObject>()
             .Where(item => !foundry || !anthropic || IsAnthropic(item))
-            .Select(item => gdm ? MapGdm(item, existing, gdmModels, gdmSekPerUsd)
+            .Select(item => gdm ? MapGdm(item, existing, gdmModels, gdmRate, provider.RiksbankExchangeRate)
                 : foundry ? MapDeployment(item, existing, meters, provider.Residency)
                 : Map(item, existing))
             .OfType<DiscoveredModel>()
@@ -219,7 +219,7 @@ public static partial class ModelDiscovery
         if (gdm && discovered.Any(m => string.Equals(m.Id, "docling", StringComparison.OrdinalIgnoreCase)) &&
             !discovered.Any(m => string.Equals(m.Id, GdmModelKinds.AdvancedDocument, StringComparison.OrdinalIgnoreCase)))
         {
-            var advanced = MapGdm(new JsonObject { ["id"] = GdmModelKinds.AdvancedDocument }, existing, gdmModels, gdmSekPerUsd)!;
+            var advanced = MapGdm(new JsonObject { ["id"] = GdmModelKinds.AdvancedDocument }, existing, gdmModels, gdmRate, provider.RiksbankExchangeRate)!;
             discovered.Add(advanced with
             {
                 Description = "Docling advanced (VLM/Granite Docling) for difficult pages; requests are sent to docling with quality=advanced.",
@@ -465,9 +465,10 @@ public static partial class ModelDiscovery
 
     /// <summary>
     /// A GDM model. The authenticated list gives only the id; the public catalogue gives the type and context. A public
-    /// price is used only when an administrator configured the SEK/USD rate, and only in a unit Fors models.
+    /// price is used only when an administrator chose the SEK/USD rate (the fixed <c>Admin:GdmSekPerUsd</c>, or Riksbanken's
+    /// for a provider with <c>riksbankExchangeRate</c>), and only in a unit Fors models.
     /// </summary>
-    private static DiscoveredModel? MapGdm(JsonObject item, HashSet<string> existing, GdmCatalog? catalog, decimal? sekPerUsd)
+    private static DiscoveredModel? MapGdm(JsonObject item, HashSet<string> existing, GdmCatalog? catalog, GdmExchangeRate? rate, bool riksbank)
     {
         if (Map(item, existing) is not { } mapped)
         {
@@ -475,11 +476,12 @@ public static partial class ModelDiscovery
         }
 
         var listed = catalog?.Find(mapped.Id);
-        var price = listed is not null && sekPerUsd is { } rate ? GdmPriceConverter.ToDiscoveredPrice(listed.Price, rate) : null;
+        var price = listed is not null && rate is not null ? GdmPriceConverter.ToDiscoveredPrice(listed.Price, rate.SekPerUsd) : null;
         var priceSource = listed is null ? null
-            : sekPerUsd is null ? "GDM public list price is in SEK; set Admin:GdmSekPerUsd to use it"
+            : rate is null && riksbank ? "GDM public list price is in SEK, and Riksbanken's rate is not available yet; enter the price or try again later"
+            : rate is null ? "GDM public list price is in SEK; set Admin:GdmSekPerUsd or turn on Riksbanken's rate for the provider to use it"
             : price is null ? "GDM's public price has no unit Fors stores; enter the price in the model"
-            : $"GDM public list: gdm/{mapped.Id}";
+            : $"GDM public list: gdm/{mapped.Id}{rate.SourceSuffix}";
         var features = listed is null ? mapped.Features : GdmPriceConverter.Features(listed.Types).Distinct().Order().ToArray();
         var advanced = string.Equals(mapped.Id, GdmModelKinds.AdvancedDocument, StringComparison.OrdinalIgnoreCase);
         return mapped with
