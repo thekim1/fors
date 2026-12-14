@@ -20,14 +20,30 @@ request then follows from the model's kind (an embedding model gets `/v1/embeddi
 GDM AI is a provider type of its own: base URL `https://ai.gdm.se/api/v1`, authentication *Bearer* (GDM also accepts
 `x-api-key` on its Anthropic endpoint, which this provider type does not use yet). Its authenticated `/models` returns
 only model ids, so discovery also reads GDM's **public model catalogue** at `Admin:GdmCatalogUrl`
-(default `https://ai.gdm.se/`) for the type, context window and list price of each model. The public page is read with
-`RSC: 1` and no provider credential or cookie; a failure keeps the last catalogue and falls back to the built-in map of
-GDM's current model ids. The authenticated provider call is still what proves the key and connection.
+(default `https://ai.gdm.se/api/model-status`, JSON) for the type, context window and list price of each model. It is
+read without a provider credential or cookie (the older setting `https://ai.gdm.se/`, the public page, is read with
+`RSC: 1`); a failure keeps the last catalogue and falls back to the built-in map of GDM's current model ids. The
+authenticated provider call is still what proves the key and connection.
 
 The public prices are in SEK excluding VAT. Set `Admin:GdmSekPerUsd` (for example `10.5`) to convert them to the USD
 prices and budgets Fors stores; without it, model types and context windows are still imported but prices are entered by
 hand. An exchange rate is an accounting decision, so the gateway does not choose one. Token, per-hour, per-megapixel
-and per-page prices are converted automatically. The catalogue is merged into the same daily price update as
+and per-page prices are converted automatically.
+
+**Riksbanken's daily rate (per provider, off by default).** Turn on *Convert SEK prices at Riksbanken's daily rate*
+on a GDM provider (`riksbankExchangeRate: true`) to convert its prices at Riksbanken's latest SEK/USD rate instead:
+the SWEA API's series `SEKUSDPMI` (`Admin:RiksbankRateUrl`, default
+`https://api.riksbank.se/swea/v1/Observations/Latest/SEKUSDPMI`, no key; empty turns it off), read at most every 12
+hours with the daily price update and for discovery, and only while a GDM provider has it on (no request otherwise). Riksbanken publishes one rate per banking day; on other days the
+latest is used.
+
+- A rate outside 1 to 100 SEK, older than 14 days, or more than 20% from the last accepted one is refused; the last
+  good rate is kept and the read retried after 30 minutes. Without any rate, the provider's prices stay as they are.
+  The rate, its date and any error are shown in *Settings > Model prices*.
+- So that the rate's daily drift does not add a price every day, a model's price changes only when the conversion
+  moves one of its prices by 2% or more. Each price's source names the rate it used, for example
+  `GDM public list: gdm/gemma4-31b-it at 10.49981 SEK/USD (Riksbank 2026-12-14)`.
+- The setting only exists for GDM providers. `Admin:GdmSekPerUsd` still applies to GDM providers without it. The catalogue is merged into the same daily price update as
 models.dev, and its source is recorded as `GDM public list: gdm/<model>`; turning off *Prices from the provider's list*
 on the provider or model keeps a negotiated price.
 

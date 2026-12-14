@@ -66,6 +66,8 @@ public static class AdminServices
         services.AddHttpClient(ModelListService.HttpClientName);
         services.AddSingleton<GdmCatalogService>();
         services.AddHttpClient(GdmCatalogService.HttpClientName);
+        services.AddSingleton<RiksbankExchangeRateService>();
+        services.AddHttpClient(RiksbankExchangeRateService.HttpClientName);
 
         services.AddScoped<OperationsService>();
         services.AddScoped<ProviderStabilityService>();

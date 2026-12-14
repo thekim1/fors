@@ -63,11 +63,12 @@ const typeSupports = computed(() =>
 const timeoutSeconds = ref('120')
 const isEnabled = ref(true)
 const autoUpdatePrices = ref(true)
+const riksbankExchangeRate = ref(false)
 const baseUrlHint = computed(() =>
   type.value === 'AzureAIFoundry'
     ? 'Paste the project endpoint from the Foundry portal (…services.ai.azure.com/api/projects/<project>). Discover models lists that project’s deployments, Claude included; requests go to the resource’s …/openai/v1, and Claude’s to …/anthropic/v1.'
     : type.value === 'Gdm'
-      ? 'GDM AI: use https://ai.gdm.se/api/v1 with a Bearer token. Discover models reads the model types from GDM’s public catalogue; set Admin:GdmSekPerUsd to use its list prices.'
+      ? 'GDM AI: use https://ai.gdm.se/api/v1 with a Bearer token. Discover models reads the model types from GDM’s public catalogue; its SEK list prices are converted at Admin:GdmSekPerUsd, or at Riksbanken’s daily rate when you choose that below.'
       : undefined,
 )
 const busy = ref(false)
@@ -96,7 +97,8 @@ const dirty = computed(() => {
     (chooseEndpoints.value && [...capabilities.value].sort().join() !== [...p.capabilities].sort().join()) ||
     Number(timeoutSeconds.value) !== p.timeoutSeconds ||
     isEnabled.value !== p.isEnabled ||
-    autoUpdatePrices.value !== p.autoUpdatePrices
+    autoUpdatePrices.value !== p.autoUpdatePrices ||
+    (type.value === 'Gdm' && riksbankExchangeRate.value !== (p.riksbankExchangeRate ?? false))
   )
 })
 
@@ -105,6 +107,7 @@ const { changes: unsaved, reset: markSaved } = useDirty(() => ({
   name: name.value, displayName: displayName.value, type: type.value, baseUrl: baseUrl.value, authMode: authMode.value,
   credential: credential.value, clearCredential: clearCredential.value, residency: residency.value, capabilities: capabilities.value,
   timeoutSeconds: timeoutSeconds.value, isEnabled: isEnabled.value, autoUpdatePrices: autoUpdatePrices.value,
+  riksbankExchangeRate: riksbankExchangeRate.value,
 }))
 
 watch(
@@ -132,6 +135,7 @@ function fill(p: Provider | null): void {
   timeoutSeconds.value = String(p?.timeoutSeconds ?? 120)
   isEnabled.value = p?.isEnabled ?? true
   autoUpdatePrices.value = p?.autoUpdatePrices ?? true
+  riksbankExchangeRate.value = p?.riksbankExchangeRate ?? false
 }
 
 function toggleCapability(capability: ProviderCapability, on: boolean): void {
@@ -190,6 +194,7 @@ async function submit(thenDiscover = false): Promise<void> {
       timeoutSeconds: Number(timeoutSeconds.value),
       isEnabled: isEnabled.value,
       autoUpdatePrices: autoUpdatePrices.value,
+      ...(type.value === 'Gdm' ? { riksbankExchangeRate: riksbankExchangeRate.value } : {}),
       ...(clearCredential.value ? { credential: '' } : credential.value ? { credential: credential.value } : {}),
     }
     const saved = props.provider ? await providers.update(props.provider.id, body) : await providers.create(body)
@@ -285,7 +290,13 @@ async function remove(): Promise<void> {
       <CheckField
         v-model="autoUpdatePrices"
         label="Prices from the provider's list"
-        description="Models follow the provider's list price, updated daily, unless a model opts out (Anthropic, Ollama Cloud, OpenAI, OpenRouter, Claude on Azure, and GDM when Admin:GdmSekPerUsd is set). Other Azure deployments keep their own price and get the models.dev price only while they have none. Turn off to set every price yourself."
+        description="Models follow the provider's list price, updated daily, unless a model opts out (Anthropic, Ollama Cloud, OpenAI, OpenRouter, Claude on Azure, and GDM when a SEK/USD rate is chosen). Other Azure deployments keep their own price and get the models.dev price only while they have none. Turn off to set every price yourself."
+      />
+      <CheckField
+        v-if="type === 'Gdm'"
+        v-model="riksbankExchangeRate"
+        label="Convert SEK prices at Riksbanken's daily rate"
+        description="GDM's list prices are in SEK. On, they are converted at Riksbanken's latest SEK/USD rate, and a model's price changes when the rate has moved 2% or more. Off, they use the fixed Admin:GdmSekPerUsd, or stay manual without it. The rate is your organisation's accounting choice."
       />
     </form>
 

@@ -54,11 +54,12 @@ public sealed class AdminOptions
     public bool AutoUpdatePrices { get; set; } = true;
 
     /// <summary>
-    /// GDM's public model catalogue (types, context windows and SEK list prices), read once a day. Empty turns the
-    /// catalogue off; discovery still lists GDM's model ids and uses the known type map. No provider credential is sent.
+    /// GDM's public model catalogue (types, context windows and SEK list prices), read once a day: the JSON of
+    /// <c>/api/model-status</c>, or the public page <c>https://ai.gdm.se/</c> as before. Empty turns the catalogue off;
+    /// discovery still lists GDM's model ids and uses the known type map. No provider credential is sent.
     /// </summary>
     [RegularExpression("^https?://.+")]
-    public string? GdmCatalogUrl { get; set; } = "https://ai.gdm.se/";
+    public string? GdmCatalogUrl { get; set; } = "https://ai.gdm.se/api/model-status";
 
     /// <summary>
     /// SEK per USD used to turn GDM's public list prices into the USD prices Fors stores, for example 10.5. Null leaves
@@ -66,6 +67,13 @@ public sealed class AdminOptions
     /// </summary>
     [Range(typeof(decimal), "0.000001", "1000000")]
     public decimal? GdmSekPerUsd { get; set; }
+
+    /// <summary>
+    /// Riksbanken's latest SEK per USD rate (series <c>SEKUSDPMI</c>), read at most every 12 hours and used only for GDM
+    /// providers that turn on <c>riksbankExchangeRate</c>. Empty turns it off; those providers' prices then stay as they are.
+    /// </summary>
+    [RegularExpression("^https?://.+")]
+    public string? RiksbankRateUrl { get; set; } = "https://api.riksbank.se/swea/v1/Observations/Latest/SEKUSDPMI";
 
     /// <summary>Whether the admin API asks GitHub for the latest release, shown in Settings. Turn off where the admin API has no internet access.</summary>
     public bool CheckForReleases { get; set; } = true;

@@ -8,16 +8,22 @@ namespace Fors.AdminApi.Catalog.Gdm;
 public sealed class GdmCatalogException(string message) : Exception(message);
 
 /// <summary>
-/// Reads GDM's public Next.js React Server Components payload. The page is requested with <c>RSC: 1</c>; its model
-/// catalogue is an object <c>{ "models": [...] }</c> in one of the payload's JSON rows. This is deliberately isolated:
-/// GDM's supported pricing API can replace it without touching discovery or price synchronisation.
+/// Reads GDM's public model catalogue: the JSON of <c>/api/model-status</c> (<c>{ "data": [...] }</c>, the default), or
+/// the older Next.js React Server Components payload of the public page, requested with <c>RSC: 1</c>, whose catalogue
+/// is an object <c>{ "models": [...] }</c> in one of the payload's JSON rows. Both carry the same model objects. This is
+/// deliberately isolated: a change in GDM's format touches neither discovery nor price synchronisation.
 /// </summary>
 public static class GdmCatalogParser
 {
-    public static GdmCatalog Parse(string rsc)
+    public static GdmCatalog Parse(string payload)
     {
-        ArgumentNullException.ThrowIfNull(rsc);
-        foreach (var raw in rsc.Split('\n'))
+        ArgumentNullException.ThrowIfNull(payload);
+        if (ParseModelStatus(payload) is { } status)
+        {
+            return status;
+        }
+
+        foreach (var raw in payload.Split('\n'))
         {
             var line = raw.Trim();
             var colon = line.IndexOf(':', StringComparison.Ordinal);
@@ -51,6 +57,34 @@ public static class GdmCatalogParser
         }
 
         throw new GdmCatalogException("The GDM page did not contain a model catalogue.");
+    }
+
+    /// <summary>The <c>/api/model-status</c> answer, <c>{ "data": [model, ...] }</c>; null when the payload is not that.</summary>
+    private static GdmCatalog? ParseModelStatus(string payload)
+    {
+        var text = payload.TrimStart();
+        if (!text.StartsWith('{'))
+        {
+            return null;
+        }
+
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(text);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (root is not JsonObject { } obj || obj["data"] is not JsonArray data)
+        {
+            return null;
+        }
+
+        var parsed = data.OfType<JsonObject>().Where(m => m["price"] is JsonObject).Select(Read).OfType<GdmCatalogModel>().ToArray();
+        return parsed.Length > 0 ? new GdmCatalog(parsed) : throw new GdmCatalogException("The GDM model status did not list any models.");
     }
 
     /// <summary>Finds the first object with a non-empty <c>models</c> array whose entries look like GDM's catalogue.</summary>

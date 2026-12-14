@@ -167,6 +167,38 @@ describe('ProviderFormDrawer endpoints', () => {
   })
 })
 
+describe('ProviderFormDrawer Riksbanken rate', () => {
+  const riksbank = (wrapper: ReturnType<typeof mountForm>) =>
+    wrapper.findAll('label').find((l) => l.text().includes("Riksbanken's daily rate"))
+
+  beforeEach(() => {
+    update.mockReset()
+    update.mockResolvedValue(saved)
+  })
+
+  it('is offered only for GDM, off by default, and sent when turned on', async () => {
+    const wrapper = mountForm({ ...saved, type: 'Gdm', baseUrl: 'https://ai.gdm.se/api/v1', riksbankExchangeRate: false } as Provider)
+    const field = riksbank(wrapper)!
+    expect((field.find('input').element as HTMLInputElement).checked).toBe(false)
+
+    await field.find('input').setValue(true)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(update.mock.lastCall?.[1]).toMatchObject({ riksbankExchangeRate: true })
+  })
+
+  it('is neither shown nor sent for other provider types', async () => {
+    const wrapper = mountForm()
+    expect(riksbank(wrapper)).toBeUndefined()
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(update.mock.lastCall?.[1]).not.toHaveProperty('riksbankExchangeRate')
+  })
+})
+
 describe('ProviderFormDrawer delete', () => {
   const button = (wrapper: ReturnType<typeof mountForm>, text: string) => wrapper.findAll('button').find((b) => b.text() === text)!
 

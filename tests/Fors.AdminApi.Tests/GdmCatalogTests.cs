@@ -42,6 +42,71 @@ public sealed class GdmCatalogTests
     }
 
     [Fact]
+    public void Model_status_json_is_read_like_the_public_page()
+    {
+        const string json = """
+            {"data":[{"id":"gemma4-31b-it","description":"Chat model","use":"Chat","types":["chatcompletion"],"context":"262 144","lifecycle":"production","retiresAt":null,"confidential":true,"price":{"input":3.75,"output":7.5,"hour":null,"megapixel":null,"page":null}},
+                     {"id":"gpt-oss-120b","types":["chatcompletion"],"context":"131 072","lifecycle":"deprecated","retiresAt":"2026-12-27T00:00:00.000Z","price":{"input":2.5,"output":8,"hour":null,"megapixel":null,"page":null}},
+                     {"id":"kb-whisper-large","types":["transcription"],"context":null,"lifecycle":"production","retiresAt":null,"price":{"input":null,"output":null,"hour":1.9,"megapixel":null,"page":null}}]}
+            """;
+
+        var catalog = GdmCatalogParser.Parse(json);
+
+        catalog.Models.Count.ShouldBe(3);
+        catalog.Find("gemma4-31b-it")!.ContextWindow.ShouldBe(262144);
+        catalog.Find("gemma4-31b-it")!.Price.OutputPerMillionSek.ShouldBe(7.5m);
+        catalog.Find("gpt-oss-120b")!.Lifecycle.ShouldBe("deprecated");
+        catalog.Find("gpt-oss-120b")!.RetiresAt.ShouldBe(new DateTimeOffset(2026, 12, 27, 0, 0, 0, TimeSpan.Zero));
+        catalog.Find("kb-whisper-large")!.Price.HourSek.ShouldBe(1.9m);
+        Should.Throw<GdmCatalogException>(() => GdmCatalogParser.Parse("""{"data":[]}"""));
+        Should.Throw<GdmCatalogException>(() => GdmCatalogParser.Parse("""{"error":"Unauthorized"}"""));
+    }
+
+    [Fact]
+    public void Riksbank_rate_is_read_and_an_implausible_one_refused()
+    {
+        var now = new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero);
+        var rate = RiksbankExchangeRateService.Parse("""{"date":"2026-12-14","value":10.49981}""");
+
+        rate.ShouldBe(new GdmExchangeRate(10.49981m, new DateOnly(2026, 12, 14)));
+        rate.SourceSuffix.ShouldBe(" at 10.49981 SEK/USD (Riksbank 2026-12-14)");
+        new GdmExchangeRate(10m).SourceSuffix.ShouldBeEmpty();
+        RiksbankExchangeRateService.Validate(rate, last: new GdmExchangeRate(10.2m, new DateOnly(2026, 12, 11)), now).ShouldBe(rate);
+        Should.Throw<RiksbankRateException>(() => RiksbankExchangeRateService.Parse("""{"date":"2026-12-14"}"""));
+        Should.Throw<RiksbankRateException>(() => RiksbankExchangeRateService.Parse("<html>"));
+        Should.Throw<RiksbankRateException>(() => RiksbankExchangeRateService.Validate(rate with { SekPerUsd = 0.095m }, null, now));
+        Should.Throw<RiksbankRateException>(() => RiksbankExchangeRateService.Validate(rate with { Date = new DateOnly(2026, 11, 1) }, null, now));
+        Should.Throw<RiksbankRateException>(() => RiksbankExchangeRateService.Validate(rate, last: new GdmExchangeRate(7m, new DateOnly(2026, 12, 11)), now));
+    }
+
+    [Fact]
+    public void Gdm_provider_with_riksbank_rate_uses_its_own_list_and_ignores_small_drift()
+    {
+        var catalog = new GdmCatalog([new("gemma", ["chatcompletion"], null, null, null, null, new(3.75m, 7.5m, null, null, null))]);
+        var day = new GdmExchangeRate(10m, new DateOnly(2026, 12, 14));
+        var list = ModelList.Empty
+            .WithProvider(GdmPriceConverter.ListId, GdmPriceConverter.ToListModels(catalog, new GdmExchangeRate(11m)))
+            .WithProvider(GdmPriceConverter.RiksbankListId, GdmPriceConverter.ToListModels(catalog, day));
+        var fixedProvider = new ProviderAccount { Name = "gdm", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm };
+        var dailyProvider = new ProviderAccount { Name = "gdm-daily", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm, RiksbankExchangeRate = true };
+
+        ModelList.ProviderId(fixedProvider).ShouldBe("gdm");
+        ModelList.ProviderId(dailyProvider).ShouldBe("gdm-riksbank");
+        list.Find(fixedProvider, "gemma")!.SourceLabel.ShouldBe("GDM public list: gdm/gemma");
+        list.Find(fixedProvider, "gemma")!.PriceTolerance.ShouldBe(0);
+        var daily = list.Find(dailyProvider, "gemma")!;
+        daily.Price.ShouldBe(new ListPrice(0.375m, 0.75m));
+        daily.SourceLabel.ShouldBe("GDM public list: gdm/gemma at 10 SEK/USD (Riksbank 2026-12-14)");
+
+        var current = ModelList.Changed(null, daily.Price!)!;
+        // 1% weaker krona: not a new price; 3%: a new one.
+        var drift = GdmPriceConverter.ToListPrice(catalog.Find("gemma")!.Price, 10.1m)!;
+        ModelList.Changed(current, drift, daily.PriceTolerance).ShouldBeNull();
+        ModelList.Changed(current, drift).ShouldNotBeNull();
+        ModelList.Changed(current, GdmPriceConverter.ToListPrice(catalog.Find("gemma")!.Price, 10.3m)!, daily.PriceTolerance).ShouldNotBeNull();
+    }
+
+    [Fact]
     public void Every_current_gdm_model_has_a_fallback_kind() =>
         new Dictionary<string, ModelKind>
         {
@@ -79,7 +144,7 @@ public sealed class GdmCatalogTests
             new("docling", ["document"], null, null, null, null, new(null, null, null, null, 0.1m)),
         ]);
 
-        var models = GdmPriceConverter.ToListModels(catalog, sekPerUsd: 10m);
+        var models = GdmPriceConverter.ToListModels(catalog, new GdmExchangeRate(10m));
 
         models["gemma"].Price.ShouldBe(new(0.375m, 0.75m));
         models["whisper"].Price!.AudioPerMinute.ShouldBe(0.0031666667m);
@@ -96,7 +161,7 @@ public sealed class GdmCatalogTests
             new("whisper", ["transcription"], null, null, null, null, new(null, null, 4.9m, null, null)),
             new("gemma", ["chatcompletion"], null, null, null, null, new(3.75m, 7.5m, null, null, null)),
         ]);
-        var list = ModelList.Empty.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, 10m));
+        var list = ModelList.Empty.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, new GdmExchangeRate(10m)));
         var provider = new ProviderAccount { Name = "gdm", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm, AutoUpdatePrices = true };
         var model = new ModelDeployment { Name = "whisper", UpstreamModel = "whisper", Kind = ModelKind.Transcription, ProviderAccount = provider };
 
@@ -114,7 +179,7 @@ public sealed class GdmCatalogTests
         [
             new("docling", ["document"], null, null, null, null, new(null, null, null, null, 0.1m)),
         ]);
-        var list = ModelList.Empty.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, 10m));
+        var list = ModelList.Empty.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, new GdmExchangeRate(10m)));
         var provider = new ProviderAccount { Name = "gdm", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm, AutoUpdatePrices = true };
         var advanced = new ModelDeployment
         {
@@ -133,22 +198,33 @@ public sealed class GdmCatalogTests
     public async Task Model_list_service_merges_gdm_and_converts_prices_at_the_configured_rate()
     {
         const string modelsDev = """{"anthropic":{"models":{}}}""";
-        const string gdmRsc = """
-            5:["$","$L1b",null,{"models":[{"id":"gemma4-31b-it","description":"Gemma","types":["chatcompletion"],"context":"262 144","lifecycle":"production","retiresAt":null,"price":{"input":3.75,"output":7.5,"hour":null,"megapixel":null,"page":null}}]}]
+        const string gdmJson = """
+            {"data":[{"id":"gemma4-31b-it","description":"Gemma","types":["chatcompletion"],"context":"262 144","lifecycle":"production","retiresAt":null,"price":{"input":3.75,"output":7.5,"hour":null,"megapixel":null,"page":null}}]}
             """;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var gdmHandler = new FakeProvider(gdmJson);
         var factory = new FakeClientFactory(new Dictionary<string, HttpMessageHandler>
         {
             [ModelListService.HttpClientName] = new FakeProvider(modelsDev),
-            [GdmCatalogService.HttpClientName] = new FakeProvider(gdmRsc),
+            [GdmCatalogService.HttpClientName] = gdmHandler,
+            [RiksbankExchangeRateService.HttpClientName] = new FakeProvider($$"""{"date":"{{today}}","value":12.5}"""),
         });
         var options = Options.Create(new AdminOptions
         {
             PriceListUrl = "https://models.dev.test/api.json",
-            GdmCatalogUrl = "https://gdm.test/",
+            GdmCatalogUrl = "https://gdm.test/api/model-status",
             GdmSekPerUsd = 10m,
         });
         using var gdm = new GdmCatalogService(factory, options, TimeProvider.System, NullLogger<GdmCatalogService>.Instance);
-        using var list = new ModelListService(factory, options, TimeProvider.System, NullLogger<ModelListService>.Instance, gdm);
+        using var riksbank = new RiksbankExchangeRateService(factory, options, TimeProvider.System, NullLogger<RiksbankExchangeRateService>.Instance);
+        using (var unused = new ModelListService(factory, options, TimeProvider.System, NullLogger<ModelListService>.Instance, gdm, riksbank))
+        {
+            (await unused.GetAsync(Ct, reload: true)).Find("gdm-riksbank", "gemma4-31b-it")!.Price.ShouldBeNull();
+            riksbank.Current.ShouldBeNull(); // no provider uses the rate, so Riksbanken is not asked
+        }
+
+        riksbank.InUse = true;
+        using var list = new ModelListService(factory, options, TimeProvider.System, NullLogger<ModelListService>.Instance, gdm, riksbank);
 
         var models = await list.GetAsync(Ct, reload: true);
 
@@ -156,6 +232,11 @@ public sealed class GdmCatalogTests
         gemma.ContextWindow.ShouldBe(262144);
         gemma.Price.ShouldBe(new ListPrice(0.375m, 0.75m));
         gemma.SourceLabel.ShouldBe("GDM public list: gdm/gemma4-31b-it");
+        var daily = models.Find("gdm-riksbank", "gemma4-31b-it")!;
+        daily.Price.ShouldBe(new ListPrice(0.3m, 0.6m));
+        daily.SourceLabel.ShouldBe($"GDM public list: gdm/gemma4-31b-it at 12.5 SEK/USD (Riksbank {today})");
+        gdmHandler.LastRequest!.Headers.Contains("RSC").ShouldBeFalse(); // the JSON API is not asked for the page's payload
+        riksbank.Current.ShouldBe(new GdmExchangeRate(12.5m, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]
@@ -188,7 +269,7 @@ public sealed class GdmCatalogTests
         };
 
         var models = (await ModelDiscovery.DiscoverAsync(provider, http, Protector, true, Ct,
-            gdmCatalog: _ => Task.FromResult(catalog), gdmSekPerUsd: 10m)).ToDictionary(m => m.Id);
+            gdmCatalog: _ => Task.FromResult(catalog), gdmRate: new GdmExchangeRate(10m))).ToDictionary(m => m.Id);
 
         models.Count.ShouldBe(9); // GDM bills quality=advanced as docling-advanced, although it is not in /models.
         models[GdmModelKinds.AdvancedDocument].Kind.ShouldBe(ModelKind.DocumentConversion);
@@ -213,11 +294,16 @@ public sealed class GdmCatalogTests
 
     private sealed class FakeProvider(string json) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        public HttpRequestMessage? LastRequest { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             });
+        }
     }
 
     private sealed class FakeClientFactory(IReadOnlyDictionary<string, HttpMessageHandler> handlers) : IHttpClientFactory

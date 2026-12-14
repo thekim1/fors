@@ -9,21 +9,36 @@ namespace Fors.AdminApi.Catalog.Gdm;
 /// </summary>
 public static class GdmPriceConverter
 {
-    public static IReadOnlyDictionary<string, ListModel> ToListModels(GdmCatalog catalog, decimal? sekPerUsd)
+    /// <summary>The price list of GDM providers converted at the fixed <c>Admin:GdmSekPerUsd</c>.</summary>
+    public const string ListId = "gdm";
+
+    /// <summary>The price list of GDM providers that convert at Riksbanken's daily rate.</summary>
+    public const string RiksbankListId = "gdm-riksbank";
+
+    /// <summary>
+    /// How far a price converted at Riksbanken's rate may drift from the model's current price before a new price is
+    /// added: the rate moves a little every banking day, and a new price per model per day says nothing.
+    /// </summary>
+    public const decimal RiksbankTolerance = 0.02m;
+
+    public static IReadOnlyDictionary<string, ListModel> ToListModels(GdmCatalog catalog, GdmExchangeRate? rate)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         var result = new Dictionary<string, ListModel>(StringComparer.OrdinalIgnoreCase);
         foreach (var model in catalog.Models)
         {
             var key = $"gdm/{model.Id}";
-            var price = sekPerUsd is { } rate ? ToListPrice(model.Price, rate) : null;
+            var price = rate is not null ? ToListPrice(model.Price, rate.SekPerUsd) : null;
             result[model.Id] = new ListModel(
                 key,
                 price,
                 model.Description is { Length: > 1000 } description ? description[..1000] : model.Description,
                 model.ContextWindow,
                 Features(model.Types),
-                Source: $"GDM public list: {key}");
+                Source: $"GDM public list: {key}{rate?.SourceSuffix}")
+            {
+                PriceTolerance = rate?.Date is not null ? RiksbankTolerance : 0,
+            };
         }
 
         return result;

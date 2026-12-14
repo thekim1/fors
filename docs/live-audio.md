@@ -55,7 +55,7 @@ The gateway keeps the GDM event shapes: `session.update` carries the model at th
 `transcription.done` (`text`, `audio_seconds`). A gateway-generated refusal uses GDM's `{ type, code, error }` shape.
 `transcription.done`'s `audio_seconds` is the billed duration; without it the gateway counts the bytes sent at
 32,000 bytes/s. The model's price is entered per audio hour (GDM's public list price is converted to USD with
-`Admin:GdmSekPerUsd`).
+`Admin:GdmSekPerUsd`, or at Riksbanken's daily rate for a provider that chooses it).
 
 **Providers.** OpenAI (`https://api.openai.com/v1`), Azure OpenAI and Azure AI Foundry (`https://<resource>.openai.azure.com/openai/v1`
 or `…services.ai.azure.com/openai/v1`), Foundry Voice Live for other models in Sweden
