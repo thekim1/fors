@@ -11,6 +11,23 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
+## 0.15.1: GDM prices from the model status API, Riksbanken's rate, and Settings as in Källa
+
+- **Rolling update: yes** from 0.15.0. The migration `ProviderRiksbankExchangeRate` only adds
+  `ProviderAccounts.RiksbankExchangeRate` (default false), which 0.15.0 ignores. From 0.14.0, 0.13.0 or 0.12.2, the
+  0.15.0 notes below apply too (also a rolling update). From 0.12.0, 0.12.1 or 0.11, upgrade straight to 0.15.1 and
+  follow the 0.12.2 steps below.
+- **GDM catalogue address:** the default `Admin:GdmCatalogUrl` is now `https://ai.gdm.se/api/model-status` (JSON, no
+  key). If you set it to `https://ai.gdm.se/` yourself, it keeps working; remove the setting to use the new default.
+- **Riksbanken's rate (optional):** turn on *Convert SEK prices at Riksbanken's daily rate* on a GDM provider only
+  after every admin API instance runs 0.15.1. The admin API then needs outbound HTTPS to `api.riksbank.se`
+  (`Admin:RiksbankRateUrl`; see [network and ports](network-and-ports.md)). Without it, `Admin:GdmSekPerUsd` applies as
+  before.
+- **Logging:** the admin API and Data API log Entity Framework Core at `Warning`.
+  `Logging__LogLevel__Microsoft.EntityFrameworkCore=Information` brings back the SQL lines if a log pipeline expects them.
+- **Also in 0.15.1, nothing to do:** Settings shows one section at a time with its own address
+  (`/settings/retention`); bookmarks to `/settings` still open the page.
+
 ## 0.15.0: the GDM AI provider, and .NET 10.0.16
 
 - **Rolling update: yes** from 0.14.0, 0.13.0 and 0.12.2. The two migrations (`GdmDocumentConversion`,
