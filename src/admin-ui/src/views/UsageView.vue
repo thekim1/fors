@@ -295,7 +295,7 @@ onMounted(() => {
           {{ formatUsdCost(usage.summary.totalCostUsd) }} across {{ formatNumber(usage.summary.totalRequests) }} requests and
           {{ formatNumber(usage.summary.totalInputTokens + usage.summary.totalOutputTokens) }} tokens<template v-if="usage.summary.totalErrors > 0">,
             {{ plural(usage.summary.totalErrors, 'error') }}.
-            <button v-if="!showingErrors" type="button" class="font-medium text-accent-ink underline" @click="showAllErrors">Show the failed requests</button>
+            <button v-if="!showingErrors" type="button" class="inline-flex min-h-6 items-center font-medium text-accent-ink underline" @click="showAllErrors">Show the failed requests</button>
           </template><template v-else>.</template>
         </p>
         <p v-if="usage.summary?.monthlyTotalsBefore" class="mb-3 flex items-start gap-2 text-small text-fg-2">
