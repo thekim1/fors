@@ -11,6 +11,8 @@ client pointed at Fors with only `ANTHROPIC_BASE_URL` fails authentication, and 
 | Use their organisation seat in Claude Code through Fors | Pilot the subscription route described below, for Team or Enterprise seats of the organisation only. | The signed-in Claude account, including any applicable paid usage |
 | Use Claude from Källa, an OpenAI-compatible client, or a third-party agent product | Keep the existing API-backed route. | The configured provider account |
 
+How it looks to administrators and developers: [user flow](claude-code-subscriptions-user-flow.md).
+
 This is a review of the source of Fors at `e038e13` and of Anthropic’s documentation, both on 2026-12-16. No live
 subscription or billing test was performed.
 
