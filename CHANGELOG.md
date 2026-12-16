@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Usage: the chart tooltip is no longer covered by the next card.** In the Lumen theme the hovered chart's tooltip
+  was drawn under the card to its right, which hid its values and total; the hovered card is now lifted above its
+  neighbours. The *Show the failed requests* button on *Requests and costs* is 24 px high (WCAG 2.5.8 target size). No
+  migration and no configuration change.
+
+- **Security update: Vite 8.4.2 and semver 7.8.6 in the admin UI.** GHSA-p4f5-76q4-ffq7 (critical: the Vite development
+  server let a network client run code; the served admin UI is a static build and was not affected) and a ReDoS in
+  semver. Only `package-lock.json` changes.
+
 - **Admin API and Data API: no SQL in the log.** They log Entity Framework Core at `Warning`, as the gateway already
   did, so each database command is no longer an Information line (the SQL text, not its values). Set
   `Logging__LogLevel__Microsoft.EntityFrameworkCore=Information` to see the commands again. No migration.
