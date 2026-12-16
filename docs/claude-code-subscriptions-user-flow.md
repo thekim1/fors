@@ -1,27 +1,29 @@
 # Claude Code subscriptions through Fors: user flow
 
 How the [proposed subscription route](claude-code-subscriptions.md) would look to an administrator and to a developer.
-**Nothing here exists in Fors yet**: the route, the `x-fors-api-key` header and the “Claude subscription” provider are
-proposals. Claude Code settings named here are from Anthropic’s documentation as of 2026-12-16.
+**Nothing here exists in Fors yet**: the route, its setting, the key flag and the `x-fors-api-key` header are proposals.
+Claude Code settings named here are from Anthropic’s documentation as of 2026-12-16.
 
 ## The parts
 
 | Part | Owned by | Role |
 |---|---|---|
 | Claude Team or Enterprise organisation | The organisation’s Claude admin | Seats, plan limits and billing. Each developer has a seat and signs in with it. |
-| Claude Code on the developer’s machine | The developer, configured by managed settings | Sends every request to Fors with the Claude login and the Fors key. |
-| Fors subscription route (`/claude-code`) | Fors admin | Checks the Fors key and policy, forwards to Anthropic, records usage. |
+| Claude Code in the developer’s terminal | The developer, configured by managed settings | Sends every request to Fors with the Claude login and the Fors key. |
+| Fors subscription route (`/claude-code`) | Built into Fors, off until a gateway admin turns it on | Checks the Fors key and policy, forwards to Anthropic, records usage. |
 | Anthropic API (`api.anthropic.com`) | Anthropic | Checks the Claude login, runs the model, counts against the seat’s plan. |
 
 ## 1. One-time setup (administrators)
 
 1. **Agree the terms.** Confirm the deployment with Anthropic and the organisation’s data-handling approval before any
    real account is used.
-2. **Fors catalogue.** Add the “Claude subscription” provider with zero-price deployments for the approved Claude models,
-   and turn on the subscription route.
-3. **Fors keys.** Create one key per developer, allowed only the “Claude subscription” provider, with request and token
-   limits as needed. Its team and key policy must not redact, inject a system prompt or use routing rules; Fors refuses
-   such a key for the route when it is configured.
+2. **Turn on the route.** In Fors, *Settings*: turn on *Claude Code subscriptions*. Models starting with `claude-` are
+   allowed by default; narrow them to a list if needed. The change is audited. There is no provider or model to add to
+   the catalogue.
+3. **Fors keys.** Create one key per developer with the *Claude Code subscription* flag, and request and token limits as
+   needed. Such a key works only on the route. Fors refuses the flag when the key’s or team’s policy needs something the
+   route cannot do without changing requests: PII redaction or on-prem-only routing, a request policy, the content guard,
+   or residencies without *External*.
 4. **Managed Claude Code settings** (MDM or server-managed settings), the same for every developer:
    - `env`: `ANTHROPIC_BASE_URL=https://gateway.example.org/claude-code`
    - `allowedProviders: ["customEndpoint"]`, so Claude Code refuses any destination other than Fors
@@ -51,14 +53,14 @@ sequenceDiagram
     participant F as Fors (subscription route)
     participant A as api.anthropic.com
     CC->>F: POST /claude-code/v1/messages?beta=true<br/>Authorization: Bearer (Claude login)<br/>x-fors-api-key, anthropic-version, anthropic-beta
-    F->>F: Check the Fors key (status, owner, IP)<br/>model allowed, rate limits, attachments, provider tools
+    F->>F: Route turned on? Key has the subscription flag<br/>(status, owner, IP)? Model allowed, rate limits,<br/>attachments, provider tools
     alt Fors refuses
         F-->>CC: Error from Fors (x-fors-* header), nothing sent to Anthropic
     else Fors accepts
         F->>A: POST /v1/messages?beta=true<br/>Authorization and anthropic-* headers, body unchanged<br/>(x-fors-api-key removed)
         A-->>F: Status, anthropic-ratelimit-unified-* headers, SSE stream
         F-->>CC: Same status, headers and events, as they arrive
-        F->>F: Record tokens, latency, outcome and key<br/>Fors spend 0, no budget reservation
+        F->>F: Record tokens, latency, outcome and key<br/>as "Claude subscription", Fors spend 0
     end
 ```
 
@@ -76,22 +78,28 @@ sequenceDiagram
 | Plan limit reached | Anthropic (429) | Claude Code shows the plan limit and its reset time. Fors does not retry, and other users are unaffected. |
 | Claude login expired or revoked | Anthropic (401) | Claude Code asks the developer to sign in again with `/login`. |
 | Fors rate or token limit reached | Fors (429) | A Fors error naming the limit and when to retry. |
-| Fors key revoked, expired or disabled | Fors | A Fors error naming the key problem. How Claude Code presents it is to be tested (a 401 could look like an expired Claude login). |
-| Model not approved, provider tool or attachment refused | Fors | A Fors error naming the refused model, tool or file type. |
+| Fors key revoked, expired, disabled, or without the subscription flag | Fors | A Fors error naming the key problem. How Claude Code presents it is to be tested (a 401 could look like an expired Claude login). |
+| Model not allowed, provider tool or attachment refused | Fors | A Fors error naming the refused model, tool or file type. |
+| Route turned off in Settings | Fors (404) | Requests fail until it is turned on again. |
 | Fors unavailable | — | Requests fail. Claude Code cannot fall back to Anthropic directly, because of `allowedProviders`. |
 
 ## 5. Day to day (administrators)
 
-- **Usage in Fors:** reports show the traffic under the “Claude subscription” provider, per key and team, with tokens
-  and zero Fors spend. An API-equivalent estimate, if added, is labelled as such.
+- **Usage in Fors:** reports show the traffic as “Claude subscription”, per key and team, with tokens and zero Fors spend.
+  An API-equivalent estimate, if added, is labelled as such.
 - **Plan usage and billing:** in the Claude admin console, not in Fors. Zero Fors spend says nothing about the
   organisation’s Claude bill.
-- **Removing access:** revoking the Fors key stops the route at once. Removing the Claude seat stops the login. When
-  someone leaves, do both.
+- **Removing access:** revoking the Fors key, or removing its subscription flag, stops the route at once for that
+  developer. Turning the setting off stops it for everyone. Removing the Claude seat stops the login. When someone
+  leaves, revoke the key and remove the seat.
 
-## What does not go through Fors
+## Claude Desktop and other surfaces
 
-- The fast-mode availability check and the WebFetch domain check call `api.anthropic.com` directly.
-- Remote Control is disabled while the base URL points at a host other than Anthropic.
-- Claude Code on the web, Claude Tag and the Desktop app (which has its own gateway configuration) are not covered by
-  this setup.
+- **Claude Desktop** cannot use the subscription route. It ignores `ANTHROPIC_BASE_URL` and, in its third-party gateway
+  mode, sends a gateway credential of its own instead of the claude.ai login. Signed in to claude.ai without that mode, it
+  talks to Anthropic directly. Desktop could use Fors’s ordinary API-backed route with a Fors key, paid by the
+  organisation’s API account ([Claude Desktop](claude-code-subscriptions.md#claude-desktop)).
+- **Claude Code on the web and Claude Tag** are not part of a gateway deployment.
+- **Direct calls from Claude Code:** the fast-mode availability check and the WebFetch domain check go to
+  `api.anthropic.com` without Fors.
+- **Remote Control** is disabled while the base URL points at a host other than Anthropic.
