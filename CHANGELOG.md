@@ -6,15 +6,31 @@
   was drawn under the card to its right, which hid its values and total; the hovered card is now lifted above its
   neighbours. The *Show the failed requests* button on *Requests and costs* is 24 px high (WCAG 2.5.8 target size). No
   migration and no configuration change.
-
 - **Security update: Vite 8.4.2 and semver 7.8.6 in the admin UI.** GHSA-p4f5-76q4-ffq7 (critical: the Vite development
   server let a network client run code; the served admin UI is a static build and was not affected) and a ReDoS in
   semver. Only `package-lock.json` changes.
 
+## 0.15.1 - 2026-12-14
+
+Patch release: **GDM prices from GDM's model status API**, with **Riksbanken's daily SEK/USD rate** as a per-provider
+choice (off by default), **Settings laid out as in Källa** (one section at a time, the section in the address), and the
+admin API and Data API no longer log SQL at Information. One additive migration (`ProviderRiksbankExchangeRate`); no
+required configuration change. **Rolling update: yes** from 0.15.0.
+
+- **GDM prices from the model status API, and Riksbanken's rate per provider.** The GDM catalogue is now read from
+  GDM's JSON model status (`Admin:GdmCatalogUrl`, new default `https://ai.gdm.se/api/model-status`, still no key)
+  instead of the public page's Next.js payload; a configured `https://ai.gdm.se/` keeps working. A GDM provider can turn
+  on *Convert SEK prices at Riksbanken's daily rate* (`riksbankExchangeRate`, off by default): its SEK list prices are
+  then converted at Riksbanken's latest SEK/USD rate (SWEA series `SEKUSDPMI`, `Admin:RiksbankRateUrl`, no key, read at
+  most every 12 hours) instead of `Admin:GdmSekPerUsd`. A rate outside 1 to 100, older than 14 days or more than 20% from
+  the last one is refused and the last good one kept; a model's price changes only when the conversion moves it 2% or
+  more, and its source names the rate and date (`GDM public list: gdm/<model> at 10.49981 SEK/USD (Riksbank
+  2026-12-14)`). Settings shows the rate. Migration `ProviderRiksbankExchangeRate` adds
+  `ProviderAccounts.RiksbankExchangeRate` (default false). The admin API needs outbound HTTPS to `api.riksbank.se` for
+  providers that use it. **Rolling update: yes** (older instances ignore the column).
 - **Admin API and Data API: no SQL in the log.** They log Entity Framework Core at `Warning`, as the gateway already
   did, so each database command is no longer an Information line (the SQL text, not its values). Set
   `Logging__LogLevel__Microsoft.EntityFrameworkCore=Information` to see the commands again. No migration.
-
 - **Admin UI: Settings is laid out as in Källa.** The page shows one section at a time, chosen in a grouped list at the
   side (a *Section* picker on a phone), and the address names the section, for example `/settings/retention`. Search
   opens a section directly, *Model prices* too. Opening another section with unsaved changes asks first. No migration

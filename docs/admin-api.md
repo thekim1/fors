@@ -60,8 +60,10 @@ shows this as a notice.
   models that follow the list, and empty model details are filled (`Admin:AutoUpdatePrices`, default `true`). An empty
   `Admin:PriceListUrl` turns the list off. See *List prices* in [providers and models](providers-and-models.md#list-prices).
 - GDM's model types, context windows and SEK list prices come from its public catalogue (`Admin:GdmCatalogUrl`, default
-  `https://ai.gdm.se/`, no key; the admin API needs outbound HTTPS to that host). `Admin:GdmSekPerUsd` sets the rate used
-  to convert those prices to USD; unset means GDM prices are manual. See *GDM AI* in
+  `https://ai.gdm.se/api/model-status`, no key; the admin API needs outbound HTTPS to that host). `Admin:GdmSekPerUsd` sets the rate used
+  to convert those prices to USD; unset means GDM prices are manual. A GDM provider with `riksbankExchangeRate` uses
+  Riksbanken's latest rate instead (`Admin:RiksbankRateUrl`, default
+  `https://api.riksbank.se/swea/v1/Observations/Latest/SEKUSDPMI`, no key). See *GDM AI* in
   [providers and models](providers-and-models.md#gdm-ai).
 - The newest release is read from GitHub (`https://api.github.com/repos/<Admin:ReleaseRepository>/releases/latest`, default
   `thekim1/fors`, no key; the admin API needs outbound HTTPS to `api.github.com`). Set `Admin:CheckForReleases=false`
@@ -277,13 +279,15 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
 - Plain HTTP is accepted only for on-prem local/test configuration. Production gateway
   invocation requires HTTPS even for on-prem targets and never follows upstream redirects.
   Configure approved TLS endpoints before enabling production providers.
-- `Provider = { id, name, displayName, type, baseUrl, authMode, hasCredential, residency, capabilities: ProviderCapabilities[], isEnabled, isDrained, timeoutSeconds, createdAt, deploymentCount, autoUpdatePrices, priceList|null }`
+- `Provider = { id, name, displayName, type, baseUrl, authMode, hasCredential, residency, capabilities: ProviderCapabilities[], isEnabled, isDrained, timeoutSeconds, createdAt, deploymentCount, autoUpdatePrices, priceList|null, riksbankExchangeRate }`
   (`autoUpdatePrices`: the provider's models follow the models.dev list price unless a model opts out; `priceList`: the
-  models.dev provider its models are looked up in, null when it has none)
+  models.dev provider its models are looked up in, null when it has none; `gdm`, or `gdm-riksbank` for a GDM provider
+  with `riksbankExchangeRate`, which converts GDM's SEK list prices at Riksbanken's latest rate)
   (credential is **write-only**, never returned)
-- `GET /api/providers` · `POST /api/providers` `{ name, displayName?, type, baseUrl, authMode, credential?, residency, capabilities?, timeoutSeconds, isEnabled, autoUpdatePrices? }`
+- `GET /api/providers` · `POST /api/providers` `{ name, displayName?, type, baseUrl, authMode, credential?, residency, capabilities?, timeoutSeconds, isEnabled, autoUpdatePrices?, riksbankExchangeRate? }`
   (`capabilities` only for `OpenAICompatible`: omitted = unchanged, chat completions, streaming and embeddings for a new
   one, `[]` is refused; other types ignore it) (omitted `autoUpdatePrices` = unchanged, on for a new provider)
+  (omitted `riksbankExchangeRate` = unchanged, off for a new provider; always false for types other than `Gdm`)
 - `PUT /api/providers/{id}` same body; `credential`: omitted/null = unchanged, `""` = remove. A stored credential is only
   kept while the base URL's scheme, host and port stay the same: moving the provider elsewhere without a new `credential`
   (or `""`) answers `400` with a field error on `credential`.
@@ -407,7 +411,7 @@ and invalidate the gateway catalogue.
   build: `developmentBuild`, never `updateAvailable`). `latest` is the newest published GitHub release (drafts and pre-releases
   excluded), checked at most every 6 hours (after a failure, again within 30 minutes; `checkFailed` then keeps any earlier result);
   null when the check is off or no release exists. `url` is always a `github.com` link. Browsers never call GitHub.
-- `GET /api/settings/model-prices` *(gateway-admin)* → `{ enabled, priceListUrl, lastRunAt, followed, updated, enriched, error, nextRunAt, running }`:
+- `GET /api/settings/model-prices` *(gateway-admin)* → `{ enabled, priceListUrl, lastRunAt, followed, updated, enriched, error, nextRunAt, running, gdmCatalogUrl, gdmCatalogLoadedAt, gdmCatalogError, gdmSekPerUsd, riksbankRateUrl, riksbankSekPerUsd, riksbankRateDate, riksbankRateError }`:
   the daily models.dev update. `enabled` is false when `Admin:AutoUpdatePrices` is off or `Admin:PriceListUrl` empty. `followed`
   is the number of models in price mode `List` at the last run, `updated` the prices added (including missing Azure prices), `enriched` the models whose empty
   description, capabilities or context window were filled; these, `lastRunAt` and `error` are those of the admin API instance

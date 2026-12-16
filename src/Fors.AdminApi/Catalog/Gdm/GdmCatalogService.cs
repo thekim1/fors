@@ -4,7 +4,8 @@ using Microsoft.Extensions.Options;
 namespace Fors.AdminApi.Catalog.Gdm;
 
 /// <summary>
-/// Downloads and caches GDM's public model catalogue (types, context windows and SEK list prices) once a day. The
+/// Downloads and caches GDM's public model catalogue (types, context windows and SEK list prices; by default the JSON
+/// of <c>https://ai.gdm.se/api/model-status</c>, which needs no key) once a day. The
 /// authenticated provider credential is never used for this request. A failed refresh keeps the last catalogue and is
 /// retried after 30 minutes; with no catalogue at all, discovery falls back to GDM's known model ids.
 /// </summary>
@@ -88,9 +89,18 @@ public sealed partial class GdmCatalogService(IHttpClientFactory clients, IOptio
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         using var client = clients.CreateClient(HttpClientName);
         client.MaxResponseContentBufferSize = MaxBytes;
-        using var request = new HttpRequestMessage(HttpMethod.Get, options.Value.GdmCatalogUrl);
-        // The public page's server-rendered model data. No provider credential or cookie is attached.
-        request.Headers.TryAddWithoutValidation("RSC", "1");
+        var url = new Uri(options.Value.GdmCatalogUrl!);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        // No provider credential or cookie is attached. The model status API answers JSON; the public page (an older
+        // setting) answers its server-rendered model data only when asked with RSC: 1.
+        if (url.AbsolutePath.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+        {
+            request.Headers.Accept.ParseAdd("application/json");
+        }
+        else
+        {
+            request.Headers.TryAddWithoutValidation("RSC", "1");
+        }
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
         return GdmCatalogParser.Parse(await response.Content.ReadAsStringAsync(deadline.Token));

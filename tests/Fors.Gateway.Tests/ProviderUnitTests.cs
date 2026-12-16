@@ -94,6 +94,8 @@ public sealed class ProviderUnitTests
     [InlineData("""{"input_tokens":30,"output_tokens":4,"input_tokens_details":{"cached_tokens":5}}""", 30, 5, 4, 0)]
     [InlineData("""{"input_tokens":10,"output_tokens":3,"cache_read_input_tokens":5,"cache_creation_input_tokens":2}""", 17, 5, 3, 2)]
     [InlineData("""{"input_tokens":10,"output_tokens":3}""", 10, 0, 3, 0)]
+    // GDM chat (captured 2026-12-14): details are null, reasoning_tokens is top-level and already in completion_tokens.
+    [InlineData("""{"prompt_tokens":14,"total_tokens":26,"completion_tokens":12,"prompt_tokens_details":null,"reasoning_tokens":0,"completion_tokens_details":null}""", 14, 0, 12, 0)]
     public void Usage_parser_reads_each_provider_format(string json, long input, long cached, long output, long cacheWrite)
     {
         UsageParser.TryRead(JsonNode.Parse(json), out var usage).ShouldBeTrue();

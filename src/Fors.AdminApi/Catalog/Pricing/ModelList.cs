@@ -2,6 +2,7 @@ using System.Text.Json;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Providers;
+using Fors.AdminApi.Catalog.Gdm;
 
 namespace Fors.AdminApi.Catalog.Pricing;
 
@@ -21,6 +22,12 @@ public sealed record ListModel(string Key, ListPrice? Price, string? Description
     int? MaxOutputTokens = null, string? Source = null)
 {
     public string[] Features { get; init; } = Features ?? [];
+
+    /// <summary>
+    /// The relative change below which a list price is not a new price (0: any change is). Set for prices converted at a
+    /// daily exchange rate, so the rate's daily drift does not add a price every day.
+    /// </summary>
+    public decimal PriceTolerance { get; init; }
 
     /// <summary>Where the price came from; null means models.dev.</summary>
     public string SourceLabel => Source ?? $"models.dev {Key}";
@@ -65,7 +72,7 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
             ProviderType.Ollama when host is "ollama.com" or "www.ollama.com" => "ollama-cloud",
             ProviderType.OpenAI or ProviderType.OpenAICompatible when host == "api.openai.com" => "openai",
             ProviderType.OpenAI or ProviderType.OpenAICompatible when host == "openrouter.ai" => "openrouter",
-            ProviderType.Gdm => "gdm",
+            ProviderType.Gdm => provider.RiksbankExchangeRate ? GdmPriceConverter.RiksbankListId : GdmPriceConverter.ListId,
             _ => null,
         };
     }
@@ -233,7 +240,7 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
     /// The price <paramref name="current"/> becomes at list price <paramref name="list"/>, or null when it already is. What
     /// the list does not give (audio duration, per-image price, and any token price it leaves out) is kept.
     /// </summary>
-    public static ModelPrice? Changed(ModelPrice? current, ListPrice list)
+    public static ModelPrice? Changed(ModelPrice? current, ListPrice list, decimal tolerance = 0)
     {
         ArgumentNullException.ThrowIfNull(list);
         var next = new ModelPrice
@@ -251,13 +258,16 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
             PerPageUsd = list.PerPage ?? current?.PerPageUsd ?? 0,
             PerMegapixelUsd = list.PerMegapixel ?? current?.PerMegapixelUsd ?? 0,
         };
+        bool Same(decimal a, decimal b) => a == b || (tolerance > 0 && a != 0 && Math.Abs(b - a) / Math.Abs(a) < tolerance);
         return current is not null &&
-               current.InputPerMillionUsd == next.InputPerMillionUsd && current.OutputPerMillionUsd == next.OutputPerMillionUsd &&
-               current.CachedInputPerMillionUsd == next.CachedInputPerMillionUsd &&
-               current.CacheWriteInputPerMillionUsd == next.CacheWriteInputPerMillionUsd &&
-               current.AudioInputPerMillionUsd == next.AudioInputPerMillionUsd && current.AudioOutputPerMillionUsd == next.AudioOutputPerMillionUsd &&
-               current.AudioPerMinuteUsd == next.AudioPerMinuteUsd && current.PerPageUsd == next.PerPageUsd &&
-               current.PerMegapixelUsd == next.PerMegapixelUsd
+               Same(current.InputPerMillionUsd, next.InputPerMillionUsd) && Same(current.OutputPerMillionUsd, next.OutputPerMillionUsd) &&
+               Same(current.CachedInputPerMillionUsd, next.CachedInputPerMillionUsd) &&
+               (current.CacheWriteInputPerMillionUsd is { } write && next.CacheWriteInputPerMillionUsd is { } nextWrite
+                   ? Same(write, nextWrite)
+                   : current.CacheWriteInputPerMillionUsd == next.CacheWriteInputPerMillionUsd) &&
+               Same(current.AudioInputPerMillionUsd, next.AudioInputPerMillionUsd) && Same(current.AudioOutputPerMillionUsd, next.AudioOutputPerMillionUsd) &&
+               Same(current.AudioPerMinuteUsd, next.AudioPerMinuteUsd) && Same(current.PerPageUsd, next.PerPageUsd) &&
+               Same(current.PerMegapixelUsd, next.PerMegapixelUsd)
             ? null
             : next;
     }

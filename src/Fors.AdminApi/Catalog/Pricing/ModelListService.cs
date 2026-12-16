@@ -7,10 +7,12 @@ namespace Fors.AdminApi.Catalog.Pricing;
 
 /// <summary>
 /// Downloads the models.dev list (<see cref="AdminOptions.PriceListUrl"/>, about 6 MB) at most once a day. A failed download
-/// keeps the last list and is tried again after 30 minutes. GDM's public catalogue is merged as the <c>gdm</c> provider
-/// when configured, so its models can follow their own list prices instead of models.dev's.
+/// keeps the last list and is tried again after 30 minutes. GDM's public catalogue is merged twice when configured, so its
+/// models follow their own list prices instead of models.dev's: as <c>gdm</c>, converted at <c>Admin:GdmSekPerUsd</c>, and
+/// as <c>gdm-riksbank</c>, converted at Riksbanken's latest rate, for GDM providers that chose it.
 /// </summary>
-public sealed partial class ModelListService(IHttpClientFactory clients, IOptions<AdminOptions> options, TimeProvider time, ILogger<ModelListService> logger, GdmCatalogService? gdm = null)
+public sealed partial class ModelListService(IHttpClientFactory clients, IOptions<AdminOptions> options, TimeProvider time, ILogger<ModelListService> logger,
+    GdmCatalogService? gdm = null, RiksbankExchangeRateService? riksbank = null)
     : IDisposable
 {
     public const string HttpClientName = "model-list";
@@ -98,7 +100,9 @@ public sealed partial class ModelListService(IHttpClientFactory clients, IOption
             var catalog = await gdm.GetAsync(ct);
             if (catalog.Models.Count > 0)
             {
-                list = list.WithProvider("gdm", GdmPriceConverter.ToListModels(catalog, gdm.SekPerUsd));
+                list = list.WithProvider(GdmPriceConverter.ListId, GdmPriceConverter.ToListModels(catalog, gdm.SekPerUsd is { } fixedRate ? new GdmExchangeRate(fixedRate) : null));
+                var daily = riksbank is { Enabled: true, InUse: true } ? await riksbank.GetAsync(ct) : null;
+                list = list.WithProvider(GdmPriceConverter.RiksbankListId, GdmPriceConverter.ToListModels(catalog, daily));
             }
         }
 
