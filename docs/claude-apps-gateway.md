@@ -219,21 +219,121 @@ The apps gateway runs as its own deployment, not on Fors’s server or in Fors�
 - **Capacity:** `load_test_mode` with simulated users; each replica sends at most 256 concurrent upstream requests by
   default ([concurrent upstream requests](https://code.claude.com/docs/en/claude-apps-gateway-deploy#concurrent-upstream-requests)).
 
+## Before a decision
+
+Four questions the organisation answers before choosing this plan. They need facts and decisions outside Fors’s code.
+
+### 1. Data processing and residency
+
+The diagram’s “Foundry EU” is an assumption until this is confirmed. Answer and record, as part of a data protection
+impact assessment:
+
+- **Where requests are processed.** For Foundry: the resource’s region, the deployment type of the Claude models, who
+  processes the data (Microsoft or Anthropic) and under which agreement. For the Anthropic API: Anthropic’s commercial
+  terms and data processing agreement.
+- **Retention and training at the provider** ([data usage](https://code.claude.com/docs/en/data-usage)).
+- **What leaves developer machines.** Prompts, source code, file contents and command output that Claude Code reads,
+  which can contain personal data, secrets or information covered by secrecy rules (OSL). Decide which repositories and
+  classes of information may be used with Claude, and which may not.
+- **What is stored about developers:** identity, spend and audit in the apps gateway, and telemetry in the collector
+  ([Operations](#operations)).
+
+Outcome: the impact assessment, an entry in the records of processing, and a decision on classes of information.
+
+### 2. Cost
+
+Estimate first, then confirm with the pilot’s figures:
+
+| Item | Basis |
+|---|---|
+| Running the apps gateway | Container environment (two replicas), small managed PostgreSQL, internal load balancer, VPN if not already in place, log and telemetry storage |
+| Model usage | Tokens per developer per day from the pilot’s telemetry, at the provider’s prices (as in Fors’s catalogue) |
+| The alternative | Claude Team or Enterprise seats for the same developers |
+| Limits | Spend limits per group and per user from the first day ([spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits)) |
+
+Decide also whether Claude seats are allowed beside the gateway, for whom, and how their use is governed.
+
+### 3. Ownership
+
+| Responsibility | Owner |
+|---|---|
+| Running the apps gateway: deployment, upgrades, on-call | *to decide* |
+| Identity-provider client and groups | *to decide* |
+| Managed settings and MDM for developer machines | *to decide* |
+| Approving policy changes in `gateway.yaml` (models, permissions, MCP servers) | *to decide* |
+| Spend limits per group | *to decide* |
+| Developer support | *to decide* |
+| Data protection (impact assessment, retention) | *to decide* |
+
+### 4. Terms and licence
+
+- **The image.** Anthropic’s deployment guide tells operators to build their own image around the native `claude`
+  binary from a pinned release, verified against the signed manifest, and to mirror the release into an internal
+  registry if needed ([container image](https://code.claude.com/docs/en/claude-apps-gateway-deploy#container-image)). Fors’s repository describes this and does not ship
+  the binary.
+- **The use.** Confirm that the commercial terms for the chosen upstream cover Claude Code and Claude Desktop through a
+  self-hosted gateway: Anthropic’s commercial terms for the Anthropic API, or Microsoft’s product terms for Claude on
+  Foundry ([commercial agreements](https://code.claude.com/docs/en/legal-and-compliance#commercial-agreements)).
+
 ## Plan
 
-1. **Decide and agree.** Confirm the use of the provider account (Foundry or Anthropic API) and the data processing with
-   the organisation. Check that [Anthropic’s terms](https://code.claude.com/docs/en/legal-and-compliance#license) allow building a container image around the `claude` binary at
-   deploy time. Decide whether Claude seats are allowed beside the gateway.
-2. **Prepare.** Register the OIDC client; create the groups (developers, gateway admins, per department if spend is
-   split that way); create the Foundry or Anthropic key for the gateway; provision its PostgreSQL instance, network zone, private host
-   name and ingress.
-3. **Pilot.** Learn it locally, then run it in the cloud test environment with one group and one upstream. Roll out managed settings to the
-   pilot machines, Claude Desktop’s opt-in included. Verify the checks below.
-4. **Deliver in Fors’s repository.** A standalone example in `deploy/claude-apps-gateway/` (Compose file, Kubernetes
-   manifests, `gateway.yaml` template), a collector example, a Keycloak client, a runbook section and a note in [Introduction](introduction.md) on which traffic goes
-   where.
-5. **Roll out** by group, with spend limits set before each group starts.
-6. **Later, if wanted:** Fors’s price export and imported usage in Fors’s reports.
+1. **Decide** the four questions above.
+2. **Prepare.**
+   - Developer machines: MDM or configuration management for every operating system in use (Windows, macOS, Linux),
+     and a decision on WSL installations. Minimum versions: Claude Code 2.1.195 for the gateway sign-in and 2.1.285 for
+     `allowedProviders`; a Claude Desktop recent enough for the gateway opt-in (4.23118.0 or later for the spend-limit
+     view).
+   - Register the OIDC client; create the groups (developers, gateway admins, per department if spend is split that
+     way); create the provider key for the gateway.
+   - Provision its PostgreSQL instance, network zone, private host name and ingress.
+   - Set up [change control](#change-control) and draft the [security baseline](#claude-code-security-baseline).
+3. **Pilot.** Learn it locally, then run it in the cloud test environment with one group and one upstream. Agree the
+   [success criteria](#pilot-success-criteria) first. Roll out managed settings to the pilot machines, Claude Desktop’s
+   opt-in included, and verify the [pilot checks](#pilot-checks).
+4. **Get ready for production:** [backup, alerting, rollback and capacity](#production-readiness).
+5. **Deliver in Fors’s repository.** A standalone example in `deploy/claude-apps-gateway/` (Compose file, Kubernetes
+   manifests, `gateway.yaml` template), a collector example, a Keycloak client, a runbook section and a note in
+   [Introduction](introduction.md) on which traffic goes where.
+6. **Roll out** by group, with spend limits set before each group starts.
+7. **Later, if wanted:** Fors’s price export and imported usage in Fors’s reports.
+
+### Claude Code security baseline
+
+Decided per group and delivered through the policy’s `code` block ([`managed`](https://code.claude.com/docs/en/claude-apps-gateway-config#managed)) or managed settings.
+Review it with the owner of policy changes before the pilot, and adjust it after.
+
+- **Models:** `availableModels` and `enforceAvailableModels` ([settings reference](https://code.claude.com/docs/en/settings-reference)).
+- **Permissions:** the default permission mode and which modes may be used; deny rules for sensitive files (`.env`,
+  credentials, keys) and commands ([permissions](https://code.claude.com/docs/en/permissions)).
+- **MCP servers:** an allowlist, or a managed set only ([managed MCP](https://code.claude.com/docs/en/managed-mcp)).
+- **Hooks and plugins:** which may run, and whether developers may add their own.
+- **Traffic and data:** telemetry, nonessential traffic, and the WebFetch domain check, which calls `api.anthropic.com`
+  directly ([data usage](https://code.claude.com/docs/en/data-usage)).
+- **Locks:** so developers’ own settings cannot override the baseline ([restrict parent settings](https://code.claude.com/docs/en/claude-apps-gateway#restrict-parent-settings)).
+
+### Change control
+
+The apps gateway can change settings on every connected developer machine, so its configuration is changed like MDM
+policy:
+
+- `gateway.yaml` and its policies live in a version-controlled repository of their own and change through reviewed
+  pull requests approved by a second person.
+- Secrets stay in the secret store and are referenced from the file, never committed.
+- At boot the gateway logs a `config.load` audit event with the file’s SHA-256 ([quickstart steps](https://code.claude.com/docs/en/claude-apps-gateway#steps));
+  compare it with the reviewed commit after each deployment.
+- Claude Code asks developers to approve settings that can run commands ([threat model](https://code.claude.com/docs/en/claude-apps-gateway-deploy#threat-model-summary));
+  announce such changes beforehand.
+- Limit who can deploy, who is in `admin.admin_groups` and who holds the admin API’s write keys.
+
+### Pilot success criteria
+
+Agree targets before the pilot; measure them from the apps gateway’s telemetry and a short survey:
+
+- **Adoption:** active developers per week, out of the pilot group.
+- **Cost:** model spend per active developer per month, against the estimate and the seat alternative.
+- **Reliability:** failed requests, sign-in problems and incidents.
+- **Developer experience:** usefulness, and friction from sign-in, refused requests or missing features.
+- **Operations:** time spent on upgrades and support.
 
 ### Pilot checks
 
@@ -241,9 +341,25 @@ The apps gateway runs as its own deployment, not on Fors’s server or in Fors�
 - A disabled identity-provider account loses access at the next renewal.
 - A model outside the policy is refused (`400`); a group’s spend limit stops its members.
 - Claude Desktop’s Claude and Code tabs go through the gateway.
+- The security baseline applies and cannot be overridden by a developer’s own settings.
 - Telemetry arrives in the shared collector, without prompt content.
 - Spend in the apps gateway agrees with the provider’s invoice and with Fors’s prices.
+- A load test with `load_test_mode` at the expected number of developers.
 - Fors’s traffic and reports are unchanged.
+
+### Production readiness
+
+- **Backup and restore.** With spend limits on, PostgreSQL holds the spend, audit and identity tables
+  ([Postgres](https://code.claude.com/docs/en/claude-apps-gateway-deploy#postgres)). Back it up and test a restore; device grants and rate-limit counters are short-lived.
+- **Alerting** on: `/readyz` failing; upstream errors and `429`s; the warning that more requests are open than the
+  concurrency limit ([concurrent upstream requests](https://code.claude.com/docs/en/claude-apps-gateway-deploy#concurrent-upstream-requests)); authentication rejections in
+  the audit log; spend approaching limits; PostgreSQL availability; TLS certificate expiry.
+- **Rollback, at two levels.** The gateway version: redeploy the previous pinned image, after checking that its schema
+  migrations allow it ([upgrades](https://code.claude.com/docs/en/claude-apps-gateway-deploy#upgrades)). The service: revert the managed settings, with a decision made in
+  advance on what developers use meanwhile (nothing, seats, or a Fors key on the API route) and how they are told.
+- **Capacity.** Replicas from the load test; the PostgreSQL connection pool ([size the connection pool](https://code.claude.com/docs/en/claude-apps-gateway-deploy#size-the-connection-pool));
+  sign-in rate limits when many developers share one NAT address on the first morning ([large rollouts](https://code.claude.com/docs/en/claude-apps-gateway-deploy#large-rollouts)).
+- **Availability:** a target, replicas and on-call from the ownership table, independent of Fors’s.
 
 ## Operations
 
@@ -278,9 +394,18 @@ The cost is that compatibility work and a dependency on every Claude Code releas
 
 ## Open questions
 
-- Whether Anthropic’s terms allow redistributing or building images of the `claude` binary in this way.
+- Whether the commercial terms for the chosen upstream cover this use ([terms and licence](#4-terms-and-licence)).
 - How the apps gateway presents a refused request (spend limit, model) in Claude Desktop.
 - Whether the apps gateway can export usage per user other than through telemetry, for a later import into Fors.
+- Whether an older gateway binary runs against a database a newer one has migrated, for rollback.
+
+## Not yet verified
+
+- The configuration sketch has not been run; its keys come from Anthropic’s configuration reference.
+- Anthropic’s documentation was read on 2026-12-16 only. Read it again before the pilot: the gateway changes with
+  Claude Code’s releases.
+- The Azure test layout is a translation of Anthropic’s AWS and Google Cloud examples, not a layout Anthropic documents.
+- Nothing in this plan has been tested.
 
 ## Sources
 
@@ -293,6 +418,9 @@ Anthropic’s documentation, read on 2026-12-16:
   [Google Cloud](https://code.claude.com/docs/en/claude-apps-gateway-on-gcp).
 - [Claude apps gateway configuration](https://code.claude.com/docs/en/claude-apps-gateway-config): `listen`, `oidc`, `session`, `store`, `upstreams`, `admin`, `pricing`,
   `managed`, `telemetry` and client-side managed settings.
+- [Spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits): the admin API and how enforcement works.
+- [Claude Code settings](https://code.claude.com/docs/en/settings-reference), [permissions](https://code.claude.com/docs/en/permissions), [managed MCP](https://code.claude.com/docs/en/managed-mcp) and
+  [data usage](https://code.claude.com/docs/en/data-usage): the security baseline.
 - [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout): distributing configuration and planning Claude Code version upgrades.
 - [Other LLM gateways](https://code.claude.com/docs/en/llm-gateway): [subscriptions and gateways](https://code.claude.com/docs/en/llm-gateway#subscriptions-and-gateways).
 - [Gateway compatibility guide](https://code.claude.com/docs/en/llm-gateway-protocol): the protocol a gateway in front of Claude Code must keep.
