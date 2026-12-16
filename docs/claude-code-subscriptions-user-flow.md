@@ -99,6 +99,9 @@ sequenceDiagram
   mode, sends a gateway credential of its own instead of the claude.ai login. Signed in to claude.ai without that mode, it
   talks to Anthropic directly. Desktop could use Fors’s ordinary API-backed route with a Fors key, paid by the
   organisation’s API account ([Claude Desktop](claude-code-subscriptions.md#claude-desktop)).
+- **Machines signed in through Anthropic’s Claude apps gateway** cannot use the route: its sign-in replaces the
+  claude.ai login, and its managed settings conflict with the route’s. The apps gateway can instead sit in front of
+  Fors’s ordinary route ([Claude apps gateway and Fors](claude-apps-gateway.md)).
 - **Claude Code on the web and Claude Tag** are not part of a gateway deployment.
 - **Direct calls from Claude Code:** the fast-mode availability check and the WebFetch domain check go to
   `api.anthropic.com` without Fors.
