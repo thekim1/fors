@@ -35,7 +35,9 @@ const views = [
 </script>
 
 <template>
-  <section class="material flex min-w-0 flex-col gap-3 rounded-card p-5" :aria-labelledby="headingId">
+  <!-- Lifted while hovered: .material may set backdrop-filter, which gives every card its own stacking context, so the
+       chart tooltip would otherwise slide under the next card. -->
+  <section class="material relative flex min-w-0 flex-col gap-3 rounded-card p-5 hover:z-10" :aria-labelledby="headingId">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <h3 :id="headingId" class="text-heading">{{ title }}</h3>
