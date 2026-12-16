@@ -1,9 +1,9 @@
 # Claude Code and Claude Desktop: Claude apps gateway beside Fors
 
 **Status: proposal (2026-12-16).** Claude Code and Claude Desktop reach Claude through Anthropic’s
-[Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway), hosted by the organisation next to Fors. Fors
-keeps every other kind of AI traffic, including applications that use Claude models. The two share identity provider,
-provider accounts, database server, monitoring and deployment, but not the request path.
+[Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway), hosted by the organisation as a deployment of its own, separate from
+Fors. Fors keeps every other kind of AI traffic, including applications that use Claude models. The two share the identity
+provider, provider accounts and monitoring, but not hosts, databases, network zones, releases or the request path.
 
 What it looks like to administrators and developers: [user flow](claude-apps-gateway-user-flow.md). Routing a developer’s
 Claude subscription through Fors was considered and is not pursued: [Claude Code subscriptions](claude-code-subscriptions.md).
@@ -109,7 +109,7 @@ oidc:
 session:
   jwt_secret: ${SESSION_JWT_SECRET}
 store:
-  postgres_url: ${CLAUDE_GATEWAY_DATABASE_URL}     # own database on Fors's PostgreSQL server
+  postgres_url: ${CLAUDE_GATEWAY_DATABASE_URL}     # its own PostgreSQL instance, not Fors's
 upstreams:
   - provider: foundry
     name: foundry-eu
@@ -136,9 +136,10 @@ that sets it. Claude Desktop gets `bootstrapUrl` (`<public_url>/user/bootstrap`)
 policy opts its users in with a `desktop` key ([connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway),
 [Claude Desktop overlay](https://code.claude.com/docs/en/claude-apps-gateway-config#claude-desktop-overlay)).
 
-## Compatible with Fors
+## What is shared with Fors
 
-What the two share, and what Fors delivers for it:
+The two are compatible where it helps operations, and kept apart where coupling would add risk (see
+[Deployment](#deployment)).
 
 | Shared | How | Fors delivers |
 |---|---|---|
@@ -146,15 +147,77 @@ What the two share, and what Fors delivers for it:
 | Groups | The same group names for the apps gateway’s policies and spend limits as for Fors’s department member groups | Documentation |
 | Provider accounts | The same Foundry resources and regions as Fors’s Claude deployments, separate keys | Documentation |
 | Prices | [`pricing.overrides`](https://code.claude.com/docs/en/claude-apps-gateway-config#pricing) set from Fors’s catalogue | Later, optionally: an admin export of Fors’s Claude prices as that YAML |
-| PostgreSQL | A separate database and role on Fors’s server; the gateway runs its own migrations and needs DDL rights on its schema ([`store`](https://code.claude.com/docs/en/claude-apps-gateway-config#store)) | A script like `deploy/postgres/add-keycloak-database.sql` |
-| Deployment | An optional Compose profile and Kubernetes overlay next to Fors’s, with a `gateway.yaml` template | `deploy/` files; the image is built at deploy time around Anthropic’s binary, which Fors does not ship |
+| Deployment conventions | The same tooling (Compose or Kubernetes), secrets handling and runbook style, as a separate deployment | A standalone example in `deploy/claude-apps-gateway/`, outside Fors’s stack and release bundle |
 | Monitoring | The same OpenTelemetry collector and SIEM destination ([`telemetry`](https://code.claude.com/docs/en/claude-apps-gateway-config#telemetry)) | An example in `deploy/otel` |
-| Reverse proxy and TLS | The same proxy, its own host name | An example in `deploy/proxy` |
 | Reports | Telemetry in the same BI as Fors’s Data API | Later, optionally: import the apps gateway’s usage as external usage in Fors’s reports |
 
 Fors’s own request path does not change. Two independent improvements remain worth doing for other clients that use
 Fors’s `/v1/messages`: forwarding `anthropic-*` request headers ([request headers](https://code.claude.com/docs/en/llm-gateway-protocol#request-headers)), and keeping `error.details` in
 [ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) for Anthropic-format errors.
+
+## Deployment
+
+### Separate from Fors
+
+The apps gateway runs as its own deployment, not on Fors’s server or in Fors’s Compose stack:
+
+- **Different risk.** The apps gateway pushes settings that can run commands on developer machines; Anthropic compares
+  control over it to control over your MDM ([threat model](https://code.claude.com/docs/en/claude-apps-gateway-deploy#threat-model-summary)). Fors holds every provider
+  credential for the organisation’s applications. On one host, a compromise of either reaches both.
+- **Different callers and network zones.** Developer laptops, and their browsers for sign-in, must reach the apps gateway
+  on a private address ([choose an address](https://code.claude.com/docs/en/claude-apps-gateway-deploy#choose-an-address-for-the-gateway)); Fors is called by application servers.
+- **Different release cadence.** The apps gateway is the `claude` binary and follows Claude Code’s releases. Fors has its
+  own release bundle, hardening and rolling updates. Neither should need the other’s deployment touched to upgrade.
+- **Licensing.** Fors does not ship Anthropic’s binary; keeping the apps gateway out of Fors’s release bundle keeps
+  that clear.
+- **Availability and load.** Claude Code has no fallback with `allowedProviders: ["gateway"]`, and agent sessions stream
+  for minutes. Neither gateway’s maintenance or load should affect the other.
+- **Its own database.** A database on Fors’s PostgreSQL server would tie maintenance windows, backups and upgrades
+  together, and give a third-party binary DDL rights there (it runs its own migrations). Anthropic notes that the
+  smallest managed PostgreSQL tier works ([`store`](https://code.claude.com/docs/en/claude-apps-gateway-config#store), [Postgres](https://code.claude.com/docs/en/claude-apps-gateway-deploy#postgres)).
+
+| Kept separate | Shared |
+|---|---|
+| Host, VM or container environment | Identity provider (separate client registration) |
+| PostgreSQL instance | Group names, aligned with Fors’s departments |
+| Network zone, ingress and host name | OpenTelemetry collector and SIEM destination |
+| Provider keys | Provider accounts (Foundry resource, Anthropic organisation) |
+| Release and upgrade cycle | Deployment conventions and documentation |
+
+### Environments
+
+1. **Local, to learn it.** Anthropic’s quickstart runs the gateway and PostgreSQL under Docker Compose
+   ([quickstart](https://code.claude.com/docs/en/claude-apps-gateway#quickstart)). A plain `http://localhost` gateway is accepted, and macOS works for local
+   development. Running it on the same laptop as a local Fors is fine, as a separate Compose project. Fors’s Keycloak
+   (`deploy/keycloak`) can serve as identity provider; a loopback issuer needs `CLAUDE_GATEWAY_ALLOW_LOOPBACK=1`
+   ([threat model](https://code.claude.com/docs/en/claude-apps-gateway-deploy#threat-model-summary)). [`load_test_mode`](https://code.claude.com/docs/en/claude-apps-gateway-config) returns canned replies without calling a
+   provider, so sign-in, policies, logs and operations can be learned at no model cost; never turn it on for a gateway
+   developers use.
+2. **Test, in the cloud.** The same layout as production on a small scale: a container service in a private network,
+   a small managed PostgreSQL on a private address, secrets in the platform’s secret store, and a real upstream with a
+   low spend limit. Claude Code’s `/login` accepts only a gateway whose host name resolves to private addresses (RFC 1918,
+   CGNAT `100.64.0.0/10`, IPv6 ULA, loopback; [prerequisites](https://code.claude.com/docs/en/claude-apps-gateway#prerequisites)), so a public cloud URL works only for
+   a `curl` or browser smoke test. Testers reach it over a VPN or private connection, behind an internal load balancer.
+   Anthropic’s worked examples on [AWS](https://code.claude.com/docs/en/claude-apps-gateway-on-aws) and
+   [Google Cloud](https://code.claude.com/docs/en/claude-apps-gateway-on-gcp) show this layout; on Azure the equivalent is
+   Container Apps or AKS with internal ingress in a virtual network, Azure Database for PostgreSQL and Key Vault (not a
+   worked example from Anthropic). Use a test machine or a separate user account: once managed settings require the
+   gateway sign-in, Claude Code no longer accepts an existing claude.ai login or API key there.
+3. **Production.** The test layout with real groups, limits and capacity, built from the same templates.
+
+### What to practise before production
+
+- **Boot:** fail-closed start (config, PostgreSQL, identity provider, upstream clients) and the migration log lines;
+  `/.well-known/oauth-authorization-server` as an end-to-end boot check ([health](https://code.claude.com/docs/en/claude-apps-gateway-deploy#health)).
+- **Health:** `GET /healthz` and `GET /readyz`, and PostgreSQL stopped during traffic ([outage behavior](https://code.claude.com/docs/en/claude-apps-gateway-deploy#outage-behavior)).
+- **Logs and audit:** JSON logs and audit events, and telemetry in the shared collector ([logs](https://code.claude.com/docs/en/claude-apps-gateway-deploy#logs)).
+- **Identity:** sign-in, renewal, an account disabled in the identity provider, and JWT secret rotation
+  ([JWT secret rotation](https://code.claude.com/docs/en/claude-apps-gateway-deploy#jwt-secret-rotation)).
+- **Policies and spend:** per-group models and settings, the Claude Desktop opt-in, a spend limit reached.
+- **Upgrades:** a pinned binary verified against Anthropic’s signed manifest ([container image](https://code.claude.com/docs/en/claude-apps-gateway-deploy#container-image)),
+  gateway first and clients after ([upgrades](https://code.claude.com/docs/en/claude-apps-gateway-deploy#upgrades)).
+- **Capacity:** `load_test_mode` with simulated users; each replica sends at most 256 concurrent upstream requests by
+  default ([concurrent upstream requests](https://code.claude.com/docs/en/claude-apps-gateway-deploy#concurrent-upstream-requests)).
 
 ## Plan
 
@@ -162,11 +225,12 @@ Fors’s `/v1/messages`: forwarding `anthropic-*` request headers ([request head
    the organisation. Check that [Anthropic’s terms](https://code.claude.com/docs/en/legal-and-compliance#license) allow building a container image around the `claude` binary at
    deploy time. Decide whether Claude seats are allowed beside the gateway.
 2. **Prepare.** Register the OIDC client; create the groups (developers, gateway admins, per department if spend is
-   split that way); create the Foundry or Anthropic key for the gateway; create the database and role.
-3. **Pilot.** Run the gateway in a test environment with one group and one upstream. Roll out managed settings to the
+   split that way); create the Foundry or Anthropic key for the gateway; provision its PostgreSQL instance, network zone, private host
+   name and ingress.
+3. **Pilot.** Learn it locally, then run it in the cloud test environment with one group and one upstream. Roll out managed settings to the
    pilot machines, Claude Desktop’s opt-in included. Verify the checks below.
-4. **Deliver in Fors’s repository.** The Compose profile, Kubernetes overlay, database script, `gateway.yaml` template,
-   collector and proxy examples, a runbook section and a note in [Introduction](introduction.md) on which traffic goes
+4. **Deliver in Fors’s repository.** A standalone example in `deploy/claude-apps-gateway/` (Compose file, Kubernetes
+   manifests, `gateway.yaml` template), a collector example, a Keycloak client, a runbook section and a note in [Introduction](introduction.md) on which traffic goes
    where.
 5. **Roll out** by group, with spend limits set before each group starts.
 6. **Later, if wanted:** Fors’s price export and imported usage in Fors’s reports.
@@ -189,8 +253,8 @@ Fors’s `/v1/messages`: forwarding `anthropic-*` request headers ([request head
 - **Personal data:** the apps gateway stores email, display name and groups (`identity_retention_days`, 90 by default),
   spend (`spend_retention_months`, 13) and audit (`audit_retention_days`, 365), and its telemetry names users. Record it
   in the organisation’s processing records and align the retention with Fors’s ([`admin`](https://code.claude.com/docs/en/claude-apps-gateway-config#admin)).
-- **Availability:** with `allowedProviders: ["gateway"]` Claude Code has no fallback; plan the gateway’s availability
-  like Fors’s.
+- **Availability:** with `allowedProviders: ["gateway"]` Claude Code has no fallback; give the gateway its own
+  availability target, replicas and PostgreSQL backups, independent of Fors’s.
 
 ## In front of Fors instead
 
@@ -224,6 +288,9 @@ Anthropic’s documentation, read on 2026-12-16:
 
 - [Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway): what it is, prerequisites, connecting developers and Claude Desktop, what is enforced,
   what the organisation can see, availability and limitations.
+- [Deployment and operations](https://code.claude.com/docs/en/claude-apps-gateway-deploy): addresses, container image, health, logs, outages, PostgreSQL, upgrades and the
+  threat model; worked examples on [AWS](https://code.claude.com/docs/en/claude-apps-gateway-on-aws) and
+  [Google Cloud](https://code.claude.com/docs/en/claude-apps-gateway-on-gcp).
 - [Claude apps gateway configuration](https://code.claude.com/docs/en/claude-apps-gateway-config): `listen`, `oidc`, `session`, `store`, `upstreams`, `admin`, `pricing`,
   `managed`, `telemetry` and client-side managed settings.
 - [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout): distributing configuration and planning Claude Code version upgrades.

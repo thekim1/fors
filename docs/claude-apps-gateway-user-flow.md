@@ -8,7 +8,7 @@ named here are from Anthropic’s documentation as of 2026-12-16.
 | Part | Owned by | Role |
 |---|---|---|
 | Identity provider | The organisation’s IT | Signs developers in; its groups decide who may use Claude and with which settings and limits. The same one Fors’s admin console uses. |
-| Claude apps gateway | Gateway administrators, deployed next to Fors | Signs developers in, pushes Claude Code and Desktop settings, enforces models and spend limits, calls the provider. |
+| Claude apps gateway | Gateway administrators, deployed separately from Fors | Signs developers in, pushes Claude Code and Desktop settings, enforces models and spend limits, calls the provider. |
 | Provider account (Foundry EU or Anthropic API) | The organisation | Runs the model and bills the organisation. |
 | Claude Code and Claude Desktop | The developer, configured by managed settings | Send every request to the apps gateway with a short-lived sign-on token. |
 | Fors | Gateway administrators | Unchanged: applications such as Källa keep using Fors keys, also for Claude models. |
@@ -20,10 +20,11 @@ named here are from Anthropic’s documentation as of 2026-12-16.
    Fors uses for department membership.
 2. **Provider:** create a key for the apps gateway on the Foundry resource (or Anthropic account) that Fors’s Claude
    deployments use. It is separate from Fors’s key, so the two show separately in the provider’s costs.
-3. **Database:** create the apps gateway’s database and role on Fors’s PostgreSQL server.
-4. **Deploy** the apps gateway with Fors’s Compose profile or Kubernetes overlay and a `gateway.yaml` from the template:
-   identity provider, upstream, models per group, prices aligned with Fors’s catalogue, telemetry to the shared
-   collector. Publish it behind the reverse proxy under its own host name.
+3. **Infrastructure:** a host or container environment of its own, its own PostgreSQL instance, and a network zone with
+   an internal load balancer and a host name that resolves to private addresses for developer machines.
+4. **Deploy** the apps gateway from the standalone example in `deploy/claude-apps-gateway/` with a `gateway.yaml` from
+   the template: identity provider, upstream, models per group, prices aligned with Fors’s catalogue, telemetry to the
+   shared collector.
 5. **Spend limits:** in Claude Desktop, as a member of the gateway-admin group, set limits per group and, if wanted, per
    user ([`admin`](https://code.claude.com/docs/en/claude-apps-gateway-config#admin)).
 6. **Managed settings for developer machines** (MDM or configuration management;
@@ -104,5 +105,5 @@ Fors takes no part in this request. An application’s request to Fors is unchan
 ## Sources
 
 Anthropic’s documentation, read on 2026-12-16: [Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway),
-[its configuration](https://code.claude.com/docs/en/claude-apps-gateway-config), [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout), [Connect Claude Code to a gateway](https://code.claude.com/docs/en/llm-gateway-connect) and the
+[its configuration](https://code.claude.com/docs/en/claude-apps-gateway-config), [deployment and operations](https://code.claude.com/docs/en/claude-apps-gateway-deploy), [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout), [Connect Claude Code to a gateway](https://code.claude.com/docs/en/llm-gateway-connect) and the
 [settings reference](https://code.claude.com/docs/en/settings-reference#allowedproviders). The plan lists them by topic: [Sources](claude-apps-gateway.md#sources).
