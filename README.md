@@ -105,7 +105,7 @@ Benchmarks: [Performance](docs/performance.md), [Streaming findings](docs/stream
 Changes per release: [Changelog](CHANGELOG.md). For maintainers (not on the website): [Handover](HANDOVER.md),
 [Performance improvement plan](docs/performance-improvement-plan.md),
 the [Demo script](docs/demo-script.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the
-[Claude Code subscriptions proposal](docs/claude-code-subscriptions.md).
+[plan for Claude Code and Claude Desktop](docs/claude-apps-gateway.md).
 
 ## Licence
 

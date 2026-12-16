@@ -1,5 +1,9 @@
 # Can Fors use a developer’s Claude subscription?
 
+> **Status: not pursued (2026-12-16).** The plan is to run Anthropic’s Claude apps gateway beside Fors for Claude Code
+> and Claude Desktop, paid by the organisation’s provider account: [Claude apps gateway beside Fors](claude-apps-gateway.md).
+> This page is kept for its analysis of subscription forwarding and of Claude Code’s gateway protocol.
+
 **Yes, for the organisation’s own Claude Code users on the unmodified CLI, with a small built-in route in Fors that is
 off by default.** Today Fors requires a virtual key and sends the configured provider’s credentials upstream. A
 signed-in Claude Code client pointed at Fors with only `ANTHROPIC_BASE_URL` fails authentication, and no provider
@@ -10,11 +14,8 @@ setting changes that.
 | Use their own plan in Claude Code today | Sign in directly to Claude Code if organisational policy allows it. This bypasses Fors controls. | The signed-in Claude account |
 | Keep Claude Code traffic under Fors controls today | Use a Fors virtual key and an API-backed Claude deployment. Set `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` until Fors forwards `anthropic-beta` ([below](#a-gap-in-the-ordinary-route)). | The configured provider account |
 | Use their organisation seat in Claude Code through Fors | Turn on the subscription route described below, for Team or Enterprise seats of the organisation only. | The signed-in Claude account, including any applicable paid usage |
-| Use Claude Desktop through Fors | Only on the API-backed route: with a Fors key in Desktop’s gateway configuration ([Claude Desktop](#claude-desktop)), or through Anthropic’s [Claude apps gateway](claude-apps-gateway.md) in front of Fors. | The configured provider account |
+| Use Claude Desktop through Fors | Only on the API-backed route: with a Fors key in Desktop’s gateway configuration ([Claude Desktop](#claude-desktop)), or through Anthropic’s [Claude apps gateway](claude-apps-gateway.md). | The configured provider account |
 | Use Claude from Källa, an OpenAI-compatible client, or a third-party agent product | Keep the existing API-backed route. | The configured provider account |
-
-How it looks to administrators and developers: [user flow](claude-code-subscriptions-user-flow.md). How it relates to
-Anthropic’s own gateway: [Claude apps gateway and Fors](claude-apps-gateway.md).
 
 This is a review of the source of Fors at `e038e13` and of Anthropic’s documentation, both on 2026-12-16. No live
 subscription or billing test was performed.
@@ -223,8 +224,8 @@ this route.
   `inferenceGatewayApiKey`, and the organisation’s API account pays. The documentation says the Claude and Code tabs then
   send their model requests to the gateway; Anthropic-hosted cloud environments and Remote Control are unavailable.
   This needs the `anthropic-beta` fix above and has not been tested with Fors.
-- **Through Anthropic’s Claude apps gateway** in front of Fors’s ordinary route, Desktop opts in with `bootstrapUrl` and
-  sends every enabled tab through it, with single sign-on instead of Fors keys on laptops ([Claude apps gateway and Fors](claude-apps-gateway.md)).
+- **Through Anthropic’s Claude apps gateway**, Desktop opts in with `bootstrapUrl` and sends every enabled tab through
+  it, with single sign-on instead of keys on laptops ([Claude apps gateway beside Fors](claude-apps-gateway.md)).
 - Claude Code on the web and Claude Tag are not part of a gateway deployment.
 
 ## What would justify enabling it

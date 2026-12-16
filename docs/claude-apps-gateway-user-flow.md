@@ -1,0 +1,98 @@
+# Claude Code and Claude Desktop through the Claude apps gateway: user flow
+
+How the [plan](claude-apps-gateway.md) looks to administrators and developers. **Nothing here is deployed yet.** Settings
+named here are from Anthropic’s documentation as of 2026-12-16.
+
+## The parts
+
+| Part | Owned by | Role |
+|---|---|---|
+| Identity provider | The organisation’s IT | Signs developers in; its groups decide who may use Claude and with which settings and limits. The same one Fors’s admin console uses. |
+| Claude apps gateway | Gateway administrators, deployed next to Fors | Signs developers in, pushes Claude Code and Desktop settings, enforces models and spend limits, calls the provider. |
+| Provider account (Foundry EU or Anthropic API) | The organisation | Runs the model and bills the organisation. |
+| Claude Code and Claude Desktop | The developer, configured by managed settings | Send every request to the apps gateway with a short-lived sign-on token. |
+| Fors | Gateway administrators | Unchanged: applications such as Källa keep using Fors keys, also for Claude models. |
+
+## 1. One-time setup (administrators)
+
+1. **Identity provider:** register an OIDC client for the apps gateway, and create the groups: developers allowed to use
+   Claude, gateway administrators, and, if spend is split per department, one group per department with the same names
+   Fors uses for department membership.
+2. **Provider:** create a key for the apps gateway on the Foundry resource (or Anthropic account) that Fors’s Claude
+   deployments use. It is separate from Fors’s key, so the two show separately in the provider’s costs.
+3. **Database:** create the apps gateway’s database and role on Fors’s PostgreSQL server.
+4. **Deploy** the apps gateway with Fors’s Compose profile or Kubernetes overlay and a `gateway.yaml` from the template:
+   identity provider, upstream, models per group, prices aligned with Fors’s catalogue, telemetry to the shared
+   collector. Publish it behind the reverse proxy under its own host name.
+5. **Spend limits:** in Claude Desktop, as a member of the gateway-admin group, set limits per group and, if wanted, per
+   user.
+6. **Managed settings for developer machines** (MDM or configuration management):
+   - Claude Code: `forceLoginMethod: "gateway"`, `forceLoginGatewayUrl: https://claude-gateway.example.org`,
+     `parentSettingsBehavior: "merge"`, `allowedProviders: ["gateway"]`
+   - Claude Desktop: `bootstrapUrl: https://claude-gateway.example.org/user/bootstrap`
+   - Pinned client versions, so clients do not run ahead of the gateway.
+
+No secret is distributed to laptops: developers sign in with their work account.
+
+## 2. First start (developer)
+
+1. Start `claude` and run `/login`. Claude Code shows a code and opens the gateway’s sign-in page; sign in with the
+   work account in the browser and approve.
+2. Run `/status`: it shows the gateway sign-in. A `Login method` naming a claude.ai account, or an `API key` or
+   `Auth token` line, means a setting is missing or something overrides it.
+3. Claude Desktop signs in through the same browser step on first start and then uses the gateway for its Claude and
+   Code tabs.
+4. Work as usual. The sign-in renews itself while the work account is valid.
+
+## 3. Every request
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CC as Claude Code / Desktop
+    participant AG as Claude apps gateway
+    participant P as Foundry EU / Anthropic API
+    CC->>AG: POST /v1/messages<br/>Authorization: Bearer (gateway sign-in token)
+    AG->>AG: Token valid? Group allowed?<br/>Model in the group's policy? Spend limit left?
+    alt Refused
+        AG-->>CC: Error (400 for a model outside the policy)
+    else Accepted
+        AG->>P: Request with the organisation's provider key
+        P-->>AG: Streamed answer
+        AG-->>CC: Streamed answer
+        AG->>AG: Spend per user and group<br/>telemetry to the shared collector
+    end
+```
+
+Fors takes no part in this request. An application’s request to Fors is unchanged.
+
+## 4. What the developer sees
+
+| Situation | What happens |
+|---|---|
+| Normal use | Answers stream as usual. |
+| Model outside the group’s policy | The model picker does not offer it; a request for it is refused with `400`. |
+| Spend limit reached (user or group) | Requests are refused with the administrators’ message until the period resets or the limit is raised. How Claude Desktop shows it is to be tested. |
+| Work account disabled or removed from the group | Access ends at the next renewal of the sign-in (within `session.ttl_hours`, one hour by default). |
+| Provider overloaded or failing | The apps gateway tries another upstream if one is configured for the group; otherwise the error reaches Claude Code, which retries. |
+| Apps gateway unavailable | Requests fail. Claude Code cannot fall back to another destination, because of `allowedProviders`. |
+| A feature not available through the gateway | Server-side web search, Remote Control, `/design-sync` and `/import` are unavailable. |
+
+## 5. Day to day (administrators)
+
+- **Onboarding:** add the developer to the identity-provider group. Nothing to install or hand out beyond managed
+  settings.
+- **Offboarding:** disable the account or remove it from the group; no key to revoke.
+- **Spend:** per user and group in the apps gateway (Claude Desktop’s admin view, or its spend API); telemetry in the
+  shared collector and BI next to Fors’s usage. The provider’s invoice shows the apps gateway’s key separately from
+  Fors’s.
+- **Applications:** unchanged in Fors: keys, budgets, reports and the Data API.
+- **Upgrades:** upgrade the apps gateway first, then raise the pinned client version.
+
+## Outside this setup
+
+- **Claude Team or Enterprise seats**, if the organisation allows them, go directly to Anthropic and are governed in the
+  Claude admin console. A machine signed in through the apps gateway does not use a seat.
+- **Claude Code on the web and Claude Tag** are not part of a gateway deployment.
+- **Direct calls from Claude Code:** the fast-mode availability check and the WebFetch domain check go to
+  `api.anthropic.com` directly.
