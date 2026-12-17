@@ -89,7 +89,9 @@ organisation’s internal gateway directly.
 The same header loss affects the API-backed route today. Fors sends no client `anthropic-beta`, so a Claude Code request
 whose body uses a beta field fails with `400`. Forwarding `anthropic-*` request headers on the native `/v1/messages` and
 `count_tokens` passthrough to a direct Anthropic deployment is a small, independent fix, and the same rule the
-subscription route needs. Until then, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` works around it.
+subscription route needs. Until then, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` works around it. The route has further
+gaps against Anthropic’s protocol (query string, response headers, error pass-through), listed in the
+[Claude apps gateway plan](claude-apps-gateway.md#what-is-shared-with-fors).
 
 ## Proposed design
 

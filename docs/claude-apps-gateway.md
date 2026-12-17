@@ -97,6 +97,15 @@ If the organisation requires Fors’s controls on developer traffic, see [In fro
 
 Illustrative only; check every key against the [configuration reference](https://code.claude.com/docs/en/claude-apps-gateway-config).
 
+- **Policies:** the first policy that matches a user applies, merged onto the `match: {}` catch-all. A user who matches
+  no policy gets every model in the catalogue and no managed settings, so the catch-all is always there
+  ([`managed`](https://code.claude.com/docs/en/claude-apps-gateway-config#managed)). `code` is the recommended key for Claude Code settings and needs Claude Code 2.1.296 or
+  later on the gateway; `cli` is the legacy key, and a file with both stops the gateway at boot
+  ([choose `cli` or `code`](https://code.claude.com/docs/en/claude-apps-gateway-config#choose-cli-or-code)).
+- **Foundry:** `use_azure_ad: true` uses the gateway’s managed identity instead of a static key, which does not rotate
+  ([Microsoft Foundry](https://code.claude.com/docs/en/claude-apps-gateway-config#microsoft-foundry)). `models` maps the IDs Claude Code sends to the Foundry deployment names
+  ([`models`](https://code.claude.com/docs/en/claude-apps-gateway-config#models)).
+
 ```yaml
 listen:
   port: 8080
@@ -114,15 +123,24 @@ upstreams:
   - provider: foundry
     name: foundry-eu
     resource: org-ai-swedencentral                 # the resource Fors's Claude deployments use
-    auth: { api_key: ${FOUNDRY_KEY_CLAUDE_APPS} }  # a key of its own, not Fors's
+    auth: { use_azure_ad: true }                   # managed identity in Azure; or api_key, a key of its own, not Fors's
+auto_include_builtin_models: false                 # offer only the models listed here
+models:
+  - id: claude-sonnet-4-6                          # the ID Claude Code sends
+    label: Claude Sonnet 4.6
+    upstream_model:
+      foundry-eu: claude-sonnet-4-6                # the Foundry deployment name, where it differs
 admin:
   admin_groups: [ai-gateway-admins]
 pricing:
   overrides: []                                    # Fors's catalogue prices, so spend agrees
 managed:
   policies:
-    - match: { groups: [ai-developers] }
-      code: {}                                     # models, permissions, environment
+    - match: { groups: [ai-developers-pilot] }     # the first matching policy, merged onto the catch-all
+      code: {}                                     # what differs for this group
+    - match: {}                                    # catch-all, last: the base every policy inherits
+      code: {}                                     # the security baseline: models, permissions, environment
+      desktop: {}                                  # opts Claude Desktop in; without it /user/bootstrap answers 404
 telemetry:
   forward_to:
     - url: https://otel.example.org                # the collector Fors exports to
@@ -133,7 +151,10 @@ Developer machines get, through managed settings: `forceLoginMethod: "gateway"`,
 refuse any other destination ([client-side managed settings](https://code.claude.com/docs/en/claude-apps-gateway-config#client-side-managed-settings),
 [`allowedProviders`](https://code.claude.com/docs/en/settings-reference#allowedproviders)). Keep `allowedProviders` off the gateway host: `claude gateway` refuses to run on a machine
 that sets it. Claude Desktop gets `bootstrapUrl` (`<public_url>/user/bootstrap`) in its managed configuration, and the
-policy opts its users in with a `desktop` key ([connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway),
+policy opts its users in with a `desktop` key. `bootstrapUrl` puts Desktop in third-party mode, but users can still
+choose a Claude.ai sign-in at the login screen; `deploymentMode: "3p"` (Claude Desktop 4.16336.0 or later; for older
+versions `disableDeploymentModeChooser: true`) removes that choice. Both are MDM keys ([Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration#deploymentmode)).
+See [connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway),
 [Claude Desktop overlay](https://code.claude.com/docs/en/claude-apps-gateway-config#claude-desktop-overlay)).
 
 ## What is shared with Fors
@@ -151,9 +172,18 @@ The two are compatible where it helps operations, and kept apart where coupling 
 | Monitoring | The same OpenTelemetry collector and SIEM destination ([`telemetry`](https://code.claude.com/docs/en/claude-apps-gateway-config#telemetry)) | An example in `deploy/otel` |
 | Reports | Telemetry in the same BI as Fors’s Data API | Later, optionally: import the apps gateway’s usage as external usage in Fors’s reports |
 
-Fors’s own request path does not change. Two independent improvements remain worth doing for other clients that use
-Fors’s `/v1/messages`: forwarding `anthropic-*` request headers ([request headers](https://code.claude.com/docs/en/llm-gateway-protocol#request-headers)), and keeping `error.details` in
-[ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) for Anthropic-format errors.
+Fors’s own request path does not change. Compared with Anthropic’s [gateway compatibility guide](https://code.claude.com/docs/en/llm-gateway-protocol), Fors’s
+`/v1/messages` has gaps that matter to any client using Anthropic’s protocol through Fors, and would matter to Claude Code
+[in front of Fors](#in-front-of-fors-instead). They are independent improvements, not part of this plan:
+
+- the client’s query string (`?beta=true`) is not forwarded: [ProviderTransport.BuildUri](../src/Fors.Infrastructure/Providers/ProviderTransport.cs)
+  keeps only the provider address’s own query;
+- `anthropic-*` request headers are not forwarded ([request headers](https://code.claude.com/docs/en/llm-gateway-protocol#request-headers));
+- upstream response headers (`retry-after`, `x-should-retry`, `anthropic-ratelimit-*`) are not passed on, for errors or
+  streams ([response headers](https://code.claude.com/docs/en/llm-gateway-protocol#response-headers));
+- [ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) drops `error.details` from client errors;
+- an upstream `429` or `5xx` counts as transient, so once fallback is exhausted the client gets Fors’s
+  `all_providers_failed` instead of the provider’s status and body.
 
 ## Deployment
 
@@ -307,8 +337,10 @@ Review it with the owner of policy changes before the pilot, and adjust it after
   credentials, keys) and commands ([permissions](https://code.claude.com/docs/en/permissions)).
 - **MCP servers:** an allowlist, or a managed set only ([managed MCP](https://code.claude.com/docs/en/managed-mcp)).
 - **Hooks and plugins:** which may run, and whether developers may add their own.
-- **Traffic and data:** telemetry, nonessential traffic, and the WebFetch domain check, which calls `api.anthropic.com`
-  directly ([data usage](https://code.claude.com/docs/en/data-usage)).
+- **Traffic and data:** `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` turns off background traffic outside the gateway
+  (version checks, telemetry, release notes, the fast-mode check) and also auto-updates, which suits pinned versions.
+  It does not turn off the WebFetch domain check, which still calls `api.anthropic.com`; `skipWebFetchPreflight: true`
+  does ([traffic outside the gateway path](https://code.claude.com/docs/en/llm-gateway-connect#turn-off-traffic-outside-the-gateway-path), [data usage](https://code.claude.com/docs/en/data-usage)).
 - **Locks:** so developers’ own settings cannot override the baseline ([restrict parent settings](https://code.claude.com/docs/en/claude-apps-gateway#restrict-parent-settings)).
 
 ### Change control
@@ -339,7 +371,8 @@ Agree targets before the pilot; measure them from the apps gateway’s telemetry
 
 - Sign-in through the device flow, `/status` showing the gateway sign-in, and renewal after `session.ttl_hours`.
 - A disabled identity-provider account loses access at the next renewal.
-- A model outside the policy is refused (`400`); a group’s spend limit stops its members.
+- A model outside the policy is refused (`400`); a group’s spend limit stops its members (`429`), with warnings at 75 %
+  and 95 %.
 - Claude Desktop’s Claude and Code tabs go through the gateway.
 - The security baseline applies and cannot be overridden by a developer’s own settings.
 - Telemetry arrives in the shared collector, without prompt content.
@@ -378,10 +411,15 @@ If developer traffic must pass Fors’s controls (PII blocking, one budget syste
 only in Fors), the apps gateway can use Fors as its upstream: a [`provider: anthropic` upstream](https://code.claude.com/docs/en/claude-apps-gateway-config#anthropic-api) whose `base_url` is Fors,
 with a Fors key as `api_key`. This needs, in Fors:
 
-1. Forwarding `anthropic-*` request headers on the native `/v1/messages` passthrough; without it, Claude Code requests
-   that use beta fields fail with `400` ([beta header and body field pairs](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs)).
-2. Keeping `error.details` in Anthropic-format error bodies, which Claude Code’s recovery reads ([automatic retry and error
-   forwarding](https://code.claude.com/docs/en/llm-gateway-protocol#automatic-retry-and-error-forwarding)).
+1. The protocol gaps [listed above](#what-is-shared-with-fors) closed: the query string, `anthropic-*` request headers
+   (without them, requests that use beta fields fail with `400`; [beta header and body field pairs](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs)),
+   upstream response headers, `error.details`, and the provider’s own `429` and `5xx` passed through
+   ([automatic retry and error forwarding](https://code.claude.com/docs/en/llm-gateway-protocol#automatic-retry-and-error-forwarding)).
+2. Provider tools: Claude Code’s server-side tools (web search, web fetch, tool search) are refused unless the key has
+   *Allow provider tools* ([ProviderFeaturePolicy](../src/Fors.Domain/Providers/ProviderFeaturePolicy.cs)). Tool search
+   recovers by itself: Claude Code 2.1.305 or later retries without it after a `400` whose cause it does not recognise
+   ([retry without tool search](https://code.claude.com/docs/en/llm-gateway-protocol#retry-without-tool-search)). For the others, allow provider tools on the key or deny
+   those tools in the policy.
 3. Aliases for the Claude model IDs Claude Code sends.
 4. Keys without body-rewriting policy (no PII redaction, request-policy system prompt or overrides).
 5. Attribution per team: register the apps gateway as an [integration](integrations.md) with one credential key, and
@@ -395,8 +433,11 @@ The cost is that compatibility work and a dependency on every Claude Code releas
 ## Open questions
 
 - Whether the commercial terms for the chosen upstream cover this use ([terms and licence](#4-terms-and-licence)).
-- How the apps gateway presents a refused request (spend limit, model) in Claude Desktop.
-- Whether the apps gateway can export usage per user other than through telemetry, for a later import into Fors.
+- How Claude Desktop presents a refused request (spend limit, model). For Claude Code it is documented: a spend limit
+  answers `429` with `error.type: billing_error` and `x-should-retry: false`, Claude Code shows the message as is,
+  `admin.blocked_message` included, and warns at 75 % and 95 % of the cap ([how enforcement works](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits#how-enforcement-works)).
+- How to import usage into Fors later. The admin API’s `/effective` gives each user’s period-to-date spend per period
+  ([`/effective`](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits#effective)); history per request comes only from telemetry.
 - Whether an older gateway binary runs against a database a newer one has migrated, for rollback.
 
 ## Not yet verified
@@ -419,6 +460,7 @@ Anthropic’s documentation, read on 2026-12-16:
 - [Claude apps gateway configuration](https://code.claude.com/docs/en/claude-apps-gateway-config): `listen`, `oidc`, `session`, `store`, `upstreams`, `admin`, `pricing`,
   `managed`, `telemetry` and client-side managed settings.
 - [Spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits): the admin API and how enforcement works.
+- [Claude Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration): `bootstrapUrl`, `deploymentMode` and `disableDeploymentModeChooser`.
 - [Claude Code settings](https://code.claude.com/docs/en/settings-reference), [permissions](https://code.claude.com/docs/en/permissions), [managed MCP](https://code.claude.com/docs/en/managed-mcp) and
   [data usage](https://code.claude.com/docs/en/data-usage): the security baseline.
 - [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout): distributing configuration and planning Claude Code version upgrades.
