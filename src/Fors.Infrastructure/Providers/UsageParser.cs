@@ -114,6 +114,63 @@ public static class UsageParser
         acc.Reported = true;
     }
 
+    /// <summary>
+    /// Updates <paramref name="acc"/> from an Anthropic <c>message_delta</c> <c>usage</c> object. Standard single-turn
+    /// streams report only <c>output_tokens</c> (with input fields omitted or null); server-tool and multi-iteration
+    /// streams also report cumulative <c>input_tokens</c>, <c>cache_read_input_tokens</c> and
+    /// <c>cache_creation_input_tokens</c>.
+    /// </summary>
+    public static bool ApplyAnthropicDelta(UsageAccumulator acc, JsonNode? usage)
+    {
+        ArgumentNullException.ThrowIfNull(acc);
+        if (usage is not JsonObject u)
+        {
+            return false;
+        }
+
+        var uncached = Math.Max(0, acc.InputTokens - acc.CachedInputTokens - acc.CacheWriteInputTokens);
+        var cacheRead = acc.CachedInputTokens;
+        var cacheWrite = acc.CacheWriteInputTokens;
+        var output = acc.OutputTokens;
+        var updated = false;
+
+        if (u["input_tokens"] is JsonValue inVal)
+        {
+            uncached = Long(inVal);
+            updated = true;
+        }
+
+        if (u["cache_read_input_tokens"] is JsonValue readVal)
+        {
+            cacheRead = Long(readVal);
+            updated = true;
+        }
+
+        if (u["cache_creation_input_tokens"] is JsonValue writeVal)
+        {
+            cacheWrite = Long(writeVal);
+            updated = true;
+        }
+
+        if (u["output_tokens"] is JsonValue outVal)
+        {
+            output = Long(outVal);
+            updated = true;
+        }
+
+        if (!updated)
+        {
+            return false;
+        }
+
+        acc.InputTokens = uncached + cacheRead + cacheWrite;
+        acc.CachedInputTokens = cacheRead;
+        acc.CacheWriteInputTokens = cacheWrite;
+        acc.OutputTokens = output;
+        acc.Reported = true;
+        return true;
+    }
+
     internal static long Long(JsonNode? node) =>
         node is JsonValue v && v.TryGetValue<long>(out var n) ? n : 0;
 }

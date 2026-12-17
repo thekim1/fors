@@ -85,6 +85,61 @@ public sealed class ProviderTransportTests
         failure.RetryAfter.ShouldBe(TimeSpan.FromSeconds(45));
     }
 
+    [Fact]
+    public void Build_uri_merges_extra_query_with_base_url_query()
+    {
+        ProviderTransport.BuildUri("https://api.anthropic.com/v1/", "messages", "beta=true").ToString()
+            .ShouldBe("https://api.anthropic.com/v1/messages?beta=true");
+        ProviderTransport.BuildUri("https://res.services.ai.azure.com/anthropic/v1?api-version=2025-01-01", "messages/count_tokens", "beta=true").ToString()
+            .ShouldBe("https://res.services.ai.azure.com/anthropic/v1/messages/count_tokens?api-version=2025-01-01&beta=true");
+        ProviderTransport.BuildUri("https://api.anthropic.com/v1", "messages").ToString()
+            .ShouldBe("https://api.anthropic.com/v1/messages");
+    }
+
+    [Fact]
+    public void Provider_auth_forwards_anthropic_headers_without_duplicating_version()
+    {
+        var anthropic = new ProviderAccount { Name = "a", BaseUrl = "https://api.anthropic.com/v1", Type = ProviderType.Anthropic, AuthMode = ProviderAuthMode.XApiKeyHeader };
+        using var withClientVersion = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
+        ProviderAuth.Apply(withClientVersion, anthropic, "sk-ant", [
+            new("anthropic-beta", "interleaved-thinking-2025-05-14, context-1m-2025-08-07"),
+            new("anthropic-version", "2026-01-01"),
+        ]);
+        withClientVersion.Headers.GetValues("x-api-key").ShouldBe(["sk-ant"]);
+        withClientVersion.Headers.GetValues("anthropic-beta").ShouldBe(["interleaved-thinking-2025-05-14, context-1m-2025-08-07"]);
+        withClientVersion.Headers.GetValues("anthropic-version").ShouldBe(["2026-01-01"]);
+
+        using var defaultVersion = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
+        ProviderAuth.Apply(defaultVersion, anthropic, "sk-ant", [new("anthropic-beta", "files-api-2025-04-14")]);
+        defaultVersion.Headers.GetValues("anthropic-version").ShouldBe(["2023-06-01"]);
+
+        var openai = new ProviderAccount { Name = "o", BaseUrl = "https://api.openai.com/v1", Type = ProviderType.OpenAI, AuthMode = ProviderAuthMode.Bearer };
+        using var nonAnthropic = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
+        ProviderAuth.Apply(nonAnthropic, openai, "sk-oai", [new("anthropic-beta", "ignored")]);
+        nonAnthropic.Headers.Contains("anthropic-beta").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Anthropic_response_headers_keep_rate_limits_and_retry_signals_only()
+    {
+        var now = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+        using var response = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+        response.Headers.TryAddWithoutValidation("retry-after-ms", "2300");
+        response.Headers.TryAddWithoutValidation("X-Should-Retry", "FALSE");
+        response.Headers.TryAddWithoutValidation("Anthropic-Ratelimit-Requests-Remaining", "14");
+        response.Headers.TryAddWithoutValidation("Anthropic-Ratelimit-Unified-Status", "allowed");
+        response.Headers.TryAddWithoutValidation("anthropic-organization-id", "org-secret-id");
+        response.Headers.TryAddWithoutValidation("Set-Cookie", "sid=secret");
+
+        var headers = ProviderTransport.AnthropicResponseHeaders(response, now)!;
+        headers["retry-after"].ShouldBe("3"); // normalised to integer seconds
+        headers["x-should-retry"].ShouldBe("false");
+        headers["anthropic-ratelimit-requests-remaining"].ShouldBe("14");
+        headers["anthropic-ratelimit-unified-status"].ShouldBe("allowed");
+        headers.ContainsKey("anthropic-organization-id").ShouldBeFalse();
+        headers.ContainsKey("set-cookie").ShouldBeFalse();
+    }
+
     private sealed class StatusHandler(System.Net.HttpStatusCode status, string retryAfter) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

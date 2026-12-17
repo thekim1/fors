@@ -48,7 +48,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         }
 
-        ProviderAuth.Apply(request, call.Provider, call.Credential);
+        ProviderAuth.Apply(request, call.Provider, call.Credential, call.AnthropicHeaders);
 
         HttpResponseMessage response;
         try
@@ -81,8 +81,12 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             }
 
             var status = (int)response.StatusCode;
+            var now = http.Time.GetUtcNow();
+            var responseHeaders = GatewayEndpoints.Info(call.Endpoint).IsAnthropic
+                ? ProviderTransport.AnthropicResponseHeaders(response, now)
+                : null;
             return (null, ProviderFailure.FromStatus(status, errorBody, response.Content.Headers.ContentType?.ToString(),
-                ProviderTransport.RetryAfter(response, http.Time.GetUtcNow())));
+                ProviderTransport.RetryAfter(response, now), responseHeaders));
         }
     }
 

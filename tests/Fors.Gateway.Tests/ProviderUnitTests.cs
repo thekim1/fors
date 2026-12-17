@@ -271,6 +271,26 @@ public sealed class ProviderUnitTests
     }
 
     [Fact]
+    public void Anthropic_message_delta_preserves_initial_input_counts_and_applies_cumulative_server_tool_updates()
+    {
+        // Standard stream with explicit null input fields in message_delta: keeps message_start input & cache counts.
+        var singleTurn = new UsageAccumulator();
+        AnthropicAdapter.Passthrough(new SseEvent("message_start",
+            """{"type":"message_start","message":{"usage":{"input_tokens":12,"cache_read_input_tokens":50,"cache_creation_input_tokens":4,"output_tokens":1}}}"""), singleTurn);
+        AnthropicAdapter.Passthrough(new SseEvent("message_delta",
+            """{"type":"message_delta","usage":{"input_tokens":null,"cache_read_input_tokens":null,"cache_creation_input_tokens":null,"output_tokens":40}}"""), singleTurn);
+        singleTurn.ToTokenUsage(0).ShouldBe(new TokenUsage(66, 50, 40, CacheWriteInputTokens: 4));
+
+        // Multi-iteration server-tool stream: message_delta carries updated cumulative input & cache counts.
+        var multiTurn = new UsageAccumulator();
+        AnthropicAdapter.Passthrough(new SseEvent("message_start",
+            """{"type":"message_start","message":{"usage":{"input_tokens":12,"cache_read_input_tokens":50,"output_tokens":1}}}"""), multiTurn);
+        AnthropicAdapter.Passthrough(new SseEvent("message_delta",
+            """{"type":"message_delta","usage":{"input_tokens":30,"cache_read_input_tokens":120,"cache_creation_input_tokens":10,"output_tokens":85}}"""), multiTurn);
+        multiTurn.ToTokenUsage(0).ShouldBe(new TokenUsage(160, 120, 85, CacheWriteInputTokens: 10));
+    }
+
+    [Fact]
     public async Task Sse_reader_handles_comments_crlf_multiline_and_final_event()
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(": heartbeat\r\nevent: delta\r\ndata: first\r\ndata: second\r\n\r\nid: 2\ndata: [DONE]"));

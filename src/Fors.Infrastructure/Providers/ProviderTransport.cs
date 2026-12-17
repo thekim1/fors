@@ -45,10 +45,19 @@ public static class ProviderAuth
         }
     }
 
-    public static void Apply(HttpRequestMessage request, ProviderAccount provider, string? credential)
+    public static void Apply(HttpRequestMessage request, ProviderAccount provider, string? credential,
+        IReadOnlyList<KeyValuePair<string, string>>? anthropicHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(provider);
+        if (provider.Type == ProviderType.Anthropic && anthropicHeaders is { Count: > 0 })
+        {
+            foreach (var (name, value) in anthropicHeaders)
+            {
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
+        }
+
         if (provider.AuthMode == ProviderAuthMode.Bearer && !string.IsNullOrEmpty(credential))
         {
             // The typed header: no "Bearer " string to build and parse again.
@@ -56,7 +65,13 @@ public static class ProviderAuth
             credential = null;
         }
 
-        Apply(provider, credential, request.Headers, static (headers, name, value) => headers.TryAddWithoutValidation(name, value));
+        Apply(provider, credential, request.Headers, static (headers, name, value) =>
+        {
+            if (!string.Equals(name, AnthropicVersionHeader, StringComparison.OrdinalIgnoreCase) || !headers.Contains(AnthropicVersionHeader))
+            {
+                headers.TryAddWithoutValidation(name, value);
+            }
+        });
     }
 
     public static void Apply(ClientWebSocketOptions options, ProviderAccount provider, string? credential)
@@ -99,15 +114,28 @@ public static class ProviderTransport
 
     /// <summary>
     /// <paramref name="path"/> appended to the base URL's path. A query string on the base URL (e.g. Azure's
-    /// <c>api-version</c>) is kept after it.
+    /// <c>api-version</c>) is kept after it, with <paramref name="extraQuery"/> (such as Anthropic's <c>beta=true</c>)
+    /// appended when given.
     /// </summary>
-    public static Uri BuildUri(string baseUrl, string path)
+    public static Uri BuildUri(string baseUrl, string path, string? extraQuery = null)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
         var query = baseUrl.IndexOf('?', StringComparison.Ordinal);
-        return query < 0
-            ? new Uri(baseUrl.TrimEnd('/') + "/" + path)
-            : new Uri(baseUrl[..query].TrimEnd('/') + "/" + path + baseUrl[query..]);
+        if (string.IsNullOrEmpty(extraQuery))
+        {
+            return query < 0
+                ? new Uri(baseUrl.TrimEnd('/') + "/" + path)
+                : new Uri(baseUrl[..query].TrimEnd('/') + "/" + path + baseUrl[query..]);
+        }
+
+        if (query < 0)
+        {
+            return new Uri(baseUrl.TrimEnd('/') + "/" + path + "?" + extraQuery);
+        }
+
+        var existing = baseUrl[query..];
+        var separator = existing.Length <= 1 || existing[^1] == '&' ? "" : "&";
+        return new Uri(baseUrl[..query].TrimEnd('/') + "/" + path + existing + separator + extraQuery);
     }
 
     /// <summary>
@@ -131,6 +159,61 @@ public static class ProviderTransport
             _ => (TimeSpan?)null,
         };
         return delay > TimeSpan.Zero ? delay : null;
+    }
+
+    /// <summary>
+    /// Safe response headers passed on to native Anthropic protocol callers (<c>/v1/messages</c>,
+    /// <c>/v1/messages/count_tokens</c>): <c>retry-after</c> (normalised to integer seconds), <c>x-should-retry</c> and
+    /// <c>anthropic-ratelimit-*</c>. Upstream organisation IDs, cookies and hop-by-hop headers are never copied.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? AnthropicResponseHeaders(HttpResponseMessage response, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        Dictionary<string, string>? headers = null;
+        if (RetryAfter(response, now) is { } delay)
+        {
+            (headers ??= new(StringComparer.OrdinalIgnoreCase))["retry-after"] =
+                Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (response.Headers.TryGetValues("x-should-retry", out var shouldRetry))
+        {
+            var raw = shouldRetry.FirstOrDefault()?.Trim();
+            if (string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                (headers ??= new(StringComparer.OrdinalIgnoreCase))["x-should-retry"] =
+                    string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase) ? "true" : "false";
+            }
+        }
+
+        foreach (var (name, values) in response.Headers)
+        {
+            if (!name.StartsWith("anthropic-ratelimit-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var text = string.Join(", ", values).Trim();
+            if (text.Length is > 0 and <= 256 && IsSafeHeaderValue(text))
+            {
+                (headers ??= new(StringComparer.OrdinalIgnoreCase))[name.ToLowerInvariant()] = text;
+            }
+        }
+
+        return headers;
+    }
+
+    private static bool IsSafeHeaderValue(string value)
+    {
+        foreach (var c in value)
+        {
+            if (char.IsControl(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The provider path of <paramref name="endpoint"/> (see <see cref="GatewayEndpoints"/>).</summary>

@@ -10,8 +10,8 @@ named here are from Anthropic’s documentation as of 2026-12-16.
 | Identity provider | The organisation’s IT | Signs developers in; its groups decide who may use Claude and with which settings and limits. The same one Fors’s admin console uses. |
 | Claude apps gateway | Gateway administrators, deployed separately from Fors | Signs developers in, pushes Claude Code and Desktop settings, enforces models and spend limits, calls the provider. |
 | Provider account (Foundry EU or Anthropic API) | The organisation | Runs the model and bills the organisation. |
-| Claude Code and Claude Desktop | The developer, configured by managed settings | Send every request to the apps gateway with a short-lived sign-on token. |
-| Fors | Gateway administrators | Unchanged: applications such as Källa keep using Fors keys, also for Claude models. |
+| Claude Code and Claude Desktop | The developer, configured by managed settings | Send every interactive request to the apps gateway with a short-lived sign-on token. |
+| Fors | Gateway administrators | Serves applications (Källa), multi-tenant agent platforms ([Integrations](integrations.md)), headless CI (`claude -p`), Claude Agent SDK services and standalone API-token agents, including for Claude models. |
 
 ## 1. One-time setup (administrators)
 
@@ -97,8 +97,19 @@ Fors takes no part in this request. An application’s request to Fors is unchan
 
 ## Outside this setup
 
+- **Unattended CI (`claude -p`), deployed Claude Agent SDK services and standalone API-token agents** cannot sign in to the
+  apps gateway (which requires the browser device flow and offers no service tokens). Leave `forceLoginMethod` and
+  `forceLoginGatewayUrl` **off** CI runners and agent containers, issue each pipeline or agent its own Fors virtual key
+  (`fors-sk-…`, or an Integration assigned key for multi-department agent platforms) and point it at Fors’s `/v1/messages`
+  or `/v1/chat/completions` ([Standalone agents, CI and the Claude Agent SDK](claude-apps-gateway.md#standalone-agents-ci-claude--p-and-the-claude-agent-sdk)).
+  *(By contrast, local `claude -p` or Agent SDK runs started on a developer’s own signed-in laptop automatically reuse
+  that laptop’s gateway sign-in and policies; setting `ANTHROPIC_API_KEY` on a laptop with `forceLoginMethod: "gateway"`
+  makes `claude` exit at startup.)*
 - **Claude Team or Enterprise seats**, if the organisation allows them, go directly to Anthropic and are governed in the
-  Claude admin console. A machine signed in through the apps gateway does not use a seat.
+  Claude admin console. A machine signed in through the apps gateway (or sending a gateway credential to Fors) neither uses
+  nor charges a saved `claude.ai` subscription ([subscriptions and gateways](https://code.claude.com/docs/en/gateways#subscriptions-and-gateways)),
+  and seat holders need a separate MDM profile because `allowedProviders: ["gateway"]` blocks `claude.ai` Desktop Cowork
+  sessions.
 - **Claude Code on the web and Claude Tag** are not part of a gateway deployment
   ([cloud sessions, Claude Tag and Remote Control](https://code.claude.com/docs/en/llm-gateway-connect#cloud-sessions-claude-tag-and-remote-control)).
 - **Direct calls from Claude Code:** background traffic, the fast-mode availability check and the WebFetch domain check go

@@ -44,8 +44,8 @@ public sealed class IntegrationFixture : IAsyncLifetime
     {
         await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
         await TestPostgres.MigrateAsync(_postgres.GetConnectionString());
-        _fake = new WebApplicationFactory<Fake::Program>().WithWebHostBuilder(b => b.UseEnvironment("Testing"));
-        _fake.UseKestrel();
+        _fake = new KestrelFakeFactory();
+        _fake.UseKestrel(0);
         using var fakeClient = _fake.CreateClient();
         _gateway = new WebApplicationFactory<Gateway::Program>().WithWebHostBuilder(Configure);
         using (var scope = GatewayServices.CreateScope())
@@ -156,5 +156,10 @@ public sealed class IntegrationFixture : IAsyncLifetime
         }
 
         throw new FileNotFoundException("deploy/redis/users.acl.example not found above the test output directory.");
+    }
+
+    private sealed class KestrelFakeFactory : WebApplicationFactory<Fake::Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Testing");
     }
 }

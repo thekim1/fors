@@ -535,7 +535,10 @@ and invalidate the gateway catalogue.
 
 ## Gateway (data plane) – for the developer portal snippets
 - Base URL: `{gatewayBaseUrl}/v1`. Auth: `Authorization: Bearer fors-sk-…` (also `x-api-key` / `api-key`).
-- `POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`, `POST /v1/responses`, `POST /v1/messages` (Anthropic format).
+- `POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`, `POST /v1/responses`, `POST /v1/messages` and
+  `POST /v1/messages/count_tokens` (Anthropic format; forwards `?beta=true`, `anthropic-*` protocol headers such as
+  `anthropic-beta` and `anthropic-version`, and safe `anthropic-ratelimit-*` / `x-should-retry` / `retry-after` response
+  headers).
 - `GET /v1/fors/context`: what the key is and may use, for integrations; see [integrations](integrations.md#discovery-data-plane).
 - `POST /v1/rerank` (optional, Cohere-compatible): `{ model, query, documents: (string | { text })[], top_n?, return_documents? }` →
   the provider's answer unchanged (`results[]` with `index` and `relevance_score`). Only models of kind `Rerank` on
@@ -648,8 +651,9 @@ gateway does not understand is refused, never ignored.
 - `x-fors-residency` on the answer says where the request went. A client that must be sure checks it: during a rolling
   update an older gateway instance ignores the request header (and a model's own residency).
 - Outgoing requests to providers carry `User-Agent: Fors-LlmGateway/<version>`.
-  A provider-side refusal is returned with the provider's status, but only its `message`, `type`, `code` and `param`, in
-  the client's error shape (OpenAI, or Anthropic on `/v1/messages`) with the gateway's `request_id`; the rest of the
+  A provider-side refusal is returned with the provider's status, but only its `message`, `type`, `code` and `param` (plus
+  sanitized `details` on `/v1/messages` and `/v1/messages/count_tokens`), in the client's error shape (OpenAI, or
+  Anthropic on `/v1/messages` and `/v1/messages/count_tokens`) with the gateway's `request_id`; the rest of the
   provider's body (inner errors, deployment or organisation names) is dropped, and a body that is not JSON becomes
   *The provider rejected the request.* (`provider_rejected`). One the gateway raises itself is
   `unsupported_content` (400): a Chat Completions request to a Claude model contains a part the Messages API cannot
