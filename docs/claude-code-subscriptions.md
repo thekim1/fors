@@ -91,6 +91,13 @@ whose body uses a beta field fails with `400`. Forwarding `anthropic-*` request 
 `count_tokens` passthrough to a direct Anthropic deployment is a small, independent fix, and the same rule the
 subscription route needs. Until then, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` works around it.
 
+The response side has gaps too. Fors forwards no `retry-after`, `x-should-retry` or `anthropic-ratelimit-unified-*`
+header from an Anthropic deployment, and an upstream `429` or `5xx` that outlasts retries and fallbacks reaches the
+client as Fors’s own `502` or `504` `all_providers_failed`, not the upstream’s status and body. A key without
+`AllowProviderTools` has Anthropic’s server tools, tool search among them, refused in Fors’s wording, which Claude
+Code’s recovery does not match. [In front of Fors instead](claude-apps-gateway.md#in-front-of-fors-instead) lists
+what the ordinary route would need.
+
 ## Proposed design
 
 ### A built-in route, off by default
@@ -127,6 +134,8 @@ construction:
 2. **Check** the model, request and token rate limits (`AcquireRateLimitAsync`), the attachment policy
    ([AttachmentScanner](../src/Fors.Domain/ContentGuard/AttachmentScanner.cs)) and provider tools
    ([ProviderFeaturePolicy](../src/Fors.Domain/Providers/ProviderFeaturePolicy.cs), which only inspects `/v1/messages`).
+   A refused server tool needs Anthropic’s error wording, or Claude Code cannot drop tool search and retry; or the
+   check is left to the key’s `AllowProviderTools` being on.
 3. **Forward** to `https://api.anthropic.com`, a constant in code (configurable only in tests).
 4. **Relay** the answer unchanged, counting tokens with the existing `AnthropicAdapter.Passthrough`.
 5. **Record** usage once through [RequestAccounting](../src/Fors.Gateway/Requests/RequestAccounting.cs) with `knownCostUsd: 0`.

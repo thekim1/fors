@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Docs: plan for Claude Code and Claude Desktop through the Claude apps gateway beside Fors** (proposal, nothing
+  deployed): [Claude apps gateway](docs/claude-apps-gateway.md), its [user flow](docs/claude-apps-gateway-user-flow.md),
+  and why a developer's Claude subscription is not routed through Fors ([Claude Code subscriptions](docs/claude-code-subscriptions.md)).
+  Fors's code does not change.
+
 ## 0.15.1 - 2026-12-14
 
 Patch release: **GDM prices from GDM's model status API**, with **Riksbanken's daily SEK/USD rate** as a per-provider

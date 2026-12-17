@@ -10,7 +10,8 @@ Claude subscription through Fors was considered and is not pursued: [Claude Code
 
 Based on Anthropic’s documentation read on 2026-12-16 ([overview](https://code.claude.com/docs/en/claude-apps-gateway),
 [configuration](https://code.claude.com/docs/en/claude-apps-gateway-config), [rollout](https://code.claude.com/docs/en/llm-gateway-rollout))
-and the source of Fors at `e038e13`. Nothing here has been tested.
+and the source of Fors at `e038e13`; the review findings were checked against them again on 2026-12-17. Nothing here
+has been tested.
 
 ## Which traffic goes where
 
@@ -114,15 +115,18 @@ upstreams:
   - provider: foundry
     name: foundry-eu
     resource: org-ai-swedencentral                 # the resource Fors's Claude deployments use
-    auth: { api_key: ${FOUNDRY_KEY_CLAUDE_APPS} }  # a key of its own, not Fors's
+    auth: { api_key: ${FOUNDRY_KEY_CLAUDE_APPS} }  # a key of its own, not Fors's; or { use_azure_ad: true } (Entra ID)
 admin:
   admin_groups: [ai-gateway-admins]
 pricing:
   overrides: []                                    # Fors's catalogue prices, so spend agrees
 managed:
-  policies:
+  policies:                                        # the first match wins, merged onto the match: {} base layer
     - match: { groups: [ai-developers] }
       code: {}                                     # models, permissions, environment
+      desktop: {}                                  # opts the group's Claude Desktop in
+    - match: {}                                    # catch-all base layer, listed last
+      code: {}
 telemetry:
   forward_to:
     - url: https://otel.example.org                # the collector Fors exports to
@@ -133,8 +137,17 @@ Developer machines get, through managed settings: `forceLoginMethod: "gateway"`,
 refuse any other destination ([client-side managed settings](https://code.claude.com/docs/en/claude-apps-gateway-config#client-side-managed-settings),
 [`allowedProviders`](https://code.claude.com/docs/en/settings-reference#allowedproviders)). Keep `allowedProviders` off the gateway host: `claude gateway` refuses to run on a machine
 that sets it. Claude Desktop gets `bootstrapUrl` (`<public_url>/user/bootstrap`) in its managed configuration, and the
-policy opts its users in with a `desktop` key ([connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway),
-[Claude Desktop overlay](https://code.claude.com/docs/en/claude-apps-gateway-config#claude-desktop-overlay)).
+policy opts its users in with a `desktop` key, `desktop: {}` at least: without one, `/user/bootstrap` answers `404`
+([connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway),
+[Claude Desktop overlay](https://code.claude.com/docs/en/claude-apps-gateway-config#claude-desktop-overlay)). To keep developers from signing in to claude.ai
+instead, the MDM profile also sets `deploymentMode: "3p"` and `disableDeploymentModeChooser: true`, as Anthropic’s
+*Restricted* and *Locked down* profiles do; only a value in the MDM profile keeps that profile in charge, not one the
+bootstrap server sends ([Claude Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration)).
+Check in the pilot that these keys block the claude.ai sign-in with a gateway connection.
+
+The Foundry upstream calls deployments by the names the administrator chose, not by Claude model IDs: list the models
+with `id`, `label` and `upstream_model` (the deployment name), and set `auto_include_builtin_models: false` to offer
+only those ([`upstreams`](https://code.claude.com/docs/en/claude-apps-gateway-config#upstreams)).
 
 ## What is shared with Fors
 
@@ -307,8 +320,10 @@ Review it with the owner of policy changes before the pilot, and adjust it after
   credentials, keys) and commands ([permissions](https://code.claude.com/docs/en/permissions)).
 - **MCP servers:** an allowlist, or a managed set only ([managed MCP](https://code.claude.com/docs/en/managed-mcp)).
 - **Hooks and plugins:** which may run, and whether developers may add their own.
-- **Traffic and data:** telemetry, nonessential traffic, and the WebFetch domain check, which calls `api.anthropic.com`
-  directly ([data usage](https://code.claude.com/docs/en/data-usage)).
+- **Traffic and data:** telemetry and the calls that go to `api.anthropic.com` directly. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`
+  turns off background traffic, the fast-mode check and auto-updates (which suits pinned versions); the WebFetch domain
+  check needs `skipWebFetchPreflight: true` as well ([traffic outside the gateway path](https://code.claude.com/docs/en/llm-gateway-connect#turn-off-traffic-outside-the-gateway-path),
+  [data usage](https://code.claude.com/docs/en/data-usage)).
 - **Locks:** so developers’ own settings cannot override the baseline ([restrict parent settings](https://code.claude.com/docs/en/claude-apps-gateway#restrict-parent-settings)).
 
 ### Change control
@@ -380,11 +395,21 @@ with a Fors key as `api_key`. This needs, in Fors:
 
 1. Forwarding `anthropic-*` request headers on the native `/v1/messages` passthrough; without it, Claude Code requests
    that use beta fields fail with `400` ([beta header and body field pairs](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs)).
-2. Keeping `error.details` in Anthropic-format error bodies, which Claude Code’s recovery reads ([automatic retry and error
-   forwarding](https://code.claude.com/docs/en/llm-gateway-protocol#automatic-retry-and-error-forwarding)).
-3. Aliases for the Claude model IDs Claude Code sends.
-4. Keys without body-rewriting policy (no PII redaction, request-policy system prompt or overrides).
-5. Attribution per team: register the apps gateway as an [integration](integrations.md) with one credential key, and
+2. Upstream errors passed through unmodified, which Claude Code’s recovery reads ([automatic retry and error
+   forwarding](https://code.claude.com/docs/en/llm-gateway-protocol#automatic-retry-and-error-forwarding)). Today
+   [ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) drops `error.details` from a client error, and an
+   upstream `429` or `5xx` counts as transient ([ProviderResult](../src/Fors.Infrastructure/Providers/ProviderResult.cs)):
+   once retries and fallbacks are used up, the client gets Fors’s own `502` or `504` `all_providers_failed` instead of
+   the upstream’s status and body.
+3. Upstream response headers forwarded: `retry-after` in integer seconds, `x-should-retry` unchanged and
+   `anthropic-ratelimit-unified-*` on every response ([response headers](https://code.claude.com/docs/en/llm-gateway-protocol)).
+   Fors forwards none of them from an Anthropic deployment today, so Claude Code cannot tell a throttle from a hard limit.
+4. Provider tools allowed on the key (`AllowProviderTools`). Without it [ProviderFeaturePolicy](../src/Fors.Domain/Providers/ProviderFeaturePolicy.cs)
+   refuses Anthropic’s server tools (web search, web fetch, code execution, tool search) with Fors’s own error, whose
+   wording Claude Code’s recovery does not recognise.
+5. Aliases for the Claude model IDs Claude Code sends.
+6. Keys without body-rewriting policy (no PII redaction, request-policy system prompt or overrides).
+7. Attribution per team: register the apps gateway as an [integration](integrations.md) with one credential key, and
    give each group [its own upstream](https://code.claude.com/docs/en/claude-apps-gateway-config#send-each-team-to-its-own-upstream) with the static header `x-fors-on-behalf-of: <the team’s assigned key>`, so Fors’s
    team budgets apply. Make sure each developer is in exactly one of those groups, since the apps gateway [fails over
    between upstreams](https://code.claude.com/docs/en/claude-apps-gateway-config#multiple-upstreams) on `401`, `403`, `404`, `429` and `5xx`. Per-developer attribution in Fors would need a change to
@@ -395,8 +420,13 @@ The cost is that compatibility work and a dependency on every Claude Code releas
 ## Open questions
 
 - Whether the commercial terms for the chosen upstream cover this use ([terms and licence](#4-terms-and-licence)).
-- How the apps gateway presents a refused request (spend limit, model) in Claude Desktop.
-- Whether the apps gateway can export usage per user other than through telemetry, for a later import into Fors.
+- How Claude Desktop shows a refused request. A reached spend limit is a `429` `billing_error` with
+  `x-should-retry: false`, `retry-after` until the period ends and the administrators’ message; Claude Code 2.1.284 or
+  later shows the amounts ([spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits)).
+- Which export suits a later import into Fors. The admin API reports spend per user and group
+  (`GET /v1/organizations/spend_limits/effective`) and a cost report grouped by user or group
+  (`GET /v1/organizations/analytics/cost`, 2.1.317 or later), both aggregated; per request, only telemetry has it
+  ([spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits)).
 - Whether an older gateway binary runs against a database a newer one has migrated, for rollback.
 
 ## Not yet verified
@@ -419,6 +449,8 @@ Anthropic’s documentation, read on 2026-12-16:
 - [Claude apps gateway configuration](https://code.claude.com/docs/en/claude-apps-gateway-config): `listen`, `oidc`, `session`, `store`, `upstreams`, `admin`, `pricing`,
   `managed`, `telemetry` and client-side managed settings.
 - [Spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits): the admin API and how enforcement works.
+- [Claude Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration) (read on 2026-12-17):
+  `deploymentMode`, `disableDeploymentModeChooser` and `bootstrapUrl`.
 - [Claude Code settings](https://code.claude.com/docs/en/settings-reference), [permissions](https://code.claude.com/docs/en/permissions), [managed MCP](https://code.claude.com/docs/en/managed-mcp) and
   [data usage](https://code.claude.com/docs/en/data-usage): the security baseline.
 - [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout): distributing configuration and planning Claude Code version upgrades.

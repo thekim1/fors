@@ -22,8 +22,8 @@ named here are from Anthropic’s documentation as of 2026-12-16.
    deployments use. It is separate from Fors’s key, so the two show separately in the provider’s costs.
 3. **Infrastructure:** a host or container environment of its own, its own PostgreSQL instance, and a network zone with
    an internal load balancer and a host name that resolves to private addresses for developer machines.
-4. **Deploy** the apps gateway from the standalone example in `deploy/claude-apps-gateway/` with a `gateway.yaml` from
-   the template: identity provider, upstream, models per group, prices aligned with Fors’s catalogue, telemetry to the
+4. **Deploy** the apps gateway from the standalone example in `deploy/claude-apps-gateway/` (planned, step 5 of the
+   [plan](claude-apps-gateway.md#plan)) with a `gateway.yaml` from the template: identity provider, upstream, models per group, prices aligned with Fors’s catalogue, telemetry to the
    shared collector.
 5. **Spend limits:** in Claude Desktop, as a member of the gateway-admin group, set limits per group and, if wanted, per
    user ([`admin`](https://code.claude.com/docs/en/claude-apps-gateway-config#admin)).
@@ -31,8 +31,12 @@ named here are from Anthropic’s documentation as of 2026-12-16.
    [client-side managed settings](https://code.claude.com/docs/en/claude-apps-gateway-config#client-side-managed-settings)):
    - Claude Code: `forceLoginMethod: "gateway"`, `forceLoginGatewayUrl: https://claude-gateway.example.org`,
      `parentSettingsBehavior: "merge"`, `allowedProviders: ["gateway"]`, kept off the gateway host, where `claude gateway` refuses to run with it
-   - Claude Desktop: `bootstrapUrl: https://claude-gateway.example.org/user/bootstrap`
-     ([connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway))
+   - Claude Desktop: `bootstrapUrl: https://claude-gateway.example.org/user/bootstrap`, with `desktop: {}` in the group's
+     policy ([connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway)),
+     and `deploymentMode: "3p"` with `disableDeploymentModeChooser: true` so it offers no claude.ai sign-in
+     ([Claude Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration))
+   - Traffic outside the gateway: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `skipWebFetchPreflight: true`
+     ([traffic outside the gateway path](https://code.claude.com/docs/en/llm-gateway-connect#turn-off-traffic-outside-the-gateway-path))
    - Pinned client versions, so clients do not run ahead of the gateway
      ([plan Claude Code version upgrades](https://code.claude.com/docs/en/llm-gateway-rollout#plan-claude-code-version-upgrades)).
 
@@ -59,7 +63,7 @@ sequenceDiagram
     CC->>AG: POST /v1/messages<br/>Authorization: Bearer (gateway sign-in token)
     AG->>AG: Token valid? Group allowed?<br/>Model in the group's policy? Spend limit left?
     alt Refused
-        AG-->>CC: Error (400 for a model outside the policy)
+        AG-->>CC: Error (400 for a model outside the policy,<br/>429 billing_error for a spend limit)
     else Accepted
         AG->>P: Request with the organisation's provider key
         P-->>AG: Streamed answer
@@ -76,7 +80,7 @@ Fors takes no part in this request. An application’s request to Fors is unchan
 |---|---|
 | Normal use | Answers stream as usual. |
 | Model outside the group’s policy | The model picker does not offer it; a request for it is refused with `400` ([what’s enforced on developers](https://code.claude.com/docs/en/claude-apps-gateway#whats-enforced-on-developers)). |
-| Spend limit reached (user or group) | Requests are refused with the administrators’ message until the period resets or the limit is raised. How Claude Desktop shows it is to be tested. |
+| Spend limit reached (user or group) | Requests are refused (`429` `billing_error`, not retried) with the administrators’ message until the period resets or the limit is raised ([spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits)). How Claude Desktop shows it is to be tested. |
 | Work account disabled or removed from the group | Access ends at the next renewal of the sign-in (within `session.ttl_hours`, one hour by default; [`session`](https://code.claude.com/docs/en/claude-apps-gateway-config#session)). |
 | Provider overloaded or failing | The apps gateway tries another upstream if one is configured for the group ([multiple upstreams](https://code.claude.com/docs/en/claude-apps-gateway-config#multiple-upstreams)); otherwise the error reaches Claude Code, which retries. |
 | Apps gateway unavailable | Requests fail. Claude Code cannot fall back to another destination, because of [`allowedProviders`](https://code.claude.com/docs/en/settings-reference#allowedproviders). |
@@ -100,7 +104,8 @@ Fors takes no part in this request. An application’s request to Fors is unchan
 - **Claude Code on the web and Claude Tag** are not part of a gateway deployment
   ([cloud sessions, Claude Tag and Remote Control](https://code.claude.com/docs/en/llm-gateway-connect#cloud-sessions-claude-tag-and-remote-control)).
 - **Direct calls from Claude Code:** the fast-mode availability check and the WebFetch domain check go to
-  `api.anthropic.com` directly ([traffic outside the gateway path](https://code.claude.com/docs/en/llm-gateway-connect#turn-off-traffic-outside-the-gateway-path)).
+  `api.anthropic.com` directly unless managed settings turn them off (step 6 above;
+  [traffic outside the gateway path](https://code.claude.com/docs/en/llm-gateway-connect#turn-off-traffic-outside-the-gateway-path)).
 
 ## Sources
 
