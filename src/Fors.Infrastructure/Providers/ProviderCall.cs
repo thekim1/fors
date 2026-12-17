@@ -22,7 +22,9 @@ public sealed record ProviderCall(
     AudioUpload? Audio = null,
     ImageUploads? Images = null,
     PromptCacheMode PromptCaching = PromptCacheMode.Off,
-    DocumentUploads? Documents = null);
+    DocumentUploads? Documents = null,
+    IReadOnlyList<KeyValuePair<string, string>>? AnthropicHeaders = null,
+    bool AnthropicBetaQuery = false);
 
 /// <summary>
 /// Prompt-cache markers the gateway adds when it translates an OpenAI-format request for Anthropic (a client using

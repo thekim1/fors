@@ -21,15 +21,29 @@ public sealed class ProviderErrorsTests
             """)).ShouldBeTrue(body);
     }
 
-    [Fact]
-    public void Anthropic_clients_get_the_anthropic_shape()
+    [Theory]
+    [InlineData(GatewayEndpoint.AnthropicMessages)]
+    [InlineData(GatewayEndpoint.AnthropicCountTokens)]
+    public void Anthropic_clients_get_the_anthropic_shape_and_sanitized_details(GatewayEndpoint endpoint)
     {
-        const string provider = """{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"},"request_id":"req_upstream"}""";
+        const string provider = """
+            {"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large",
+              "details":{"beta_rejected":"future-beta-2027-01","line":"a\nb","deployment":"internal-deployment-7","region":"swedencentral"},
+              "innererror":{"resource":"internal-resource"}},"request_id":"req_upstream","organization":"org-internal-42"}
+            """;
 
-        var body = JsonNode.Parse(ProviderErrors.ClientBody(GatewayEndpoint.AnthropicMessages, provider, "req-1"))!;
+        var raw = ProviderErrors.ClientBody(endpoint, provider, "req-1");
+        var body = JsonNode.Parse(raw)!;
 
         body["type"]!.GetValue<string>().ShouldBe("error");
         body["error"]!["message"]!.GetValue<string>().ShouldBe("max_tokens: too large");
+        body["error"]!["details"]!["beta_rejected"]!.GetValue<string>().ShouldBe("future-beta-2027-01");
+        body["error"]!["details"]!["line"]!.GetValue<string>().ShouldBe("a b");
+        body["error"]!["details"]!["deployment"].ShouldBeNull();
+        body["error"]!["details"]!["region"].ShouldBeNull();
+        raw.ShouldNotContain("internal-deployment-7");
+        raw.ShouldNotContain("internal-resource");
+        raw.ShouldNotContain("org-internal-42");
         body["request_id"]!.GetValue<string>().ShouldBe("req-1");
     }
 

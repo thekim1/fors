@@ -292,6 +292,11 @@ public static class GatewayErrors
         var requestId = RequestIdMiddleware.Get(http);
         http.Response.StatusCode = status;
         http.Response.ContentType = "application/json; charset=utf-8";
+        if (GatewayEndpoints.Info(endpoint).IsAnthropic && !http.Response.Headers.ContainsKey("x-should-retry"))
+        {
+            http.Response.Headers["x-should-retry"] = status is 429 or >= 500 ? "true" : "false";
+        }
+
         await http.Response.WriteAsync(Create(endpoint, status, code, message, requestId, docsUrl).ToJsonString(), http.RequestAborted);
     }
 

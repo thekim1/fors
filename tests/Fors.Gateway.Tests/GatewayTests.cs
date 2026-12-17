@@ -738,6 +738,96 @@ public sealed class GatewayTests(GatewayFixture fixture)
         both.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Anthropic_protocol_forwards_betas_query_and_rate_limit_headers_for_standalone_agents()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var marker = "agent-" + Guid.NewGuid().ToString("N");
+
+        // Stub a streaming /v1/messages?beta=true call and a 400 validation error with details & headers.
+        fixture.Upstream.Given(WireMock.RequestBuilders.Request.Create()
+                .WithPath("/v1/messages")
+                .WithParam("beta", "true")
+                .UsingPost()
+                .WithBody(new WireMock.Matchers.WildcardMatcher($"*{marker}-stream*")))
+            .AtPriority(1)
+            .RespondWith(WireMock.ResponseBuilders.Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "text/event-stream")
+                .WithHeader("anthropic-ratelimit-requests-remaining", "99")
+                .WithHeader("anthropic-organization-id", "org-upstream-hidden")
+                .WithBody("event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_a\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"anthropic-ok\",\"usage\":{\"input_tokens\":20,\"cache_read_input_tokens\":10,\"output_tokens\":1}}}\n\n" +
+                    "event: ping\ndata: {\"type\":\"ping\"}\n\n" +
+                    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done\"}}\n\n" +
+                    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":25,\"cache_read_input_tokens\":15,\"output_tokens\":7}}\n\n" +
+                    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"));
+
+        fixture.Upstream.Given(WireMock.RequestBuilders.Request.Create()
+                .WithPath("/v1/messages")
+                .UsingPost()
+                .WithBody(new WireMock.Matchers.WildcardMatcher($"*{marker}-badbeta*")))
+            .AtPriority(1)
+            .RespondWith(WireMock.ResponseBuilders.Response.Create()
+                .WithStatusCode(400)
+                .WithHeader("Content-Type", "application/json")
+                .WithHeader("x-should-retry", "false")
+                .WithHeader("anthropic-ratelimit-requests-remaining", "98")
+                .WithBody("""{"type":"error","error":{"type":"invalid_request_error","message":"Unexpected value for anthropic-beta","details":{"rejected_beta":"unknown-2027-01","deployment":"hidden-dep"}},"organization":"org-hidden"}"""));
+
+        var key = await fixture.CreateKeyAsync();
+        var headers = new Dictionary<string, string>
+        {
+            ["anthropic-beta"] = "interleaved-thinking-2025-05-14, context-1m-2025-08-07",
+            ["anthropic-version"] = "2023-06-01",
+            ["anthropic-dangerous-direct-browser-access"] = "true",
+        };
+
+        using var streamed = await fixture.SendRawAsync(key, "/v1/messages?beta=true",
+            $$"""{"model":"anthropic/ok","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"{{marker}}-stream"}]}""",
+            headers: headers);
+        streamed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        streamed.Headers.GetValues("anthropic-ratelimit-requests-remaining").ShouldBe(["99"]);
+        streamed.Headers.Contains("anthropic-organization-id").ShouldBeFalse();
+        var sseText = await streamed.Content.ReadAsStringAsync(ct);
+        sseText.ShouldContain("event: ping");
+
+        var sent = (await fixture.UpstreamRequestsAsync(e => e.RequestMessage!.Body?.Contains($"{marker}-stream", StringComparison.Ordinal) == true)).ShouldHaveSingleItem();
+        sent.RequestMessage!.Headers!["anthropic-beta"].ToString().ShouldContain("interleaved-thinking-2025-05-14");
+        sent.RequestMessage.Headers.ContainsKey("anthropic-dangerous-direct-browser-access").ShouldBeFalse();
+        sent.RequestMessage.Headers["x-api-key"].ToString().ShouldBe(fixture.ProviderSecret);
+
+        var streamUsage = await fixture.UsageAsync(streamed);
+        streamUsage.InputTokens.ShouldBe(40); // 25 uncached + 15 cache_read from cumulative message_delta
+        streamUsage.CachedInputTokens.ShouldBe(15);
+        streamUsage.OutputTokens.ShouldBe(7);
+
+        // Upstream 400 passes x-should-retry, rate-limit headers and sanitized error.details without deployment/org leakage.
+        using var badBeta = await fixture.SendRawAsync(key, "/v1/messages?beta=true",
+            $$"""{"model":"anthropic/ok","max_tokens":32,"messages":[{"role":"user","content":"{{marker}}-badbeta"}]}""",
+            headers: headers);
+        badBeta.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        badBeta.Headers.GetValues("x-should-retry").ShouldBe(["false"]);
+        badBeta.Headers.GetValues("anthropic-ratelimit-requests-remaining").ShouldBe(["98"]);
+        var errJson = await badBeta.Content.ReadAsStringAsync(ct);
+        errJson.ShouldNotContain("hidden-dep");
+        errJson.ShouldNotContain("org-hidden");
+        JsonNode.Parse(errJson)!["error"]!["details"]!["rejected_beta"]!.GetValue<string>().ShouldBe("unknown-2027-01");
+
+        // Fors's own non-retryable refusal (403 model_not_allowed) sets x-should-retry: false on Anthropic endpoints.
+        var restricted = await fixture.CreateKeyAsync(k => k.AllowedModels = ["eu/ok"]);
+        using var forbidden = await fixture.SendAsync(restricted, "anthropic/ok", "/v1/messages");
+        forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        forbidden.Headers.GetValues("x-should-retry").ShouldBe(["false"]);
+
+        // x-claude-code-session-id provides automatic prompt-cache affinity when x-fors-session is absent.
+        var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        var dummyKey = new Fors.Domain.Entities.VirtualKey { Id = Guid.NewGuid(), Name = "k", Prefix = "p", KeyHash = "h" };
+        httpContext.Request.Headers["x-claude-code-session-id"] = "cc-sess-42";
+        Fors.Gateway.Requests.RequestStages.SessionAffinity(httpContext, new JsonObject(), dummyKey).ShouldBe($"{dummyKey.Id:N}:cc-sess-42");
+        httpContext.Request.Headers["x-fors-session"] = "explicit-sess";
+        Fors.Gateway.Requests.RequestStages.SessionAffinity(httpContext, new JsonObject(), dummyKey).ShouldBe($"{dummyKey.Id:N}:explicit-sess");
+    }
+
     private static async Task AssertErrorAsync(HttpResponseMessage response, int status, string code)
     {
         ((int)response.StatusCode).ShouldBe(status);

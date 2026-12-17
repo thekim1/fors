@@ -338,6 +338,9 @@ public sealed class GatewayRequestHandler(
     {
         var candidates = route.Candidates;
         var now = time.GetUtcNow();
+        var isAnthropic = GatewayEndpoints.Info(state.Endpoint).IsAnthropic;
+        var anthropicHeaders = isAnthropic ? ReadAnthropicHeaders(http.Request) : null;
+        var anthropicBetaQuery = isAnthropic && IsAnthropicBetaQuery(http.Request);
         var clientWantsStreamUsage = (body["stream_options"] as JsonObject)?["include_usage"] is JsonValue iu && iu.TryGetValue<bool>(out var wants) && wants;
         ProviderFailure? lastFailure = null;
         var retry = options.CurrentValue.Retry;
@@ -375,7 +378,7 @@ public sealed class GatewayRequestHandler(
             {
                 result = await _adapters.Resolve(provider.Type)
                     .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, audio, images,
-                        options.CurrentValue.PromptCaching, documents), ct);
+                        options.CurrentValue.PromptCaching, documents, anthropicHeaders, anthropicBetaQuery), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -406,7 +409,20 @@ public sealed class GatewayRequestHandler(
                 case ProviderFailure failure:
                     // Client error (e.g. invalid parameter): retrying elsewhere would fail the same way.
                     RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
-                    // Only the provider's message, type, code and param are passed on (ProviderErrors).
+                    if (failure.ResponseHeaders is not null)
+                    {
+                        foreach (var (name, value) in failure.ResponseHeaders)
+                        {
+                            http.Response.Headers[name] = value;
+                        }
+                    }
+
+                    if (isAnthropic && !http.Response.Headers.ContainsKey("x-should-retry"))
+                    {
+                        http.Response.Headers["x-should-retry"] = "false";
+                    }
+
+                    // Only the provider's message, type, code and param (plus sanitized details on Anthropic endpoints) are passed on.
                     http.Response.StatusCode = failure.StatusCode;
                     http.Response.ContentType = "application/json; charset=utf-8";
                     await http.Response.WriteAsync(ProviderErrors.ClientBody(state.Endpoint, failure.Body, state.RequestId), ct);
@@ -482,6 +498,13 @@ public sealed class GatewayRequestHandler(
         http.Response.ContentType = "text/event-stream; charset=utf-8";
         http.Response.Headers.CacheControl = "no-cache, no-store";
         http.Response.Headers["X-Accel-Buffering"] = "no";
+        if (result.ResponseHeaders is not null)
+        {
+            foreach (var (name, value) in result.ResponseHeaders)
+            {
+                http.Response.Headers[name] = value;
+            }
+        }
 
         var status = 200;
         var outcome = RequestOutcome.Success;
@@ -657,6 +680,67 @@ public sealed class GatewayRequestHandler(
         }
 
         return maxBytes;
+    }
+
+    /// <summary>
+    /// Client <c>anthropic-*</c> protocol headers (such as <c>anthropic-beta</c> and <c>anthropic-version</c>) forwarded
+    /// on native Anthropic endpoints. Browser-only <c>anthropic-dangerous-*</c> headers and control characters are skipped.
+    /// </summary>
+    private static List<KeyValuePair<string, string>>? ReadAnthropicHeaders(HttpRequest request)
+    {
+        List<KeyValuePair<string, string>>? headers = null;
+        foreach (var (name, values) in request.Headers)
+        {
+            if (!name.StartsWith("anthropic-", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("anthropic-dangerous-", StringComparison.OrdinalIgnoreCase)
+                || name.Length > 128
+                || !IsHeaderToken(name))
+            {
+                continue;
+            }
+
+            var text = values.ToString().Trim();
+            if (text.Length is 0 or > 2048 || ContainsControlChar(text))
+            {
+                continue;
+            }
+
+            (headers ??= []).Add(new KeyValuePair<string, string>(name, text));
+        }
+
+        return headers;
+    }
+
+    private static bool IsAnthropicBetaQuery(HttpRequest request) =>
+        request.QueryString.HasValue
+        && request.Query.TryGetValue("beta", out var beta)
+        && beta.Count == 1
+        && string.Equals(beta[0], "true", StringComparison.Ordinal);
+
+    private static bool IsHeaderToken(string name)
+    {
+        foreach (var c in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ContainsControlChar(string value)
+    {
+        foreach (var c in value)
+        {
+            if (char.IsControl(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Reads the body into one pooled buffer and parses it. A non-zero status (413, 400) means it is refused.</summary>

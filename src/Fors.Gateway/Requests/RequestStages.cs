@@ -339,8 +339,9 @@ public sealed partial class RequestStages(
     /// <summary>Turns the routing decision into models and orders their eligible targets into an attempt list.</summary>
     /// <summary>
     /// What keeps a conversation on one server (so its prompt cache is reused): the <c>x-fors-session</c> header, else
-    /// OpenAI's <c>prompt_cache_key</c> body parameter. Null when the client sends neither. Scoped to the key, so two
-    /// applications using the same session name do not share a target by accident (they would not share a cache either).
+    /// OpenAI's <c>prompt_cache_key</c> body parameter, else Claude Code's <c>x-claude-code-session-id</c> header. Null when
+    /// the client sends none of them. Scoped to the key, so two applications using the same session name do not share a
+    /// target by accident (they would not share a cache either).
     /// </summary>
     internal static string? SessionAffinity(HttpContext http, JsonObject body, VirtualKey key)
     {
@@ -348,6 +349,11 @@ public sealed partial class RequestStages(
         if (string.IsNullOrEmpty(session) && body["prompt_cache_key"] is JsonValue v && v.TryGetValue<string>(out var cacheKey))
         {
             session = cacheKey;
+        }
+
+        if (string.IsNullOrEmpty(session))
+        {
+            session = http.Request.Headers["x-claude-code-session-id"].ToString();
         }
 
         return string.IsNullOrEmpty(session) || session.Length > 200 ? null : $"{key.Id:N}:{session}";
@@ -514,6 +520,11 @@ public sealed partial class RequestStages(
     {
         state.Fallbacks = Math.Max(0, candidates - 1);
         GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Fallbacks, state.Fallbacks.ToString(CultureInfo.InvariantCulture));
+        if (lastFailure?.RetryAfter is { } retryAfter && !http.Response.Headers.ContainsKey("Retry-After"))
+        {
+            http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+
         var error = GatewayError.AllProvidersFailed(lastFailure?.StatusCode == 504, candidates, modelName, lastFailure?.Reason);
         await GatewayErrors.WriteAsync(http, state.Endpoint, error, options.CurrentValue.ErrorDocsUrl);
         await accounting.AccountAsync(state, state.Deployment, default, error.StatusCode, RequestOutcome.ProviderError, error.Code, null);

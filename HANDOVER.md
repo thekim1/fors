@@ -22,6 +22,19 @@ Everything in the original scope and the routing rules feature is implemented, t
 The project is not a production approval, legal attestation or WCAG certification (see the release gates in
 [docs/security-and-compliance.md](docs/security-and-compliance.md)).
 
+## Claude apps gateway plan & Anthropic agent protocol (#165)
+
+- **Interactive developers (Claude Code CLI/IDE, Claude Desktop):** planned as a separate self-hosted deployment of
+  Anthropic's `claude gateway` beside Fors (sharing OIDC IdP, department group names, Foundry EU / Anthropic accounts
+  and OTel collector, isolated host/DB/ingress; subscription OAuth forwarding through Fors not pursued). See
+  [docs/claude-apps-gateway.md](docs/claude-apps-gateway.md), [docs/claude-apps-gateway-user-flow.md](docs/claude-apps-gateway-user-flow.md)
+  and [docs/claude-code-subscriptions.md](docs/claude-code-subscriptions.md).
+- **Standalone API-token agents, headless CI (`claude -p`) and Claude Agent SDK:** go through Fors (`/v1/messages`,
+  `/v1/messages/count_tokens`, `/v1/chat/completions`, `/v1/responses`, or Integrations for multi-tenant platforms),
+  since `claude gateway` has no service tokens. Native `/v1/messages` and `count_tokens` forward `?beta=true`, safe
+  `anthropic-*` request headers (`anthropic-beta`, client `anthropic-version`), `retry-after`, `x-should-retry`,
+  `anthropic-ratelimit-*` and sanitized `error.details`, and read cumulative `message_delta` server-tool token updates.
+
 ## GDM AI provider (thekim1/fors#157)
 
 Merged. Provider type `Gdm` with chat, embeddings, images (per megapixel), rerank, speech to text, text to speech,

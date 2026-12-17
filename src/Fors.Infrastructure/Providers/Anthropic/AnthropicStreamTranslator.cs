@@ -282,10 +282,12 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 break;
 
             case "message_delta":
-                if (data["usage"]?["output_tokens"] is { } outTokens)
+                if (UsageParser.ApplyAnthropicDelta(usage, data["usage"]))
                 {
-                    _outputTokens = UsageParser.Long(outTokens);
-                    Update();
+                    _inputTokens = usage.InputTokens;
+                    _cachedTokens = usage.CachedInputTokens;
+                    _cacheWriteTokens = usage.CacheWriteInputTokens;
+                    _outputTokens = usage.OutputTokens;
                 }
 
                 var stop = AnthropicTranslator.MapStopReason(data["delta"]?["stop_reason"]?.GetValue<string>());

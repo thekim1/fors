@@ -41,7 +41,8 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
 
         // The timeout covers the headers and a complete answer; a stream lives as long as the client is connected.
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(GatewayEndpoint.AnthropicMessages)), body, call, timeout, cancellationToken);
+        var extraQuery = !translate && call.AnthropicBetaQuery ? "beta=true" : null;
+        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(GatewayEndpoint.AnthropicMessages), extraQuery), body, call, timeout, cancellationToken);
         if (failure is not null)
         {
             return translate && failure.Body is not null
@@ -49,15 +50,25 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
                 : failure;
         }
 
-        var created = time.GetUtcNow().ToUnixTimeSeconds();
+        var now = time.GetUtcNow();
+        var created = now.ToUnixTimeSeconds();
+        var passthroughHeaders = translate ? null : ProviderTransport.AnthropicResponseHeaders(response!, now);
         if (!call.Stream)
         {
             using (response)
             {
-                var result = await ReadJsonResultAsync(response!, timeout.Token, cancellationToken);
-                if (!translate || result is not ProviderJsonResult raw)
+                if (!translate)
                 {
-                    return result; // /v1/messages: passed through as received
+                    return await ReadCompleteAsync(response!, passthroughHeaders,
+                        static (res, buffer, length, headers) =>
+                            new ProviderJsonResult((int)res.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadUsage(buffer.AsSpan(0, length)), buffer, responseHeaders: headers),
+                        timeout.Token, cancellationToken);
+                }
+
+                var result = await ReadJsonResultAsync(response!, timeout.Token, cancellationToken);
+                if (result is not ProviderJsonResult raw)
+                {
+                    return result;
                 }
 
                 using (raw)
@@ -84,7 +95,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
             events = StreamEvents(response!, evt => Passthrough(evt, acc), cancellationToken);
         }
 
-        return new ProviderStreamResult(events, acc, response);
+        return new ProviderStreamResult(events, acc, response, passthroughHeaders);
     }
 
     /// <summary>
@@ -94,7 +105,8 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
     private async Task<ProviderResult> CountTokensAsync(ProviderCall call, CancellationToken cancellationToken)
     {
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint)), call.Body, call, timeout, cancellationToken);
+        var extraQuery = call.AnthropicBetaQuery ? "beta=true" : null;
+        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint), extraQuery), call.Body, call, timeout, cancellationToken);
         if (failure is not null)
         {
             return failure;
@@ -102,11 +114,12 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, 0,
-                static (response, buffer, length, _) =>
+            var headers = ProviderTransport.AnthropicResponseHeaders(response!, time.GetUtcNow());
+            return await ReadCompleteAsync(response!, headers,
+                static (response, buffer, length, passthroughHeaders) =>
                 {
                     using var document = JsonDocument.Parse(buffer.AsMemory(0, length)); // validates; throws for invalid JSON
-                    return new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), default, buffer);
+                    return new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), default, buffer, responseHeaders: passthroughHeaders);
                 },
                 timeout.Token, cancellationToken);
         }
@@ -133,10 +146,9 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
                 {
                     UsageParser.Apply(acc, u);
                 }
-                else if (type == "message_delta" && data["usage"]?["output_tokens"] is { } outTokens)
+                else if (type == "message_delta")
                 {
-                    acc.OutputTokens = UsageParser.Long(outTokens);
-                    acc.Reported = true;
+                    UsageParser.ApplyAnthropicDelta(acc, data["usage"]);
                 }
                 else if (type == "content_block_delta" && (data["delta"]?["text"]) is JsonValue t && t.TryGetValue<string>(out var text))
                 {

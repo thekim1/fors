@@ -22,7 +22,8 @@ public enum FailureKind
 }
 
 /// <summary>Upstream failed before any byte was sent to the client. <see cref="Kind"/> decides fallback and circuit breaking.</summary>
-public sealed class ProviderFailure(int statusCode, FailureKind kind, string reason, string? body = null, string? contentType = null, TimeSpan? retryAfter = null) : ProviderResult
+public sealed class ProviderFailure(int statusCode, FailureKind kind, string reason, string? body = null, string? contentType = null, TimeSpan? retryAfter = null,
+    IReadOnlyDictionary<string, string>? responseHeaders = null) : ProviderResult
 {
     /// <summary>Production refuses to send content or credentials over plain HTTP.</summary>
     public static ProviderFailure HttpsRequired { get; } = new(503, FailureKind.ProviderConfig, "https_required");
@@ -44,6 +45,9 @@ public sealed class ProviderFailure(int statusCode, FailureKind kind, string rea
 
     /// <summary>How long the provider asked us to wait (<c>Retry-After</c>, <c>retry-after-ms</c>); null when it did not say.</summary>
     public TimeSpan? RetryAfter { get; } = retryAfter;
+
+    /// <summary>Safe provider headers the gateway passes on (for example Anthropic's <c>x-should-retry</c> and <c>anthropic-ratelimit-*</c>).</summary>
+    public IReadOnlyDictionary<string, string>? ResponseHeaders { get; } = responseHeaders;
 
     /// <summary>Everything but a client error is worth another provider.</summary>
     public bool CanFallBack => Kind != FailureKind.ClientError;
@@ -68,8 +72,9 @@ public sealed class ProviderFailure(int statusCode, FailureKind kind, string rea
     };
 
     /// <summary>A failure for an upstream HTTP error status, with the provider's error body when there is one.</summary>
-    public static ProviderFailure FromStatus(int status, string? body = null, string? contentType = null, TimeSpan? retryAfter = null) =>
-        new(status, KindForStatus(status), $"http_{status}", body, contentType, retryAfter);
+    public static ProviderFailure FromStatus(int status, string? body = null, string? contentType = null, TimeSpan? retryAfter = null,
+        IReadOnlyDictionary<string, string>? responseHeaders = null) =>
+        new(status, KindForStatus(status), $"http_{status}", body, contentType, retryAfter, responseHeaders);
 }
 
 /// <summary>
@@ -102,10 +107,14 @@ public sealed class ProviderJsonResult(int statusCode, ReadOnlyMemory<byte> body
 }
 
 /// <summary>Streaming response. Usage is populated while <see cref="Events"/> is enumerated.</summary>
-public sealed class ProviderStreamResult(IAsyncEnumerable<SseEvent> events, UsageAccumulator usage, IDisposable? owner) : ProviderResult, IDisposable
+public sealed class ProviderStreamResult(IAsyncEnumerable<SseEvent> events, UsageAccumulator usage, IDisposable? owner,
+    IReadOnlyDictionary<string, string>? responseHeaders = null) : ProviderResult, IDisposable
 {
     public IAsyncEnumerable<SseEvent> Events { get; } = events;
     public UsageAccumulator Usage { get; } = usage;
+
+    /// <summary>Provider headers the gateway passes on (for example Anthropic's <c>anthropic-ratelimit-*</c>).</summary>
+    public IReadOnlyDictionary<string, string>? ResponseHeaders { get; } = responseHeaders;
 
     public void Dispose() => owner?.Dispose();
 }
