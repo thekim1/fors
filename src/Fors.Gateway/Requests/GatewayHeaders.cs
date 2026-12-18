@@ -1,5 +1,4 @@
 using Fors.Infrastructure.Security;
-using Microsoft.Extensions.Primitives;
 
 namespace Fors.Gateway.Requests;
 
@@ -56,46 +55,6 @@ public static class GatewayHeaders
 
     /// <summary>What the PII guard did: detected, redacted, blocked or rerouted-onprem.</summary>
     public const string Pii = "x-fors-pii";
-
-    /// <summary>The header's name before the rename to Fors (<c>x-ume-*</c>), still read and written until 0.13; null for other headers.</summary>
-    public static string? Legacy(string name) => name switch
-    {
-        Provider => "x-ume-provider",
-        Model => "x-ume-model",
-        Residency => "x-ume-residency",
-        Fallbacks => "x-ume-fallbacks",
-        CostUsd => "x-ume-cost-usd",
-        BudgetRemainingUsd => "x-ume-budget-remaining-usd",
-        Rule => "x-ume-rule",
-        Guard => "x-ume-guard",
-        Session => "x-ume-session",
-        MaxResidency => "x-ume-max-residency",
-        OnBehalfOf => "x-ume-on-behalf-of",
-        RunId => "x-ume-run-id",
-        Step => "x-ume-step",
-        StreamCost => "x-ume-stream-cost",
-        Pii => "x-ume-pii",
-        _ => null,
-    };
-
-    /// <summary>A request header by its name, else by its <see cref="Legacy"/> name.</summary>
-    public static StringValues Read(IHeaderDictionary headers, string name)
-    {
-        ArgumentNullException.ThrowIfNull(headers);
-        var value = headers[name];
-        return value.Count > 0 || Legacy(name) is not { } legacy ? value : headers[legacy];
-    }
-
-    /// <summary>Sets a response header under its name and its <see cref="Legacy"/> name.</summary>
-    public static void Write(IHeaderDictionary headers, string name, StringValues value)
-    {
-        ArgumentNullException.ThrowIfNull(headers);
-        headers[name] = value;
-        if (Legacy(name) is { } legacy)
-        {
-            headers[legacy] = value;
-        }
-    }
 
     public const string RateLimitLimitRequests = "x-ratelimit-limit-requests";
     public const string RateLimitRemainingRequests = "x-ratelimit-remaining-requests";

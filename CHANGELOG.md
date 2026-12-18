@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The names from before Fors are gone** (accepted since the rename in 0.12.0 as old names; HANDOVER said "until
+  0.13"). Refused now: keys `ume-sk-…` and `ume-dk-…`, the headers `x-ume-*` (no longer read or written),
+  `/v1/ume/context`, the model facts under `ume`, the stream cost comment `: ume-cost-usd=…` and `UME_PROVIDER_*` in an
+  imported configuration document. Removed from the deployment: the one-shot `roles` service that renamed the database
+  roles, the Portainer bootstrap's copy of the `ume-certs`/`ume-secrets` volumes, `deploy/upgrade/` and the two 0.11.0
+  upgrade tests in `deploy-e2e.yml`. `LegacyNameTests` becomes `OldNameTests`, which checks that each old name is
+  refused. **Breaking:** look for old keys before upgrading, and from 0.12.1 or older upgrade to 0.15.1 first
+  ([upgrade guide](docs/upgrade-guide.md)). No migration.
 - **Usage: the chart tooltip is no longer covered by the next card.** In the Lumen theme the hovered chart's tooltip
   was drawn under the card to its right, which hid its values and total; the hovered card is now lifted above its
   neighbours. The *Show the failed requests* button on *Requests and costs* is 24 px high (WCAG 2.5.8 target size). No

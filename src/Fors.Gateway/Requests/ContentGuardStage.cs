@@ -78,7 +78,7 @@ public sealed partial class ContentGuardStage(
             return false;
         }
 
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Guard, "flagged");
+        http.Response.Headers[GatewayHeaders.Guard] = "flagged";
         return true;
     }
 
@@ -130,7 +130,7 @@ public sealed partial class ContentGuardStage(
             return GatewayError.AnswerBlocked(joined);
         }
 
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Guard, "flagged");
+        http.Response.Headers[GatewayHeaders.Guard] = "flagged";
         return null;
     }
 

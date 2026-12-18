@@ -13,9 +13,6 @@ namespace Fors.Gateway.Requests;
 /// </summary>
 public sealed class ModelListEndpoint(RequestStages stages, GatewayCatalog catalog, TimeProvider time)
 {
-    /// <summary>The facts' name before the rename to Fors; listed as a copy of <c>fors</c> until 0.13.</summary>
-    private const string LegacyFacts = "ume";
-
     public async Task ListModelsAsync(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -55,7 +52,6 @@ public sealed class ModelListEndpoint(RequestStages stages, GatewayCatalog catal
                 ["created"] = 0,
                 ["owned_by"] = "fors",
                 ["fors"] = facts,
-                [LegacyFacts] = facts.DeepClone(),
             });
         }
 
@@ -74,7 +70,6 @@ public sealed class ModelListEndpoint(RequestStages stages, GatewayCatalog catal
                 ["created"] = 0,
                 ["owned_by"] = deployment.ProviderAccount!.Name,
                 ["fors"] = facts,
-                [LegacyFacts] = facts.DeepClone(),
             });
         }
 

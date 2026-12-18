@@ -16,11 +16,6 @@ public sealed class VirtualKeyHasher
     private const string Base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private const int RandomChars = 43;
     private static readonly System.Buffers.SearchValues<char> Base62Values = System.Buffers.SearchValues.Create(Base62);
-    /// <summary>
-    /// The prefix keys had before the rename to Fors (0.11 and earlier). Such keys stay valid: the stored hash covers the
-    /// whole key, so they are only recognised, never rewritten. New keys always get <see cref="KeyPrefix"/>.
-    /// </summary>
-    public const string LegacyKeyPrefix = "ume-sk-";
     private const int DisplayPrefixLength = 12; // "fors-sk-" + 4 chars
 
     private readonly byte[] _pepper;
@@ -69,10 +64,7 @@ public sealed class VirtualKeyHasher
 
     public static bool LooksLikeKey(string? value) =>
         value is not null
-        && (HasShape(value, KeyPrefix) || HasShape(value, LegacyKeyPrefix));
-
-    private static bool HasShape(string value, string prefix) =>
-        value.Length == prefix.Length + RandomChars
-        && value.StartsWith(prefix, StringComparison.Ordinal)
-        && value.AsSpan(prefix.Length).IndexOfAnyExcept(Base62Values) < 0;
+        && value.Length == KeyPrefix.Length + RandomChars
+        && value.StartsWith(KeyPrefix, StringComparison.Ordinal)
+        && value.AsSpan(KeyPrefix.Length).IndexOfAnyExcept(Base62Values) < 0;
 }

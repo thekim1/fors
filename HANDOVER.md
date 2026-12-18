@@ -73,13 +73,6 @@ converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate
    fixes in order, in [docs/admin-ui-layout-audit.md](docs/admin-ui-layout-audit.md) (accepted 2026-11-26 with the
    recommendation of each question; steps done are listed there).
 
-8. **The rename to Fors (0.12.0):** the names from before it are accepted until 0.13 (the upgrade guide's 0.12.0 section).
-   Remove them in 0.13: `VirtualKeyHasher`/`DataApiKeyHasher.LegacyKeyPrefix`, `GatewayHeaders.Legacy` (and its
-   `Read`/`Write` second name, the `: ume-cost-usd=` comment), `GatewayEndpointInfo.LegacyClientPath`, the `ume` facts
-   in `ModelListEndpoint` and in `docs/openapi/integrations.json`, `UME_PROVIDER_` in `ConfigTransfer`, the Portainer
-   bootstrap's copy from `ume-certs`/`ume-secrets` with those two volumes, and `deploy/upgrade/` (`LegacyNameTests`
-   covers them). Källa follows in thekim1/ume-rag-platform#899.
-
 ## Conventions and gotchas
 
 - **Toolchain:** .NET SDK 10.0.403, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.

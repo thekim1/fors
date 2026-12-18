@@ -15,11 +15,10 @@ namespace Fors.AdminApi.Operations;
 // The configuration document (GET /api/ops/config/export, POST /api/ops/config/import). Its JSON format is a contract
 // between environments: references are by name, since ids differ, and its limits are the API's own.
 
-// CredentialEnvironment: FORS_PROVIDER_*, or until 0.13 its name before the rename to Fors (UME_PROVIDER_*), so documents
-// exported by 0.11 still import.
+// CredentialEnvironment: the name of a FORS_PROVIDER_* environment variable that holds the provider's secret.
 public sealed record ConfigProvider(
     [property: Required] ProviderRequest Configuration,
-    [property: RegularExpression(@"(?:FORS|UME)_PROVIDER_[A-Z0-9_]+")] string? CredentialEnvironment = null) : AdminRequest;
+    [property: RegularExpression(@"FORS_PROVIDER_[A-Z0-9_]+")] string? CredentialEnvironment = null) : AdminRequest;
 
 public sealed record ConfigModel(
     [property: Required] string ProviderName,

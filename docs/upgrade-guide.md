@@ -11,6 +11,32 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
+## Unreleased: the names from before Fors are gone
+
+- **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). No migration and no
+  configuration change. **From 0.12.0, 0.12.1 or 0.11, upgrade to 0.15.1 first** and follow its notes: the upgrade
+  script `deploy/upgrade/upgrade-to-0.12.sh`, the role rename and the Portainer stack's copy of the old volumes are only
+  in the 0.12.0 to 0.15.1 bundles. Then upgrade to this release.
+- **Refused from now on**, accepted since the rename in 0.12.0 as old names:
+  - gateway keys `ume-sk-…` and Data API keys `ume-dk-…` (answered with 401): replace them with new keys first;
+  - the request headers `x-ume-*` (ignored, and the answer has only the `x-fors-*` headers);
+  - `GET /v1/ume/context` (404; use `/v1/fors/context`), the model facts under `ume` in `/v1/models` (only `fors`), and
+    the stream cost comment `: ume-cost-usd=…` (send `x-fors-stream-cost: 1` for `: fors-cost-usd=…`);
+  - `UME_PROVIDER_*` in an imported configuration document's `credentialEnvironment` (use `FORS_PROVIDER_*`).
+- **Before upgrading, look for old keys** that are still in use. As the Postgres superuser:
+
+  ```bash
+  docker compose -f deploy/compose.prod.yaml --env-file deploy/.env exec postgres psql -U postgres -d gatewaydb -c "
+    SELECT 'gateway' AS kind, \"Name\", \"Prefix\" FROM \"VirtualKeys\" WHERE \"Prefix\" LIKE 'ume-%' AND \"RevokedAt\" IS NULL
+    UNION ALL
+    SELECT 'data api', \"Name\", \"Prefix\" FROM \"DataApiKeys\" WHERE \"Prefix\" LIKE 'ume-%' AND \"RevokedAt\" IS NULL;"
+  ```
+
+  Rotate every key it lists and give the new one to its application before the upgrade.
+- **Compose and Portainer:** the one-shot `roles` service is gone, and so are the Portainer stack's volumes
+  `<stack>_ume-certs` and `<stack>_ume-secrets`. Remove those two volumes if they are still there. Compose's
+  `--remove-orphans` removes the exited `roles` container.
+
 ## 0.15.1: GDM prices from the model status API, Riksbanken's rate, and Settings as in Källa
 
 - **Rolling update: yes** from 0.15.0. The migration `ProviderRiksbankExchangeRate` only adds
@@ -129,6 +155,9 @@ See [runbook](runbook.md) for the actual deployment procedure.
   started under 0.12.0 end: sign in again.
 
 ## 0.12.0: the rename to Fors
+
+From the release after 0.15.1 on, the scripts and the `roles` service named in the 0.12 sections are no longer in the
+bundle: upgrade to 0.15.1 first, as its notes say, then on.
 
 The gateway is now called **Fors**, and the RAG platform that was called Ume.Rag is now **Källa**. Every name that
 said "ume" changes: the projects and namespaces (`Fors.*`), the variables, the headers, the key prefix, the database
