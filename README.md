@@ -99,11 +99,10 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 | | [Integrations (RAG and other platforms)](docs/integrations.md) | |
 | | | [Accessibility statement](docs/accessibility-statement.md) |
 
-Benchmarks: [Performance](docs/performance.md), [Streaming findings](docs/streaming-findings.md) and the
+Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and the
 [platform comparison](docs/reports/platform-comparison.pdf).
 
 Changes per release: [Changelog](CHANGELOG.md). For maintainers (not on the website): [Handover](HANDOVER.md),
-[Performance improvement plan](docs/performance-improvement-plan.md),
 the [Demo script](docs/demo-script.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the
 [plan for Claude Code and Claude Desktop](docs/claude-apps-gateway.md).
 
