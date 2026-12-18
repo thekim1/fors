@@ -6,7 +6,8 @@ Fors. Fors keeps every other kind of AI traffic, including applications that use
 provider, provider accounts and monitoring, but not hosts, databases, network zones, releases or the request path.
 
 What it looks like to administrators and developers: [user flow](claude-apps-gateway-user-flow.md). Routing a developer’s
-Claude subscription through Fors was considered and is not pursued: [Claude Code subscriptions](claude-code-subscriptions.md).
+Claude subscription through Fors was considered and is not pursued (the analysis is in git history, removed after
+0.15.1: `docs/claude-code-subscriptions.md`).
 
 Based on Anthropic’s documentation read on 2026-12-16 ([overview](https://code.claude.com/docs/en/claude-apps-gateway),
 [configuration](https://code.claude.com/docs/en/claude-apps-gateway-config), [rollout](https://code.claude.com/docs/en/llm-gateway-rollout))
