@@ -1,7 +1,7 @@
 # Comparison with agentgateway
 
 A feature and design comparison between this gateway and [agentgateway](https://github.com/agentgateway/agentgateway)
-(Rust, Apache 2.0, Linux Foundation; `main` as of 2026-10-22), followed by the plan for what we take from it. For
+(Rust, Apache 2.0, Linux Foundation; `main` as of 2026-10-22), followed by what we took from it. For
 maintainers; not on the website.
 
 ## What agentgateway is
@@ -63,35 +63,19 @@ Swedish PII detection; metadata-only storage with retention and audit; an admini
 reports and cost-centre export; routing rules that see budgets and PII, with a dry run; speech to text and metered
 live audio; exactly-once accounting of every accepted request.
 
-## Plan
+## What we took from it
 
-Ordered by value for our users against risk to the hot path.
+Done, each with its own CHANGELOG entry: honouring upstream `Retry-After` (a cooldown read in the
+circuit-state `MGET`, no extra round trip), opt-in latency-aware load balancing (`Gateway:LoadBalancing=LeastLoaded`),
+cache-write pricing, automatic Anthropic cache markers and session affinity, GenAI semantic-convention metrics, the
+on-prem [content guard](content-guard.md), `count_tokens` and context-window skipping, a retry of the last candidate,
+sliding-window rate limits with a cap on requests in progress, request policies, a `Utf8JsonWriter` for the translated
+stream, the usage journal and token quotas. Still open: golden-file tests for the OpenAI <-> Anthropic translation
+(HANDOVER.md).
 
-| # | Item | Status |
-|---|---|---|
-| 1 | **Honour upstream `Retry-After`.** A 429/503 with `Retry-After` (or `retry-after-ms`) puts that *deployment* on cooldown for that long (capped by `CircuitBreaker:MaxRetryAfter`, default 5 min), shared through Redis. Cooled-down deployments go last, like open circuits. Read in the same `MGET` as circuit state: no extra round trip. | Implemented |
-| 2 | **Latency-aware load balancing (opt-in).** `Gateway:LoadBalancing=LeastLoaded` picks the first target within a priority group by power of two choices over a per-instance score of EWMA latency, EWMA success and in-flight requests (agentgateway's formula); the rest keep the weighted order as fallbacks. In memory only: no Redis. Default stays `Weighted` because P2C does not keep weight proportions (a 90/10 canary). | Implemented |
-| 3 | **Cache-write pricing.** Separate cache-write tokens in usage and an optional cache-write price per deployment (empty = input price, as today). | Implemented |
-| 4 | Automatic Anthropic cache markers for translated requests, and session affinity (`x-fors-session`) for on-prem prefix caches. | Implemented |
-| 5 | GenAI semantic-convention metrics next to `fors.gateway.*` (opt-in: `Gateway:GenAiMetrics`), and a USD cost counter. | Implemented |
-| 6 | Content guardrails on requests and answers, **on-prem only**: in-process rules plus an optional guard model (Llama Guard, Granite Guardian) on an on-prem provider, per key policy, metadata-only incidents. No cloud moderation services. | Implemented (docs/content-guard.md) |
-| 7 | Anthropic `count_tokens` passthrough, and skipping models whose context window the prompt exceeds. | Implemented |
-| 9 | Retry of the last candidate after a passing failure. | Implemented |
-| 10 | Sliding-window rate limits and a per-key cap on requests in progress. | Implemented |
-| 11 | Request policies per team and key (output cap, system prompt, defaults, overrides). | Implemented |
-| 12 | `Utf8JsonWriter` for the Anthropic-translated stream. | Implemented |
-| 13 | Usage journal: no usage records lost or requests held up while Postgres is down (Redis, spill on failure). | Implemented |
-| 14 | Token quotas (budgets in tokens, optionally per residency), as agentgateway's token-unit budgets. | Implemented |
-| 8 | Golden-file tests for the OpenAI <-> Anthropic translation. | Planned |
-
-Not planned: MCP/A2A (out of scope; see *MCP and A2A* below for how it could fit), client SSO (out of scope), Bedrock/Vertex/Gemini (no users), a bundled price
-catalogue (prices are contractual for us; the Azure lookup covers the main provider).
-
-## Results of items 1 to 3
-
-No extra round trip: cooldowns are read in the circuit-state `MGET`, so a chat request still makes 8 Redis commands
-(`audit`), and the per-attempt bookkeeping (one dictionary lookup, a few atomics, one small allocation) does not show
-in the benchmarks. Current figures: the baseline in [performance.md](performance.md#results-baseline-2026-11-02).
+Not planned: MCP/A2A (out of scope; see *MCP and A2A* below for how it could fit), client SSO (out of scope),
+Bedrock/Vertex/Gemini (no users), a bundled price catalogue (prices are contractual for us; the Azure lookup covers the
+main provider).
 
 ## MCP and A2A: how agentgateway does it, and whether it fits us
 

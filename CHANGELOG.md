@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Documentation: the agentgateway comparison without its finished plan.** Its plan table (13 of 14 items done) is a
+  short *What we took from it*; the one open item, golden-file tests for the OpenAI <-> Anthropic translation, is in
+  the handover's open items. No code change.
 - **Documentation: finished plans removed.** The admin UI layout audit (every step done), the performance improvement
   plan (items 1 to 5 done) and the Claude Code subscriptions analysis (not pursued, replaced by the Claude apps gateway
   plan) are removed. The streaming findings are now the *Streaming* section of the performance page, and the remaining
