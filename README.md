@@ -31,7 +31,8 @@ Open `https://localhost:5173` and sign in as `gateway-admin`. Details, Visual St
 [Local development](docs/local-development.md).
 
 Production, on a Linux Docker host; the admin UI signs in through your OIDC provider, set in the deployment or, at the
-first start, in the admin UI's setup wizard ([Production setup](docs/production-setup.md)).
+first start, in the admin UI's setup wizard ([Production setup](docs/production-setup.md)). To try it with the prebuilt
+images and a one-line `.env`, see [Quick start with Docker](docs/quick-start-docker.md).
 Up to about 50 messages/s, one host with 2 vCPU, 4 GB RAM and 20 GB disk plus usage data runs everything
 ([Sizing](docs/production-setup.md#sizing)):
 

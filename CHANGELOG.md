@@ -6,6 +6,9 @@
   plan (items 1 to 5 done) and the Claude Code subscriptions analysis (not pursued, replaced by the Claude apps gateway
   plan) are removed. The streaming findings are now the *Streaming* section of the performance page, and the remaining
   work from both is under its *Not done (yet)*. No code change.
+- **Documentation: Quick start with Docker.** A step-by-step page for running a release's prebuilt images with
+  `compose.portainer.yaml` and Docker Compose, and `deploy/quick-start.env.example`, the smallest `.env` (only
+  `FORS_DOMAIN`, the Data API commented out). No code change.
 - **Usage: the chart tooltip is no longer covered by the next card.** In the Lumen theme the hovered chart's tooltip
   was drawn under the card to its right, which hid its values and total; the hovered card is now lifted above its
   neighbours. The *Show the failed requests* button on *Requests and costs* is 24 px high (WCAG 2.5.8 target size). No
