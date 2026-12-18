@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Documentation: the agentgateway comparison without its finished plan.** Its plan table (13 of 14 items done) is a
+  short *What we took from it*; the one open item, golden-file tests for the OpenAI <-> Anthropic translation, is in
+  the handover's open items. No code change.
 - **Usage: the chart tooltip is no longer covered by the next card.** In the Lumen theme the hovered chart's tooltip
   was drawn under the card to its right, which hid its values and total; the hovered card is now lifted above its
   neighbours. The *Show the failed requests* button on *Requests and costs* is 24 px high (WCAG 2.5.8 target size). No

@@ -80,6 +80,9 @@ converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate
    bootstrap's copy from `ume-certs`/`ume-secrets` with those two volumes, and `deploy/upgrade/` (`LegacyNameTests`
    covers them). Källa follows in thekim1/ume-rag-platform#899.
 
+10. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
+    [docs/agentgateway-comparison.md](docs/agentgateway-comparison.md)); the translator is covered by unit tests only.
+
 ## Conventions and gotchas
 
 - **Toolchain:** .NET SDK 10.0.403, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.
