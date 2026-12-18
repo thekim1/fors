@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Documentation: finished plans removed.** The admin UI layout audit (every step done), the performance improvement
+  plan (items 1 to 5 done) and the Claude Code subscriptions analysis (not pursued, replaced by the Claude apps gateway
+  plan) are removed. The streaming findings are now the *Streaming* section of the performance page, and the remaining
+  work from both is under its *Not done (yet)*. No code change.
 - **Documentation: Quick start with Docker.** A step-by-step page for running a release's prebuilt images with
   `compose.portainer.yaml` and Docker Compose, and `deploy/quick-start.env.example`, the smallest `.env` (only
   `FORS_DOMAIN`, the Data API commented out). No code change.
