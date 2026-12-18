@@ -617,7 +617,7 @@ and invalidate the gateway catalogue.
 - `GET /v1/models` lists only aliases and models the key may use and that some endpoint of their kind can reach, by the
   same rule as routing: model and provider enabled and not drained, a provider capability for that endpoint, and the
   key's provider and residency allow-lists, within the request's `x-fors-max-residency` when it sends one (an alias's
-  `fors.residencies` then shows only residencies within it). Each entry's `fors` object (until 0.13 also as a copy under its old name `ume`) has `type` (`alias` or `model`),
+  `fors.residencies` then shows only residencies within it). Each entry's `fors` object has `type` (`alias` or `model`),
   `kind`, `residencies` (alias) or `residency` (model; its own when it has one, else its provider's), `context_window`,
   `max_output_tokens`, `features` and `pricing` (`input_per_million_usd`, `cached_input_per_million_usd`,
   `output_per_million_usd`, or null). For an alias the limits are the smallest of the targets the key may use (null when

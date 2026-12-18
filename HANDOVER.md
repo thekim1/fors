@@ -73,13 +73,6 @@ converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate
    done and removed). Not checked: the pages as department admin, viewer or team admin, and tables and charts with real
    traffic (the demo scenario in `tests/e2e/specs/demo.spec.ts`).
 
-8. **The rename to Fors (0.12.0):** the names from before it are accepted until 0.13 (the upgrade guide's 0.12.0 section).
-   Remove them in 0.13: `VirtualKeyHasher`/`DataApiKeyHasher.LegacyKeyPrefix`, `GatewayHeaders.Legacy` (and its
-   `Read`/`Write` second name, the `: ume-cost-usd=` comment), `GatewayEndpointInfo.LegacyClientPath`, the `ume` facts
-   in `ModelListEndpoint` and in `docs/openapi/integrations.json`, `UME_PROVIDER_` in `ConfigTransfer`, the Portainer
-   bootstrap's copy from `ume-certs`/`ume-secrets` with those two volumes, and `deploy/upgrade/` (`LegacyNameTests`
-   covers them). Källa follows in thekim1/ume-rag-platform#899.
-
 10. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
     [docs/agentgateway-comparison.md](docs/agentgateway-comparison.md)); the translator is covered by unit tests only.
 

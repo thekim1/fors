@@ -24,7 +24,7 @@ mkdir -p "$stage/$name/deploy"
 
 cd "$here"
 cp -R compose.prod.yaml compose.portainer.yaml compose.rolling.yaml init-deployment.sh rolling-update.sh \
-  Backup-Database.ps1 Restore-Database.ps1 postgres redis proxy otel kubernetes keycloak upgrade "$stage/$name/deploy/"
+  Backup-Database.ps1 Restore-Database.ps1 postgres redis proxy otel kubernetes keycloak "$stage/$name/deploy/"
 # The licence and the copyright notice travel with every copy (Apache-2.0, section 4).
 cp ../LICENSE ../NOTICE "$stage/$name/"
 # The guides the scripts, the Compose files and the release notes name (docs/runbook.md, docs/keycloak.md, ...), so an
@@ -37,7 +37,7 @@ missing="$(grep -rhoE 'docs/[A-Za-z0-9_-]+\.md' deploy | sort -u | while read -r
 cd deploy
 # Line endings matter: these files are mounted into Linux containers or run by sh.
 find . -type f -exec sed -i 's/\r$//' {} +
-chmod +x init-deployment.sh rolling-update.sh kubernetes/*.sh keycloak/init-keycloak.sh upgrade/*.sh
+chmod +x init-deployment.sh rolling-update.sh kubernetes/*.sh keycloak/init-keycloak.sh
 
 # ${GATEWAY_IMAGE:-local default} and ${GATEWAY_IMAGE:?required} both become ${GATEWAY_IMAGE:-<released image>},
 # so the variables still override the release.

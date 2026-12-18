@@ -127,8 +127,7 @@ public sealed class DataApiKeyHandler(IOptionsMonitor<AuthenticationSchemeOption
         return request.Headers.ContainsKey(ApiKeyHeader)
             || (request.Headers[HeaderNames.Authorization].ToString() is var auth && auth.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase)
                 && auth.AsSpan(BearerPrefix.Length).Trim() is var presented
-                && (presented.StartsWith(DataApiKeyHasher.KeyPrefix, StringComparison.Ordinal)
-                    || presented.StartsWith(DataApiKeyHasher.LegacyKeyPrefix, StringComparison.Ordinal)));
+                && presented.StartsWith(DataApiKeyHasher.KeyPrefix, StringComparison.Ordinal));
     }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()

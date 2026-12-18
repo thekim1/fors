@@ -571,16 +571,16 @@ public sealed class GatewayFixture : IAsyncLifetime
     }
 
     /// <param name="configure">Changes the key before it is stored.</param>
-    /// <param name="legacyPrefix">A key from before the rename to Fors (<c>ume-sk-…</c>), as 0.11 issued them.</param>
-    public async Task<TestKey> CreateKeyAsync(Action<VirtualKey>? configure = null, bool legacyPrefix = false)
+    /// <param name="oldPrefix">A key from before the rename to Fors (<c>ume-sk-…</c>), as 0.11 issued them; refused after 0.15.</param>
+    public async Task<TestKey> CreateKeyAsync(Action<VirtualKey>? configure = null, bool oldPrefix = false)
     {
         await TestClock.InOneBudgetDayAsync(); // every test starts with a key; none runs across a budget period change
         using var scope = Services.CreateScope();
         var hasher = scope.ServiceProvider.GetRequiredService<VirtualKeyHasher>();
         var generated = hasher.Generate();
-        if (legacyPrefix)
+        if (oldPrefix)
         {
-            var plain = VirtualKeyHasher.LegacyKeyPrefix + generated.PlainText[VirtualKeyHasher.KeyPrefix.Length..];
+            var plain = "ume-sk-" + generated.PlainText[VirtualKeyHasher.KeyPrefix.Length..];
             generated = new GeneratedKey(plain, plain[..11], hasher.Hash(plain));
         }
         var team = new Team { Name = Guid.NewGuid().ToString(), DepartmentId = DepartmentId, CreatedAt = DateTimeOffset.UtcNow };

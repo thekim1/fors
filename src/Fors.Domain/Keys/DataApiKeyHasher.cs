@@ -16,11 +16,6 @@ public static class DataApiKeyHasher
     public const string KeyPrefix = "fors-dk-";
     private const string Base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private const int RandomChars = 43;
-    /// <summary>
-    /// The prefix keys had before the rename to Fors (0.11 and earlier). Such keys stay valid: the stored hash covers the
-    /// whole key, so they are only recognised, never rewritten. New keys always get <see cref="KeyPrefix"/>.
-    /// </summary>
-    public const string LegacyKeyPrefix = "ume-dk-";
     private const int DisplayPrefixLength = 12; // "fors-dk-" + 4 chars
     private static readonly SearchValues<char> Base62Values = SearchValues.Create(Base62);
 
@@ -46,10 +41,7 @@ public static class DataApiKeyHasher
     /// <summary>True when the value has the shape of a Data API key; says nothing about whether the key exists.</summary>
     public static bool LooksLikeKey(string? value) =>
         value is not null
-        && (HasShape(value, KeyPrefix) || HasShape(value, LegacyKeyPrefix));
-
-    private static bool HasShape(string value, string prefix) =>
-        value.Length == prefix.Length + RandomChars
-        && value.StartsWith(prefix, StringComparison.Ordinal)
-        && value.AsSpan(prefix.Length).IndexOfAnyExcept(Base62Values) < 0;
+        && value.Length == KeyPrefix.Length + RandomChars
+        && value.StartsWith(KeyPrefix, StringComparison.Ordinal)
+        && value.AsSpan(KeyPrefix.Length).IndexOfAnyExcept(Base62Values) < 0;
 }

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The names from before Fors are gone** (accepted since the rename in 0.12.0 as old names; HANDOVER said "until
+  0.13"). Refused now: keys `ume-sk-…` and `ume-dk-…`, the headers `x-ume-*` (no longer read or written),
+  `/v1/ume/context`, the model facts under `ume`, the stream cost comment `: ume-cost-usd=…` and `UME_PROVIDER_*` in an
+  imported configuration document. Removed from the deployment: the one-shot `roles` service that renamed the database
+  roles, the Portainer bootstrap's copy of the `ume-certs`/`ume-secrets` volumes, `deploy/upgrade/` and the two 0.11.0
+  upgrade tests in `deploy-e2e.yml`. `LegacyNameTests` becomes `OldNameTests`, which checks that each old name is
+  refused. **Breaking:** look for old keys before upgrading, and from 0.12.1 or older upgrade to 0.15.1 first
+  ([upgrade guide](docs/upgrade-guide.md)). No migration.
 - **Documentation: the agentgateway comparison without its finished plan.** Its plan table (13 of 14 items done) is a
   short *What we took from it*; the one open item, golden-file tests for the OpenAI <-> Anthropic translation, is in
   the handover's open items. No code change.
