@@ -60,18 +60,11 @@ public class VirtualKeyHasherTests
         VirtualKeyHasher.LooksLikeKey(value).ShouldBeFalse();
 
     [Fact]
-    public void Keys_from_before_the_rename_to_Fors_stay_valid()
+    public void Keys_from_before_the_rename_to_Fors_are_refused()
     {
-        // A 0.11 key: ume-sk- and 43 base62 characters, hashed as presented.
-        var legacy = "ume-sk-" + new string('A', 43);
-        var hash = Hasher.Hash(legacy);
-
-        VirtualKeyHasher.LooksLikeKey(legacy).ShouldBeTrue();
-        Hasher.Verify(legacy, hash).ShouldBeTrue();
-        VirtualKeyHasher.LooksLikeKey("ume-sk-" + new string('A', 44)).ShouldBeFalse();
-        VirtualKeyHasher.LooksLikeKey("ume-dk-" + new string('A', 43)).ShouldBeFalse();
-        DataApiKeyHasher.LooksLikeKey("ume-dk-" + new string('A', 43)).ShouldBeTrue();
-        DataApiKeyHasher.LooksLikeKey("ume-sk-" + new string('A', 43)).ShouldBeFalse();
+        // 0.11 issued ume-sk- and ume-dk- keys; they were accepted up to 0.15.
+        VirtualKeyHasher.LooksLikeKey("ume-sk-" + new string('A', 43)).ShouldBeFalse();
+        DataApiKeyHasher.LooksLikeKey("ume-dk-" + new string('A', 43)).ShouldBeFalse();
     }
 }
 

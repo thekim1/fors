@@ -18,6 +18,31 @@
   Migration `ModelAvailability` adds `ModelDeployments.UpstreamLastSeenAt`, `UpstreamMissingSince`,
   `UpstreamMissingAcknowledged` and `ProviderAccounts.DisableUnlistedModels`, `ModelsCheckedAt`, `ModelsCheckError`
   (all nullable or default false). **Rolling update: yes** (older instances ignore the columns).
+- **The names from before Fors are gone** (accepted since the rename in 0.12.0 as old names; HANDOVER said "until
+  0.13"). Refused now: keys `ume-sk-…` and `ume-dk-…`, the headers `x-ume-*` (no longer read or written),
+  `/v1/ume/context`, the model facts under `ume`, the stream cost comment `: ume-cost-usd=…` and `UME_PROVIDER_*` in an
+  imported configuration document. Removed from the deployment: the one-shot `roles` service that renamed the database
+  roles, the Portainer bootstrap's copy of the `ume-certs`/`ume-secrets` volumes, `deploy/upgrade/` and the two 0.11.0
+  upgrade tests in `deploy-e2e.yml`. `LegacyNameTests` becomes `OldNameTests`, which checks that each old name is
+  refused. **Breaking:** look for old keys before upgrading, and from 0.12.1 or older upgrade to 0.15.1 first
+  ([upgrade guide](docs/upgrade-guide.md)). No migration.
+- **Documentation: the agentgateway comparison without its finished plan.** Its plan table (13 of 14 items done) is a
+  short *What we took from it*; the one open item, golden-file tests for the OpenAI <-> Anthropic translation, is in
+  the handover's open items. No code change.
+- **Documentation: finished plans removed.** The admin UI layout audit (every step done), the performance improvement
+  plan (items 1 to 5 done) and the Claude Code subscriptions analysis (not pursued, replaced by the Claude apps gateway
+  plan) are removed. The streaming findings are now the *Streaming* section of the performance page, and the remaining
+  work from both is under its *Not done (yet)*. No code change.
+- **Documentation: Quick start with Docker.** A step-by-step page for running a release's prebuilt images with
+  `compose.portainer.yaml` and Docker Compose, and `deploy/quick-start.env.example`, the smallest `.env` (only
+  `FORS_DOMAIN`, the Data API commented out). No code change.
+- **Usage: the chart tooltip is no longer covered by the next card.** In the Lumen theme the hovered chart's tooltip
+  was drawn under the card to its right, which hid its values and total; the hovered card is now lifted above its
+  neighbours. The *Show the failed requests* button on *Requests and costs* is 24 px high (WCAG 2.5.8 target size). No
+  migration and no configuration change.
+- **Security update: Vite 8.4.2 and semver 7.8.6 in the admin UI.** GHSA-p4f5-76q4-ffq7 (critical: the Vite development
+  server let a network client run code; the served admin UI is a static build and was not affected) and a ReDoS in
+  semver. Only `package-lock.json` changes.
 
 ## 0.15.1 - 2026-12-14
 

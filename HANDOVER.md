@@ -67,7 +67,7 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
 3. **Decide:** the "Skip to main content" link is hidden from 768 px (`md:hidden`); the sidebar has about 15 tab stops before `main`. Landmarks are sufficient, but a skip link is cheap.
 4. **Test gap:** `DiscoverModelsDialog.vue` has UI tests only for adding and updating Foundry models (`DiscoverModelsDialog.spec.ts`); filters, sorting and price editing are untested (the backend `ModelDiscovery` is covered by `ModelDiscoveryTests`).
 5. Prices are not published by Ollama, OpenAI or Anthropic; they are entered manually.
-6. **Performance work list:** [docs/performance-improvement-plan.md](docs/performance-improvement-plan.md) (start there). **Current numbers:** the baseline of 2026-11-02 in
+6. **Performance:** what is left is under *Not done (yet)* in [docs/performance.md](docs/performance.md). **Current numbers:** the baseline of 2026-11-02 in
    [docs/performance.md](docs/performance.md#results-baseline-2026-11-02) (20 868 streamed messages/s on 4 vCPUs,
    close to linear from 1 to 4 vCPUs, the gateway's own CPU the limit). Re-measure everything in one session (see
    *Measuring* there) and update the baseline, the website (`site/content.mjs`), the platform comparison slides and the
@@ -78,16 +78,12 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
    Department member groups read the token's group claim only (`DepartmentMembership`); a directory lookup for users
    with more groups than fit in a token, and refusing guests or other tenants at sign-in, are not built.
 
-9. **Admin UI layout:** the pages not yet following the [layout rules](docs/admin-ui.md#layout-rules) are listed, with the
-   fixes in order, in [docs/admin-ui-layout-audit.md](docs/admin-ui-layout-audit.md) (accepted 2026-11-26 with the
-   recommendation of each question; steps done are listed there).
+9. **Admin UI layout:** every page follows the [layout rules](docs/admin-ui.md#layout-rules) (the audit of 2026-11-26 is
+   done and removed). Not checked: the pages as department admin, viewer or team admin, and tables and charts with real
+   traffic (the demo scenario in `tests/e2e/specs/demo.spec.ts`).
 
-8. **The rename to Fors (0.12.0):** the names from before it are accepted until 0.13 (the upgrade guide's 0.12.0 section).
-   Remove them in 0.13: `VirtualKeyHasher`/`DataApiKeyHasher.LegacyKeyPrefix`, `GatewayHeaders.Legacy` (and its
-   `Read`/`Write` second name, the `: ume-cost-usd=` comment), `GatewayEndpointInfo.LegacyClientPath`, the `ume` facts
-   in `ModelListEndpoint` and in `docs/openapi/integrations.json`, `UME_PROVIDER_` in `ConfigTransfer`, the Portainer
-   bootstrap's copy from `ume-certs`/`ume-secrets` with those two volumes, and `deploy/upgrade/` (`LegacyNameTests`
-   covers them). Källa follows in thekim1/ume-rag-platform#899.
+10. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
+    [docs/agentgateway-comparison.md](docs/agentgateway-comparison.md)); the translator is covered by unit tests only.
 
 ## Conventions and gotchas
 

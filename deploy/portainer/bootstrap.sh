@@ -13,14 +13,6 @@ S=/secrets
 : "${FORS_GATEWAY_HOST:?Set FORS_DOMAIN or FORS_GATEWAY_HOST (public hostname of the gateway API)}"
 ADMIN_HOST="${FORS_ADMIN_HOST:-$FORS_GATEWAY_HOST}"
 DATA_HOST="${FORS_DATA_HOST:-$FORS_GATEWAY_HOST}"
-# A stack from before the rename to Fors kept its certificates and secrets in the volumes ume-certs and ume-secrets:
-# they are copied once, before anything is generated, so the key pepper and the Data Protection certificate carry over
-# (a new pepper would invalidate every key). Until 0.13.
-if [ ! -f "$S/.pepper" ] && [ -f /legacy-secrets/.pepper ]; then
-  echo "bootstrap: copying the certificates and secrets from the volumes ume-certs and ume-secrets (upgrade to Fors 0.12)"
-  cp -a /legacy-certs/. "$C/"
-  cp -a /legacy-secrets/. "$S/"
-fi
 for d in postgres redis gateway adminapi dataapi migrations; do mkdir -p "$C/$d" "$S/$d"; done
 rand() { openssl rand -hex 32; }
 quiet() { "$@" >/dev/null 2>&1; }
@@ -120,8 +112,6 @@ if [ -n "${FORS_INTEGRATION_MANIFEST:-}" ]; then
 fi
 cp /config/postgres-init.sql "$F/postgres-init/10-roles.sql"
 cp /config/pg_hba.conf "$F/postgres/pg_hba.conf"
-# The one-shot roles runs it before the migrations (renames the roles from before the rename to Fors; until 0.13).
-cp /config/rename-roles.sql "$F/postgres/rename-roles.sql"
 cp /config/redis.conf "$F/redis/redis.conf"
 cp /config/app-roles.sql "$F/migrations/app-roles.sql"
 chmod -R a+rX "$F"

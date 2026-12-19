@@ -31,7 +31,8 @@ Open `https://localhost:5173` and sign in as `gateway-admin`. Details, Visual St
 [Local development](docs/local-development.md).
 
 Production, on a Linux Docker host; the admin UI signs in through your OIDC provider, set in the deployment or, at the
-first start, in the admin UI's setup wizard ([Production setup](docs/production-setup.md)).
+first start, in the admin UI's setup wizard ([Production setup](docs/production-setup.md)). To try it with the prebuilt
+images and a one-line `.env`, see [Quick start with Docker](docs/quick-start-docker.md).
 Up to about 50 messages/s, one host with 2 vCPU, 4 GB RAM and 20 GB disk plus usage data runs everything
 ([Sizing](docs/production-setup.md#sizing)):
 
@@ -99,12 +100,12 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 | | [Integrations (RAG and other platforms)](docs/integrations.md) | |
 | | | [Accessibility statement](docs/accessibility-statement.md) |
 
-Benchmarks: [Performance](docs/performance.md), [Streaming findings](docs/streaming-findings.md) and the
+Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and the
 [platform comparison](docs/reports/platform-comparison.pdf).
 
 Changes per release: [Changelog](CHANGELOG.md). For maintainers (not on the website): [Handover](HANDOVER.md),
-[Performance improvement plan](docs/performance-improvement-plan.md),
-the [Demo script](docs/demo-script.md) and the [comparison with agentgateway](docs/agentgateway-comparison.md).
+the [Demo script](docs/demo-script.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the
+[plan for Claude Code and Claude Desktop](docs/claude-apps-gateway.md).
 
 ## Licence
 

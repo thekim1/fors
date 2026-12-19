@@ -197,13 +197,13 @@ public sealed class GatewayRequestHandler(
             if (scan.HasPii)
             {
                 state.PiiAction = key.PiiPolicy;
-                GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Pii, decision switch
+                http.Response.Headers[GatewayHeaders.Pii] = decision switch
                 {
                     PiiDecision.ForwardRedacted => "redacted",
                     PiiDecision.Block => "blocked",
                     PiiDecision.ForwardOnPremOnly => "rerouted-onprem",
                     _ => "detected",
-                });
+                };
             }
 
             if (decision == PiiDecision.Block)
@@ -435,7 +435,7 @@ public sealed class GatewayRequestHandler(
 
                         var cost = CostCalculator.Calculate(usage, deployment.PriceAt(now));
                         RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
-                        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.CostUsd, cost.ToString("0.00000000", CultureInfo.InvariantCulture));
+                        http.Response.Headers[GatewayHeaders.CostUsd] = cost.ToString("0.00000000", CultureInfo.InvariantCulture);
                         if (state.Reservation?.RemainingUsd is { } rem)
                         {
                             RequestStages.SetBudgetRemainingHeaders(http, Math.Max(0, rem - cost));
@@ -490,11 +490,8 @@ public sealed class GatewayRequestHandler(
         var streaming = time.GetTimestamp();
         var gaps = new StreamGaps(time);
         long written = 0;
-        // x-fors-stream-cost: 1 asks for the answer's cost at the end of the stream (docs/integrations.md). Until 0.13 the
-        // header's old name x-ume-stream-cost asks for the comment under its old name, : ume-cost-usd=….
-        var legacyStreamCost = http.Request.Headers[GatewayHeaders.StreamCost].Count == 0
-            && http.Request.Headers[GatewayHeaders.Legacy(GatewayHeaders.StreamCost)!] == "1";
-        var streamCost = legacyStreamCost || http.Request.Headers[GatewayHeaders.StreamCost] == "1";
+        // x-fors-stream-cost: 1 asks for the answer's cost at the end of the stream (docs/integrations.md).
+        var streamCost = http.Request.Headers[GatewayHeaders.StreamCost] == "1";
         decimal? costUsd = null;
         try
         {
@@ -515,7 +512,7 @@ public sealed class GatewayRequestHandler(
                 // The cost comment goes before the closing [DONE]: OpenAI-style clients stop reading there.
                 if (streamCost && evt.Data == SseEvent.Done)
                 {
-                    costUsd = WriteCostComment(writer, deployment, result, state, legacyStreamCost);
+                    costUsd = WriteCostComment(writer, deployment, result, state);
                 }
 
                 // Encoded straight into the response pipe; one flush per event keeps tokens flowing immediately.
@@ -548,7 +545,7 @@ public sealed class GatewayRequestHandler(
         {
             try
             {
-                costUsd = WriteCostComment(http.Response.BodyWriter, deployment, result, state, legacyStreamCost);
+                costUsd = WriteCostComment(http.Response.BodyWriter, deployment, result, state);
                 await http.Response.BodyWriter.FlushAsync(ct);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException)
@@ -565,16 +562,13 @@ public sealed class GatewayRequestHandler(
     }
 
     /// <summary>
-    /// Writes the SSE comment <c>: fors-cost-usd=…</c> (<paramref name="legacy"/>: <c>: ume-cost-usd=…</c>, until 0.13) with
-    /// the cost of the usage so far, and returns that cost.
+    /// Writes the SSE comment <c>: fors-cost-usd=…</c> with the cost of the usage so far, and returns that cost.
     /// </summary>
-    private decimal WriteCostComment(System.IO.Pipelines.PipeWriter writer, ModelDeployment deployment, ProviderStreamResult result, RequestState state, bool legacy)
+    private decimal WriteCostComment(System.IO.Pipelines.PipeWriter writer, ModelDeployment deployment, ProviderStreamResult result, RequestState state)
     {
         var usage = result.Usage.ToTokenUsage(state.EstimatedInputTokens, state.EstimatedAudioSeconds);
         var cost = decimal.Round(CostCalculator.Calculate(usage, deployment.PriceAt(time.GetUtcNow())), 6);
-        var line = legacy
-            ? string.Create(CultureInfo.InvariantCulture, $": ume-cost-usd={cost:0.000000}\n\n")
-            : string.Create(CultureInfo.InvariantCulture, $": fors-cost-usd={cost:0.000000}\n\n");
+        var line = string.Create(CultureInfo.InvariantCulture, $": fors-cost-usd={cost:0.000000}\n\n");
         System.Text.EncodingExtensions.GetBytes(System.Text.Encoding.UTF8, line, writer);
         return cost;
     }

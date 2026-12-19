@@ -63,12 +63,6 @@ public sealed record GatewayEndpointInfo(
     /// </summary>
     public bool EstimatesUnreportedUsage { get; init; }
 
-    /// <summary>
-    /// The path the endpoint had before the rename to Fors, still served until 0.13 (left out of the OpenAPI document);
-    /// null when it had none.
-    /// </summary>
-    public string? LegacyClientPath { get; init; }
-
     /// <summary>The answer is billed per generated image (and per token for models that report tokens).</summary>
     public bool IsImage => Serves(ModelKind.Image);
 
@@ -129,7 +123,7 @@ public static class GatewayEndpoints
         new(GatewayEndpoint.RealtimeGdm, "realtime_gdm", "/v1/realtime/gdm", "realtime", ProviderCapabilities.VllmRealtime,
             IsAudio: false, IsRealtime: true, SupportsStreaming: false, HasOutputTokens: true, ModelKind.Realtime),
         new(GatewayEndpoint.Context, "context", "/v1/fors/context", null, ProviderCapabilities.None,
-            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false) { LegacyClientPath = "/v1/ume/context" },
+            IsAudio: false, IsRealtime: false, SupportsStreaming: false, HasOutputTokens: false),
     ]);
 
     private static readonly GatewayEndpoint[][] ByKind = BuildByKind();

@@ -115,7 +115,7 @@ public sealed partial class RequestStages(
             return null;
         }
 
-        var onBehalfOf = GatewayHeaders.Read(http.Request.Headers, GatewayHeaders.OnBehalfOf);
+        var onBehalfOf = http.Request.Headers[GatewayHeaders.OnBehalfOf];
         if (onBehalfOf.Count == 0)
         {
             return new AuthenticatedKey(key, null);
@@ -129,7 +129,7 @@ public sealed partial class RequestStages(
         }
 
         // Echoed, so the caller can check that the gateway applied it (an older instance ignores the header).
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.OnBehalfOf, acting.Key!.Id.ToString());
+        http.Response.Headers[GatewayHeaders.OnBehalfOf] = acting.Key!.Id.ToString();
         return new AuthenticatedKey(acting.Key, key);
     }
 
@@ -188,7 +188,7 @@ public sealed partial class RequestStages(
     /// metadata must not fail a model call; absent headers cost a lookup each and allocate nothing.
     /// </summary>
     internal static (string? RunId, string? Step) ReadRunMetadata(HttpRequest request) =>
-        (Metadata(GatewayHeaders.Read(request.Headers, GatewayHeaders.RunId)), Metadata(GatewayHeaders.Read(request.Headers, GatewayHeaders.Step)));
+        (Metadata(request.Headers[GatewayHeaders.RunId]), Metadata(request.Headers[GatewayHeaders.Step]));
 
     private static string? Metadata(StringValues values)
     {
@@ -209,7 +209,7 @@ public sealed partial class RequestStages(
     internal static GatewayError? ReadMaxResidency(HttpRequest request, AuthenticatedKey key, out DataResidency? ceiling)
     {
         ceiling = null;
-        var values = GatewayHeaders.Read(request.Headers, GatewayHeaders.MaxResidency);
+        var values = request.Headers[GatewayHeaders.MaxResidency];
         if (values.Count == 0)
         {
             // Required when either key requires it: a platform's credential key keeps its rule for every key it acts as.
@@ -330,7 +330,7 @@ public sealed partial class RequestStages(
         if (routing.Applied.Count > 0)
         {
             state.Rule = routing.Applied[^1];
-            GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Rule, string.Join(',', routing.Applied.Select(a => a.RuleId.ToString("D"))));
+            http.Response.Headers[GatewayHeaders.Rule] = string.Join(',', routing.Applied.Select(a => a.RuleId.ToString("D")));
         }
 
         return routing;
@@ -344,7 +344,7 @@ public sealed partial class RequestStages(
     /// </summary>
     internal static string? SessionAffinity(HttpContext http, JsonObject body, VirtualKey key)
     {
-        var session = GatewayHeaders.Read(http.Request.Headers, GatewayHeaders.Session).ToString();
+        var session = http.Request.Headers[GatewayHeaders.Session].ToString();
         if (string.IsNullOrEmpty(session) && body["prompt_cache_key"] is JsonValue v && v.TryGetValue<string>(out var cacheKey))
         {
             session = cacheKey;
@@ -513,7 +513,7 @@ public sealed partial class RequestStages(
     internal async Task RejectAllFailedAsync(HttpContext http, RequestState state, int candidates, string modelName, ProviderFailure? lastFailure)
     {
         state.Fallbacks = Math.Max(0, candidates - 1);
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Fallbacks, state.Fallbacks.ToString(CultureInfo.InvariantCulture));
+        http.Response.Headers[GatewayHeaders.Fallbacks] = state.Fallbacks.ToString(CultureInfo.InvariantCulture);
         var error = GatewayError.AllProvidersFailed(lastFailure?.StatusCode == 504, candidates, modelName, lastFailure?.Reason);
         await GatewayErrors.WriteAsync(http, state.Endpoint, error, options.CurrentValue.ErrorDocsUrl);
         await accounting.AccountAsync(state, state.Deployment, default, error.StatusCode, RequestOutcome.ProviderError, error.Code, null);
@@ -546,10 +546,10 @@ public sealed partial class RequestStages(
 
     internal static void SetRoutingHeaders(HttpContext http, ModelDeployment deployment, int fallbacks)
     {
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Provider, deployment.ProviderAccount!.Name);
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Model, deployment.Name);
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Residency, deployment.ProviderAccount.Residency.ToString());
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.Fallbacks, fallbacks.ToString(CultureInfo.InvariantCulture));
+        http.Response.Headers[GatewayHeaders.Provider] = deployment.ProviderAccount!.Name;
+        http.Response.Headers[GatewayHeaders.Model] = deployment.Name;
+        http.Response.Headers[GatewayHeaders.Residency] = deployment.ProviderAccount.Residency.ToString();
+        http.Response.Headers[GatewayHeaders.Fallbacks] = fallbacks.ToString(CultureInfo.InvariantCulture);
     }
 
     private static readonly HashSet<string> HiddenHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -626,7 +626,7 @@ public sealed partial class RequestStages(
 
     /// <summary>The remaining budget in USD.</summary>
     internal static void SetBudgetRemainingHeaders(HttpContext http, decimal remainingUsd) =>
-        GatewayHeaders.Write(http.Response.Headers, GatewayHeaders.BudgetRemainingUsd, remainingUsd.ToString("0.00", CultureInfo.InvariantCulture));
+        http.Response.Headers[GatewayHeaders.BudgetRemainingUsd] = remainingUsd.ToString("0.00", CultureInfo.InvariantCulture);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId}: provider {Provider} failed with {Status} ({Reason}); trying next")]
     private static partial void LogProviderFailed(ILogger logger, string requestId, string provider, int status, string reason);

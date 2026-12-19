@@ -56,12 +56,6 @@ public static class GatewayRoutes
             {
                 route.Produces<JsonObject>(200);
             }
-
-            // The path from before the rename to Fors, until 0.13; the same handler, not in the OpenAPI document.
-            if (info.LegacyClientPath is { } legacy && endpoint == GatewayEndpoint.Context)
-            {
-                llm.MapGet(legacy, (HttpContext http, ContextEndpoint h) => h.GetAsync(http)).ExcludeFromDescription();
-            }
         }
     }
 }

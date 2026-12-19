@@ -144,20 +144,21 @@ public sealed class ClientAddressTests(GatewayFixture fixture)
     private WebApplicationFactory<Program> DeriveWithPeerHeader() =>
         fixture.Derive(services => services.AddTransient<IStartupFilter, PeerHeaderStartupFilter>());
 
+    /// <summary>
+    /// Sets the list in the one settings row and reloads the catalogue. An upsert: other test classes change the same row
+    /// in parallel, so reading it and then adding it when missing could insert it twice.
+    /// </summary>
     private static async Task SetTrustedProxiesAsync(WebApplicationFactory<Program> gateway, params string[] proxies)
     {
+        var defaults = new GatewaySettings();
         using (var scope = gateway.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
-            var settings = await db.Settings.SingleOrDefaultAsync(TestContext.Current.CancellationToken);
-            if (settings is null)
-            {
-                settings = new GatewaySettings();
-                db.Settings.Add(settings);
-            }
-
-            settings.TrustedProxies = [.. proxies];
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO "GatewaySettings" ("Id", "TrustedProxies", "AuditRetentionDays", "LogAllRequests", "LogAllRequestsUntil")
+                 VALUES ({GatewaySettings.SingletonId}, {proxies}, {defaults.AuditRetentionDays}, {defaults.LogAllRequests}, {defaults.LogAllRequestsUntil})
+                 ON CONFLICT ("Id") DO UPDATE SET "TrustedProxies" = excluded."TrustedProxies"
+                 """, TestContext.Current.CancellationToken);
         }
 
         gateway.Services.GetRequiredService<GatewayCatalog>().Invalidate();

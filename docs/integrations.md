@@ -12,7 +12,7 @@ the gateway's values, without the Data API.
 > Integration API's address in the context, and provisioning from a manifest (on deploy, or from a preset in the admin
 > console); in 0.11.0 the sign-in provider in the context, manifests without an owner, and moving an integration to
 > another team with its credential keys; in 0.12.0 the rename to Fors (`/v1/fors/context`, `x-fors-*` headers, the
-> facts under `fors`; the old names until 0.13). Webhooks (phase 4) are not planned yet. Decided by the gateway owner: a chatbot
+> facts under `fors`; the old names were accepted up to 0.15). Webhooks (phase 4) are not planned yet. Decided by the gateway owner: a chatbot
 > (assistant) is configured with a gateway key of its own, set up in the gateway; gateway keys are reused on the
 > Integration API; settings are entered once; streamed cost is wanted. It replaces the delegation design kept in the
 > RAG platform's repository (`plans/gateway-changes/design.md` §5, draft ADR 020). The gateway still never depends
@@ -211,7 +211,7 @@ exist there) and hands all of it out in discovery.
 Answered from the in-memory catalogue and key cache, with an `ETag`, so a platform polls with `If-None-Match` and
 usually gets 304. Neither is accounted as a model request.
 
-**`GET /v1/models`** (phase 1) gains, per model, under `fors` (until 0.13 also under its old name `ume`): `kind`, `residencies` (alias) or `residency` (model; its
+**`GET /v1/models`** (phase 1) gains, per model, under `fors`: `kind`, `residencies` (alias) or `residency` (model; its
 own when it has one, else its provider's), `context_window`, `max_output_tokens`, `features`, and `pricing`
 (`input_per_million_usd`, `cached_input_per_million_usd`, `output_per_million_usd`, or null). For an alias the limits
 are the smallest of the targets the key may use (null when one does not know it), the features those all have, and
