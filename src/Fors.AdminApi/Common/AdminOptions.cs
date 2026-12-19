@@ -75,6 +75,12 @@ public sealed class AdminOptions
     [RegularExpression("^https?://.+")]
     public string? RiksbankRateUrl { get; set; } = "https://api.riksbank.se/swea/v1/Observations/Latest/SEKUSDPMI";
 
+    /// <summary>
+    /// Read every provider's model list once a night and flag the models it no longer holds (docs/model-availability.md).
+    /// Off, models are only checked when an admin runs <i>Discover models</i>.
+    /// </summary>
+    public bool CheckModelAvailability { get; set; } = true;
+
     /// <summary>Whether the admin API asks GitHub for the latest release, shown in Settings. Turn off where the admin API has no internet access.</summary>
     public bool CheckForReleases { get; set; } = true;
 

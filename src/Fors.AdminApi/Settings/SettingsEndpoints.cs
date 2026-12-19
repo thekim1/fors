@@ -1,3 +1,4 @@
+using Fors.AdminApi.Catalog.Availability;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Security;
 
@@ -37,6 +38,13 @@ public static class SettingsEndpoints
                 ? TypedResults.Accepted("/api/settings/model-prices", sync.Status())
                 : throw new ApiFaultException(409, sync.Enabled ? "A price list check is already running." : "Price list updates are turned off (Admin:AutoUpdatePrices, Admin:PriceListUrl)."))
             .WithName("RunModelPriceSync").WithSummary("Downloads the models.dev list and updates prices and empty model details now (in the background)");
+        settings.MapGet("/model-availability", async (ModelAvailabilityCheck check, CancellationToken ct) => TypedResults.Ok(await check.StatusAsync(ct)))
+            .WithName("GetModelAvailabilityCheck").WithSummary("The nightly check of the providers' model lists: this instance's last run, and each provider's last listing");
+        settings.MapPost("/model-availability/run", async (ModelAvailabilityCheck check, CancellationToken ct) =>
+            check.TryTrigger()
+                ? TypedResults.Accepted("/api/settings/model-availability", await check.StatusAsync(ct))
+                : throw new ApiFaultException(409, check.Enabled ? "A model availability check is already running." : "The nightly model availability check is turned off (Admin:CheckModelAvailability)."))
+            .WithName("RunModelAvailabilityCheck").WithSummary("Reads every provider's model list now and flags the models it no longer holds (in the background)");
         settings.MapPut("/branding", (BrandingRequest input, BrandingService service, CancellationToken ct) => service.SetNameAsync(input, ct))
             .WithName("SetBrandingName").WithSummary("Sets the organisation name shown in the admin console's menu and on its sign-in page");
         settings.MapPut("/branding/logo", (LogoRequest input, BrandingService service, CancellationToken ct) => service.SetLogoAsync(input, ct))

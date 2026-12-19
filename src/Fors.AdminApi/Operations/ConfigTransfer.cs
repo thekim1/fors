@@ -69,7 +69,8 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
         var globalRules = await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).Where(r => r.Scope == RoutingScope.Global && !r.IsTemplate).OrderBy(r => r.Priority).ThenBy(r => r.Name).ToListAsync(ct);
         var document = new ConfigDocument(
             [.. providers.Select(p => new ConfigProvider(new ProviderRequest(p.Name, p.BaseUrl, p.Type, p.AuthMode, p.Residency, ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.TimeoutSeconds, p.IsEnabled, p.DisplayName, AutoUpdatePrices: p.AutoUpdatePrices,
-                RiksbankExchangeRate: p.Type == ProviderType.Gdm ? p.RiksbankExchangeRate : null)))],
+                RiksbankExchangeRate: p.Type == ProviderType.Gdm ? p.RiksbankExchangeRate : null,
+                DisableUnlistedModels: p.DisableUnlistedModels ? true : null)))],
             [.. providers.SelectMany(p => p.Deployments.Select(m => new ConfigModel(p.Name,
                 new ModelRequest(Guid.Empty, m.Name, m.UpstreamModel, m.Kind, m.ParameterProfile, m.ContextWindow, m.IsEnabled, Features: m.Features,
                     AutoUpdatePrice: m.AutoUpdatePrice, Description: m.Description, BaseModel: m.BaseModel, Residency: m.Residency,

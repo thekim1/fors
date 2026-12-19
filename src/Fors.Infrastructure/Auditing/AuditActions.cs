@@ -21,4 +21,7 @@ public static class AuditActions
     public const string Import = "import";
     public const string Invalidate = "invalidate";
     public const string Export = "export";
+
+    /// <summary>A provider's model list stopped or started holding a model (docs/model-availability.md).</summary>
+    public const string Availability = "availability";
 }

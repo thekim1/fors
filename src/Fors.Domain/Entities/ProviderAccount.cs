@@ -42,6 +42,19 @@ public sealed class ProviderAccount
     /// </summary>
     public bool RiksbankExchangeRate { get; set; }
 
+    /// <summary>
+    /// The nightly check disables a model this provider no longer lists, when every route and routing rule using it keeps
+    /// a working target (docs/model-availability.md). Off by default: switching models off without a person deciding is
+    /// the adopting organisation's policy.
+    /// </summary>
+    public bool DisableUnlistedModels { get; set; }
+
+    /// <summary>When the provider's model list was last read completely (by discovery or the nightly check).</summary>
+    public DateTimeOffset? ModelsCheckedAt { get; set; }
+
+    /// <summary>Why the last attempt to read the model list failed; null after a conclusive listing.</summary>
+    public string? ModelsCheckError { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
     public List<ModelDeployment> Deployments { get; set; } = [];
 
@@ -74,6 +87,7 @@ public sealed class ProviderAccount
         TimeoutSeconds = TimeoutSeconds,
         AutoUpdatePrices = AutoUpdatePrices,
         RiksbankExchangeRate = RiksbankExchangeRate,
+        DisableUnlistedModels = DisableUnlistedModels,
         CreatedAt = CreatedAt,
     };
 }

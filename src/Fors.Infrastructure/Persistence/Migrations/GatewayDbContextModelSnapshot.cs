@@ -534,6 +534,15 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTimeOffset?>("UpstreamLastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("UpstreamMissingAcknowledged")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("UpstreamMissingSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("UpstreamModel")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -636,6 +645,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("DisableUnlistedModels")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("DisplayName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -649,6 +661,13 @@ namespace Fors.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("ModelsCheckError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("ModelsCheckedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()

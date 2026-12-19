@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Testcontainers.PostgreSql;
+using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.TestKit;
 
@@ -44,6 +45,7 @@ public sealed class AdminFixture : IAsyncLifetime
             builder.UseSetting("Admin:CheckForReleases", "false"); // tests never call GitHub
             builder.UseSetting("Admin:PriceListUrl", "https://models.dev.test/api.json"); // nor models.dev: ModelListJson is served instead
         builder.UseSetting("Admin:GdmCatalogUrl", ""); // the GDM catalogue is tested separately; admin tests stay offline
+            builder.UseSetting("Admin:CheckModelAvailability", "false"); // tests run the check themselves (ModelAvailabilityTests)
             builder.ConfigureTestServices(services =>
             {
                 // A static OIDC configuration, so nothing is fetched from the placeholder authority. It follows the effective
@@ -57,6 +59,7 @@ public sealed class AdminFixture : IAsyncLifetime
                 });
                 services.AddHeaderAuthentication();
                 services.AddHttpClient(ModelListService.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeModelList());
+                services.AddHttpClient(ModelDiscovery.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeProviderLists());
             });
         });
     }
@@ -77,6 +80,21 @@ public sealed class AdminFixture : IAsyncLifetime
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ModelListJson) });
+    }
+
+    /// <summary>
+    /// The model lists providers answer discovery and the availability check with, by host (status and body). A host not
+    /// here cannot be reached, so no test calls a real provider.
+    /// </summary>
+    public static System.Collections.Concurrent.ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> ProviderLists { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class FakeProviderLists : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            ProviderLists.TryGetValue(request.RequestUri!.Host, out var answer)
+                ? Task.FromResult(new HttpResponseMessage(answer.Status) { Content = new StringContent(answer.Body, System.Text.Encoding.UTF8, "application/json") })
+                : throw new HttpRequestException("No such test provider.");
     }
 
     /// <summary><paramref name="role"/> may name several roles, comma-separated; <paramref name="teams"/> are team codes.</summary>

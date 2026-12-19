@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Fors.AdminApi.Catalog.Availability;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.Domain;
@@ -34,6 +35,9 @@ public sealed record DiscoveredModel(
     // What the provider expects when it differs from Id (GDM bills quality=advanced as docling-advanced, but the
     // request still goes to docling with the quality field). Null means Id.
     string? UpstreamModel = null);
+
+/// <summary>What discovery found, and the listing it read.</summary>
+public sealed record Discovery(DiscoveredModel[] Models, ModelListing Listing);
 
 /// <summary>
 /// Lists the models an upstream provider exposes, using the provider's stored credential. Doubles as a
@@ -86,102 +90,28 @@ public static partial class ModelDiscovery
         Func<CancellationToken, Task<IReadOnlyList<AzurePriceMeter>>>? azurePrices = null,
         Func<CancellationToken, Task<ModelList>>? modelList = null,
         Func<CancellationToken, Task<GdmCatalog>>? gdmCatalog = null,
+        GdmExchangeRate? gdmRate = null) =>
+        (await DiscoverWithListingAsync(provider, http, protector, requireHttps, ct, azurePrices, modelList, gdmCatalog, gdmRate)).Models;
+
+    /// <summary>As <see cref="DiscoverAsync"/>, with the listing it read (which models the provider lists, and whether the list was complete).</summary>
+    public static async Task<Discovery> DiscoverWithListingAsync(
+        ProviderAccount provider, HttpClient http, CredentialProtector protector, bool requireHttps, CancellationToken ct,
+        Func<CancellationToken, Task<IReadOnlyList<AzurePriceMeter>>>? azurePrices = null,
+        Func<CancellationToken, Task<ModelList>>? modelList = null,
+        Func<CancellationToken, Task<GdmCatalog>>? gdmCatalog = null,
         GdmExchangeRate? gdmRate = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        ArgumentNullException.ThrowIfNull(http);
-        ArgumentNullException.ThrowIfNull(protector);
-        if (provider.Type == ProviderType.AzureOpenAI)
-        {
-            throw new ApiFaultException(400, "Azure OpenAI cannot list deployments through its API. Add the models manually.");
-        }
-
-        var anthropic = provider.Type == ProviderType.Anthropic;
-        var gdm = provider.Type == ProviderType.Gdm;
-        var ollama = provider.Type is ProviderType.Ollama or ProviderType.OllamaCloud;
-        // Foundry's /openai/v1/models lists every model the resource could deploy; the project API lists the deployments.
-        // Claude on Foundry is an Anthropic provider (…services.ai.azure.com/anthropic/v1) listed from the same project API.
-        var foundry = provider.Type == ProviderType.AzureAIFoundry || (anthropic && FoundryEndpoint.IsFoundryHost(provider.BaseUrl));
-        // Ollama's OpenAI-compatible base URL ends in /v1; model listing lives on the native /api.
-        var baseUrl = ollama ? WithoutVersionSegment(provider.BaseUrl) : provider.BaseUrl;
-        var listUri = foundry ? FoundryDeployments(baseUrl) : Build(baseUrl, ollama ? "api/tags" : "models");
-        if (anthropic && !foundry)
-        {
-            listUri = WithQueryParameter(listUri, "limit=1000");
-        }
-        if (!ProviderTransport.IsPermitted(listUri, requireHttps))
-        {
-            throw new ApiFaultException(400, "The provider's address must use https.");
-        }
-        var credential = protector.Unprotect(provider.EncryptedCredential);
-
-        HttpRequestMessage CreateRequest(HttpMethod method, Uri uri)
-        {
-            var request = new HttpRequestMessage(method, uri);
-            if (foundry && provider.AuthMode == ProviderAuthMode.XApiKeyHeader)
-            {
-                // Claude on Foundry takes x-api-key or api-key; the project API only api-key.
-                request.Headers.TryAddWithoutValidation("api-key", credential);
-                return request;
-            }
-            ProviderAuth.Apply(request, provider, credential);
-            return request;
-        }
-
+        var call = Prepare(provider, protector, requireHttps);
+        var listing = await FetchAsync(call, http, ct);
+        var items = listing.Items;
+        var (anthropic, gdm, ollama, foundry) = (call.Anthropic, call.Gdm, call.Ollama, call.Foundry);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
-        async Task<JsonNode?> GetAsync(Uri uri)
-        {
-            using var request = CreateRequest(HttpMethod.Get, uri);
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                var hint = ((int)response.StatusCode, foundry) switch
-                {
-                    (401 or 403, true) => "Check that the API key belongs to the Foundry resource and allows the project API.",
-                    (401 or 403, false) => "Check the API key.",
-                    (404, true) => FoundryEndpoint.ProjectName(provider.BaseUrl) is null
-                        ? "Use the project address from the Foundry portal (https://<resource>.services.ai.azure.com/api/projects/<project>) as the base URL, so the models can be listed."
-                        : "Check the project name in the base URL (https://<resource>.services.ai.azure.com/api/projects/<project>).",
-                    _ => "Check the address and the authentication method.",
-                };
-                throw new ApiFaultException(502, $"The provider answered {(int)response.StatusCode}. {hint}");
-            }
-            return JsonNode.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-        }
-
-        JsonNode? body;
-        try
-        {
-            body = await GetAsync(listUri);
-            if (foundry)
-            {
-                body = await FoundryAllPagesAsync(body, GetAsync, listUri);
-            }
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new ApiFaultException(504, "The provider did not answer in time.");
-        }
-        catch (HttpRequestException)
-        {
-            throw new ApiFaultException(502, "Could not connect to the provider. Check the address.");
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            throw new ApiFaultException(502, "The provider returned an unexpected answer and does not seem to have a model list.");
-        }
-
-        var items = body switch
-        {
-            JsonArray array => array,
-            JsonObject obj => (obj["data"] ?? obj["models"] ?? obj["value"]) as JsonArray,
-            _ => null,
-        } ?? throw new ApiFaultException(502, "The provider returned no model list.");
 
         if (ollama)
         {
-            await EnrichOllamaAsync(items, http, CreateRequest, Build(baseUrl, "api/show"), timeout.Token);
+            await EnrichOllamaAsync(items, http, call.CreateRequest, Build(call.BaseUrl, "api/show"), timeout.Token);
         }
 
         var existing = provider.Deployments.Select(d => d.UpstreamModel).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -245,7 +175,131 @@ public static partial class ModelDiscovery
             }
         }
 
-        return [.. discovered.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)];
+        return new Discovery([.. discovered.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)], listing);
+    }
+
+    /// <summary>Whether the provider's model list can be read at all (Azure OpenAI cannot list its deployments).</summary>
+    public static bool CanList(ProviderType type) => type != ProviderType.AzureOpenAI;
+
+    /// <summary>
+    /// Reads the provider's model list only, without prices or details: what the availability check needs
+    /// (docs/model-availability.md). Throws <see cref="ApiFaultException"/> with the reason when the list cannot be read.
+    /// </summary>
+    public static async Task<ModelListing> ListAsync(ProviderAccount provider, HttpClient http, CredentialProtector protector, bool requireHttps, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        return await FetchAsync(Prepare(provider, protector, requireHttps), http, ct);
+    }
+
+    /// <summary>Where and how a provider's model list is read.</summary>
+    private sealed record ListCall(
+        bool Anthropic, bool Gdm, bool Ollama, bool Foundry, string BaseUrl, Uri ListUri, Func<HttpMethod, Uri, HttpRequestMessage> CreateRequest);
+
+    private static ListCall Prepare(ProviderAccount provider, CredentialProtector protector, bool requireHttps)
+    {
+        ArgumentNullException.ThrowIfNull(protector);
+        if (!CanList(provider.Type))
+        {
+            throw new ApiFaultException(400, "Azure OpenAI cannot list deployments through its API. Add the models manually.");
+        }
+
+        var anthropic = provider.Type == ProviderType.Anthropic;
+        var gdm = provider.Type == ProviderType.Gdm;
+        var ollama = provider.Type is ProviderType.Ollama or ProviderType.OllamaCloud;
+        // Foundry's /openai/v1/models lists every model the resource could deploy; the project API lists the deployments.
+        // Claude on Foundry is an Anthropic provider (…services.ai.azure.com/anthropic/v1) listed from the same project API.
+        var foundry = provider.Type == ProviderType.AzureAIFoundry || (anthropic && FoundryEndpoint.IsFoundryHost(provider.BaseUrl));
+        // Ollama's OpenAI-compatible base URL ends in /v1; model listing lives on the native /api.
+        var baseUrl = ollama ? WithoutVersionSegment(provider.BaseUrl) : provider.BaseUrl;
+        var listUri = foundry ? FoundryDeployments(baseUrl) : Build(baseUrl, ollama ? "api/tags" : "models");
+        if (anthropic && !foundry)
+        {
+            listUri = WithQueryParameter(listUri, "limit=1000");
+        }
+        if (!ProviderTransport.IsPermitted(listUri, requireHttps))
+        {
+            throw new ApiFaultException(400, "The provider's address must use https.");
+        }
+        var credential = protector.Unprotect(provider.EncryptedCredential);
+
+        HttpRequestMessage CreateRequest(HttpMethod method, Uri uri)
+        {
+            var request = new HttpRequestMessage(method, uri);
+            if (foundry && provider.AuthMode == ProviderAuthMode.XApiKeyHeader)
+            {
+                // Claude on Foundry takes x-api-key or api-key; the project API only api-key.
+                request.Headers.TryAddWithoutValidation("api-key", credential);
+                return request;
+            }
+            ProviderAuth.Apply(request, provider, credential);
+            return request;
+        }
+
+        return new ListCall(anthropic, gdm, ollama, foundry, baseUrl, listUri, CreateRequest);
+    }
+
+    /// <summary>One read of the list (all Foundry pages), within <see cref="Timeout"/>.</summary>
+    private static async Task<ModelListing> FetchAsync(ListCall call, HttpClient http, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(Timeout);
+        async Task<JsonNode?> GetAsync(Uri uri)
+        {
+            using var request = call.CreateRequest(HttpMethod.Get, uri);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                var hint = ((int)response.StatusCode, call.Foundry) switch
+                {
+                    (401 or 403, true) => "Check that the API key belongs to the Foundry resource and allows the project API.",
+                    (401 or 403, false) => "Check the API key.",
+                    (404, true) => FoundryEndpoint.ProjectName(call.BaseUrl) is null
+                        ? "Use the project address from the Foundry portal (https://<resource>.services.ai.azure.com/api/projects/<project>) as the base URL, so the models can be listed."
+                        : "Check the project name in the base URL (https://<resource>.services.ai.azure.com/api/projects/<project>).",
+                    _ => "Check the address and the authentication method.",
+                };
+                throw new ApiFaultException(502, $"The provider answered {(int)response.StatusCode}. {hint}");
+            }
+            return JsonNode.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+        }
+
+        JsonNode? body;
+        var complete = true;
+        try
+        {
+            body = await GetAsync(call.ListUri);
+            // Anthropic pages its list; one page of 1000 holds every model today, but a list that says it has more is partial.
+            if (body is JsonObject first && first["has_more"] is JsonValue more && more.TryGetValue<bool>(out var hasMore) && hasMore)
+            {
+                complete = false;
+            }
+            if (call.Foundry)
+            {
+                (body, var allPages) = await FoundryAllPagesAsync(body, GetAsync, call.ListUri);
+                complete &= allPages;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ApiFaultException(504, "The provider did not answer in time.");
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiFaultException(502, "Could not connect to the provider. Check the address.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new ApiFaultException(502, "The provider returned an unexpected answer and does not seem to have a model list.");
+        }
+
+        var items = body switch
+        {
+            JsonArray array => array,
+            JsonObject obj => (obj["data"] ?? obj["models"] ?? obj["value"]) as JsonArray,
+            _ => null,
+        } ?? throw new ApiFaultException(502, "The provider returned no model list.");
+        return new ModelListing(items, complete);
     }
 
     /// <summary><paramref name="path"/> after the base URL's path; a query string on the base URL (Azure's api-version) is kept.</summary>
@@ -277,11 +331,12 @@ public static partial class ModelDiscovery
     /// The project API pages its deployments (<c>value</c>, <c>nextLink</c>); returns them as one <c>value</c> array.
     /// Only links on the same host are followed, so the credential never leaves the resource.
     /// </summary>
-    private static async Task<JsonNode?> FoundryAllPagesAsync(JsonNode? first, Func<Uri, Task<JsonNode?>> get, Uri listUri)
+    private static async Task<(JsonNode? Body, bool Complete)> FoundryAllPagesAsync(JsonNode? first, Func<Uri, Task<JsonNode?>> get, Uri listUri)
     {
         const int MaxPages = 20;
         var page = first;
         var all = new JsonArray();
+        var complete = false;
         for (var i = 0; i < MaxPages && page is JsonObject obj && obj["value"] is JsonArray value; i++)
         {
             foreach (var item in value.ToArray())
@@ -289,14 +344,19 @@ public static partial class ModelDiscovery
                 value.Remove(item);
                 all.Add(item);
             }
-            if (Text(obj, "nextLink") is not { Length: > 0 } next || !Uri.TryCreate(listUri, next, out var nextUri) ||
+            if (Text(obj, "nextLink") is not { Length: > 0 } next)
+            {
+                complete = true;
+                break;
+            }
+            if (!Uri.TryCreate(listUri, next, out var nextUri) ||
                 !string.Equals(nextUri.Host, listUri.Host, StringComparison.OrdinalIgnoreCase) || nextUri.Scheme != listUri.Scheme)
             {
                 break;
             }
             page = await get(nextUri);
         }
-        return first is JsonObject ? new JsonObject { ["value"] = all } : first;
+        return first is JsonObject ? (new JsonObject { ["value"] = all }, complete) : (first, true);
     }
 
     /// <summary>Claude deployments are served by Foundry's Anthropic API, every other model by its OpenAI v1 API.</summary>
