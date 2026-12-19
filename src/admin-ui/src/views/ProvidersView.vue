@@ -7,6 +7,7 @@ import { useTabQuery } from '@/composables/useTabQuery'
 import { useSortedPage } from '@/composables/useTableView'
 import ModelFormDrawer from '@/components/providers/ModelFormDrawer.vue'
 import ProviderFormDrawer from '@/components/providers/ProviderFormDrawer.vue'
+import UnlistedModelsDialog from '@/components/providers/UnlistedModelsDialog.vue'
 import { formatAudioPrice } from '@/components/providers/priceDraft'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -20,7 +21,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
 import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
-import { formatNumber, formatUsd } from '@/utils/format'
+import { formatDate, formatNumber, formatUsd } from '@/utils/format'
 import { FILTERS, KIND_LABEL, MODEL_FEATURES, PRICE_MODE_LABEL, PROVIDER_TYPE_LABEL, RESIDENCY, featureLabel, plural } from '@/utils/labels'
 
 const providers = useProvidersStore()
@@ -39,6 +40,22 @@ const providerDrawer = ref(false)
 const modelDrawer = ref(false)
 const providerId = ref<string | null>(null)
 const modelId = ref<string | null>(null)
+
+// Models providers no longer list (docs/model-availability.md): ?unlisted=<provider id>, or ?unlisted=all, opens the review.
+const unlistedOpen = ref(typeof route.query.unlisted === 'string')
+const unlistedProvider = ref<string | null>(typeof route.query.unlisted === 'string' && route.query.unlisted !== 'all' ? route.query.unlisted : null)
+const unlistedTotal = computed(() => providers.items.reduce((n, p) => n + (p.unlistedCount ?? 0), 0))
+function reviewUnlisted(providerId: string | null): void {
+  unlistedProvider.value = providerId
+  unlistedOpen.value = true
+}
+watch(unlistedOpen, (open) => {
+  if (!open && route.query.unlisted !== undefined) {
+    const query: LocationQueryRaw = { ...route.query }
+    delete query.unlisted
+    void router.replace({ query })
+  }
+})
 
 const editingProvider = computed(() => providers.items.find((p) => p.id === providerId.value) ?? null)
 const editingModel = computed(() => models.items.find((m) => m.id === modelId.value) ?? null)
@@ -225,6 +242,10 @@ onMounted(load)
       <UiTabs id="providers" v-model="segment" :tabs="tabs" label="Providers and models" />
     </div>
     <div :id="`providers-panel-${segment}`" role="tabpanel" :aria-labelledby="`providers-tab-${segment}`" class="mt-4 flex flex-col gap-4">
+      <div v-if="unlistedTotal > 0" class="flex flex-wrap items-center justify-between gap-3 rounded-input bg-warn-soft px-4 py-3 text-small" data-test="unlisted-banner">
+        <span>{{ plural(unlistedTotal, 'model') }} {{ unlistedTotal === 1 ? 'is' : 'are' }} no longer offered by {{ unlistedTotal === 1 ? 'its provider' : 'their providers' }}.</span>
+        <UiButton size="sm" @click="reviewUnlisted(null)">Review</UiButton>
+      </div>
       <form v-if="segment === 'providers'" ref="filterRow" class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter providers" data-test="filters" @submit.prevent>
         <div class="relative min-w-[240px] max-w-sm flex-1">
           <label for="provider-search" class="sr-only">Search providers</label>
@@ -277,6 +298,7 @@ onMounted(load)
           <span class="flex flex-wrap gap-1.5">
             <span v-if="row.isEnabled" class="text-small text-fg-2">Enabled</span><UiBadge v-else tone="neutral" label="Disabled" />
             <UiBadge v-if="row.isDrained" tone="neutral" label="Drained" />
+            <UiBadge v-if="row.unlistedCount" tone="warn" :label="`${row.unlistedCount} no longer offered`" />
           </span>
         </template>
         <template #cell-models="{ row }">{{ row.deploymentCount }}</template>
@@ -327,7 +349,13 @@ onMounted(load)
           <span v-else class="text-fg-3">No price</span>
           <span class="block text-caption text-fg-3">{{ PRICE_MODE_LABEL[row.priceMode] }}</span>
         </template>
-        <template #cell-status="{ row }"><span v-if="row.isEnabled" class="text-small text-fg-2">Enabled</span><UiBadge v-else tone="neutral" label="Disabled" /></template>
+        <template #cell-status="{ row }">
+          <span class="flex flex-wrap gap-1.5">
+            <span v-if="row.isEnabled" class="text-small text-fg-2">Enabled</span><UiBadge v-else tone="neutral" label="Disabled" />
+            <UiBadge v-if="row.unlistedSince && !row.unlistedAcknowledged" tone="warn" :label="`Not offered since ${formatDate(row.unlistedSince)}`" />
+            <UiBadge v-else-if="row.unlistedSince" tone="neutral" label="Not listed, kept" />
+          </span>
+        </template>
       </DataTable>
 
       <Pagination
@@ -357,4 +385,5 @@ onMounted(load)
 
   <ProviderFormDrawer v-model:open="providerDrawer" :provider="editingProvider" />
   <ModelFormDrawer v-model:open="modelDrawer" :model="editingModel" :providers="providers.items" />
+  <UnlistedModelsDialog v-model:open="unlistedOpen" :provider-id="unlistedProvider" @changed="providers.load()" />
 </template>

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api'
-import type { UsageSummary } from '@/api/types'
+import type { UnlistedModel, UsageSummary } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useBudgetsStore } from '@/stores/budgets'
 import { useOpsStore } from '@/stores/ops'
@@ -31,6 +31,8 @@ const daily = ref<UsageSummary | null>(null)
 const last24h = ref<UsageSummary | null>(null)
 const loading = ref(false)
 const error = ref<unknown>(null)
+/** Models their provider no longer lists (docs/model-availability.md); only Critical and Warning need attention. */
+const unlisted = ref<UnlistedModel[]>([])
 
 async function load(): Promise<void> {
   loading.value = true
@@ -54,13 +56,44 @@ async function load(): Promise<void> {
     void budgets.load()
     void budgets.loadAlerts(false)
   }
-  if (auth.isGatewayAdmin) void ops.loadHealth()
+  if (auth.isGatewayAdmin) {
+    void ops.loadHealth()
+    // The Overview works without it: a failure only leaves these cards out.
+    api.models.unlisted().then((list) => (unlisted.value = list), () => (unlisted.value = []))
+  }
 }
 onMounted(load)
 
 const openAlerts = computed(() => budgets.alerts.filter((a) => !a.acknowledged))
 const openCircuits = computed(() => ops.health?.providers.filter((p) => p.circuitState === 'Open') ?? [])
-const attentionCount = computed(() => openAlerts.value.length + openCircuits.value.length)
+/** One card per provider with unlisted models that matter, providers with a model whose requests fail first. */
+const unlistedProviders = computed(() => {
+  const byProvider = new Map<string, UnlistedModel[]>()
+  for (const m of unlisted.value.filter((x) => x.severity !== 'Notice')) byProvider.set(m.providerId, [...(byProvider.get(m.providerId) ?? []), m])
+  return [...byProvider.values()]
+    .map((models) => {
+      const critical = models.some((m) => m.severity === 'Critical')
+      const broken = [...new Set(models.flatMap((m) => [...m.routes, ...m.routingRules]).filter((u) => u.isEnabled && !u.hasWorkingTarget).map((u) => u.name))]
+      const names = models.map((m) => m.publicName)
+      const body = `${names.length === 1 ? names[0] + ' is' : plural(names.length, 'model') + ' are'} no longer offered by the provider.` +
+        (broken.length ? ` ${broken.join(', ')} ${broken.length === 1 ? 'has' : 'have'} no working target left.` : ' Routes use their other targets.')
+      return { id: models[0]!.providerId, name: models[0]!.providerName, critical, body }
+    })
+    .sort((a, b) => Number(b.critical) - Number(a.critical) || a.name.localeCompare(b.name))
+})
+const criticalUnlisted = computed(() => unlistedProviders.value.filter((p) => p.critical))
+const otherUnlisted = computed(() => unlistedProviders.value.filter((p) => !p.critical))
+const attentionCount = computed(() => openAlerts.value.length + openCircuits.value.length + unlistedProviders.value.length)
+/** Most severe first, at most three: open circuits and failing models, then budget alerts, then models that waste a call. */
+const slots = computed(() => {
+  let left = 3
+  const take = <T,>(list: T[]): T[] => {
+    const taken = list.slice(0, Math.max(0, left))
+    left -= taken.length
+    return taken
+  }
+  return { circuits: take(openCircuits.value), critical: take(criticalUnlisted.value), alerts: take(openAlerts.value), other: take(otherUnlisted.value) }
+})
 
 const budgetPercent = computed(() => {
   const active = budgets.items.filter((b) => b.isActive && b.scope === 'Department')
@@ -118,7 +151,29 @@ const providerRows = computed(() => ops.health?.providers.filter((p) => p.isEnab
       <h2 id="attention-h" class="mb-3 text-heading">Needs attention</h2>
       <div class="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
         <AttentionCard
-          v-for="alert in openAlerts.slice(0, 3)"
+          v-for="provider in slots.circuits"
+          :key="provider.id"
+          kind="Circuit open"
+          icon="bolt"
+          tone="danger"
+          :title="provider.name"
+          body="Requests are not sent to this provider until the circuit closes."
+          action="Open Health &amp; operations"
+          @action="router.push({ name: 'ops' })"
+        />
+        <AttentionCard
+          v-for="provider in slots.critical"
+          :key="`unlisted-${provider.id}`"
+          kind="Model no longer offered"
+          icon="block"
+          tone="danger"
+          :title="provider.name"
+          :body="provider.body"
+          action="Review"
+          @action="router.push({ name: 'providers', query: { unlisted: provider.id } })"
+        />
+        <AttentionCard
+          v-for="alert in slots.alerts"
           :key="alert.id"
           kind="Budget alert"
           icon="payments"
@@ -129,15 +184,15 @@ const providerRows = computed(() => ops.health?.providers.filter((p) => p.isEnab
           @action="router.push({ name: 'budgets' })"
         />
         <AttentionCard
-          v-for="provider in openCircuits.slice(0, Math.max(0, 3 - openAlerts.length))"
-          :key="provider.id"
-          kind="Circuit open"
-          icon="bolt"
-          tone="danger"
+          v-for="provider in slots.other"
+          :key="`unlisted-${provider.id}`"
+          kind="Model no longer offered"
+          icon="block"
+          tone="warn"
           :title="provider.name"
-          body="Requests are not sent to this provider until the circuit closes."
-          action="Open Health &amp; operations"
-          @action="router.push({ name: 'ops' })"
+          :body="provider.body"
+          action="Review"
+          @action="router.push({ name: 'providers', query: { unlisted: provider.id } })"
         />
       </div>
       <p v-if="attentionCount > 3" class="mt-3 text-small text-fg-2">

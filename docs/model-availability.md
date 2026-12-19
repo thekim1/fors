@@ -121,7 +121,7 @@ model `update` by `system:model-check`, and the gateways reload.
 - Lists every enabled provider that can be listed and has at least one model, one at a time, with the provider's stored
   credential, exactly as *Discover models* does but without prices or details. One provider failing does not stop the
   others.
-- Settings → *Model prices and availability* shows the last run of the instance that answered, and per provider the time
+- Settings → *Model availability* shows the last run of the instance that answered, and per provider the time
   of its last conclusive listing and the last failure.
 
 ## API

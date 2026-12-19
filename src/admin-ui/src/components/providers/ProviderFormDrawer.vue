@@ -8,6 +8,7 @@ import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
 import { useUiStore } from '@/stores/ui'
 import { AUTH_MODE_LABEL, CAPABILITY_LABEL, MENU, PROVIDER_TYPE_LABEL, RESIDENCY, TYPE_CAPABILITIES, plural } from '@/utils/labels'
+import { formatDateTime } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import CheckField from '../ui/CheckField.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
@@ -27,6 +28,10 @@ const props = defineProps<{ open: boolean; provider: Provider | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'deleted'): void }>()
 
 const providers = useProvidersStore()
+// Discovery records the models the provider no longer lists and when it was checked: show that once the dialog closes.
+watch(discoverOpen, (open) => {
+  if (!open) void providers.load()
+})
 const models = useModelsStore()
 const ui = useUiStore()
 const { errors, formError, clear, validate, applyServerError } = useFormErrors({
@@ -64,6 +69,7 @@ const timeoutSeconds = ref('120')
 const isEnabled = ref(true)
 const autoUpdatePrices = ref(true)
 const riksbankExchangeRate = ref(false)
+const disableUnlistedModels = ref(false)
 const baseUrlHint = computed(() =>
   type.value === 'AzureAIFoundry'
     ? 'Paste the project endpoint from the Foundry portal (…services.ai.azure.com/api/projects/<project>). Discover models lists that project’s deployments, Claude included; requests go to the resource’s …/openai/v1, and Claude’s to …/anthropic/v1.'
@@ -98,7 +104,8 @@ const dirty = computed(() => {
     Number(timeoutSeconds.value) !== p.timeoutSeconds ||
     isEnabled.value !== p.isEnabled ||
     autoUpdatePrices.value !== p.autoUpdatePrices ||
-    (type.value === 'Gdm' && riksbankExchangeRate.value !== (p.riksbankExchangeRate ?? false))
+    (type.value === 'Gdm' && riksbankExchangeRate.value !== (p.riksbankExchangeRate ?? false)) ||
+    disableUnlistedModels.value !== (p.disableUnlistedModels ?? false)
   )
 })
 
@@ -107,7 +114,7 @@ const { changes: unsaved, reset: markSaved } = useDirty(() => ({
   name: name.value, displayName: displayName.value, type: type.value, baseUrl: baseUrl.value, authMode: authMode.value,
   credential: credential.value, clearCredential: clearCredential.value, residency: residency.value, capabilities: capabilities.value,
   timeoutSeconds: timeoutSeconds.value, isEnabled: isEnabled.value, autoUpdatePrices: autoUpdatePrices.value,
-  riksbankExchangeRate: riksbankExchangeRate.value,
+  riksbankExchangeRate: riksbankExchangeRate.value, disableUnlistedModels: disableUnlistedModels.value,
 }))
 
 watch(
@@ -136,6 +143,7 @@ function fill(p: Provider | null): void {
   isEnabled.value = p?.isEnabled ?? true
   autoUpdatePrices.value = p?.autoUpdatePrices ?? true
   riksbankExchangeRate.value = p?.riksbankExchangeRate ?? false
+  disableUnlistedModels.value = p?.disableUnlistedModels ?? false
 }
 
 function toggleCapability(capability: ProviderCapability, on: boolean): void {
@@ -195,6 +203,7 @@ async function submit(thenDiscover = false): Promise<void> {
       isEnabled: isEnabled.value,
       autoUpdatePrices: autoUpdatePrices.value,
       ...(type.value === 'Gdm' ? { riksbankExchangeRate: riksbankExchangeRate.value } : {}),
+      disableUnlistedModels: disableUnlistedModels.value,
       ...(clearCredential.value ? { credential: '' } : credential.value ? { credential: credential.value } : {}),
     }
     const saved = props.provider ? await providers.update(props.provider.id, body) : await providers.create(body)
@@ -298,11 +307,22 @@ async function remove(): Promise<void> {
         label="Convert SEK prices at Riksbanken's daily rate"
         description="GDM's list prices are in SEK. On, they are converted at Riksbanken's latest SEK/USD rate, and a model's price changes when the rate has moved 2% or more. Off, they use the fixed Admin:GdmSekPerUsd, or stay manual without it. The rate is your organisation's accounting choice."
       />
+      <CheckField
+        v-if="type !== 'AzureOpenAI'"
+        v-model="disableUnlistedModels"
+        label="Disable models the provider no longer offers"
+        description="The nightly check disables a model the provider stopped listing, unless a route or routing rule would be left without a working target. Off, the model is only flagged and you decide. Whether models may be switched off without a person deciding is your organisation's choice."
+      />
     </form>
 
     <section v-if="provider" class="mt-8 flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="prov-discover">
       <h3 id="prov-discover" class="text-heading">Models</h3>
       <p class="text-fg-2">Fetch the models this provider offers and add them in one go. This also tests the connection with the saved URL and credential.</p>
+      <p v-if="provider.modelsCheckError" class="text-small text-warn">The last check of the model list failed: {{ provider.modelsCheckError }}</p>
+      <p v-else-if="provider.modelsCheckedAt" class="text-small text-fg-3">Model list last checked {{ formatDateTime(provider.modelsCheckedAt) }}.</p>
+      <p v-if="provider.unlistedCount" class="text-small text-warn">
+        {{ plural(provider.unlistedCount, 'model') }} of this provider {{ provider.unlistedCount === 1 ? 'is' : 'are' }} no longer offered. Discover models shows {{ provider.unlistedCount === 1 ? 'it' : 'them' }}.
+      </p>
       <p v-if="dirty" id="prov-discover-unsaved" class="text-small text-fg-2">You have unsaved changes; they are saved before the models are fetched.</p>
       <div>
         <UiButton icon="search" :loading="busy" :aria-describedby="dirty ? 'prov-discover-unsaved' : undefined" @click="dirty ? submit(true) : (discoverOpen = true)">

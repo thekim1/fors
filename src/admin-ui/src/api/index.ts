@@ -23,7 +23,7 @@ import type {
   DataApiKey,
   DataApiKeyRequest,
   Department,
-  DiscoveredModel,
+  DiscoveryResult,
   Integration,
   IntegrationImportResult,
   IntegrationOptions,
@@ -35,7 +35,10 @@ import type {
   KeyFilter,
   KeyRotationMode,
   Model,
+  ModelAvailabilityStatus,
   ModelPriceSync,
+  ReplaceModelResult,
+  UnlistedModel,
   NewPrice,
   OpsHealth,
   Paged,
@@ -159,7 +162,7 @@ export const api = {
       http.post<Provider>(`/api/providers/${id(providerId)}/drain`, { drained }),
     remove: (providerId: string, deleteModels = false) =>
       http.del(buildUrl(`/api/providers/${id(providerId)}`, { deleteModels: deleteModels || undefined })),
-    discoverModels: (providerId: string) => http.post<DiscoveredModel[]>(`/api/providers/${id(providerId)}/discover-models`, {}),
+    discoverModels: (providerId: string) => http.post<DiscoveryResult>(`/api/providers/${id(providerId)}/discover-models`, {}),
   },
   models: {
     list: () => http.get<Model[]>('/api/models'),
@@ -168,6 +171,12 @@ export const api = {
     remove: (modelId: string) => http.del(`/api/models/${id(modelId)}`),
     prices: (modelId: string) => http.get<Price[]>(`/api/models/${id(modelId)}/prices`),
     addPrice: (modelId: string, body: NewPrice) => http.post<Price>(`/api/models/${id(modelId)}/prices`, body),
+    /** Models their provider no longer lists, most severe first (docs/model-availability.md). */
+    unlisted: () => http.get<UnlistedModel[]>('/api/models/unlisted'),
+    acknowledgeUnlisted: (modelId: string, acknowledged: boolean) =>
+      http.post<UnlistedModel>(`/api/models/${id(modelId)}/acknowledge-unlisted`, { acknowledged }),
+    replace: (modelId: string, replacementId: string) => http.post<ReplaceModelResult>(`/api/models/${id(modelId)}/replace`, { replacementId }),
+    setEnabled: (modelId: string, enabled: boolean) => http.post<Model>(`/api/models/${id(modelId)}/enabled`, { enabled }),
   },
   routes: {
     list: () => http.get<Route[]>('/api/routes'),
@@ -217,6 +226,8 @@ export const api = {
     signIn: () => http.get<SignInSettings>('/api/settings/sign-in'),
     modelPrices: () => http.get<ModelPriceSync>('/api/settings/model-prices'),
     runModelPrices: () => http.post<ModelPriceSync>('/api/settings/model-prices/run'),
+    modelAvailability: () => http.get<ModelAvailabilityStatus>('/api/settings/model-availability'),
+    runModelAvailability: () => http.post<ModelAvailabilityStatus>('/api/settings/model-availability/run'),
     updateBranding: (organisationName: string) => http.put<Branding>('/api/settings/branding', { organisationName }),
     /** `data`: the image, base64-encoded (PNG, JPEG, WebP or SVG, at most 256 KB). */
     uploadLogo: (data: string) => http.put<Branding>('/api/settings/branding/logo', { data }),

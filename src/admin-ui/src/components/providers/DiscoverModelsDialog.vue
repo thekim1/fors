@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { DiscoveredModel, DiscoveredPrice, Model, Provider } from '@/api/types'
+import type { DiscoveredModel, DiscoveredPrice, Model, Provider, UnlistedModel } from '@/api/types'
 import { useModelsStore } from '@/stores/models'
 import { formatNumber, formatUsd } from '@/utils/format'
 import { KIND_LABEL, MODEL_FEATURES, RESIDENCY, featureLabel } from '@/utils/labels'
@@ -14,6 +14,7 @@ import ToggleChip from '../ui/ToggleChip.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
+import UnlistedModelsList from './UnlistedModelsList.vue'
 import { emptyPriceDraft, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceDraft, type PriceErrors } from './priceDraft'
 
 interface Draft {
@@ -30,6 +31,8 @@ const loading = ref(false)
 const adding = ref(false)
 const error = ref<unknown>(null)
 const found = ref<DiscoveredModel[] | null>(null)
+/** Models of this provider it no longer lists (docs/model-availability.md); discovery records them. */
+const unlisted = ref<UnlistedModel[]>([])
 const selected = ref<Set<string>>(new Set())
 const addedCount = ref<number | null>(null)
 
@@ -203,6 +206,7 @@ async function discover(): Promise<void> {
   loading.value = true
   error.value = null
   found.value = null
+  unlisted.value = []
   addedCount.value = null
   updatedCount.value = null
   selected.value = new Set()
@@ -211,13 +215,21 @@ async function discover(): Promise<void> {
   editing.value = null
   try {
     // Needed to match discovered models with the ones already added, including their saved price and tags.
-    const [list] = await Promise.all([api.providers.discoverModels(props.provider.id), models.load()])
-    found.value = list
+    const [result] = await Promise.all([api.providers.discoverModels(props.provider.id), models.load()])
+    found.value = result.models
+    unlisted.value = result.unlisted
   } catch (e) {
     error.value = e
   } finally {
     loading.value = false
   }
+}
+
+/** After an action on an unlisted model: its new state, without listing the provider again. */
+async function reloadUnlisted(): Promise<void> {
+  if (!props.provider) return
+  const id = props.provider.id
+  unlisted.value = (await api.models.unlisted()).filter((m) => m.providerId === id)
 }
 
 watch(
@@ -382,6 +394,15 @@ async function addSelected(): Promise<void> {
 
     <template v-if="found">
       <p class="flex items-center gap-2 text-ok"><AppIcon name="check_circle" />Connection works. {{ found.length }} models found.</p>
+      <section v-if="unlisted.length" aria-labelledby="unlisted-h" class="flex flex-col gap-2">
+        <h3 id="unlisted-h" class="text-heading">No longer offered</h3>
+        <p class="m-0 text-small text-fg-2">
+          {{ provider?.name }} no longer lists {{ unlisted.length === 1 ? 'this model' : 'these models' }}. Requests to a model that is gone fail at the provider,
+          and a route tries its next target first. Disable or replace {{ unlisted.length === 1 ? 'it' : 'them' }}, or keep {{ unlisted.length === 1 ? 'it' : 'them' }}
+          as {{ unlisted.length === 1 ? 'it is' : 'they are' }} if the provider still serves {{ unlisted.length === 1 ? 'it' : 'them' }}.
+        </p>
+        <UnlistedModelsList :items="unlisted" @changed="reloadUnlisted" />
+      </section>
       <p v-if="found.length" class="text-small text-fg-3">
         Context size, capabilities and prices are only filled in when the provider reports them. Most do not report prices, so use Edit to correct capabilities and set prices before you route traffic.
         Azure AI Foundry prices are suggested from Azure's public list prices for the deployment's model and type (Global, Data Zone or Regional); check them against your agreement, and Claude, provisioned and batch deployments are left without a price.

@@ -159,6 +159,13 @@ the gateway creates them with what the provider reports:
 | Ollama, Ollama Cloud | `GET /api/tags` then `POST /api/show` (a trailing `/v1` is stripped from the base URL) | context size and capabilities (tools, vision, thinking, embedding, ...) |
 | Azure OpenAI | not supported (deployments are not listable via the data plane) | add models manually |
 
+**Models a provider no longer offers.** Discovery also compares the list with the models already added: a model the
+provider no longer lists is shown under *No longer offered*, with the routes, routing rules and keys that use it and
+whether they still have a working target, and you can disable it, replace it in its routes and rules with another model,
+or keep it as it is. The admin API checks every provider once a night as well and warns on the Overview. A failed or
+empty list flags nothing. The details, including what counts as listed and the optional automatic disabling, are in
+[model availability](model-availability.md).
+
 For Azure AI Foundry, paste the **project endpoint** from the Foundry portal (`https://<resource>.services.ai.azure.com/api/projects/<project>`)
 as the base URL. It is saved as entered, because discovery needs the project: `/openai/v1/models` would list every model the
 resource *could* deploy, so discovery asks the project API for the deployments instead, and a model is added under its deployment

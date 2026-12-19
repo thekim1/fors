@@ -596,6 +596,14 @@ export interface Provider {
   priceList: string | null
   /** GDM only: SEK list prices are converted at Riksbanken's latest SEK/USD rate instead of Admin:GdmSekPerUsd. */
   riksbankExchangeRate?: boolean
+  /** The nightly check disables models the provider no longer lists when their routes keep a working target (docs/model-availability.md). */
+  disableUnlistedModels?: boolean
+  /** When the provider's model list was last read completely; null before the first check. */
+  modelsCheckedAt?: IsoDateTime | null
+  /** Why the last attempt to read the model list failed; null after a complete listing. */
+  modelsCheckError?: string | null
+  /** Models the provider no longer lists, acknowledged ones not counted. */
+  unlistedCount?: number
 }
 
 export interface ProviderRequest {
@@ -615,6 +623,8 @@ export interface ProviderRequest {
   autoUpdatePrices?: boolean
   /** GDM only. Optional; omitted keeps it (a new provider: off). */
   riksbankExchangeRate?: boolean
+  /** Optional; omitted keeps it (a new provider: off). */
+  disableUnlistedModels?: boolean
 }
 
 export interface DrainRequest {
@@ -704,6 +714,71 @@ export interface Model {
   requestAuthMode: ProviderAuthMode | null
   /** Where a Foundry reranker is called (the gateway appends /rerank); null when it has no address or is not one. */
   rerankBaseUrl: string | null
+  /** Since when the provider no longer lists the model; null while it does (docs/model-availability.md). */
+  unlistedSince?: IsoDateTime | null
+  /** An admin keeps the unlisted model as it is. */
+  unlistedAcknowledged?: boolean
+}
+
+/** How serious an unlisted model is: Critical when a route or rule using it has no working target left. */
+export type UnlistedSeverity = 'Critical' | 'Warning' | 'Notice'
+
+/** A route or routing rule that uses an unlisted model. */
+export interface UnlistedModelUse {
+  id: string
+  name: string
+  isEnabled: boolean
+  /** Some target (or fallback) other than unlisted or disabled models still works. */
+  hasWorkingTarget: boolean
+}
+
+/** A model its provider no longer lists, with what it affects (GET /api/models/unlisted). */
+export interface UnlistedModel {
+  id: string
+  name: string
+  publicName: string
+  providerId: string
+  providerName: string
+  upstreamModel: string
+  kind: ModelKind
+  isEnabled: boolean
+  unlistedSince: IsoDateTime
+  acknowledged: boolean
+  severity: UnlistedSeverity
+  routes: UnlistedModelUse[]
+  routingRules: UnlistedModelUse[]
+  /** Keys that are not revoked naming the model in their allowed models. */
+  keys: number
+  /** Requests it served or failed in the last 7 days. */
+  requests7d: number
+}
+
+/** POST /api/providers/{id}/discover-models. */
+export interface DiscoveryResult {
+  models: DiscoveredModel[]
+  unlisted: UnlistedModel[]
+}
+
+/** The names of the routes and routing rules a replacement changed. */
+export interface ReplaceModelResult {
+  routes: string[]
+  routingRules: string[]
+}
+
+/** The nightly model availability check; the run figures are the answering admin API instance's. */
+export interface ModelAvailabilityStatus {
+  /** Admin:CheckModelAvailability. */
+  enabled: boolean
+  lastRunAt: IsoDateTime | null
+  /** Providers whose list was read completely at the last run. */
+  checked: number
+  failed: number
+  newlyUnlisted: number
+  disabled: number
+  error: string | null
+  nextRunAt: IsoDateTime | null
+  running: boolean
+  providers: { id: string; name: string; checkedAt: IsoDateTime | null; error: string | null }[]
 }
 
 export type PriceMode = 'List' | 'Unlisted' | 'Manual'
