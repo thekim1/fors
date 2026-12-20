@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Models a provider no longer offers.** *Discover models* now also compares the provider's list with the models added
+  for it, and the admin API does the same for every enabled provider once a night (`Admin:CheckModelAvailability`,
+  default on). A model the provider no longer lists is flagged, never deleted: *Discover models* and *Providers &
+  models* show it with the routes, routing rules and keys it affects and whether they keep a working target, and the
+  Overview warns when one is used (*Requests fail* when a route or rule has no working target left). An admin can
+  disable it, replace it (every route and routing rule moves to another model of the same kind in one change), or keep
+  it as it is. A provider can opt in to *Disable models the provider no longer offers* (off by default): the nightly
+  check then disables such a model while its routes and rules keep a working target. A failed, empty or incomplete list
+  flags nothing; Ollama's `:latest` tag and dated snapshots of an alias (`claude-sonnet-4-5-20250929`) count as listed.
+  Settings > *Model availability* shows the last check per provider. The behaviour is defined in
+  [docs/model-availability.md](docs/model-availability.md). API: `POST /api/providers/{id}/discover-models` now
+  answers `{ models, unlisted }` instead of an array; new `GET /api/models/unlisted`,
+  `POST /api/models/{id}/acknowledge-unlisted`, `/replace` and `/enabled`, and `/api/settings/model-availability`.
+  Migration `ModelAvailability` adds `ModelDeployments.UpstreamLastSeenAt`, `UpstreamMissingSince`,
+  `UpstreamMissingAcknowledged` and `ProviderAccounts.DisableUnlistedModels`, `ModelsCheckedAt`, `ModelsCheckError`
+  (all nullable or default false). **Rolling update: yes** (older instances ignore the columns).
 - **The names from before Fors are gone** (accepted since the rename in 0.12.0 as old names; HANDOVER said "until
   0.13"). Refused now: keys `ume-sk-…` and `ume-dk-…`, the headers `x-ume-*` (no longer read or written),
   `/v1/ume/context`, the model facts under `ume`, the stream cost comment `: ume-cost-usd=…` and `UME_PROVIDER_*` in an

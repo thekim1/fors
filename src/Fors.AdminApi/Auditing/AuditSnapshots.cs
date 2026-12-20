@@ -59,11 +59,12 @@ public sealed record DataApiKeyAudit(
 public sealed record ProviderAudit(
     Guid Id, string Name, string? DisplayName, ProviderType Type, string BaseUrl, ProviderAuthMode AuthMode, bool HasCredential,
     DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, bool AutoUpdatePrices,
-    bool RiksbankExchangeRate = false)
+    bool RiksbankExchangeRate = false, bool DisableUnlistedModels = false)
 {
     public static ProviderAudit Of(ProviderAccount p) => new(
         p.Id, p.Name, p.DisplayName, p.Type, p.BaseUrl, p.AuthMode, !string.IsNullOrEmpty(p.EncryptedCredential), p.Residency,
-        ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.AutoUpdatePrices, p.RiksbankExchangeRate);
+        ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.AutoUpdatePrices, p.RiksbankExchangeRate,
+        p.DisableUnlistedModels);
 }
 
 public sealed record CircuitAudit(CircuitState State);
@@ -77,6 +78,13 @@ public sealed record ModelAudit(
     public static ModelAudit Of(ModelDeployment m) => new(
         m.Id, m.ProviderAccountId, m.Name, m.UpstreamModel, m.Kind, m.ParameterProfile, m.ContextWindow, m.IsEnabled, [.. m.Features],
         m.AutoUpdatePrice, m.Description, m.BaseModel, m.Residency, m.Publisher, m.RequestBaseUrl, m.RequestAuthMode, m.MaxOutputTokens);
+}
+
+/// <summary>Whether the provider lists a model (docs/model-availability.md).</summary>
+public sealed record ModelAvailabilityAudit(Guid Id, string Name, string UpstreamModel, bool Listed, DateTimeOffset? UnlistedSince, bool Acknowledged)
+{
+    public static ModelAvailabilityAudit Of(ModelDeployment m) =>
+        new(m.Id, m.Name, m.UpstreamModel, m.UpstreamMissingSince is null, m.UpstreamMissingSince, m.UpstreamMissingAcknowledged);
 }
 
 public sealed record RouteAudit(Guid Id, string Name, string? Description, ModelKind Kind, bool IsEnabled, IReadOnlyList<RouteTargetAudit> Targets)

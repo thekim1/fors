@@ -34,14 +34,20 @@ export const SETTINGS_GROUPS = [
     ],
   },
   {
-    id: 'prices',
-    label: 'Prices',
+    id: 'models',
+    label: 'Models',
     sections: [
       {
         id: 'model-prices',
         label: 'Model prices',
         description: 'How models’ list prices are kept up to date.',
         keywords: ['models.dev', 'price list', 'cost'],
+      },
+      {
+        id: 'model-availability',
+        label: 'Model availability',
+        description: 'The nightly check for models a provider no longer offers.',
+        keywords: ['removed', 'retired', 'deprecated', 'discover', 'unlisted'],
       },
     ],
   },

@@ -1,16 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { DiscoveredModel, Model, Provider } from '@/api/types'
+import type { DiscoveredModel, Model, Provider, UnlistedModel } from '@/api/types'
 import { inlineOverlay } from '@/test/fixtures'
 import DiscoverModelsDialog from './DiscoverModelsDialog.vue'
 
 const discoverModels = vi.fn()
+const unlistedList = vi.fn()
+const setEnabled = vi.fn()
+const replace = vi.fn()
+const acknowledgeUnlisted = vi.fn()
 const create = vi.fn()
 const update = vi.fn()
 const items: Model[] = []
 
-vi.mock('@/api', () => ({ api: { providers: { discoverModels: (...a: unknown[]) => discoverModels(...a) } } }))
+vi.mock('@/api', () => ({
+  api: {
+    providers: { discoverModels: (...a: unknown[]) => discoverModels(...a) },
+    models: {
+      unlisted: (...a: unknown[]) => unlistedList(...a),
+      setEnabled: (...a: unknown[]) => setEnabled(...a),
+      replace: (...a: unknown[]) => replace(...a),
+      acknowledgeUnlisted: (...a: unknown[]) => acknowledgeUnlisted(...a),
+    },
+  },
+}))
 vi.mock('@/stores/models', () => ({
   useModelsStore: () => ({
     items,
@@ -63,7 +77,7 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
   })
 
   it('adds a reranker with the kind, publisher and residency discovery suggests', async () => {
-    discoverModels.mockResolvedValue([discovered({}), discovered({ id: 'gpt-4.1', kind: 'Chat', baseModel: 'gpt-4.1', publisher: 'OpenAI', residency: null })])
+    discoverModels.mockResolvedValue({ models: [discovered({}), discovered({ id: 'gpt-4.1', kind: 'Chat', baseModel: 'gpt-4.1', publisher: 'OpenAI', residency: null })], unlisted: [] })
     const wrapper = await mountDialog()
     expect(wrapper.text()).toContain('EU (from the deployment type)')
 
@@ -84,7 +98,7 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
       parameterProfile: 'Standard', contextWindow: null, isEnabled: true, features: [], currentPrice: null, description: null, baseModel: null,
       residency: 'External', residencyOverride: 'External', publisher: null, requestBaseUrl: null, requestAuthMode: 'Bearer', rerankBaseUrl: null,
     } as unknown as Model)
-    discoverModels.mockResolvedValue([discovered({ alreadyAdded: true })])
+    discoverModels.mockResolvedValue({ models: [discovered({ alreadyAdded: true })], unlisted: [] })
     const wrapper = await mountDialog()
     expect(wrapper.text()).toContain('Publisher: Cohere')
 
@@ -92,5 +106,43 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     await flushPromises()
 
     expect(update).toHaveBeenCalledWith('m1', expect.objectContaining({ publisher: 'Cohere', residency: 'External', requestAuthMode: 'Bearer' }))
+  })
+
+  it('shows the models the provider no longer lists and disables or replaces one', async () => {
+    const model = (id: string, overrides: Partial<Model> = {}) =>
+      ({ id, providerId: 'p1', providerName: 'ai-foundry', name: id, publicName: id, upstreamModel: id, kind: 'Chat', isEnabled: true, features: [], ...overrides }) as unknown as Model
+    items.push(model('gpt-old'), model('gpt-new'), model('embed', { kind: 'Embedding' }), model('gone-too', { unlistedSince: '2026-12-18T02:00:00Z' }))
+    const gone: UnlistedModel = {
+      id: 'gpt-old', name: 'gpt-old', publicName: 'gpt-old', providerId: 'p1', providerName: 'ai-foundry', upstreamModel: 'gpt-old', kind: 'Chat',
+      isEnabled: true, unlistedSince: '2026-12-18T02:00:00Z', acknowledged: false, severity: 'Critical',
+      routes: [{ id: 'r1', name: 'chat-default', isEnabled: true, hasWorkingTarget: false }], routingRules: [], keys: 2, requests7d: 40,
+    }
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'gpt-new', kind: 'Chat', alreadyAdded: true })], unlisted: [gone] })
+    unlistedList.mockResolvedValue([{ ...gone, isEnabled: false }])
+    setEnabled.mockResolvedValue({})
+    replace.mockResolvedValue({ routes: ['chat-default'], routingRules: [] })
+    const wrapper = await mountDialog()
+
+    expect(wrapper.text()).toContain('No longer offered')
+    expect(wrapper.text()).toContain('Requests fail')
+    expect(wrapper.text()).toContain('chat-default (no working target)')
+    expect(wrapper.text()).toContain('Named by 2 keys')
+
+    await button(wrapper, 'Disable').trigger('click')
+    await flushPromises()
+    expect(setEnabled).toHaveBeenCalledWith('gpt-old', false)
+    expect(unlistedList).toHaveBeenCalled()
+
+    await button(wrapper, 'Replace').trigger('click')
+    // Only enabled models of the same kind that their provider still lists.
+    const label = wrapper.findAll('label').find((l) => l.text() === 'Replace gpt-old with')!
+    const select = wrapper.find(`select#${label.attributes('for')}`)
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Choose a model', 'gpt-new (ai-foundry)'])
+    await select.setValue('gpt-new')
+    await wrapper.findAll('button').filter((b) => b.text() === 'Replace').at(-1)!.trigger('click')
+    await flushPromises()
+    expect(replace).toHaveBeenCalledWith('gpt-old', 'gpt-new')
+    expect(wrapper.text()).toContain('Replaced in route chat-default')
+
   })
 })

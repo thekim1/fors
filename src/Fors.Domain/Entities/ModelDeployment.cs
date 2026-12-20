@@ -74,6 +74,21 @@ public sealed class ModelDeployment
     public string? Description { get; set; }
     public List<ModelPrice> Prices { get; set; } = [];
 
+    /// <summary>
+    /// When the provider's model list last held this model (docs/model-availability.md); null = not checked since this
+    /// was recorded. Set by <i>Discover models</i> and the nightly check, never read by the gateway.
+    /// </summary>
+    public DateTimeOffset? UpstreamLastSeenAt { get; set; }
+
+    /// <summary>Since when the provider's conclusive model lists no longer hold this model; null = listed (or never checked).</summary>
+    public DateTimeOffset? UpstreamMissingSince { get; set; }
+
+    /// <summary>An admin keeps the unlisted model as it is (a provider may serve a model it does not list); cleared when it is listed again.</summary>
+    public bool UpstreamMissingAcknowledged { get; set; }
+
+    /// <summary>Unlisted and not acknowledged: the model is expected to fail upstream.</summary>
+    public bool IsUnlisted => UpstreamMissingSince is not null && !UpstreamMissingAcknowledged;
+
     public ModelPrice? PriceAt(DateTimeOffset when) =>
         Prices.Where(p => p.EffectiveFrom <= when).MaxBy(p => p.EffectiveFrom);
 }

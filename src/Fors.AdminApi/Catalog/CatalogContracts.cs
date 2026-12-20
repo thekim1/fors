@@ -26,7 +26,9 @@ public sealed record ProviderRequest(
     // The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on).
     bool? AutoUpdatePrices = null,
     // GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off).
-    bool? RiksbankExchangeRate = null) : AdminRequest, IValidatableObject
+    bool? RiksbankExchangeRate = null,
+    // The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off).
+    bool? DisableUnlistedModels = null) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -155,17 +157,21 @@ public sealed record DrainRequest(bool Drained) : AdminRequest;
 public sealed record ProviderDto(
     Guid Id, string Name, string? DisplayName, ProviderType Type, string BaseUrl, ProviderAuthMode AuthMode, bool HasCredential,
     DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, DateTimeOffset CreatedAt,
-    int DeploymentCount, bool AutoUpdatePrices, string? PriceList, bool RiksbankExchangeRate = false)
+    int DeploymentCount, bool AutoUpdatePrices, string? PriceList, bool RiksbankExchangeRate = false, bool DisableUnlistedModels = false,
+    DateTimeOffset? ModelsCheckedAt = null, string? ModelsCheckError = null, int UnlistedCount = 0)
 {
     /// <summary>
     /// The provider; <c>autoUpdatePrices</c>: its models follow the models.dev list price unless a model opts out. <c>priceList</c>:
     /// the models.dev provider its models are looked up in, null when it has none (then every price is set by an admin).
     /// <c>riksbankExchangeRate</c>: a GDM provider converts its SEK list prices at Riksbanken's latest rate.
+    /// <c>disableUnlistedModels</c>, <c>modelsCheckedAt</c>, <c>modelsCheckError</c> and <c>unlistedCount</c> (models the
+    /// provider no longer lists, acknowledged ones not counted): docs/model-availability.md.
     /// </summary>
     public static ProviderDto Of(ProviderAccount p) => new(
         p.Id, p.Name, p.DisplayName, p.Type, p.BaseUrl, p.AuthMode, !string.IsNullOrEmpty(p.EncryptedCredential), p.Residency,
         ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.CreatedAt, p.Deployments.Count,
-        p.AutoUpdatePrices, ModelList.ProviderId(p), p.RiksbankExchangeRate);
+        p.AutoUpdatePrices, ModelList.ProviderId(p), p.RiksbankExchangeRate, p.DisableUnlistedModels, p.ModelsCheckedAt, p.ModelsCheckError,
+        p.Deployments.Count(d => d.IsUnlisted));
 }
 
 public sealed record PriceDto(
@@ -184,7 +190,7 @@ public sealed record ModelDto(
     ParameterProfile ParameterProfile, int? ContextWindow, bool IsEnabled, string[] Features, PriceDto? CurrentPrice, string PublicName,
     string? Description, bool AutoUpdatePrice, PriceMode PriceMode, string? PriceListKey, string? BaseModel,
     DataResidency? ResidencyOverride = null, string? Publisher = null, string? RequestBaseUrl = null, ProviderAuthMode? RequestAuthMode = null,
-    string? RerankBaseUrl = null, int? MaxOutputTokens = null)
+    string? RerankBaseUrl = null, int? MaxOutputTokens = null, DateTimeOffset? UnlistedSince = null, bool UnlistedAcknowledged = false)
 {
     /// <summary>
     /// The model; <c>publicName</c> is what clients call it: its name, or provider/name when another provider has the same name.
@@ -195,7 +201,8 @@ public sealed record ModelDto(
     /// model behind an Azure deployment. <c>residency</c> is where the model processes data: <c>residencyOverride</c>, its own,
     /// else its provider's. <c>publisher</c>, <c>requestBaseUrl</c> and <c>requestAuthMode</c> are stored as set;
     /// <c>rerankBaseUrl</c> is where a rerank model of an Azure AI Foundry provider is called (the gateway appends
-    /// <c>/rerank</c>), null when it has no address (it is then not routed) or is not such a model.
+    /// <c>/rerank</c>), null when it has no address (it is then not routed) or is not such a model. <c>unlistedSince</c>: since
+    /// when the provider no longer lists the model, null while it does (docs/model-availability.md).
     /// </summary>
     public static ModelDto Of(ModelDeployment m, DateTimeOffset now, string publicName, ModelList list, bool updatesOn) => new(
         m.Id, m.ProviderAccountId, m.ProviderAccount?.Name, m.ProviderAccount is { } provider ? m.EffectiveResidency(provider) : m.Residency,
@@ -203,7 +210,8 @@ public sealed record ModelDto(
         m.ParameterProfile, m.ContextWindow, m.IsEnabled, m.Features, m.PriceAt(now) is { } p ? PriceDto.Of(p) : null, publicName,
         m.Description, m.AutoUpdatePrice, list.Mode(m, updatesOn),
         list.Find(m)?.Key, m.BaseModel, m.Residency, m.Publisher, m.RequestBaseUrl, m.RequestAuthMode,
-        m.ProviderAccount is { } owner && FoundryEndpoint.IsRerank(owner, m) ? FoundryEndpoint.RerankBaseUrl(owner, m) : null, m.MaxOutputTokens);
+        m.ProviderAccount is { } owner && FoundryEndpoint.IsRerank(owner, m) ? FoundryEndpoint.RerankBaseUrl(owner, m) : null, m.MaxOutputTokens,
+        m.UpstreamMissingSince, m.UpstreamMissingAcknowledged);
 }
 
 public sealed record RouteDto(Guid Id, string Name, string? Description, ModelKind Kind, bool IsEnabled, RouteTargetDto[] Targets)

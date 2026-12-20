@@ -1,3 +1,4 @@
+using Fors.AdminApi.Catalog.Availability;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Security;
@@ -25,19 +26,31 @@ public static class CatalogEndpoints
         providers.MapPost("/{id:guid}/drain", async (Guid id, DrainRequest input, ProviderCatalogService catalog, CancellationToken ct) =>
             TypedResults.Ok(await catalog.DrainAsync(id, input.Drained, ct)))
             .WithName("DrainProvider").WithSummary("Stops (or resumes) routing new requests to a provider");
-        providers.MapPost("/{id:guid}/discover-models", async (Guid id, ProviderCatalogService catalog, CredentialProtector protector, IHttpClientFactory clients,
-            AzureRetailPrices azurePrices, ModelListService modelList, GdmCatalogService gdmCatalog, RiksbankExchangeRateService riksbank,
-            IHostEnvironment environment, CancellationToken ct) =>
+        providers.MapPost("/{id:guid}/discover-models", async (Guid id, ProviderCatalogService catalog, ModelAvailabilityService availability,
+            CredentialProtector protector, IHttpClientFactory clients, AzureRetailPrices azurePrices, ModelListService modelList,
+            GdmCatalogService gdmCatalog, RiksbankExchangeRateService riksbank, IHostEnvironment environment, CancellationToken ct) =>
         {
             var provider = await catalog.ProviderAsync(id, ct);
             var gdmRate = provider.Type != ProviderType.Gdm ? null
                 : provider.RiksbankExchangeRate ? await riksbank.UseAsync(ct)
                 : gdmCatalog.SekPerUsd is { } fixedRate ? new GdmExchangeRate(fixedRate) : null;
-            return TypedResults.Ok(await ModelDiscovery.DiscoverAsync(provider, clients.CreateClient(ModelDiscovery.HttpClientName), protector,
-                requireHttps: environment.IsProduction(), ct, azurePrices.GetAsync, c => modelList.GetAsync(c),
-                c => gdmCatalog.GetAsync(c), gdmRate));
+            Discovery discovery;
+            try
+            {
+                discovery = await ModelDiscovery.DiscoverWithListingAsync(provider, clients.CreateClient(ModelDiscovery.HttpClientName), protector,
+                    requireHttps: environment.IsProduction(), ct, azurePrices.GetAsync, c => modelList.GetAsync(c),
+                    c => gdmCatalog.GetAsync(c), gdmRate);
+            }
+            catch (ApiFaultException fault) when (ModelDiscovery.CanList(provider.Type))
+            {
+                // A failed listing is a failed check: nothing is flagged, the provider shows why (docs/model-availability.md).
+                await availability.RecordAsync(provider, null, fault.Message, ct);
+                throw;
+            }
+            await availability.RecordAsync(provider, discovery.Listing, null, ct);
+            return TypedResults.Ok(new DiscoveryResultDto(discovery.Models, await availability.UnlistedAsync(id, ct)));
         })
-            .WithName("DiscoverModels").WithSummary("Lists the models the provider offers");
+            .WithName("DiscoverModels").WithSummary("Lists the models the provider offers, and records which of its models it no longer lists");
         providers.MapDelete("/{id:guid}", async (Guid id, bool? deleteModels, ProviderCatalogService catalog, CancellationToken ct) =>
         {
             await catalog.DeleteProviderAsync(id, deleteModels ?? false, ct);
@@ -60,6 +73,17 @@ public static class CatalogEndpoints
             await catalog.DeleteModelAsync(id, ct);
             return TypedResults.NoContent();
         }).WithName("DeleteModel").WithSummary("Deletes a model that no route or routing rule uses");
+        models.MapGet("/unlisted", async (ModelAvailabilityService availability, CancellationToken ct) => TypedResults.Ok(await availability.UnlistedAsync(null, ct)))
+            .WithName("ListUnlistedModels").WithSummary("Models their provider no longer lists, with the routes, rules and keys they affect, most severe first");
+        models.MapPost("/{id:guid}/acknowledge-unlisted", async (Guid id, AcknowledgeUnlistedRequest input, ModelAvailabilityService availability, CancellationToken ct) =>
+            TypedResults.Ok(await availability.AcknowledgeAsync(id, input.Acknowledged, ct)))
+            .WithName("AcknowledgeUnlistedModel").WithSummary("Keeps a model its provider no longer lists as it is and drops the warning (409 when the provider lists it)");
+        models.MapPost("/{id:guid}/replace", async (Guid id, ReplaceModelRequest input, ModelAvailabilityService availability, CancellationToken ct) =>
+            TypedResults.Ok(await availability.ReplaceAsync(id, input.ReplacementId, ct)))
+            .WithName("ReplaceModel").WithSummary("Moves the model's route targets and routing rule targets and fallbacks to another model of the same kind, and disables it");
+        models.MapPost("/{id:guid}/enabled", async (Guid id, ModelEnabledRequest input, ProviderCatalogService catalog, CancellationToken ct) =>
+            TypedResults.Ok(await catalog.SetModelEnabledAsync(id, input.Enabled, ct)))
+            .WithName("SetModelEnabled").WithSummary("Turns a model on or off");
         models.MapGet("/{id:guid}/prices", async (Guid id, ProviderCatalogService catalog, CancellationToken ct) => TypedResults.Ok(await catalog.PricesAsync(id, ct)))
             .WithName("ListModelPrices").WithSummary("Price history, newest first");
         models.MapPost("/{id:guid}/prices", async (Guid id, PriceRequest input, ProviderCatalogService catalog, CancellationToken ct) =>

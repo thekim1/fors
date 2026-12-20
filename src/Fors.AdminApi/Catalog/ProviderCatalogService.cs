@@ -99,6 +99,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         if (input.Credential is not null) { p.EncryptedCredential = input.Credential.Length == 0 ? null : protector.Protect(input.Credential); }
         if (input.AutoUpdatePrices is { } auto) { p.AutoUpdatePrices = auto; }
         if (input.RiksbankExchangeRate is { } riksbank) { p.RiksbankExchangeRate = riksbank; }
+        if (input.DisableUnlistedModels is { } disable) { p.DisableUnlistedModels = disable; }
         if (p.Type != ProviderType.Gdm) { p.RiksbankExchangeRate = false; } // only GDM publishes SEK prices
         // Only an OpenAI-compatible server reads it; the others store their fixed set, which a change to OpenAI-compatible starts from.
         p.Capabilities = ProviderTypes.Fixed(p.Type)
@@ -149,6 +150,19 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         var before = ModelAudit.Of(m);
         Apply(m, input, m.ProviderAccount!);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, before, ModelAudit.Of(m), InvalidationKind.Config, ct);
+        return await DtoAsync(m, ct);
+    }
+
+    /// <summary>Turns a model on or off, as the update would, without sending the whole model.</summary>
+    public async Task<ModelDto> SetModelEnabledAsync(Guid id, bool enabled, CancellationToken ct)
+    {
+        var m = await ModelAsync(id, ct);
+        if (m.IsEnabled != enabled)
+        {
+            var before = ModelAudit.Of(m);
+            m.IsEnabled = enabled;
+            await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, before, ModelAudit.Of(m), InvalidationKind.Config, ct);
+        }
         return await DtoAsync(m, ct);
     }
 

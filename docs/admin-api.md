@@ -59,6 +59,8 @@ shows this as a notice.
   needs outbound HTTPS to `models.dev`, or point it at a copy of the file). Once a day they are added to the price history of
   models that follow the list, and empty model details are filled (`Admin:AutoUpdatePrices`, default `true`). An empty
   `Admin:PriceListUrl` turns the list off. See *List prices* in [providers and models](providers-and-models.md#list-prices).
+- Once a night the admin API reads every enabled provider's model list and flags the models it no longer holds
+  (`Admin:CheckModelAvailability`, default `true`; [model availability](model-availability.md)).
 - GDM's model types, context windows and SEK list prices come from its public catalogue (`Admin:GdmCatalogUrl`, default
   `https://ai.gdm.se/api/model-status`, no key; the admin API needs outbound HTTPS to that host). `Admin:GdmSekPerUsd` sets the rate used
   to convert those prices to USD; unset means GDM prices are manual. A GDM provider with `riksbankExchangeRate` uses
@@ -279,10 +281,14 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
 - Plain HTTP is accepted only for on-prem local/test configuration. Production gateway
   invocation requires HTTPS even for on-prem targets and never follows upstream redirects.
   Configure approved TLS endpoints before enabling production providers.
-- `Provider = { id, name, displayName, type, baseUrl, authMode, hasCredential, residency, capabilities: ProviderCapabilities[], isEnabled, isDrained, timeoutSeconds, createdAt, deploymentCount, autoUpdatePrices, priceList|null, riksbankExchangeRate }`
+- `Provider = { id, name, displayName, type, baseUrl, authMode, hasCredential, residency, capabilities: ProviderCapabilities[], isEnabled, isDrained, timeoutSeconds, createdAt, deploymentCount, autoUpdatePrices, priceList|null, riksbankExchangeRate, disableUnlistedModels, modelsCheckedAt|null, modelsCheckError|null, unlistedCount }`
   (`autoUpdatePrices`: the provider's models follow the models.dev list price unless a model opts out; `priceList`: the
   models.dev provider its models are looked up in, null when it has none; `gdm`, or `gdm-riksbank` for a GDM provider
-  with `riksbankExchangeRate`, which converts GDM's SEK list prices at Riksbanken's latest rate)
+  with `riksbankExchangeRate`, which converts GDM's SEK list prices at Riksbanken's latest rate; `disableUnlistedModels`
+  (request: optional, omitted = unchanged, a new provider off): the nightly check disables models the provider no longer
+  lists while their routes keep a working target; `modelsCheckedAt`, `modelsCheckError` and `unlistedCount`: the last
+  complete model listing, the last failed one, and the unacknowledged models it no longer lists, see
+  [model availability](model-availability.md))
   (credential is **write-only**, never returned)
 - `GET /api/providers` · `POST /api/providers` `{ name, displayName?, type, baseUrl, authMode, credential?, residency, capabilities?, timeoutSeconds, isEnabled, autoUpdatePrices?, riksbankExchangeRate? }`
   (`capabilities` only for `OpenAICompatible`: omitted = unchanged, chat completions, streaming and embeddings for a new
@@ -292,7 +298,7 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   kept while the base URL's scheme, host and port stay the same: moving the provider elsewhere without a new `credential`
   (or `""`) answers `400` with a field error on `credential`.
 - `POST /api/providers/{id}/drain` `{ drained: boolean }` → `Provider` · `DELETE /api/providers/{id}?deleteModels=` (409 if models exist; `deleteModels=true` deletes them with the provider in one transaction, each audited as a model `delete`, and is 409 naming the route or rule while a route or routing rule uses one of them)
-- `POST /api/providers/{id}/discover-models` → `DiscoveredModel[] = { id, displayName, kind, parameterProfile, contextWindow|null, features: string[], price: { inputPerMillionUsd, cachedInputPerMillionUsd, outputPerMillionUsd, cacheWriteInputPerMillionUsd?, audioPerMinuteUsd?, perPageUsd?, perMegapixelUsd? }|null, priceSource|null, alreadyAdded, description|null, baseModel|null, publisher|null, residency|null, upstreamModel|null }`. Calls the provider's `/models` with the stored credential, so it doubles as a connection test (502/504 on failure). Context size, features and price are included only when the provider reports them; when the provider is in the models.dev list, a model gets what the provider does not report from it (price, capabilities, context window, description; `priceSource` says where a suggested price came from). A Foundry deployment is looked up by the model behind it (`baseModel`); an Azure AI Foundry provider lists the project's Claude deployments too (the gateway sends them to the resource's Anthropic API), an Anthropic provider at a Foundry address only those. For a Foundry deployment, `publisher` is its `modelPublisher` and `residency` a suggestion from its deployment type (`sku.name`: `Global*` → `External`, `DataZone*` → `Eu` when the provider is `Eu`, else `External`, regional or unknown → null, the provider's); a deployment whose name or capabilities say rerank has kind `Rerank`. GDM discovery adds `docling-advanced` next to `docling`: GDM bills `quality=advanced` under that name although it is not in `/models`; its `upstreamModel` is `docling`, so a routing rule can send advanced requests to it without changing the provider call. Its `baseModel` is its own billing name, so it never inherits `docling`'s list price; its per-page price is manual unless GDM's public catalogue lists one. Azure OpenAI is unsupported (400). In Production the provider address must be https (400 otherwise), like the gateway; one attempt, 20 s timeout.
+- `POST /api/providers/{id}/discover-models` → `{ models: DiscoveredModel[], unlisted: UnlistedModel[] }` (`unlisted`: this provider's models it no longer lists, after this listing is recorded as [model availability](model-availability.md) defines; a failed listing flags nothing and sets the provider's `modelsCheckError`), `DiscoveredModel = { id, displayName, kind, parameterProfile, contextWindow|null, features: string[], price: { inputPerMillionUsd, cachedInputPerMillionUsd, outputPerMillionUsd, cacheWriteInputPerMillionUsd?, audioPerMinuteUsd?, perPageUsd?, perMegapixelUsd? }|null, priceSource|null, alreadyAdded, description|null, baseModel|null, publisher|null, residency|null, upstreamModel|null }`. Calls the provider's `/models` with the stored credential, so it doubles as a connection test (502/504 on failure). Context size, features and price are included only when the provider reports them; when the provider is in the models.dev list, a model gets what the provider does not report from it (price, capabilities, context window, description; `priceSource` says where a suggested price came from). A Foundry deployment is looked up by the model behind it (`baseModel`); an Azure AI Foundry provider lists the project's Claude deployments too (the gateway sends them to the resource's Anthropic API), an Anthropic provider at a Foundry address only those. For a Foundry deployment, `publisher` is its `modelPublisher` and `residency` a suggestion from its deployment type (`sku.name`: `Global*` → `External`, `DataZone*` → `Eu` when the provider is `Eu`, else `External`, regional or unknown → null, the provider's); a deployment whose name or capabilities say rerank has kind `Rerank`. GDM discovery adds `docling-advanced` next to `docling`: GDM bills `quality=advanced` under that name although it is not in `/models`; its `upstreamModel` is `docling`, so a routing rule can send advanced requests to it without changing the provider call. Its `baseModel` is its own billing name, so it never inherits `docling`'s list price; its per-page price is manual unless GDM's public catalogue lists one. Azure OpenAI is unsupported (400). In Production the provider address must be https (400 otherwise), like the gateway; one attempt, 20 s timeout.
 - `Price = { inputPerMillionUsd, cachedInputPerMillionUsd, cacheWriteInputPerMillionUsd|null, outputPerMillionUsd, audioPerMinuteUsd, audioInputPerMillionUsd, audioOutputPerMillionUsd, perImageUsd, perPageUsd, perMegapixelUsd, effectiveFrom, source|null }`
   (`audioPerMinuteUsd` is for models billed by the duration of the input audio, such as Whisper and gpt-realtime-translate,
   up to ten decimals: a price per hour is sent divided by 60, one per second multiplied by 60; with it set and
@@ -317,7 +323,9 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   type/context/price fields, with a built-in map of its current ids as fallback.
 - `baseUrl` may carry query parameters (e.g. `?api-version=…` for Foundry Voice Live); they are kept after the path the
   gateway appends. Parameters that look like credentials (`*key*`, `*token*`, `*secret*`, `*auth*`, `sig`, `code`) are refused.
-- `Model = { id, providerId, providerName, residency, name, upstreamModel, kind, parameterProfile, contextWindow, isEnabled, features: string[], currentPrice: Price|null, publicName, description|null, autoUpdatePrice, priceMode, priceListKey|null, baseModel|null, residencyOverride|null, publisher|null, requestBaseUrl|null, requestAuthMode|null, rerankBaseUrl|null, maxOutputTokens|null }`
+- `Model = { id, providerId, providerName, residency, name, upstreamModel, kind, parameterProfile, contextWindow, isEnabled, features: string[], currentPrice: Price|null, publicName, description|null, autoUpdatePrice, priceMode, priceListKey|null, baseModel|null, residencyOverride|null, publisher|null, requestBaseUrl|null, requestAuthMode|null, rerankBaseUrl|null, maxOutputTokens|null, unlistedSince|null, unlistedAcknowledged }`
+  (`unlistedSince`: since when the provider no longer lists the model, null while it does; `unlistedAcknowledged`: an
+  admin keeps it as it is; see [model availability](model-availability.md))
   (`autoUpdatePrice`: the price follows the models.dev list price when listed; `priceMode`: `List` follows the list price of
   `priceListKey`, `Unlisted` is not in the list and priced by hand until it is, `Manual` has automatic prices off for the
   model, its provider or the gateway, or is an Azure deployment other than Claude (priced by hand; the update only fills a
@@ -336,6 +344,15 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   `requestBaseUrl` must be an absolute address on the provider's own resource (the same scheme, port and resource host;
   the resource's `*.openai.azure.com`, `*.cognitiveservices.azure.com` and `*.services.ai.azure.com` names count as one),
   without credentials in it (400 otherwise), because the provider's credential is sent there.
+- Models a provider no longer lists ([model availability](model-availability.md)):
+  `GET /api/models/unlisted` → `UnlistedModel[]`, most severe first, `UnlistedModel = { id, name, publicName, providerId,
+  providerName, upstreamModel, kind, isEnabled, unlistedSince, acknowledged, severity: Critical|Warning|Notice, routes: Use[],
+  routingRules: Use[], keys, requests7d }`, `Use = { id, name, isEnabled, hasWorkingTarget }`;
+  `POST /api/models/{id}/acknowledge-unlisted` `{ acknowledged }` → `UnlistedModel` (409 while the provider lists it; audited
+  as `acknowledge`); `POST /api/models/{id}/replace` `{ replacementId }` → `{ routes: string[], routingRules: string[] }`
+  (moves every route target and routing rule target and fallback to the replacement, a working model of the same kind, 400
+  otherwise, and disables the model, in one transaction, each change audited); `POST /api/models/{id}/enabled`
+  `{ enabled }` → `Model`. A listing that adds or removes the flag is audited as `availability` on the model.
 - `GET /api/models/{id}/prices` → `Price[]` · `POST /api/models/{id}/prices` `Price` (effectiveFrom optional = now); 409 while
   the model's `priceMode` is `List`: turn off `autoUpdatePrice` on the model or `autoUpdatePrices` on its provider first.
 - `Route = { id, name, description, kind, isEnabled, targets: [{ modelId, modelName, providerName, residency, priority, weight }] }`
@@ -418,6 +435,11 @@ and invalidate the gateway catalogue.
   that answered. `POST /api/settings/model-prices/run` → 202 with the state: downloads the list now and updates in the
   background (409 when a run is going or updates are off). Each added price is audited as `price`, each filled model as
   `update`, by `system:price-list`.
+- `GET /api/settings/model-availability` *(gateway-admin)* → `{ enabled, lastRunAt, checked, failed, newlyUnlisted, disabled, error, nextRunAt, running, providers: { id, name, checkedAt|null, error|null }[] }`:
+  the nightly check of [model availability](model-availability.md). `enabled` is `Admin:CheckModelAvailability`; the run
+  figures are those of the admin API instance that answered, `providers` (each provider's last complete listing and last
+  failure) come from the database. `POST /api/settings/model-availability/run` → 202 with the state, checking in the
+  background (409 when a run is going or the check is off). Changes are audited by `system:model-check`.
 - `GET /bff/branding` *(anonymous: the sign-in page shows it)* → `{ organisationName, logoUrl, updatedAt }`;
   `logoUrl` is `/bff/branding/logo?v=<hash>` or null (the built-in icon). `GET /bff/branding/logo` returns the image
   (`image/png`, `image/jpeg`, `image/webp` or `image/svg+xml`; cached for a year when `v` matches the current logo, 404

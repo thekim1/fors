@@ -1,5 +1,6 @@
 using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
+using Fors.AdminApi.Catalog.Availability;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Common;
@@ -51,6 +52,7 @@ public static class AdminServices
         services.AddScoped<DataAccessService>();
         services.AddScoped<BudgetAdminService>();
         services.AddScoped<RoutingRuleService>();
+        services.AddScoped<ModelAvailabilityService>();
         services.AddScoped<ReportService>();
         services.AddScoped<UsageMetricsService>();
         services.AddScoped<PiiIncidentService>();
@@ -102,6 +104,8 @@ public static class AdminServices
         services.AddHostedService(sp => sp.GetRequiredService<RetentionService>());
         services.AddSingleton<ModelListSync>();
         services.AddHostedService(sp => sp.GetRequiredService<ModelListSync>());
+        services.AddSingleton<ModelAvailabilityCheck>();
+        services.AddHostedService(sp => sp.GetRequiredService<ModelAvailabilityCheck>());
         return services;
     }
 }

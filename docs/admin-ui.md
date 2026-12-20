@@ -10,7 +10,7 @@ The side menu groups pages by the job you came to do. You only see the pages you
 | Access | Keys, Organisation, Integrations, Data API access | Give applications, platforms such as a RAG system ([integrations](integrations.md)) and reporting tools access, and set up departments and teams |
 | Models & routing | Catalogue, Providers & models, Routes, Routing rules | See which models can be called, connect providers, and decide where requests go |
 | Cost & compliance | Budgets & alerts, PII incidents, Audit log | Limit spend, follow up personal data findings and see who changed what |
-| System | Settings | One section at a time, chosen in a list at the side (a *Section* picker on a phone): *Network* (trusted proxies), *Data* (data retention, request logging), *Prices* (model prices) and *This console* (branding, sign-in, version). The address names the section (`/settings/retention`) |
+| System | Settings | One section at a time, chosen in a list at the side (a *Section* picker on a phone): *Network* (trusted proxies), *Data* (data retention, request logging), *Models* (model prices, model availability) and *This console* (branding, sign-in, version). The address names the section (`/settings/retention`) |
 
 **Search** (the search box at the top, or **Ctrl K** / **⌘ K**) finds pages and the parts inside them, also by words
 that are not in the page name: *retention* opens **Settings › Data retention**, *circuit* opens **Health & operations**,
@@ -225,6 +225,24 @@ models.dev)*; the **Price** filter shows one kind. A model that follows models.d
 **Price from models.dev** in the model drawer, or **Prices from models.dev** in the provider drawer for all its models, to
 set your own. The price history has a **Source** column: the models.dev entry a price came from, or *Admin*. A model's
 **Description** is shown in the catalogue. See [List prices](providers-and-models.md#list-prices).
+
+## Models a provider no longer offers
+
+When *Discover models* or the nightly check finds that a provider no longer lists a model added for it, the model is
+flagged, never deleted. The rules are in [Model availability](model-availability.md).
+
+- **Discover models** shows such models under **No longer offered**, each with the routes, routing rules and keys that
+  use it and whether they still have a working model.
+- **Providers & models** shows a banner and a badge on the provider and the model; the banner opens the same review
+  (`/providers?unlisted=all`, or a provider's id). Each model says **Requests fail** (a route or rule using it has no
+  working model left), **Needs a decision** (still enabled and used) or **No impact**. **Disable** turns it off, so
+  routes use their other targets; **Replace** moves every route and routing rule to another model of the same kind and
+  disables the old one; **Keep as it is** is for a provider that serves a model without listing it.
+- **Overview** puts *Requests fail* first among the cards that need attention, and *Needs a decision* after the alerts.
+- **Settings > Model availability** (gateway-admin) shows when each provider was last checked, or why its list could
+  not be read, and **Check now** runs the check at once.
+- The provider drawer has **Disable models the provider no longer offers** (off by default): the nightly check then
+  disables them itself, except the last working model of a route or rule.
 
 ## Layout rules
 

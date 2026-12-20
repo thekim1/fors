@@ -42,6 +42,15 @@ converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate
 - `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in `Directory.Packages.props` (and referenced by AdminApi and
   DataApi) for GHSA-jhxf-6qff-p2jg; remove the pin when `Microsoft.IdentityModel.Tokens` depends on a fixed version.
 
+## Models a provider no longer offers
+
+Defined in [docs/model-availability.md](docs/model-availability.md): change that page first, then the code
+(`src/Fors.AdminApi/Catalog/Availability/`: `ModelListing` decides what counts as listed, `Impact` the severity,
+`ModelAvailabilityService` the state changes and actions, `ModelAvailabilityCheck` the nightly run) and the tests
+(`ModelAvailabilityTests`). The gateway does not read the flags; a removed model's upstream 404 is already a
+`ProviderConfig` failure that falls back to the route's next target. Not yet done: a notification outside the console
+(the budget `AlertNotifier`) and an e2e test of the review dialog.
+
 ## Open items
 
 0. **Base image glibc CVE (until 2027-01-15):** `.trivyignore.yaml` accepts CVE-2026-136270 because Microsoft's
