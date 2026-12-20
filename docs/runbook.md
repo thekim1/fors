@@ -600,6 +600,13 @@ passwords are separately managed, not stored in the database archive.
 With the optional Keycloak ([keycloak.md](keycloak.md)), back up its database too, as its own archive:
 `-Database keycloak` on both scripts (restore it with Keycloak stopped; it never touches gatewaydb).
 
+**A Portainer stack shared with Källa.** Back it up and restore it with Källa's scripts, not with these:
+`deploy/backup-stack.sh` and `deploy/restore-stack.sh` in thekim1/kalla (its `docs/backup-and-restore.md`, *The
+Portainer stack*). They dump gatewaydb as `Backup-Database.ps1` does, together with Källa's database and uploads; Källa's
+`escrow-keys.sh` keeps the gateway's `.pepper` and `data-protection.pfx` with Källa's keys; and the restore has the
+gateway write Källa's integration secrets again from the restored database. Do not restore gatewaydb alone in such a
+stack: Källa's keys then no longer match the gateway's, and its calls are refused with 401.
+
 **Setup mode and a restore.** Empty `FORS_SETUP_REOPEN` (Kubernetes: `Setup__Reopen`) before restoring: a backup older
 than its last re-open, restored while the variable holds that value, opens setup once more. On a deployment whose
 sign-in was set in the wizard, a backup from before setup was completed opens setup again at the next start (finish it
