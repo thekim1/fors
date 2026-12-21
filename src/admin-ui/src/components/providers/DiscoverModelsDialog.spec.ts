@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { ApiError } from '@/api/client'
 import type { DiscoveredModel, Model, Provider, UnlistedModel } from '@/api/types'
 import { inlineOverlay } from '@/test/fixtures'
 import DiscoverModelsDialog from './DiscoverModelsDialog.vue'
@@ -144,5 +145,52 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     expect(replace).toHaveBeenCalledWith('gpt-old', 'gpt-new')
     expect(wrapper.text()).toContain('Replaced in route chat-default')
 
+  })
+
+  const added = (overrides: Partial<Model> = {}): Model => ({
+    id: 'm1', providerId: 'p1', providerName: 'ai-foundry', name: 'gpt-4.1', publicName: 'gpt-4.1', upstreamModel: 'gpt-4.1', kind: 'Chat',
+    parameterProfile: 'Standard', contextWindow: 8000, maxOutputTokens: 4096, isEnabled: true, features: [], currentPrice: null, description: null,
+    baseModel: null, residency: 'Eu', residencyOverride: null, publisher: null, requestBaseUrl: null, requestAuthMode: null, rerankBaseUrl: null, ...overrides,
+  }) as unknown as Model
+
+  it('keeps the output limit of a saved model, both when it is edited in the list and when it is updated from the provider', async () => {
+    items.push(added())
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'gpt-4.1', kind: 'Chat', alreadyAdded: true, baseModel: null, publisher: 'OpenAI' })], unlisted: [] })
+    const wrapper = await mountDialog()
+
+    await button(wrapper, 'Update').trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    await button(wrapper, 'Save changes').trigger('click')
+    await flushPromises()
+
+    expect(update.mock.calls.map((c) => c[1].maxOutputTokens)).toEqual([4096, 4096])
+  })
+
+  it('adds the other models and asks once about the names another provider has', async () => {
+    const taken = (name: string) =>
+      new ApiError(409, 'POST', { code: 'model_name_shared', name, existing: `openai/${name}`, added: `ai-foundry/${name}`, routingRules: ['Premium'], keys: 1 })
+    create.mockImplementation(async (body: { name: string; confirmSharedName?: boolean }) => {
+      if (body.name !== 'free' && !body.confirmSharedName) throw taken(body.name)
+      return {}
+    })
+    discoverModels.mockResolvedValue({ models: ['gpt-4.1', 'free', 'gpt-4o'].map((id) => discovered({ id, kind: 'Chat' })), unlisted: [] })
+    const wrapper = await mountDialog()
+    for (const id of ['gpt-4.1', 'free', 'gpt-4o']) await wrapper.find(`input[aria-label="Select ${id}"]`).setValue(true)
+
+    await button(wrapper, 'Add 3 selected').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Added 1 model.')
+    expect(wrapper.text()).toContain('Other providers already have 2 of these names')
+    expect(wrapper.text()).toContain('openai/gpt-4o')
+    expect(wrapper.text()).toContain('1 routing rule and 2 keys will name the provider')
+
+    await button(wrapper, 'Use the name anyway').trigger('click')
+    await flushPromises()
+
+    expect(create.mock.calls.filter((c) => c[0].confirmSharedName).map((c) => c[0].name)).toEqual(['gpt-4.1', 'gpt-4o'])
+    expect(wrapper.text()).toContain('Added 3 models.')
+    expect(wrapper.text()).not.toContain('Use the name anyway')
   })
 })

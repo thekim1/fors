@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Common;
 using Fors.Domain.Entities;
-using Fors.Domain.Providers;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Stores;
 
@@ -13,7 +12,7 @@ namespace Fors.AdminApi.Catalog.Availability;
 /// Models a provider no longer lists: recording a listing, what an unlisted model affects, and what an admin does about it.
 /// The behaviour is defined in docs/model-availability.md; keep the two together.
 /// </summary>
-public sealed class ModelAvailabilityService(AdminContext ctx)
+public sealed class ModelAvailabilityService(AdminContext ctx, ModelReferenceService references)
 {
     /// <summary>The actor of the nightly check's audit entries.</summary>
     public const string SystemActor = "system:model-check";
@@ -125,9 +124,11 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
             throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["replacementId"] = ["The replacement must be enabled, offered by its provider, and its provider enabled and not drained."] });
         }
 
-        var publicNames = PublicModelNames.Public(all);
-        var oldNames = Impact.NamesOf(old, publicNames);
-        var newName = publicNames[replacement.Id];
+        var names = new ModelNames(all, await ctx.Db.RouteAliases.AsNoTracking().Select(r => r.Name).ToListAsync(ct));
+        var oldNames = names.Of(old);
+        var newNames = names.Of(replacement);
+        var newName = names.NameFor(replacement)
+            ?? throw new ApiFaultException(409, "The replacement cannot be named in a routing rule, because routes have its names. Rename the route first.");
 
         var routes = await ctx.Db.RouteAliases.Include(r => r.Targets).Where(r => r.Targets.Any(t => t.ModelDeploymentId == id)).ToListAsync(ct);
         foreach (var route in routes)
@@ -148,33 +149,13 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
             ctx.StageAudit(AuditActions.Update, AuditEntities.Route, route.Id, before, RouteAudit.Of(route));
         }
 
-        var rules = await ctx.Db.RoutingRules.Include(r => r.Targets).ToListAsync(ct);
-        var changedRules = new List<string>();
-        foreach (var rule in rules)
-        {
-            var usesTarget = rule.Targets.Any(t => oldNames.Contains(t.Model));
-            var usesFallback = rule.Fallbacks.Any(oldNames.Contains);
-            if (!usesTarget && !usesFallback)
-            {
-                continue;
-            }
-
-            var before = RoutingRuleAudit.Of(rule);
-            foreach (var target in rule.Targets.Where(t => oldNames.Contains(t.Model)))
-            {
-                target.Model = newName;
-            }
-            // A fallback list names each model once.
-            rule.Fallbacks = [.. rule.Fallbacks.Select(f => oldNames.Contains(f) ? newName : f).Distinct(StringComparer.OrdinalIgnoreCase)];
-            rule.UpdatedAt = ctx.Now;
-            ctx.StageAudit(AuditActions.Update, AuditEntities.RoutingRule, rule.Id, before, RoutingRuleAudit.Of(rule));
-            changedRules.Add(rule.Name);
-        }
+        // The replacement may be named in more than one way in the same rule: all of them become one name.
+        var changedRules = await references.MoveRulesAsync(oldNames, n => oldNames.Contains(n) || newNames.Contains(n) ? newName : n, ct);
 
         var modelBefore = ModelAudit.Of(old);
         old.IsEnabled = false;
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, modelBefore, ModelAudit.Of(old), InvalidationKind.Config, ct);
-        return new ReplaceModelResultDto([.. routes.Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase)], [.. changedRules.Order(StringComparer.OrdinalIgnoreCase)]);
+        return new ReplaceModelResultDto([.. routes.Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase)], [.. changedRules]);
     }
 
     // ---- automatic disabling -----------------------------------------------------------------------------

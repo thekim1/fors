@@ -8,7 +8,6 @@ using Fors.Domain.Entities;
 using Fors.Domain.Providers;
 using Fors.Domain.Routing;
 using Fors.Domain.Routing.Expressions;
-using Fors.Infrastructure.Stores;
 
 namespace Fors.AdminApi.Operations;
 
@@ -57,7 +56,7 @@ public sealed record ConfigDocument(
 public sealed record ConfigImportResult(int Created, int Updated, int Skipped);
 
 /// <summary>Moves providers, models with their price history, routes and global routing rules between environments.</summary>
-public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogService catalog, RoutingRuleService rules)
+public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogService catalog, RoutingRuleService rules, ModelReferenceService references)
 {
     /// <summary>Providers (without secrets), models, prices, routes and global routing rules; audited like a change.</summary>
     public async Task<ConfigDocument> ExportAsync(CancellationToken ct)
@@ -129,6 +128,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
                 var m = await ctx.Db.ModelDeployments.Include(m => m.Prices).SingleOrDefaultAsync(m => m.ProviderAccountId == provider.Id && m.Name == config.Name, ct);
                 if (m is null)
                 {
+                    await references.ShareNameAsync(config.Name.Trim(), provider, null, config.ConfirmSharedName, ct);
                     m = new ModelDeployment { Name = config.Name, UpstreamModel = config.UpstreamModel, ProviderAccountId = provider.Id };
                     ctx.Db.ModelDeployments.Add(m); created++;
                 }
@@ -180,7 +180,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
                     [.. item.Targets.Select(t => new TargetRequest(models[t.ModelName]!.Id, t.Priority, t.Weight))], item.Description, item.IsEnabled), ct);
             }
             var (rulesCreated, rulesUpdated) = await rules.ImportGlobalAsync(input.RoutingRules ?? [],
-                [.. input.Routes.Select(r => r.Name), .. input.Models.Select(m => m.Configuration.Name)], ct);
+                [.. input.Routes.Select(r => r.Name)], ct); // the models are saved, so their names are known
             created += rulesCreated; updated += rulesUpdated;
             var counts = new ConfigImportResult(created, updated, 0);
             ctx.Db.AuditLog.Add(ctx.Audit(AuditActions.Import, AuditEntities.Config, null, null, counts));
@@ -189,7 +189,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             return counts;
         });
         // Published only after the whole import is committed.
-        await ctx.PublishAsync([InvalidationKind.Config], ct);
+        await ctx.PublishAsync(ModelReferenceService.Affected, ct);
         return result;
     }
 }

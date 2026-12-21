@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Changing a model or provider name no longer breaks routing rules and keys.** Rules and keys name models in text, and
+  several changes left them pointing at nothing, or at something else:
+  - Deleting or renaming a model, or deleting its provider, is now also refused while a rule uses it as
+    `provider/model`. A rule that uses a *route* of the same name no longer stands in the way.
+  - Renaming a provider moves the rules (`provider/model`) and keys (allowed models and providers) that name it, each
+    change audited. The form says that clients calling `provider/model` must change.
+  - Adding a model whose name another provider already has makes clients name the provider. The console now asks first.
+    Rules and keys that used the plain name then get `provider/model`, so they keep their model, and a key no longer
+    comes to allow the new provider's model.
+  - *Replace* leaves rules that use a route with the old model's name alone, and joins targets that become the same model
+    by adding their weights.
+  - *Discover models* no longer erases a saved model's output limit.
+  - *Providers & models* shows that it loads instead of "No models yet".
+
+  **API:** `POST /api/models`, `PUT /api/models/{id}` (on a rename) and `POST /api/ops/config/import` answer 409 with
+  `code: model_name_shared` the first time a name gets a second provider; send `confirmSharedName: true` to go on.
+  Condition errors say *character* instead of *tecken*. Migration `TemplateRuleHeader` changes `x-ume-route` to
+  `x-fors-route` in the shipped example rule, if nobody has edited it. **Rolling update: yes.**
+- **Admin UI specs no longer fail at random when the clock steps back**, as WSL's does. `parse5`, which only the specs
+  use, is updated to 8.1.1 (GHSA-wp8c-jm64-5g84).
 - **Models a provider no longer offers.** *Discover models* now also compares the provider's list with the models added
   for it, and the admin API does the same for every enabled provider once a night (`Admin:CheckModelAvailability`,
   default on). A model the provider no longer lists is flagged, never deleted: *Discover models* and *Providers &

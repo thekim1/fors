@@ -294,7 +294,7 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   (`capabilities` only for `OpenAICompatible`: omitted = unchanged, chat completions, streaming and embeddings for a new
   one, `[]` is refused; other types ignore it) (omitted `autoUpdatePrices` = unchanged, on for a new provider)
   (omitted `riksbankExchangeRate` = unchanged, off for a new provider; always false for types other than `Gdm`)
-- `PUT /api/providers/{id}` same body; `credential`: omitted/null = unchanged, `""` = remove. A stored credential is only
+- `PUT /api/providers/{id}` same body; a new `name` also moves the routing rules and keys that name the provider or `provider/model`, each audited (409 when a new `provider/model` is already the name of a route or model); `credential`: omitted/null = unchanged, `""` = remove. A stored credential is only
   kept while the base URL's scheme, host and port stay the same: moving the provider elsewhere without a new `credential`
   (or `""`) answers `400` with a field error on `credential`.
 - `POST /api/providers/{id}/drain` `{ drained: boolean }` → `Provider` · `DELETE /api/providers/{id}?deleteModels=` (409 if models exist; `deleteModels=true` deletes them with the provider in one transaction, each audited as a model `delete`, and is 409 naming the route or rule while a route or routing rule uses one of them)
@@ -340,6 +340,10 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   has neither (it is then not routed) or is not such a model)
 - `GET /api/models` · `POST /api/models` `{ providerId, name, upstreamModel, kind, parameterProfile, contextWindow?, maxOutputTokens?, isEnabled, features?: string[], price?: Price, autoUpdatePrice?, description?, baseModel?, residency?, publisher?, requestBaseUrl?, requestAuthMode? }` (omitted `autoUpdatePrice` = true)
 - `PUT /api/models/{id}` `{ name, upstreamModel, kind, parameterProfile, contextWindow?, maxOutputTokens?, isEnabled, features?: string[], autoUpdatePrice?, description?, baseModel?, residency?, publisher?, requestBaseUrl?, requestAuthMode? }` (omitted = unchanged; `""` removes `description`, `baseModel`, `publisher` or `requestBaseUrl`; `residency` and `requestAuthMode` are replaced like `contextWindow`: null or omitted = the provider's; `maxOutputTokens`, the longest answer the model can give, is replaced like `contextWindow`, null = not known, at most the context window (400 otherwise), filled from models.dev when empty) · `DELETE /api/models/{id}` (409 if used by a route)
+  A name that exactly one other provider has, and no route, is answered 409 `{ code: "model_name_shared", name, existing,
+  added, routingRules: string[], keys, detail }` on create and rename: from then on clients must call `existing` and
+  `added` (both `provider/model`). Repeat with `confirmSharedName: true` to go on; rules and keys that use the plain name
+  then get `existing`.
   `requestBaseUrl` and `requestAuthMode` are only for a `Rerank` model of an `AzureAIFoundry` provider (400 otherwise);
   `requestBaseUrl` must be an absolute address on the provider's own resource (the same scheme, port and resource host;
   the resource's `*.openai.azure.com`, `*.cognitiveservices.azure.com` and `*.services.ai.azure.com` names count as one),
@@ -380,7 +384,7 @@ and invalidate the gateway catalogue.
   names and its fallbacks must exist; a **disabled** rule may name models that do not exist yet and may keep an owner that has been removed (new owners must exist).
   Duplicate owner ids are dropped. Names are unique among global rules, and among rules of one scope that share an owner (409, case-insensitive).
 - `PUT /api/routing-rules/{id}/enabled` `{ isEnabled }` → `RoutingRule`. The on/off switch. Turning a rule on checks it as a save would (owners and
-  models must exist); otherwise **400** with `detail` "Regeln kan inte aktiveras. …" and the field `errors`. Audited as `update`.
+  models must exist); otherwise **400** with `detail` "The rule cannot be activated. …" and the field `errors`. Audited as `update`.
 - `DELETE /api/routing-rules/{id}` → 204
 - `POST /api/routing-rules/{id}/reassign` `{ scope, scopeIds?: Guid[], enable = true }` → `RoutingRule`. Attaches the rule to new teams, departments or keys (at least one, all existing) or makes it global and, by default, enables it (then its models must exist).
 - `POST /api/routing-rules/reorder` `{ scope, ruleIds: Guid[] }` → `RoutingRule[]`. Sets priorities 0, 10, 20, … in the given order; every id must belong to that scope (the order is kept per scope, since rules can be shared by several owners).
@@ -396,7 +400,7 @@ and invalidate the gateway catalogue.
   `{ code: "routing_rules_scoped", choices: ["delete","deactivate"], rules: [{ id, name, isEnabled }], detail }` (only those rules) so the client can ask the user.
   `delete` removes them; `deactivate` disables them with no owners and keeps everything else, so they can be attached to new owners with
   `reassign`. The choice and the delete are saved in one transaction and audited per rule. Any other value → 400.
-- **Names in use.** A route alias or model that a rule uses as target or fallback cannot be deleted or renamed (409 naming the rule). Conditions that compare `model` with a name are not checked.
+- **Names in use.** A route alias or model that a rule uses as target or fallback cannot be deleted or renamed (409 naming the rule), whether the rule says `model` or `provider/model`. A name a route has means the route. Conditions that compare `model` with a name are not checked.
 - Key rotation: a rule scoped to a key keeps applying to the key that replaced it, like budgets.
 
 ## Budgets & alerts
@@ -528,7 +532,7 @@ and invalidate the gateway catalogue.
 - `POST /api/ops/cache/invalidate-keys` → 204 (audited as `invalidate` on `Keys`; the cache invalidations that
   ordinary changes publish are not audited separately)
 - `GET /api/ops/config/export` → JSON document (providers without credentials, models, prices, routes, global routing rules)
-- `POST /api/ops/config/import` (same JSON) → `{ created, updated, skipped }`
+- `POST /api/ops/config/import` (same JSON) → `{ created, updated, skipped }`; 409 `model_name_shared` as for a new model, unless the model's `configuration` has `confirmSharedName: true`
 - Config schema: `{ schemaVersion: 1, providers: [{ configuration: ProviderRequest (without credential),
   credentialEnvironment?: "FORS_PROVIDER_..." }], models: [{ providerName, configuration: ModelRequest,
   prices: Price[] }], routes: [{ name, description, kind, isEnabled,

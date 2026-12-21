@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { ApiError } from '@/api/client'
 import type { Model, Provider } from '@/api/types'
 import ModelFormDrawer from './ModelFormDrawer.vue'
+import SharedNameDialog from './SharedNameDialog.vue'
 
 const create = vi.fn()
 const update = vi.fn()
@@ -192,5 +194,27 @@ describe('ModelFormDrawer output limit', () => {
     await wrapper.find('#model-max-output').setValue('')
     await submit(wrapper)
     expect(update).toHaveBeenCalledWith('m1', expect.objectContaining({ maxOutputTokens: null }))
+  })
+
+  it('asks before it takes a name another provider has', async () => {
+    update.mockRejectedValueOnce(
+      new ApiError(409, 'POST', { code: 'model_name_shared', name: 'rerank', existing: 'vllm/rerank', added: 'ai-foundry/rerank', routingRules: [], keys: 0 }),
+    )
+    const wrapper = mountForm(reranker)
+    await wrapper.find('#model-name').setValue('rerank')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const dialog = wrapper.getComponent(SharedNameDialog)
+    expect(dialog.props('open')).toBe(true)
+    expect(dialog.props('problems').map((p) => p.existing)).toEqual(['vllm/rerank'])
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+
+    update.mockResolvedValue({})
+    await dialog.props('action')()
+
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(update).toHaveBeenLastCalledWith('m1', expect.objectContaining({ name: 'rerank', confirmSharedName: true }))
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 })

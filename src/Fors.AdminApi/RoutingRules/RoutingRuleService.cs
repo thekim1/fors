@@ -274,7 +274,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     /// <summary>Throws 409 if a rule uses <paramref name="name"/> as target or fallback (a route alias or model being removed or renamed).</summary>
     public Task EnsureNotUsedByRulesAsync(string name, string action, CancellationToken ct) => EnsureNotUsedByRulesAsync([name], action, ct);
 
-    /// <summary>As above for several names (a provider's models), with one read of the rules.</summary>
+    /// <summary>As above for several names (all that lead to one model, or a provider's models), with one read of the rules.</summary>
     public async Task EnsureNotUsedByRulesAsync(IReadOnlyCollection<string> names, string action, CancellationToken ct)
     {
         var rules = await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct);
@@ -295,7 +295,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     /// <summary>
     /// Imports global rules by name (create or update; rules not in the document are left alone, as with routes).
     /// Every rule is validated like one saved through the API; an invalid rule fails the whole import.
-    /// <paramref name="importedNames"/> are routes and models created by the same import.
+    /// <paramref name="importedNames"/> are routes created by the same import, not saved yet.
     /// </summary>
     public async Task<(int Created, int Updated)> ImportGlobalAsync(IReadOnlyCollection<ConfigRoutingRule> items, IReadOnlyCollection<string> importedNames, CancellationToken ct)
     {
@@ -428,14 +428,14 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         var problems = Check(id, input, await KnownModelNamesAsync(ct));
         foreach (var error in problems.Definition)
         {
-            // Owner problems are reported by ValidateScopeAsync, in Swedish.
+            // Owner problems are reported by ValidateScopeAsync.
             if (error.Expression is null && error.Message.Contains("owner", StringComparison.Ordinal))
             {
                 continue;
             }
 
             var key = error.Expression is not null ? "condition" : "request";
-            var text = error.Expression is { } e ? $"{e.Message} (tecken {e.Position + 1})" : error.Message;
+            var text = error.Expression is { } e ? $"{e.Message} (character {e.Position + 1})" : error.Message;
             errors[key] = [.. errors.GetValueOrDefault(key, []), text];
         }
 

@@ -94,7 +94,7 @@ function onMenu(key: string): void {
         v-if="rule.missingModels.length > 0"
         tone="warn"
         :title="rule.isEnabled ? 'Some models do not exist' : 'Can’t be enabled yet'"
-        :message="`${rule.missingModels.join(', ')} ${rule.missingModels.length === 1 ? 'is' : 'are'} not an existing model or route. Create ${rule.missingModels.length === 1 ? 'it' : 'them'} under Routing, or edit the rule to point somewhere else, then switch it on.`"
+        :message="`${rule.missingModels.join(', ')} ${rule.missingModels.length === 1 ? 'is' : 'are'} not an existing model or route. Create ${rule.missingModels.length === 1 ? 'it' : 'them'} under Routes or Providers & models, or edit the rule to point somewhere else, then switch it on.`"
       />
 
       <InlineError

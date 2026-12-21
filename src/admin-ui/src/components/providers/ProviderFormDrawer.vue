@@ -180,6 +180,11 @@ function timeoutProblem(): string | false {
   return timeoutSeconds.value.trim() !== '' && Number.isFinite(value) && value >= 1 && value <= 900 ? false : 'Enter a timeout between 1 and 900 seconds.'
 }
 
+const renamed = computed(() => !!props.provider && name.value.trim() !== '' && name.value.trim().toLowerCase() !== props.provider.name.toLowerCase())
+const renameNote = computed(
+  () => `Routing rules and keys follow to the new name when you save. Clients that call ${props.provider?.name}/<model> must change to ${name.value.trim()}/<model>.`,
+)
+
 async function submit(thenDiscover = false): Promise<void> {
   if (busy.value) return
   const ok = validate({
@@ -190,6 +195,7 @@ async function submit(thenDiscover = false): Promise<void> {
   })
   if (!ok) return
   busy.value = true
+  const reloadModels = renamed.value && models.loaded // their providerName and publicName change
   try {
     const body = {
       name: name.value.trim(),
@@ -207,6 +213,7 @@ async function submit(thenDiscover = false): Promise<void> {
       ...(clearCredential.value ? { credential: '' } : credential.value ? { credential: credential.value } : {}),
     }
     const saved = props.provider ? await providers.update(props.provider.id, body) : await providers.create(body)
+    if (reloadModels) await models.load()
     ui.notify('Provider saved')
     if (thenDiscover) {
       fill(saved) // the server may rewrite the URL (a Foundry project endpoint becomes …/openai/v1)
@@ -258,6 +265,7 @@ async function remove(): Promise<void> {
     <form id="provider-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
       <InlineError v-if="formError" :message="formError" />
       <TextField id="prov-name" v-model="name" label="Name" mono :error="errors.name" hint="Shown in routes and reports." />
+      <InlineError v-if="renamed" tone="warn" title="Clients may need a change" :message="renameNote" data-test="rename-note" />
       <TextField id="prov-display" v-model="displayName" label="Display name" hint="Optional." :error="errors.displayName" />
       <SelectField id="prov-type" v-model="type" label="Type" :options="typeOptions" :error="errors.type" />
       <TextField id="prov-url" v-model="baseUrl" label="Base URL" type="url" inputmode="url" mono :error="errors.baseUrl" :hint="baseUrlHint" />

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { DiscoveredModel, DiscoveredPrice, Model, Provider, UnlistedModel } from '@/api/types'
+import type { DiscoveredModel, DiscoveredPrice, Model, Provider, SharedNameProblem, UnlistedModel } from '@/api/types'
 import { useModelsStore } from '@/stores/models'
 import { formatNumber, formatUsd } from '@/utils/format'
 import { KIND_LABEL, MODEL_FEATURES, RESIDENCY, featureLabel } from '@/utils/labels'
-import { problemMessage } from '@/utils/problem'
+import { problemMessage, sharedNameProblem } from '@/utils/problem'
 import AppIcon from '../ui/AppIcon.vue'
 import FilterSelect from '../ui/FilterSelect.vue'
 import InlineError from '../ui/InlineError.vue'
@@ -14,6 +14,7 @@ import ToggleChip from '../ui/ToggleChip.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
+import SharedNameDialog from './SharedNameDialog.vue'
 import UnlistedModelsList from './UnlistedModelsList.vue'
 import { emptyPriceDraft, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceDraft, type PriceErrors } from './priceDraft'
 
@@ -45,6 +46,9 @@ const sort = ref('name')
 // Edits made in the list. New models apply them when added; models already added save them on request.
 const drafts = ref<Record<string, Draft>>({})
 const priceErrors = ref<Record<string, PriceErrors>>({})
+/** Chosen models whose name another provider has; the user confirms them together. */
+const shared = ref<{ model: DiscoveredModel; problem: SharedNameProblem }[]>([])
+const sharedOpen = ref(false)
 const editing = ref<string | null>(null)
 const saving = ref<string | null>(null)
 const savedId = ref<string | null>(null)
@@ -176,6 +180,7 @@ async function updateFromProvider(list: DiscoveredModel[]): Promise<void> {
         kind: current.kind,
         parameterProfile: current.parameterProfile,
         contextWindow: pending.context ?? current.contextWindow,
+        maxOutputTokens: current.maxOutputTokens,
         isEnabled: current.isEnabled,
         features: merged,
         ...(pending.description ? { description: pending.description } : {}),
@@ -320,6 +325,7 @@ async function saveExisting(m: DiscoveredModel): Promise<void> {
       kind: current.kind,
       parameterProfile: current.parameterProfile,
       contextWindow: current.contextWindow,
+      maxOutputTokens: current.maxOutputTokens,
       isEnabled: current.isEnabled,
       features: d.features,
       residency: current.residencyOverride,
@@ -334,47 +340,73 @@ async function saveExisting(m: DiscoveredModel): Promise<void> {
   }
 }
 
+/** Adds one model as chosen in the list. */
+async function add(m: DiscoveredModel, confirmSharedName: boolean): Promise<void> {
+  const price = resolvePrice(m) ?? (m.price ? { ...m.price } : null)
+  await models.create({
+    providerId: props.provider!.id,
+    name: m.id,
+    upstreamModel: upstreamName(m),
+    kind: m.kind,
+    parameterProfile: m.parameterProfile,
+    contextWindow: m.contextWindow,
+    isEnabled: true,
+    features: featuresOf(m),
+    ...(m.description ? { description: m.description } : {}),
+    ...(m.baseModel ? { baseModel: m.baseModel } : {}),
+    ...(m.publisher ? { publisher: m.publisher } : {}),
+    // Suggested from the deployment type; the admin can change it in the model.
+    ...(m.residency ? { residency: m.residency } : {}),
+    ...(price ? { price } : {}),
+    ...(confirmSharedName ? { confirmSharedName: true } : {}),
+  })
+  addedCount.value = (addedCount.value ?? 0) + 1
+  m.alreadyAdded = true
+  selected.value.delete(m.id)
+}
+
 async function addSelected(): Promise<void> {
   if (!props.provider || !found.value) return
   const chosen = found.value.filter((x) => selected.value.has(x.id))
-  const prices = new Map(chosen.map((m) => [m.id, resolvePrice(m)]))
-  const bad = chosen.find((m) => prices.get(m.id) === undefined)
+  const bad = chosen.filter((m) => resolvePrice(m) === undefined)[0]
   if (bad) {
     editing.value = bad.id
     return
   }
   adding.value = true
   error.value = null
-  let count = 0
+  addedCount.value = 0
+  shared.value = []
   try {
     for (const m of chosen) {
-      const price = prices.get(m.id) ?? (m.price ? { ...m.price } : null)
-      await models.create({
-        providerId: props.provider.id,
-        name: m.id,
-        upstreamModel: upstreamName(m),
-        kind: m.kind,
-        parameterProfile: m.parameterProfile,
-        contextWindow: m.contextWindow,
-        isEnabled: true,
-        features: featuresOf(m),
-        ...(m.description ? { description: m.description } : {}),
-        ...(m.baseModel ? { baseModel: m.baseModel } : {}),
-        ...(m.publisher ? { publisher: m.publisher } : {}),
-        // Suggested from the deployment type; the admin can change it in the model.
-        ...(m.residency ? { residency: m.residency } : {}),
-        ...(price ? { price } : {}),
-      })
-      count++
-      m.alreadyAdded = true
-      selected.value.delete(m.id)
+      try {
+        await add(m, false)
+      } catch (e) {
+        const problem = sharedNameProblem(e)
+        if (!problem) throw e
+        shared.value.push({ model: m, problem })
+      }
     }
   } catch (e) {
     error.value = e
   } finally {
     adding.value = false
-    addedCount.value = count
+    sharedOpen.value = shared.value.length > 0 && !error.value
     await models.load()
+  }
+}
+
+/** The user accepted the shared names. Models added before an error stay added, and the dialog keeps the rest. */
+async function addShared(): Promise<void> {
+  const left = [...shared.value]
+  try {
+    while (left.length) {
+      await add(left[0]!.model, true)
+      left.shift()
+    }
+  } finally {
+    await models.load()
+    shared.value = left
   }
 }
 </script>
@@ -513,6 +545,8 @@ async function addSelected(): Promise<void> {
         </ul>
       </template>
     </template>
+
+    <SharedNameDialog v-model:open="sharedOpen" :problems="shared.map((s) => s.problem)" :action="addShared" />
 
     <template #actions>
       <UiButton @click="emit('update:open', false)">Close</UiButton>

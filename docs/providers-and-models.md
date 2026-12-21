@@ -180,8 +180,17 @@ provider has it, `<provider>/<model>` once several do (`<provider>/<model>` alwa
 name). A plain name several providers share is refused with `400 model_ambiguous`, listing the choices: the gateway never
 picks a provider, and nothing falls back to another provider by itself, because providers can have different contracts and
 failing can be better than an unexpected provider. To spread or fall back between providers, create a route under
-*Routes* (it may carry the plain name; the route is then used) and order its targets. A key that allows the plain name
-may use each provider's model of that name; restrict providers with the key's provider list.
+*Routes* (it may carry the plain name; the route is then used) and order its targets. A key given the plain name while
+several providers have it may use each provider's model of that name; restrict providers with the key's provider list.
+
+**Adding a name another provider already has** changes what clients must call, so the console asks first. Routing rules and
+keys that used the plain name then get `<provider>/<model>` of the model they had: a rule keeps its model, and a key does
+not come to allow the new one. To keep the plain name working for clients, create a route with that name first. Nothing is
+asked or changed then, but a key that allows the name may use the new provider's model too.
+
+**Renaming a provider** moves the routing rules and keys that name it (`<provider>/<model>`, and a key's allowed providers)
+in the same change. Clients that call `<provider>/<model>` must change themselves, and so must rule conditions that compare
+`model` with such a name. A configuration document exported before the rename creates the provider again under its old name.
 
 **One Foundry resource, one provider.** On Foundry, OpenAI, DeepSeek, Grok, Llama, Mistral and other models are served
 by the OpenAI v1 API, but Claude only by the Anthropic API. An *Azure AI Foundry* provider handles both: add the resource

@@ -74,7 +74,8 @@ For each unlisted model the admin API reports where it is used and how serious t
 
 - **Routes** with the model as a target. A route *has no working target* when it is enabled and none of its targets is
   a working target.
-- **Routing rules** that name the model (its name or `provider/name`) in their targets or fallbacks. A rule *has no
+- **Routing rules** that name the model in their targets or fallbacks, by any name that leads to it as the gateway
+  resolves names: a name that a route has means the route, and a plain name several providers share means no model. A rule *has no
   working target* when it is enabled and none of its targets and fallbacks names a working target or a route that has
   one. Disabled routes and rules are listed but never make the model critical.
 - **Keys**: how many keys that are not revoked name it in their allowed models.
@@ -96,7 +97,8 @@ All of these are on the model in *Discover models* (section *No longer offered*)
 - **Replace with another model**: pick a model of the same kind, already added to Fors (add it from the same dialog
   first if needed), that is a working target. In one transaction, every route target on the old model moves to the new one
   (a route that already has the new model just loses the old one), every routing rule target and fallback naming the old
-  model names the new one, and the old model is disabled. Each changed route, rule and the model get their own audit
+  model names the new one (targets that become the same model are joined and their weights added; a rule that names a
+  route with the old model's name is left alone), and the old model is disabled. Each changed route, rule and the model get their own audit
   entry. Keys' allowed models are not changed: keys are their owners'; the dialog says how many keys name the old model.
 - **Acknowledge**: keeps the model as it is and drops the warning, for a provider that serves a model without listing it.
   It lasts until the model is listed again. It can be taken back.

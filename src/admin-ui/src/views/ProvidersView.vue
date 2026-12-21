@@ -237,7 +237,7 @@ onMounted(load)
     >{{ segment === 'providers' ? 'New provider' : 'New model' }}</UiButton>
   </PageHeader>
 
-  <AsyncState :loading="providers.loading || models.loading" :error="providers.error ?? models.error" :empty="!providers.loaded && !models.loaded" @retry="load">
+  <AsyncState :loading="providers.loading || models.loading" :error="providers.error ?? models.error" :empty="!providers.loaded || !models.loaded" @retry="load">
     <div class="flex flex-col gap-4">
       <UiTabs id="providers" v-model="segment" :tabs="tabs" label="Providers and models" />
     </div>
