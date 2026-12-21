@@ -119,7 +119,7 @@ public sealed class ModelAvailabilityService(AdminContext ctx, ModelReferenceSer
         {
             throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["replacementId"] = ["The replacement must be a model of the same type."] });
         }
-        if (!Impact.Working(replacement))
+        if (!CatalogState.Working(replacement))
         {
             throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["replacementId"] = ["The replacement must be enabled, offered by its provider, and its provider enabled and not drained."] });
         }

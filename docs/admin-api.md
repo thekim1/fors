@@ -357,9 +357,17 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   (moves every route target and routing rule target and fallback to the replacement, a working model of the same kind, 400
   otherwise, and disables the model, in one transaction, each change audited); `POST /api/models/{id}/enabled`
   `{ enabled }` → `Model`. A listing that adds or removes the flag is audited as `availability` on the model.
+- `GET /api/models/{id}/impact` · `GET /api/providers/{id}/impact` (all the provider's models) → `Impact = { routes: ImpactUse[],
+  routingRules: ImpactUse[], keys: { id, name, team, onlyThese }[], keyCount, requests7d }`, `ImpactUse = { id, name,
+  isEnabled, works, stops, direct }`: `works` = has a working target now, `stops` = has none without the models, `direct` =
+  names a model itself (a rule can also stop through a route). `keys` holds at most 50, those that allow nothing else first.
+- **In use.** Deleting a model, or a provider with its models, that a route or routing rule uses, renaming a model or route
+  that a rule names, and changing the kind of a model in a route answer 409 `{ code: "in_use", routes: { id, name }[],
+  routingRules: { id, name }[], detail }` with everything in the way.
 - `GET /api/models/{id}/prices` → `Price[]` · `POST /api/models/{id}/prices` `Price` (effectiveFrom optional = now); 409 while
   the model's `priceMode` is `List`: turn off `autoUpdatePrice` on the model or `autoUpdatePrices` on its provider first.
-- `Route = { id, name, description, kind, isEnabled, targets: [{ modelId, modelName, providerName, residency, priority, weight }] }`
+- `Route = { id, name, description, kind, isEnabled, targets: [{ modelId, modelName, providerName, residency, priority, weight, problem|null }] }`
+  (`problem`: why the target does not work now: `ModelDisabled`, `ProviderDisabled`, `ProviderDrained` or `NotListed`)
 - `GET /api/routes` · `POST /api/routes` · `PUT /api/routes/{id}` body `{ name, description?, kind, isEnabled, targets: [{ modelId, priority, weight }] }` · `DELETE /api/routes/{id}`
 
 ## Routing rules
@@ -367,7 +375,7 @@ Concepts, condition language and evaluation order: [routing rules](routing-rules
 `gateway-admin`. Mutations are audited (`RoutingRule`: `create`, `update`, `delete`, `reassign`, `reorder`, `deactivate`)
 and invalidate the gateway catalogue.
 - `RoutingRule = { id, name, description, isEnabled, isTemplate, priority, scope: "Global"|"Department"|"Team"|"VirtualKey", scopeIds: Guid[],
-  owners: [{ id, name|null }], isOrphaned, condition, chain, targets: [{ model, weight }], fallbacks: string[], missingModels: string[],
+  owners: [{ id, name|null }], isOrphaned, condition, chain, targets: [{ model, weight }], fallbacks: string[], missingModels: string[], unavailableModels,
   validationErrors: [{ message, position|null, length|null }], createdAt, updatedAt }`
   - `name` is the rule's title (the UI labels it *Title*); `description` a short description.
   - `scopeIds`/`owners`: the keys, teams or departments (all of the kind `scope` names) the rule is **shared by**; empty for a global rule. An owner's
@@ -375,6 +383,7 @@ and invalidate the gateway catalogue.
   - `isOrphaned`: none of the rule's owners exists any more. Such a rule never applies and cannot be enabled until reassigned.
   - `isTemplate`: a shipped example rule (seeded disabled). Editing, enabling or reassigning it makes it an ordinary rule (`isTemplate: false`).
   - `missingModels`: targets or fallbacks that are neither a route alias nor a model. A disabled rule may have them; it cannot be enabled until they exist.
+  - `unavailableModels`: `{ model, problem }[]`, targets or fallbacks that exist but get no answer now. `problem` is a route target's, or `RouteDisabled` or `RouteWithoutTarget` for a route.
   - `validationErrors`: why the gateway ignores an enabled rule (empty when valid).
 - `GET /api/routing-rules?scope=&scopeId=&orphaned=` (ordered by scope, then priority; `scopeId` returns the rules whose owners include it) · `GET /api/routing-rules/{id}`
 - `POST /api/routing-rules` · `PUT /api/routing-rules/{id}` body

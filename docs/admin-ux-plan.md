@@ -102,6 +102,7 @@ One pull request each, in this order. Each starts as a draft and contains its te
 - The model drawer gets *Used by*. Disable, rename and delete open a confirmation with the affected items, saying which
   are left without a working target. With no impact, disable stays one click.
 - Routes and rules show a disabled target as a problem.
+- Added while building: draining a provider asks the same question, and a rule that stops *through* a route is listed.
 
 **Accepted when**
 - [ ] Disabling a route's only target says that the route stops working, before it happens.

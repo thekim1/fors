@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
+using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Common;
 using Fors.AdminApi.Operations;
 using Fors.Domain;
@@ -271,24 +272,9 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
 
     // ---- integrity: names used by rules cannot disappear -------------------------------------------------
 
-    /// <summary>Throws 409 if a rule uses <paramref name="name"/> as target or fallback (a route alias or model being removed or renamed).</summary>
-    public Task EnsureNotUsedByRulesAsync(string name, string action, CancellationToken ct) => EnsureNotUsedByRulesAsync([name], action, ct);
-
-    /// <summary>As above for several names (all that lead to one model, or a provider's models), with one read of the rules.</summary>
-    public async Task EnsureNotUsedByRulesAsync(IReadOnlyCollection<string> names, string action, CancellationToken ct)
-    {
-        var rules = await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct);
-        foreach (var name in names)
-        {
-            var user = rules.FirstOrDefault(r =>
-                r.Targets.Any(t => string.Equals(t.Model, name, StringComparison.OrdinalIgnoreCase)) ||
-                r.Fallbacks.Any(f => string.Equals(f, name, StringComparison.OrdinalIgnoreCase)));
-            if (user is not null)
-            {
-                throw new ApiFaultException(409, $"'{name}' is used by the routing rule '{user.Name}' and cannot be {action}. Change the rule first.");
-            }
-        }
-    }
+    /// <summary>The rules that use one of the names as target or fallback (a route or model being removed or renamed).</summary>
+    public async Task<List<InUseItem>> UsingAsync(IReadOnlySet<string> names, CancellationToken ct) =>
+        [.. (await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct)).Where(r => CatalogState.Uses(r, names)).Select(r => new InUseItem(r.Id, r.Name))];
 
     // ---- import ------------------------------------------------------------------------------------------
 
@@ -558,10 +544,11 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     {
         var names = await owners.AllNamesAsync(rules.SelectMany(r => r.ScopeIds.Select(id => Owner.Of(r.Scope, id))).OfType<Owner>(), ct);
         var known = await KnownModelNamesAsync(ct);
-        return [.. rules.Select(r => View(r, names, known))];
+        var state = await CatalogState.LoadAsync(ctx.Db, ct);
+        return [.. rules.Select(r => View(r, names, known, state))];
     }
 
-    private static RuleView View(RoutingRule r, Dictionary<Owner, string> names, HashSet<string> known)
+    private static RuleView View(RoutingRule r, Dictionary<Owner, string> names, HashSet<string> known, CatalogState state)
     {
         var ownerViews = r.ScopeIds
             .Select(id => new RuleOwnerView(id, Owner.Of(r.Scope, id) is { } owner && names.TryGetValue(owner, out var n) ? n : null))
@@ -574,6 +561,8 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
             r.Fallbacks,
             [.. models.UnknownTargets.Concat(models.UnknownFallbacks).Distinct(StringComparer.OrdinalIgnoreCase)],
             [.. RoutingRuleSet.Check(r.ToDefinition()).Select(e => new RuleProblem(e.Message, e.Expression?.Position, e.Expression?.Length))],
+            [.. r.Targets.Select(t => t.Model).Concat(r.Fallbacks).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(n => state.Problem(n) is { } problem ? new RuleModelProblem(n, problem) : null).OfType<RuleModelProblem>()],
             r.CreatedAt, r.UpdatedAt);
     }
 

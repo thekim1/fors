@@ -837,6 +837,9 @@ export interface UpdateModelRequest {
   confirmSharedName?: boolean
 }
 
+/** Why a route target, or a name a routing rule uses, gets no answer. */
+export type TargetProblem = 'ModelDisabled' | 'ProviderDisabled' | 'ProviderDrained' | 'NotListed' | 'RouteDisabled' | 'RouteWithoutTarget'
+
 export interface RouteTarget {
   modelId: string
   modelName: string
@@ -844,6 +847,8 @@ export interface RouteTarget {
   residency: DataResidency
   priority: number
   weight: number
+  /** Why the target gets no requests or no answer now; null when it works. */
+  problem?: TargetProblem | null
 }
 
 export interface Route {
@@ -1473,6 +1478,8 @@ export interface RoutingRule {
   /** Targets or fallbacks that do not exist; the rule cannot be enabled until they do. */
   missingModels: string[]
   validationErrors: RuleProblem[]
+  /** Targets or fallbacks that exist but get no answer now. */
+  unavailableModels: { model: string; problem: TargetProblem }[]
   createdAt: IsoDateTime
   updatedAt: IsoDateTime
 }
@@ -1574,6 +1581,44 @@ export interface ScopedRulesProblem extends ProblemDetails {
   code: 'routing_rules_scoped'
   choices: RoutingRulesChoice[]
   rules: { id: string; name: string; isEnabled: boolean }[]
+}
+
+/** A route or routing rule that uses a model (GET /api/models/{id}/impact). */
+export interface ImpactUse {
+  id: string
+  name: string
+  isEnabled: boolean
+  /** It has a working target now. */
+  works: boolean
+  /** It has none without the model. */
+  stops: boolean
+  /** It names the model itself, so the model cannot be deleted before it is changed; false: a rule that reaches it through a route. */
+  direct: boolean
+}
+
+export interface ImpactKey {
+  id: string
+  name: string
+  team: string
+  /** The key allows nothing else that exists. */
+  onlyThese: boolean
+}
+
+/** What uses a model, or all models of a provider. */
+export interface Impact {
+  routes: ImpactUse[]
+  routingRules: ImpactUse[]
+  /** At most 50, those left without a model first; keyCount counts all. */
+  keys: ImpactKey[]
+  keyCount: number
+  requests7d: number
+}
+
+/** The 409 problem returned when routes or routing rules still use what is being changed. */
+export interface InUseProblem extends ProblemDetails {
+  code: 'in_use'
+  routes: { id: string; name: string }[]
+  routingRules: { id: string; name: string }[]
 }
 
 /** The 409 problem returned when a model gets a name another provider has, and the request did not confirm it. */

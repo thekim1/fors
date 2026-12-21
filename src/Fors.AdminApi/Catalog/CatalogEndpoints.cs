@@ -51,6 +51,8 @@ public static class CatalogEndpoints
             return TypedResults.Ok(new DiscoveryResultDto(discovery.Models, await availability.UnlistedAsync(id, ct)));
         })
             .WithName("DiscoverModels").WithSummary("Lists the models the provider offers, and records which of its models it no longer lists");
+        providers.MapGet("/{id:guid}/impact", async (Guid id, ImpactService impact, CancellationToken ct) => TypedResults.Ok(await impact.OfProviderAsync(id, ct)))
+            .WithName("GetProviderImpact").WithSummary("The routes, routing rules, keys and requests that use the provider's models, and what stops without them");
         providers.MapDelete("/{id:guid}", async (Guid id, bool? deleteModels, ProviderCatalogService catalog, CancellationToken ct) =>
         {
             await catalog.DeleteProviderAsync(id, deleteModels ?? false, ct);
@@ -73,6 +75,8 @@ public static class CatalogEndpoints
             await catalog.DeleteModelAsync(id, ct);
             return TypedResults.NoContent();
         }).WithName("DeleteModel").WithSummary("Deletes a model that no route or routing rule uses");
+        models.MapGet("/{id:guid}/impact", async (Guid id, ImpactService impact, CancellationToken ct) => TypedResults.Ok(await impact.OfModelAsync(id, ct)))
+            .WithName("GetModelImpact").WithSummary("The routes, routing rules, keys and requests that use the model, and what stops without it");
         models.MapGet("/unlisted", async (ModelAvailabilityService availability, CancellationToken ct) => TypedResults.Ok(await availability.UnlistedAsync(null, ct)))
             .WithName("ListUnlistedModels").WithSummary("Models their provider no longer lists, with the routes, rules and keys they affect, most severe first");
         models.MapPost("/{id:guid}/acknowledge-unlisted", async (Guid id, AcknowledgeUnlistedRequest input, ModelAvailabilityService availability, CancellationToken ct) =>

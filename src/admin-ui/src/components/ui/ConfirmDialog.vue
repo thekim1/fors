@@ -4,8 +4,9 @@ import type { Tone } from '@/utils/labels'
 import UiButton from './UiButton.vue'
 import UiDialog from './UiDialog.vue'
 import InlineError from './InlineError.vue'
+import InUseLinks from './InUseLinks.vue'
 import TextField from './TextField.vue'
-import { problemMessage } from '@/utils/problem'
+import { inUseProblem, problemMessage } from '@/utils/problem'
 
 const props = withDefaults(
   defineProps<{
@@ -24,6 +25,8 @@ const props = withDefaults(
     confirmName?: string
     /** The field's label, naming what to type. */
     confirmNameLabel?: string
+    /** The content says why it cannot be done: there is no button to do it. */
+    blocked?: boolean
   }>(),
   { cancelLabel: 'Cancel', danger: false },
 )
@@ -72,10 +75,10 @@ async function confirm(): Promise<void> {
     <TextField
       v-if="confirmName !== undefined" v-model="typed" :label="confirmNameLabel ?? confirmName" autocomplete="off" data-test="confirm-name"
     />
-    <InlineError v-if="error" :message="problemMessage(error)" />
+    <InlineError v-if="error" :message="problemMessage(error)"><InUseLinks :problem="inUseProblem(error)" /></InlineError>
     <template #actions>
-      <UiButton @click="emit('update:open', false)">{{ cancelLabel }}</UiButton>
-      <UiButton :variant="danger ? 'danger-solid' : 'primary'" :loading="busy" :disabled="!nameMatches" data-test="confirm" @click="confirm">{{ confirmLabel }}</UiButton>
+      <UiButton :data-autofocus="confirmName === undefined ? '' : undefined" @click="emit('update:open', false)">{{ blocked ? 'Close' : cancelLabel }}</UiButton>
+      <UiButton v-if="!blocked" :variant="danger ? 'danger-solid' : 'primary'" :loading="busy" :disabled="!nameMatches" data-test="confirm" @click="confirm">{{ confirmLabel }}</UiButton>
     </template>
   </UiDialog>
 </template>

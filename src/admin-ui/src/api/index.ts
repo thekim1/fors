@@ -24,6 +24,7 @@ import type {
   DataApiKeyRequest,
   Department,
   DiscoveryResult,
+  Impact,
   Integration,
   IntegrationImportResult,
   IntegrationOptions,
@@ -162,6 +163,8 @@ export const api = {
       http.post<Provider>(`/api/providers/${id(providerId)}/drain`, { drained }),
     remove: (providerId: string, deleteModels = false) =>
       http.del(buildUrl(`/api/providers/${id(providerId)}`, { deleteModels: deleteModels || undefined })),
+    /** What uses the provider's models, and what stops without them. */
+    impact: (providerId: string) => http.get<Impact>(`/api/providers/${id(providerId)}/impact`),
     discoverModels: (providerId: string) => http.post<DiscoveryResult>(`/api/providers/${id(providerId)}/discover-models`, {}),
   },
   models: {
@@ -169,6 +172,8 @@ export const api = {
     create: (body: CreateModelRequest) => http.post<Model>('/api/models', body),
     update: (modelId: string, body: UpdateModelRequest) => http.put<Model>(`/api/models/${id(modelId)}`, body),
     remove: (modelId: string) => http.del(`/api/models/${id(modelId)}`),
+    /** What uses the model, and what stops without it. */
+    impact: (modelId: string) => http.get<Impact>(`/api/models/${id(modelId)}/impact`),
     prices: (modelId: string) => http.get<Price[]>(`/api/models/${id(modelId)}/prices`),
     addPrice: (modelId: string, body: NewPrice) => http.post<Price>(`/api/models/${id(modelId)}/prices`, body),
     /** Models their provider no longer lists, most severe first (docs/model-availability.md). */

@@ -3,17 +3,20 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ApiError } from '@/api/client'
 import type { Provider } from '@/api/types'
-import { inlineOverlay } from '@/test/fixtures'
+import { impact, inlineOverlay, use } from '@/test/fixtures'
 import { chooseMenuItem } from '@/test/helpers'
 import ProviderFormDrawer from './ProviderFormDrawer.vue'
 
 const update = vi.fn()
 const remove = vi.fn()
 const loadModels = vi.fn()
+const setDrained = vi.fn()
+const readImpact = vi.fn()
 
 vi.mock('@/stores/providers', () => ({
-  useProvidersStore: () => ({ update: (...a: unknown[]) => update(...a), create: vi.fn(), setDrained: vi.fn(), remove: (...a: unknown[]) => remove(...a) }),
+  useProvidersStore: () => ({ update: (...a: unknown[]) => update(...a), create: vi.fn(), setDrained: (...a: unknown[]) => setDrained(...a), remove: (...a: unknown[]) => remove(...a) }),
 }))
+vi.mock('@/api', () => ({ api: { providers: { impact: (...a: unknown[]) => readImpact(...a) } } }))
 vi.mock('@/stores/models', () => ({ useModelsStore: () => ({ loaded: true, load: () => loadModels() }) }))
 
 const saved: Provider = {
@@ -32,6 +35,11 @@ const saved: Provider = {
   autoUpdatePrices: true,
   priceList: null,
 } as unknown as Provider
+
+beforeEach(() => {
+  readImpact.mockReset()
+  readImpact.mockResolvedValue(impact())
+})
 
 function mountForm(provider: Provider = saved) {
   const pinia = createPinia()
@@ -211,6 +219,7 @@ describe('ProviderFormDrawer delete', () => {
   it('deletes a provider without models on its own', async () => {
     const wrapper = mountForm()
     await chooseMenuItem(wrapper, 'More actions for', 'Delete provider…')
+    await flushPromises()
     await button(wrapper, 'Delete provider').trigger('click')
     await flushPromises()
 
@@ -221,7 +230,8 @@ describe('ProviderFormDrawer delete', () => {
   it('deletes a provider together with its models and reloads the models', async () => {
     const wrapper = mountForm({ ...saved, deploymentCount: 3 })
     await chooseMenuItem(wrapper, 'More actions for', 'Delete provider…')
-    expect(wrapper.text()).toContain('and its 3 models are removed for good')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Its 3 models and their prices are removed too.')
 
     await button(wrapper, 'Delete provider and 3 models').trigger('click')
     await flushPromises()
@@ -237,6 +247,7 @@ describe('ProviderFormDrawer delete', () => {
     })
     const wrapper = mountForm({ ...saved, deploymentCount: 2 })
     await chooseMenuItem(wrapper, 'More actions for', 'Delete provider…')
+    await flushPromises()
     await button(wrapper, 'Delete provider and 2 models').trigger('click')
     await flushPromises()
 
@@ -251,5 +262,28 @@ describe('ProviderFormDrawer delete', () => {
     await wrapper.find('#prov-name').setValue('foundry-se')
 
     expect(wrapper.get('[data-test="rename-note"]').text()).toContain('ai-foundry/<model> must change to foundry-se/<model>')
+  })
+
+  it('offers no delete while a route uses one of its models', async () => {
+    readImpact.mockResolvedValue(impact({ routes: [use('fors/chat')] }))
+    const wrapper = mountForm({ ...saved, deploymentCount: 2 })
+    await chooseMenuItem(wrapper, 'More actions for', 'Delete provider…')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('ai-foundry is still used')
+    expect(button(wrapper, 'Delete provider and 2 models')).toBeUndefined()
+  })
+
+  it('says what stops before traffic is drained', async () => {
+    readImpact.mockResolvedValue(impact({ routes: [use('fors/chat', { stops: true })] }))
+    const wrapper = mountForm()
+    await wrapper.findAll('button').find((b) => b.text().endsWith('Drain provider'))!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toMatch(/Stops working: every request failsRoute\s*fors\/chat/)
+    expect(setDrained).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="confirm"]').trigger('click')
+    await flushPromises()
+    expect(setDrained).toHaveBeenCalledWith('p1', true)
   })
 })

@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Fors.Domain.Entities;
 using Fors.Infrastructure.Persistence;
 
 namespace Fors.AdminApi.Catalog.Availability;
@@ -7,37 +6,17 @@ namespace Fors.AdminApi.Catalog.Availability;
 /// <summary>What unlisted models affect, and how serious that is (docs/model-availability.md, <i>What an unlisted model affects</i>).</summary>
 internal static class Impact
 {
-    private static readonly TimeSpan RequestWindow = TimeSpan.FromDays(7);
-
-    /// <summary>A model the gateway can send a request to and expect an answer from.</summary>
-    public static bool Working(ModelDeployment m) => m.IsEnabled && !m.IsUnlisted && m.ProviderAccount is { IsAvailable: true };
-
     public static async Task<UnlistedModelDto[]> UnlistedAsync(GatewayDbContext db, DateTimeOffset now, Guid? providerId, CancellationToken ct)
     {
-        var all = await db.ModelDeployments.AsNoTracking().Include(m => m.ProviderAccount).ToListAsync(ct);
-        var unlisted = all.Where(m => m.UpstreamMissingSince is not null && (providerId is null || m.ProviderAccountId == providerId)).ToList();
+        var state = await CatalogState.LoadAsync(db, ct);
+        var unlisted = state.Models.Where(m => m.UpstreamMissingSince is not null && (providerId is null || m.ProviderAccountId == providerId)).ToList();
         if (unlisted.Count == 0)
         {
             return [];
         }
 
-        var byId = all.ToDictionary(m => m.Id);
-        var routes = await db.RouteAliases.AsNoTracking().Include(r => r.Targets).ToListAsync(ct);
-        var modelNames = new ModelNames(all, routes.Select(r => r.Name));
-        var routesByName = routes.ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
-        var rules = await db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct);
-
-        bool RouteWorks(RouteAlias r) => r.IsEnabled && r.Targets.Any(t => byId.TryGetValue(t.ModelDeploymentId, out var m) && Working(m));
-
-        // A name as the gateway resolves it: a route first, then a model.
-        bool NameWorks(string name) =>
-            routesByName.TryGetValue(name, out var route) ? RouteWorks(route)
-            : modelNames.Resolve(name) is { } model && Working(model);
-
-        bool RuleWorks(RoutingRule r) => r.IsEnabled && (r.Targets.Any(t => NameWorks(t.Model)) || r.Fallbacks.Any(NameWorks));
-
         var ids = unlisted.Select(m => (Guid?)m.Id).ToList();
-        var since = now - RequestWindow;
+        var since = now - ImpactService.RequestWindow;
         var requests = await db.UsageRecords.AsNoTracking()
             .Where(u => ids.Contains(u.ModelDeploymentId) && u.Timestamp >= since)
             .GroupBy(u => u.ModelDeploymentId)
@@ -50,14 +29,14 @@ internal static class Impact
         var result = new List<UnlistedModelDto>(unlisted.Count);
         foreach (var m in unlisted)
         {
-            var names = modelNames.Of(m);
-            var allowing = modelNames.Allowing(m);
-            var usedByRoutes = routes.Where(r => r.Targets.Any(t => t.ModelDeploymentId == m.Id))
+            var names = state.Names.Of(m);
+            var allowing = state.Names.Allowing(m);
+            var usedByRoutes = state.Routes.Where(r => r.Targets.Any(t => t.ModelDeploymentId == m.Id))
                 .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(r => new UnlistedModelUse(r.Id, r.Name, r.IsEnabled, RouteWorks(r))).ToArray();
-            var usedByRules = rules.Where(r => r.Targets.Any(t => names.Contains(t.Model)) || r.Fallbacks.Any(names.Contains))
+                .Select(r => new UnlistedModelUse(r.Id, r.Name, r.IsEnabled, state.Works(r))).ToArray();
+            var usedByRules = state.Rules.Where(r => CatalogState.Uses(r, names))
                 .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(r => new UnlistedModelUse(r.Id, r.Name, r.IsEnabled, RuleWorks(r))).ToArray();
+                .Select(r => new UnlistedModelUse(r.Id, r.Name, r.IsEnabled, state.Works(r))).ToArray();
             var keys = allowLists.Count(list => list.Any(allowing.Contains));
             var count = requests.GetValueOrDefault(m.Id);
 
@@ -69,7 +48,7 @@ internal static class Impact
                 : UnlistedSeverity.Notice;
 
             result.Add(new UnlistedModelDto(
-                m.Id, m.Name, modelNames.Public(m), m.ProviderAccountId, m.ProviderAccount!.Name, m.UpstreamModel, m.Kind, m.IsEnabled,
+                m.Id, m.Name, state.Names.Public(m), m.ProviderAccountId, m.ProviderAccount!.Name, m.UpstreamModel, m.Kind, m.IsEnabled,
                 m.UpstreamMissingSince!.Value, m.UpstreamMissingAcknowledged, severity, usedByRoutes, usedByRules, keys, count));
         }
 

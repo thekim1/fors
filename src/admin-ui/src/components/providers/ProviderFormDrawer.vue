@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { api } from '@/api'
 import { useDirty } from '@/composables/useDirty'
 import type { DataResidency, Provider, ProviderAuthMode, ProviderCapability, ProviderType } from '@/api/types'
 import { DATA_RESIDENCIES, PROVIDER_AUTH_MODES, PROVIDER_CAPABILITIES, PROVIDER_TYPES } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
+import { useImpact } from '@/composables/useImpact'
 import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
 import { useUiStore } from '@/stores/ui'
@@ -11,7 +13,6 @@ import { AUTH_MODE_LABEL, CAPABILITY_LABEL, MENU, PROVIDER_TYPE_LABEL, RESIDENCY
 import { formatDateTime } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import CheckField from '../ui/CheckField.vue'
-import ConfirmDialog from '../ui/ConfirmDialog.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import InlineError from '../ui/InlineError.vue'
 import MenuButton from '../ui/MenuButton.vue'
@@ -22,6 +23,8 @@ import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDrawer from '../ui/UiDrawer.vue'
 import DiscoverModelsDialog from './DiscoverModelsDialog.vue'
+import ImpactDialog from './ImpactDialog.vue'
+import { hasImpact, type ImpactChange } from './impact'
 
 const discoverOpen = ref(false)
 const props = defineProps<{ open: boolean; provider: Provider | null }>()
@@ -80,8 +83,6 @@ const baseUrlHint = computed(() =>
 const busy = ref(false)
 const drainBusy = ref(false)
 const drainError = ref<unknown>(null)
-const confirmDelete = ref(false)
-const confirmDrain = ref(false)
 
 const typeOptions = PROVIDER_TYPES.map((v) => ({ value: v, label: PROVIDER_TYPE_LABEL[v] }))
 const authOptions = PROVIDER_AUTH_MODES.map((v) => ({ value: v, label: AUTH_MODE_LABEL[v] }))
@@ -109,6 +110,15 @@ const dirty = computed(() => {
   )
 })
 
+/** What uses the provider's models, read before a change that can break something; the dialog opens when it is known. */
+const { impact, error: impactError, load: loadImpact } = useImpact(() => api.providers.impact(props.provider!.id))
+const asking = ref<ImpactChange | null>(null)
+let discoverAfter = false
+async function ask(change: ImpactChange): Promise<void> {
+  await loadImpact()
+  asking.value = change
+}
+
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({
   name: name.value, displayName: displayName.value, type: type.value, baseUrl: baseUrl.value, authMode: authMode.value,
@@ -124,6 +134,7 @@ watch(
     clear()
     fill(props.provider)
     drainError.value = null
+    asking.value = null
     void nextTick(markSaved)
   },
   { immediate: true },
@@ -185,7 +196,10 @@ const renameNote = computed(
   () => `Routing rules and keys follow to the new name when you save. Clients that call ${props.provider?.name}/<model> must change to ${name.value.trim()}/<model>.`,
 )
 
-async function submit(thenDiscover = false): Promise<void> {
+const askAction = (): Promise<void> => (asking.value === 'delete' ? remove() : asking.value === 'drain' ? drain() : submit(discoverAfter, true))
+
+/** `impactSeen`: the user saw what disabling or renaming the provider affects. */
+async function submit(thenDiscover = false, impactSeen = false): Promise<void> {
   if (busy.value) return
   const ok = validate({
     name: !name.value.trim() && 'Give the provider a name.',
@@ -197,6 +211,15 @@ async function submit(thenDiscover = false): Promise<void> {
   busy.value = true
   const reloadModels = renamed.value && models.loaded // their providerName and publicName change
   try {
+    const change: ImpactChange | null = !props.provider ? null : props.provider.isEnabled && !isEnabled.value ? 'disable' : renamed.value ? 'rename' : null
+    if (change && !impactSeen) {
+      const found = await loadImpact()
+      if (!found || hasImpact(found)) {
+        discoverAfter = thenDiscover
+        asking.value = change
+        return
+      }
+    }
     const body = {
       name: name.value.trim(),
       displayName: displayName.value.trim() || null,
@@ -228,13 +251,19 @@ async function submit(thenDiscover = false): Promise<void> {
   }
 }
 
-async function setDrained(drained: boolean): Promise<void> {
+/** From the dialog, which shows the error. */
+async function drain(): Promise<void> {
+  await providers.setDrained(props.provider!.id, true)
+  ui.notify('Provider drained')
+}
+
+async function resume(): Promise<void> {
   if (!props.provider) return
   drainBusy.value = true
   drainError.value = null
   try {
-    await providers.setDrained(props.provider.id, drained)
-    ui.notify(drained ? 'Provider drained' : 'Provider resumed')
+    await providers.setDrained(props.provider.id, false)
+    ui.notify('Provider resumed')
   } catch (e) {
     drainError.value = e
   } finally {
@@ -346,8 +375,8 @@ async function remove(): Promise<void> {
       </p>
       <InlineError v-if="drainError" :message="problemMessage(drainError)" />
       <div>
-        <UiButton v-if="provider.isDrained" icon="play_arrow" :loading="drainBusy" @click="setDrained(false)">Resume traffic</UiButton>
-        <UiButton v-else icon="pause" @click="confirmDrain = true">Drain provider</UiButton>
+        <UiButton v-if="provider.isDrained" icon="play_arrow" :loading="drainBusy" @click="resume">Resume traffic</UiButton>
+        <UiButton v-else icon="pause" @click="ask('drain')">Drain provider</UiButton>
       </div>
     </section>
 
@@ -357,30 +386,16 @@ async function remove(): Promise<void> {
       <!-- Layout rule 1: deleting is on the ⋯ menu, last and red, behind its confirmation. -->
       <MenuButton
         v-if="provider" class="ml-auto" :label="MENU.more(provider.name)"
-        :items="[{ key: 'delete', label: 'Delete provider…', icon: 'delete', danger: true }]" @select="confirmDelete = true"
+        :items="[{ key: 'delete', label: 'Delete provider…', icon: 'delete', danger: true }]" @select="ask('delete')"
       />
     </template>
 
     <DiscoverModelsDialog v-model:open="discoverOpen" :provider="provider" />
-    <ConfirmDialog
-      v-model:open="confirmDelete"
-      :title="modelCount ? 'Delete provider and its models?' : 'Delete provider?'"
-      :confirm-label="modelCount ? `Delete provider and ${plural(modelCount, 'model')}` : 'Delete provider'"
-      danger
-      :action="remove"
-    >
-      <template v-if="modelCount">
-        <span class="font-mono">{{ provider?.name }}</span> and its {{ plural(modelCount, 'model') }} are removed for good, with their prices.
-        Usage already recorded is kept. Not possible while a route or routing rule uses one of the models.
-      </template>
-      <template v-else><span class="font-mono">{{ provider?.name }}</span> is removed for good.</template>
-    </ConfirmDialog>
-    <ConfirmDialog
-      v-model:open="confirmDrain"
-      title="Drain provider?"
-      consequence="Routes stop sending new requests to this provider until you resume it."
-      confirm-label="Drain provider"
-      :action="() => setDrained(true)"
+    <ImpactDialog
+      v-if="provider" :open="asking !== null" :change="asking ?? 'disable'" of="provider" :name="provider.displayName ?? provider.name" :impact="impact" :error="impactError"
+      :confirm-label="asking === 'delete' && modelCount ? `Delete provider and ${plural(modelCount, 'model')}` : undefined"
+      :detail="asking === 'delete' && modelCount ? `Its ${plural(modelCount, 'model')} and their prices are removed too.` : undefined"
+      :action="askAction" @update:open="asking = null"
     />
   </UiDrawer>
 </template>

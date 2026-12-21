@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { RoutingRule } from '@/api/types'
-import { MENU, ROUTING_SCOPE_HEADING, ROUTING_SCOPE_LABEL, ROUTING_SCOPE_PLURAL } from '@/utils/labels'
-import { targetShares } from '@/utils/routingRules'
+import { MENU, ROUTING_SCOPE_HEADING, ROUTING_SCOPE_LABEL, ROUTING_SCOPE_PLURAL, TARGET_PROBLEM_LABEL } from '@/utils/labels'
+import { ruleHasNoWorkingTarget, targetShares } from '@/utils/routingRules'
 import CodeBlock from '../keys/CodeBlock.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import InlineError from '../ui/InlineError.vue'
@@ -96,6 +96,17 @@ function onMenu(key: string): void {
         :title="rule.isEnabled ? 'Some models do not exist' : 'Can’t be enabled yet'"
         :message="`${rule.missingModels.join(', ')} ${rule.missingModels.length === 1 ? 'is' : 'are'} not an existing model or route. Create ${rule.missingModels.length === 1 ? 'it' : 'them'} under Routes or Providers & models, or edit the rule to point somewhere else, then switch it on.`"
       />
+
+      <InlineError
+        v-if="rule.unavailableModels.length > 0"
+        :tone="ruleHasNoWorkingTarget(rule) ? 'danger' : 'warn'"
+        :title="ruleHasNoWorkingTarget(rule) ? 'Requests this rule matches fail' : 'Some of its models do not work now'"
+        :message="ruleHasNoWorkingTarget(rule) ? 'None of its targets and fallbacks works.' : rule.isEnabled ? 'The others are used instead.' : 'Check them before you enable the rule.'"
+      >
+        <ul class="m-0 list-disc pl-5">
+          <li v-for="m in rule.unavailableModels" :key="m.model"><span class="break-all font-mono">{{ m.model }}</span>: {{ TARGET_PROBLEM_LABEL[m.problem] }}</li>
+        </ul>
+      </InlineError>
 
       <InlineError
         v-if="rule.isOrphaned"

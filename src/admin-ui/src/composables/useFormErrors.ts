@@ -1,5 +1,6 @@
 import { nextTick, reactive, ref } from 'vue'
-import { mapFieldErrors, problemMessage } from '@/utils/problem'
+import type { InUseProblem } from '@/api/types'
+import { inUseProblem, mapFieldErrors, problemMessage } from '@/utils/problem'
 
 /**
  * Submit-time validation for forms. `fields` maps a field name to the DOM id of its control so the
@@ -8,10 +9,13 @@ import { mapFieldErrors, problemMessage } from '@/utils/problem'
 export function useFormErrors<K extends string>(fieldIds: Record<K, string>) {
   const errors = reactive({}) as Partial<Record<K, string>>
   const formError = ref<string | null>(null)
+  /** Set with formError when routes or rules stand in the way, to link to them (InUseLinks). */
+  const inUse = ref<InUseProblem | null>(null)
 
   function clear(): void {
     for (const key of Object.keys(errors)) delete errors[key as K]
     formError.value = null
+    inUse.value = null
   }
 
   function focusFirstInvalid(): void {
@@ -37,8 +41,11 @@ export function useFormErrors<K extends string>(fieldIds: Record<K, string>) {
     const mapped = mapFieldErrors(error, Object.keys(fieldIds))
     for (const [key, message] of Object.entries(mapped)) errors[key as K] = message
     if (Object.keys(mapped).length > 0) focusFirstInvalid()
-    else formError.value = problemMessage(error)
+    else {
+      formError.value = problemMessage(error)
+      inUse.value = inUseProblem(error)
+    }
   }
 
-  return { errors, formError, clear, validate, applyServerError }
+  return { errors, formError, inUse, clear, validate, applyServerError }
 }

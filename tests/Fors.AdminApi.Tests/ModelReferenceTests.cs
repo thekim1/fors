@@ -138,7 +138,7 @@ public sealed class ModelReferenceTests(AdminFixture fixture) : IAsyncLifetime
         var rule = await RuleAsync([(qualified, 1)]);
 
         var delete = await SendAsync(HttpMethod.Delete, $"/api/models/{model}", null, HttpStatusCode.Conflict);
-        delete["detail"]!.GetValue<string>().ShouldContain(qualified);
+        delete["routingRules"]!.AsArray().Select(r => Id(r!)).ShouldBe([rule]);
         await SendAsync(HttpMethod.Put, $"/api/models/{model}", ModelBody(provider, Name("other")), HttpStatusCode.Conflict);
         await SendAsync(HttpMethod.Delete, $"/api/providers/{provider}?deleteModels=true", null, HttpStatusCode.Conflict);
         (await RuleStateAsync(rule)).Missing.ShouldBeEmpty();

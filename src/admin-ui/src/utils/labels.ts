@@ -21,6 +21,7 @@ import type {
   Role,
   RoutingScope,
   SignInValueSource,
+  TargetProblem,
 } from '@/api/types'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral' | 'accent'
@@ -512,4 +513,14 @@ export const ENDPOINT_LABEL: Record<GatewayEndpointName, string> = {
   SystemOne: 'Decisions (SystemOne)',
   Forecast: 'Forecast',
   RealtimeGdm: 'Live transcription (GDM)',
+}
+
+/** Why a route target or a rule's model gets no answer, after its name: "gpt-4.1: model disabled". */
+export const TARGET_PROBLEM_LABEL: Record<TargetProblem, string> = {
+  ModelDisabled: 'Model disabled',
+  ProviderDisabled: 'Provider disabled',
+  ProviderDrained: 'Provider drained',
+  NotListed: 'No longer offered',
+  RouteDisabled: 'Route disabled',
+  RouteWithoutTarget: 'Route has no working target',
 }
