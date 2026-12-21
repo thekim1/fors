@@ -10,6 +10,7 @@
   the way, with links, instead of the first one or none. API: new `GET /api/models/{id}/impact` and
   `GET /api/providers/{id}/impact`; route targets have `problem`, routing rules `unavailableModels`; these refusals have
   `code: in_use` with `routes` and `routingRules`. No migration. **Rolling update: yes.**
+- **YamlDotNet 18.1.2** in the local development host (Aspire), for GHSA-r5w3-c3gf-w53h. No shipped service uses it.
 - **Changing a model or provider name no longer breaks routing rules and keys.** Rules and keys name models in text, and
   several changes left them pointing at nothing, or at something else:
   - Deleting or renaming a model, or deleting its provider, is now also refused while a rule uses it as
