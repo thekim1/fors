@@ -3,20 +3,26 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ApiError } from '@/api/client'
 import type { Model, Provider } from '@/api/types'
+import { impact, inlineOverlay, use } from '@/test/fixtures'
+import { chooseMenuItem } from '@/test/helpers'
+import CheckField from '../ui/CheckField.vue'
 import ModelFormDrawer from './ModelFormDrawer.vue'
 import SharedNameDialog from './SharedNameDialog.vue'
 
 const create = vi.fn()
 const update = vi.fn()
+const remove = vi.fn()
+const readImpact = vi.fn()
 
 vi.mock('@/stores/models', () => ({
   useModelsStore: () => ({
     create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
-    remove: vi.fn(),
+    remove: (...a: unknown[]) => remove(...a),
     prices: async () => [],
   }),
 }))
+vi.mock('@/api', () => ({ api: { models: { impact: (...a: unknown[]) => readImpact(...a) } } }))
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({ notify: vi.fn() }) }))
 
 const foundry = {
@@ -59,6 +65,11 @@ const reranker = {
   rerankBaseUrl: 'https://umea-res.services.ai.azure.com/providers/cohere/v2',
 } as Model
 
+beforeEach(() => {
+  readImpact.mockReset()
+  readImpact.mockResolvedValue(impact())
+})
+
 function mountForm(model: Model | null, providers: Provider[] = [foundry, compatible]) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -69,7 +80,7 @@ function mountForm(model: Model | null, providers: Provider[] = [foundry, compat
       stubs: {
         UiDrawer: { template: '<div><slot /><slot name="footer" /></div>' },
         AddPriceDialog: true,
-        ConfirmDialog: true,
+        UiDialog: inlineOverlay,
       },
     },
   })
@@ -216,5 +227,100 @@ describe('ModelFormDrawer output limit', () => {
     expect(update).toHaveBeenCalledTimes(2)
     expect(update).toHaveBeenLastCalledWith('m1', expect.objectContaining({ name: 'rerank', confirmSharedName: true }))
     expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+})
+
+describe('ModelFormDrawer asks before a change that something depends on', () => {
+  const button = (wrapper: ReturnType<typeof mountForm>, text: string) => wrapper.findAll('button').find((b) => b.text() === text)
+  const used = impact({
+    routes: [use('fors/rerank', { stops: true }), use('fors/spread')],
+    routingRules: [use('Premium', { id: 'r1' })],
+    keys: [{ id: 'k1', name: 'E-archive', team: 'Records', onlyThese: true }],
+    keyCount: 1,
+    requests7d: 1200,
+  })
+
+  beforeEach(() => {
+    update.mockReset()
+    update.mockResolvedValue({})
+    remove.mockReset()
+    remove.mockResolvedValue(undefined)
+  })
+
+  async function open() {
+    const wrapper = mountForm(reranker)
+    await flushPromises()
+    return wrapper
+  }
+  async function saveSwitchedOff(wrapper: ReturnType<typeof mountForm>) {
+    await wrapper.findAllComponents(CheckField).find((c) => c.props('label') === 'Enabled')!.get('input').setValue(false)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+  }
+
+  it('shows what uses the model, with links', async () => {
+    readImpact.mockResolvedValue(used)
+    const section = (await open()).get('section[aria-labelledby="model-used-by"]')
+
+    expect(section.text()).toContain('fors/rerank (opens in a new tab) (has no other working target)')
+    expect(section.findAll('a').map((a) => a.attributes('href'))).toEqual(['/routes/fors%2Frerank', '/routes/fors%2Fspread', '/routing-rules/r1', '/keys?q=E-archive'])
+  })
+
+  it('says what stops before it is disabled, and saves only when confirmed', async () => {
+    readImpact.mockResolvedValue(used)
+    const wrapper = await open()
+    await saveSwitchedOff(wrapper)
+
+    expect(update).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Disable Cohere-rerank-v5-fast?')
+    expect(wrapper.text()).toMatch(/Stops working: every request failsRoute\s*fors\/rerank/)
+
+    await button(wrapper, 'Disable model')!.trigger('click')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith('m1', expect.objectContaining({ isEnabled: false }))
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('disables an unused model at once', async () => {
+    const wrapper = await open()
+    await saveSwitchedOff(wrapper)
+
+    expect(update).toHaveBeenCalledExactlyOnceWith('m1', expect.objectContaining({ isEnabled: false }))
+  })
+
+  it('says so when it cannot check, and lets the admin go on', async () => {
+    readImpact.mockRejectedValue(new ApiError(500, 'GET', null))
+    const wrapper = await open()
+    await saveSwitchedOff(wrapper)
+
+    expect(update).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Couldn’t check what uses it')
+    expect(button(wrapper, 'Disable model')).toBeDefined()
+  })
+
+  it('names what must be changed first instead of offering a delete or rename the server refuses', async () => {
+    readImpact.mockResolvedValue(used)
+    const wrapper = await open()
+    await chooseMenuItem(wrapper, 'More actions for', 'Delete model…')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Cohere-rerank-v5-fast is still used')
+    expect(button(wrapper, 'Delete model')).toBeUndefined()
+    await button(wrapper, 'Close')!.trigger('click')
+
+    await wrapper.find('#model-name').setValue('another')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('is still used')
+    expect(button(wrapper, 'Rename model')).toBeUndefined()
+    expect([update.mock.calls, remove.mock.calls]).toEqual([[], []])
+  })
+
+  it('links to the routes in the way when the server refuses', async () => {
+    update.mockRejectedValue(new ApiError(409, 'PUT', { code: 'in_use', detail: 'The model cannot be changed to another kind.', routes: [{ id: 'a', name: 'fors/rerank' }], routingRules: [] }))
+    const wrapper = await open()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role=alert] a').attributes('href')).toBe('/routes/fors%2Frerank')
   })
 })

@@ -11,6 +11,7 @@ import { KIND_LABEL } from '@/utils/labels'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import InlineError from '../ui/InlineError.vue'
+import InUseLinks from '../ui/InUseLinks.vue'
 import SelectField from '../ui/SelectField.vue'
 import TextField from '../ui/TextField.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -29,7 +30,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved'
 const routes = useRoutesStore()
 const models = useModelsStore()
 const ui = useUiStore()
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, inUse, clear, validate, applyServerError } = useFormErrors({
   name: 'route-name',
   description: 'route-desc',
   kind: 'route-kind',
@@ -122,7 +123,7 @@ async function submit(): Promise<void> {
 <template>
   <UiDrawer :unsaved="unsaved" wide :open="open" :title="route ? 'Edit route' : 'New route'" @update:open="emit('update:open', $event)">
     <form id="route-form" class="flex flex-col gap-6" novalidate @submit.prevent="submit">
-      <InlineError v-if="formError" :message="formError" />
+      <InlineError v-if="formError" :message="formError"><InUseLinks :problem="inUse" /></InlineError>
       <TextField id="route-name" v-model="name" label="Name" mono :error="errors.name" hint="The model name clients put in their requests." />
       <TextField id="route-desc" v-model="description" label="Description" hint="Optional." :error="errors.description" />
       <SelectField id="route-kind" v-model="kind" label="Kind" :options="kindOptions" :error="errors.kind" />

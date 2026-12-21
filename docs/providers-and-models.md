@@ -188,6 +188,13 @@ keys that used the plain name then get `<provider>/<model>` of the model they ha
 not come to allow the new one. To keep the plain name working for clients, create a route with that name first. Nothing is
 asked or changed then, but a key that allows the name may use the new provider's model too.
 
+**Before a change**, the console shows what it affects. A model's drawer lists under *Used by* the routes, routing rules and
+keys that use the model, and its requests in the last 7 days. Disabling, renaming or deleting a model or provider, or
+draining a provider, shows that list first and says which routes and rules are left without a working target, also a rule
+that reaches the model through a route. A key marked *allows nothing else* cannot call any model afterwards. A model or
+provider that a route or rule still uses cannot be deleted, nor a model that a rule names be renamed: the list says what to
+change first. A *working* target is an enabled model that its provider offers, at a provider that is enabled and not drained.
+
 **Renaming a provider** moves the routing rules and keys that name it (`<provider>/<model>`, and a key's allowed providers)
 in the same change. Clients that call `<provider>/<model>` must change themselves, and so must rule conditions that compare
 `model` with such a name. A configuration document exported before the rename creates the provider again under its old name.

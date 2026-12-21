@@ -1,4 +1,4 @@
-import type { RoutingRule, SetupState, SetupTest, SignInSettings } from '@/api/types'
+import type { Impact, RoutingRule, SetupState, SetupTest, SignInSettings } from '@/api/types'
 
 let counter = 0
 
@@ -22,11 +22,18 @@ export function rule(overrides: Partial<RoutingRule> = {}): RoutingRule {
     fallbacks: [],
     missingModels: [],
     validationErrors: [],
+    unavailableModels: [],
     createdAt: '2026-10-09T08:00:00Z',
     updatedAt: '2026-10-09T08:00:00Z',
     ...overrides,
   }
 }
+
+/** Nothing uses the model or provider; override what the test cares about. */
+export const impact = (overrides: Partial<Impact> = {}): Impact => ({ routes: [], routingRules: [], keys: [], keyCount: 0, requests7d: 0, ...overrides })
+
+/** A route or rule in an impact: on, working, named directly, and with another target left. */
+export const use = (name: string, overrides: Partial<Impact['routes'][number]> = {}) => ({ id: name, name, isEnabled: true, works: true, stops: false, direct: true, ...overrides })
 
 /** Stub for the drawer/dialog wrappers: renders the slots inline when open, so tests need no native modal dialog. */
 export const inlineOverlay = {

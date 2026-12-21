@@ -68,3 +68,10 @@ export function targetShares(weights: readonly number[]): number[] {
 export function isInEffect(rule: RoutingRule): boolean {
   return rule.isEnabled && !rule.isOrphaned && rule.validationErrors.length === 0
 }
+
+/** An enabled rule whose requests all fail: it has no target or fallback that exists and works. A chained rule's unknown name may be another rule's. */
+export function ruleHasNoWorkingTarget(rule: RoutingRule): boolean {
+  if (!rule.isEnabled || rule.unavailableModels.length === 0) return false
+  const dead = new Set([...rule.unavailableModels.map((m) => m.model), ...(rule.chain ? [] : rule.missingModels)].map((m) => m.toLowerCase()))
+  return [...rule.targets.map((t) => t.model), ...rule.fallbacks].every((m) => dead.has(m.toLowerCase()))
+}

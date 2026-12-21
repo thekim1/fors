@@ -27,7 +27,7 @@ defineProps<{ tiers: Tier[]; health: Map<string, OpsProviderHealth> }>()
               <span class="break-all font-mono font-medium">{{ item.target.modelName }}</span>
               <span class="text-small text-fg-2">{{ item.target.providerName }} · <ResidencyLabel :residency="item.target.residency" /></span>
             </div>
-            <UiBadge v-if="targetStatus(health.get(item.target.providerName))" :tone="targetStatus(health.get(item.target.providerName))!.tone" :label="targetStatus(health.get(item.target.providerName))!.label" />
+            <UiBadge v-if="targetStatus(item.target, health.get(item.target.providerName))" :tone="targetStatus(item.target, health.get(item.target.providerName))!.tone" :label="targetStatus(item.target, health.get(item.target.providerName))!.label" />
           </div>
           <div class="flex items-center gap-3">
             <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-sunken" aria-hidden="true">

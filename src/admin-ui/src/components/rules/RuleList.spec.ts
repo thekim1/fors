@@ -82,4 +82,17 @@ describe('RuleList', () => {
     await toggle.trigger('click')
     expect(wrapper.emitted('toggle')).toHaveLength(1)
   })
+
+  it('says when an enabled rule sends requests to a model that does not work', () => {
+    const unavailableModels = [{ model: 'a', problem: 'ModelDisabled' as const }]
+    const targets = [{ model: 'a', weight: 1 }]
+    const items = mountList([
+      rule({ targets, unavailableModels }),
+      rule({ targets, unavailableModels, fallbacks: ['b'] }),
+      rule({ targets, unavailableModels, isEnabled: false }),
+    ]).findAll('li').map((li) => li.text())
+    expect(items[0]).toContain('Requests fail')
+    expect(items[1]).toContain('A model does not work')
+    expect(items[2]).not.toMatch(/fail|does not work/)
+  })
 })

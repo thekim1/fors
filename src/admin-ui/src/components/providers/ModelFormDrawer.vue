@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { api } from '@/api'
 import { useDirty } from '@/composables/useDirty'
 import type { DataResidency, Model, ModelKind, ParameterProfile, Price, Provider, ProviderAuthMode, SharedNameProblem } from '@/api/types'
 import { DATA_RESIDENCIES, MODEL_KINDS, PARAMETER_PROFILES } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
+import { useImpact } from '@/composables/useImpact'
 import { useModelsStore } from '@/stores/models'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatUsd } from '@/utils/format'
@@ -11,10 +13,10 @@ import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, PARAMETER_PROFILE_LA
 import { sharedNameProblem } from '@/utils/problem'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
-import ConfirmDialog from '../ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '../ui/DataTable.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import InlineError from '../ui/InlineError.vue'
+import InUseLinks from '../ui/InUseLinks.vue'
 import MenuButton from '../ui/MenuButton.vue'
 import SelectField from '../ui/SelectField.vue'
 import TextAreaField from '../ui/TextAreaField.vue'
@@ -24,8 +26,11 @@ import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDrawer from '../ui/UiDrawer.vue'
 import AddPriceDialog from './AddPriceDialog.vue'
+import ImpactDialog from './ImpactDialog.vue'
+import ImpactSummary from './ImpactSummary.vue'
 import PriceFields from './PriceFields.vue'
 import SharedNameDialog from './SharedNameDialog.vue'
+import { hasImpact, type ImpactChange } from './impact'
 import { emptyPriceDraft, formatAudioPrice, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceErrors } from './priceDraft'
 
 const props = defineProps<{ open: boolean; model: Model | null; providers: Provider[] }>()
@@ -33,7 +38,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'delete
 
 const models = useModelsStore()
 const ui = useUiStore()
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, inUse, clear, validate, applyServerError } = useFormErrors({
   providerId: 'model-provider',
   name: 'model-name',
   upstreamModel: 'model-upstream',
@@ -72,7 +77,14 @@ const prices = ref<Price[]>([])
 const pricesLoading = ref(false)
 const pricesError = ref<unknown>(null)
 const addPrice = ref(false)
-const confirmDelete = ref(false)
+
+/** What uses the model: shown in the form, and read again before a change that can break something. */
+const { impact, error: impactError, loading: impactLoading, load: loadImpact } = useImpact(() => api.models.impact(props.model!.id))
+const asking = ref<ImpactChange | null>(null)
+async function askDelete(): Promise<void> {
+  await loadImpact()
+  asking.value = 'delete'
+}
 
 const featureOptions = computed(() => [...new Set([...MODEL_FEATURES, ...features.value])])
 function toggleFeature(f: string, on: boolean): void {
@@ -180,6 +192,8 @@ watch(
     priceDraft.value = emptyPriceDraft()
     priceErrors.value = {}
     prices.value = []
+    asking.value = null
+    if (m) void loadImpact()
     void loadPrices()
     void nextTick(markSaved)
   },
@@ -208,8 +222,11 @@ function outputProblem(): string | false {
 
 const sharedName = ref<SharedNameProblem | null>(null)
 
-/** `confirmShared`: the user accepted that another provider has the name. Then an error is the dialog's to show. */
-async function submit(confirmShared = false): Promise<void> {
+/**
+ * `impactSeen`: the user saw what the change affects. `sharedName`: they accepted that another provider has the name; then
+ * an error is the dialog's to show.
+ */
+async function submit(confirmed: { impactSeen?: boolean; sharedName?: boolean } = {}): Promise<void> {
   if (busy.value) return
   const ok = validate({
     providerId: !props.model && !providerId.value && 'Choose the provider that serves this model.',
@@ -225,6 +242,16 @@ async function submit(confirmShared = false): Promise<void> {
   busy.value = true
   const renamed = name.value.trim() !== props.model?.name
   try {
+    const change: ImpactChange | null = !props.model ? null
+      : props.model.isEnabled && !isEnabled.value ? 'disable'
+      : name.value.trim().toLowerCase() !== props.model.name.toLowerCase() ? 'rename' : null
+    if (change && !confirmed.impactSeen) {
+      const found = await loadImpact()
+      if (!found || hasImpact(found)) {
+        asking.value = change
+        return
+      }
+    }
     const body = {
       name: name.value.trim(),
       upstreamModel: upstreamModel.value.trim(),
@@ -242,7 +269,7 @@ async function submit(confirmShared = false): Promise<void> {
       requestBaseUrl: foundryRerank.value ? requestBaseUrl.value.trim() : '',
       requestAuthMode: foundryRerank.value && requestAuthMode.value ? requestAuthMode.value : null,
       ...(foundry.value ? { publisher: publisher.value.trim() } : {}),
-      ...(confirmShared ? { confirmSharedName: true } : {}),
+      ...(confirmed.sharedName ? { confirmSharedName: true } : {}),
     }
     if (props.model) await models.update(props.model.id, body)
     else await models.create({ ...body, providerId: providerId.value, ...(withPrice ? { price: toNewPrice(priceDraft.value) } : {}) })
@@ -251,7 +278,7 @@ async function submit(confirmShared = false): Promise<void> {
     ui.notify('Model saved')
     emit('update:open', false)
   } catch (e) {
-    if (confirmShared) throw e
+    if (confirmed.sharedName) throw e
     sharedName.value = sharedNameProblem(e)
     if (!sharedName.value) applyServerError(e)
   } finally {
@@ -278,7 +305,7 @@ async function priceAdded(): Promise<void> {
       <UiBadge :tone="model.isEnabled ? 'ok' : 'neutral'" :label="model.isEnabled ? 'Enabled' : 'Disabled'" />
     </template>
     <form id="model-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
-      <InlineError v-if="formError" :message="formError" />
+      <InlineError v-if="formError" :message="formError"><InUseLinks :problem="inUse" /></InlineError>
       <SelectField v-if="!model" id="model-provider" v-model="providerId" label="Provider" :options="providerOptions" placeholder="Choose a provider" :error="errors.providerId" />
       <TextField id="model-name" v-model="name" label="Name" mono :error="errors.name" hint="The name clients can request directly." />
       <TextField id="model-upstream" v-model="upstreamModel" label="Upstream model" mono :error="errors.upstreamModel" hint="The model or deployment name at the provider." />
@@ -345,6 +372,14 @@ async function priceAdded(): Promise<void> {
       </FieldGroup>
     </form>
 
+    <section v-if="model" class="mt-8 flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="model-used-by">
+      <h3 id="model-used-by" class="text-heading">Used by</h3>
+      <AsyncState :loading="impactLoading" :error="impactError" :empty="!impact" @retry="loadImpact">
+        <ImpactSummary v-if="impact && hasImpact(impact)" :impact="impact" />
+        <p v-else class="m-0 text-small text-fg-2">No route, routing rule or key uses it, and it had no requests in the last 7 days.</p>
+      </AsyncState>
+    </section>
+
     <section v-if="model" class="mt-8 flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="model-prices">
       <div class="flex items-center justify-between gap-3">
         <h3 id="model-prices" class="text-heading">Price history</h3>
@@ -382,14 +417,15 @@ async function priceAdded(): Promise<void> {
       <UiButton @click="close">Cancel</UiButton>
       <MenuButton
         v-if="model" class="ml-auto" :label="MENU.more(model.name)"
-        :items="[{ key: 'delete', label: 'Delete model…', icon: 'delete', danger: true }]" @select="confirmDelete = true"
+        :items="[{ key: 'delete', label: 'Delete model…', icon: 'delete', danger: true }]" @select="askDelete"
       />
     </template>
 
-    <SharedNameDialog :open="sharedName !== null" :problems="sharedName ? [sharedName] : []" :action="() => submit(true)" @update:open="sharedName = null" />
+    <SharedNameDialog :open="sharedName !== null" :problems="sharedName ? [sharedName] : []" :action="() => submit({ impactSeen: true, sharedName: true })" @update:open="sharedName = null" />
     <AddPriceDialog v-model:open="addPrice" :model="model" @saved="priceAdded" />
-    <ConfirmDialog v-model:open="confirmDelete" title="Delete model?" confirm-label="Delete model" danger :action="remove">
-      <span class="font-mono">{{ model?.name }}</span> is removed for good.
-    </ConfirmDialog>
+    <ImpactDialog
+      v-if="model" :open="asking !== null" :change="asking ?? 'disable'" of="model" :name="model.publicName" :impact="impact" :error="impactError"
+      :action="asking === 'delete' ? remove : () => submit({ impactSeen: true })" @update:open="asking = null"
+    />
   </UiDrawer>
 </template>

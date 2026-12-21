@@ -85,4 +85,19 @@ describe('RuleDetail', () => {
     expect(items.map((i) => i.text())).toEqual(['account_treeChange scope', 'deleteDelete…'])
     expect(items.at(-1)!.classes()).toContain('text-danger')
   })
+
+  it('tells a rule whose requests all fail from one that uses its other targets', () => {
+    const off = [{ model: 'a', problem: 'ModelDisabled' as const }]
+    const failing = mountDetail(rule({ targets: [{ model: 'A', weight: 1 }], fallbacks: ['gone'], missingModels: ['gone'], unavailableModels: off })).text()
+    expect(failing).toContain('Requests this rule matches fail')
+    expect(failing).toContain('a: Model disabled')
+
+    const covered = mountDetail(rule({ targets: [{ model: 'a', weight: 1 }], fallbacks: ['b'], unavailableModels: off })).text()
+    expect(covered).toContain('Some of its models do not work now')
+    expect(covered).not.toContain('Requests this rule matches fail')
+
+    const disabled = mountDetail(rule({ isEnabled: false, targets: [{ model: 'a', weight: 1 }], unavailableModels: off })).text()
+    expect(disabled).toContain('Check them before you enable the rule.')
+    expect(disabled).not.toContain('The others are used instead')
+  })
 })

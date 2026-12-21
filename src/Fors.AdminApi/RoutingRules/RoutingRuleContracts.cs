@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Common;
 using Fors.Domain.Routing;
 using Fors.Domain.Routing.Expressions;
@@ -67,12 +68,16 @@ public sealed record RoutingRuleTestRequest(
 /// when it no longer exists). <c>IsOrphaned</c>: none of them exists any more. Such a rule never applies (and cannot be
 /// enabled) until it is reassigned. <c>IsTemplate</c>: a shipped example, disabled until adopted. <c>MissingModels</c>:
 /// targets or fallbacks that do not exist; the rule cannot be enabled until they do. <c>ValidationErrors</c> lists why
-/// the gateway ignores an enabled rule.
+/// the gateway ignores an enabled rule. <c>UnavailableModels</c>: targets or fallbacks that exist but get no answer now.
 /// </summary>
 public sealed record RuleView(
     Guid Id, string Name, string? Description, bool IsEnabled, bool IsTemplate, int Priority, string Scope, IReadOnlyList<Guid> ScopeIds,
     IReadOnlyList<RuleOwnerView> Owners, bool IsOrphaned, string Condition, bool Chain, IReadOnlyList<RuleTargetView> Targets, IReadOnlyList<string> Fallbacks,
-    IReadOnlyList<string> MissingModels, IReadOnlyList<RuleProblem> ValidationErrors, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    IReadOnlyList<string> MissingModels, IReadOnlyList<RuleProblem> ValidationErrors, IReadOnlyList<RuleModelProblem> UnavailableModels,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+/// <summary>A target or fallback that exists but gets no answer now.</summary>
+public sealed record RuleModelProblem(string Model, TargetProblem Problem);
 
 public sealed record RuleOwnerView(Guid Id, string? Name);
 

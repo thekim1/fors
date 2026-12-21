@@ -65,16 +65,8 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         if (p.Deployments.Count > 0)
         {
             if (!deleteModels) { throw new ApiFaultException(409, "The provider has models and cannot be deleted."); }
-            var ids = p.Deployments.Select(m => m.Id).ToList();
-            var routes = await ctx.Db.RouteAliases.Where(r => r.Targets.Any(t => ids.Contains(t.ModelDeploymentId)))
-                .OrderBy(r => r.Name).Select(r => r.Name).ToListAsync(ct);
-            if (routes.Count > 0)
-            {
-                throw new ApiFaultException(409, $"The provider's models are used in the routes {string.Join(", ", routes)}. Remove them from the routes first.");
-            }
-
             var names = await ModelNames.LoadAsync(ctx.Db, ct);
-            await rules.EnsureNotUsedByRulesAsync([.. p.Deployments.SelectMany(names.Of)], "deleted", ct);
+            await EnsureNotUsedAsync("The provider", "deleted", [.. p.Deployments.Select(m => m.Id)], p.Deployments.SelectMany(names.Of).ToHashSet(StringComparer.OrdinalIgnoreCase), ct);
             foreach (var m in p.Deployments) { ctx.StageAudit(AuditActions.Delete, AuditEntities.Model, m.Id, ModelAudit.Of(m), null); }
             ctx.Db.ModelDeployments.RemoveRange(p.Deployments);
         }
@@ -153,7 +145,8 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         var renamed = !string.Equals(m.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase);
         if (renamed)
         {
-            await rules.EnsureNotUsedByRulesAsync((await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), "renamed", ct);
+            // Routes hold the model itself, not its name.
+            await EnsureNotUsedAsync("The model", "renamed", [], (await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), ct);
             await references.ShareNameAsync(input.Name.Trim(), m.ProviderAccount!, id, input.ConfirmSharedName, ct);
         }
         var before = ModelAudit.Of(m);
@@ -178,8 +171,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     public async Task DeleteModelAsync(Guid id, CancellationToken ct)
     {
         var m = await ModelAsync(id, ct);
-        if (await ctx.Db.RouteTargets.AnyAsync(t => t.ModelDeploymentId == id, ct)) { throw new ApiFaultException(409, "The model is used in a route."); }
-        await rules.EnsureNotUsedByRulesAsync((await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), "deleted", ct);
+        await EnsureNotUsedAsync("The model", "deleted", [id], (await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), ct);
         ctx.Db.ModelDeployments.Remove(m);
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Model, id, ModelAudit.Of(m), null, InvalidationKind.Config, ct);
     }
@@ -187,11 +179,13 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     /// <summary>A route only holds models of its own kind, so a model in a route keeps its kind.</summary>
     public async Task EnsureKindCanChangeAsync(ModelDeployment m, ModelKind kind, CancellationToken ct)
     {
-        if (m.Kind != kind && await ctx.Db.RouteTargets.AnyAsync(t => t.ModelDeploymentId == m.Id, ct))
-        {
-            throw new ApiFaultException(409, "The model type cannot be changed while the model is used in a route.");
-        }
+        if (m.Kind != kind) { await EnsureNotUsedAsync("The model", "changed to another kind", [m.Id], [], ct); }
     }
+
+    /// <summary>409 naming every route that has one of the models as target and every rule that uses one of the names (<see cref="InUse"/>).</summary>
+    private async Task EnsureNotUsedAsync(string what, string action, List<Guid> modelIds, HashSet<string> names, CancellationToken ct) => InUse.ThrowIfAny(what, action,
+        modelIds.Count == 0 ? [] : await ctx.Db.RouteAliases.Where(r => r.Targets.Any(t => modelIds.Contains(t.ModelDeploymentId))).Select(r => new InUseItem(r.Id, r.Name)).ToListAsync(ct),
+        names.Count == 0 ? [] : await rules.UsingAsync(names, ct));
 
     /// <summary>Copies the request onto the model of <paramref name="provider"/>; 400 for a request address the provider cannot use.</summary>
     public void Apply(ModelDeployment m, ModelRequest input, ProviderAccount provider)
@@ -296,7 +290,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     public async Task<RouteDto> UpdateRouteAsync(Guid id, RouteRequest input, CancellationToken ct)
     {
         var r = await RouteAsync(id, ct);
-        if (!string.Equals(r.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase)) { await rules.EnsureNotUsedByRulesAsync(r.Name, "renamed", ct); }
+        if (!string.Equals(r.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase)) { await EnsureRouteNotUsedAsync(r, "renamed", ct); }
         await EnsureRouteNameFreeAsync(input.Name.Trim(), id, ct);
         var before = RouteAudit.Of(r);
         await ApplyRouteAsync(r, input, ct);
@@ -307,10 +301,13 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     public async Task DeleteRouteAsync(Guid id, CancellationToken ct)
     {
         var r = await RouteAsync(id, ct);
-        await rules.EnsureNotUsedByRulesAsync(r.Name, "deleted", ct);
+        await EnsureRouteNotUsedAsync(r, "deleted", ct);
         ctx.Db.RouteAliases.Remove(r);
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Route, id, RouteAudit.Of(r), null, InvalidationKind.Config, ct);
     }
+
+    private Task EnsureRouteNotUsedAsync(RouteAlias r, string action, CancellationToken ct) =>
+        EnsureNotUsedAsync("The route", action, [], new HashSet<string>(StringComparer.OrdinalIgnoreCase) { r.Name }, ct);
 
     /// <summary>Route names are matched case-insensitively. A route may share a model's name: the route is used (fallback).</summary>
     private async Task EnsureRouteNameFreeAsync(string name, Guid? id, CancellationToken ct)

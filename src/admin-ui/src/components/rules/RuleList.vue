@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RoutingRule } from '@/api/types'
 import { ROUTING_SCOPE_HEADING } from '@/utils/labels'
-import { ownerSummary, type ScopeSection } from '@/utils/routingRules'
+import { ownerSummary, ruleHasNoWorkingTarget, type ScopeSection } from '@/utils/routingRules'
 import AppIcon from '../ui/AppIcon.vue'
 import UiSwitch from '../ui/UiSwitch.vue'
 
@@ -25,13 +25,14 @@ function summary(rule: RoutingRule): string {
     !rule.isEnabled ? 'Off' : null,
     rule.isOrphaned ? 'Needs an owner' : null,
     rule.validationErrors.length > 0 && !rule.isOrphaned ? 'Ignored: invalid' : null,
+    ruleHasNoWorkingTarget(rule) ? 'Requests fail' : rule.isEnabled && rule.unavailableModels.length > 0 ? 'A model does not work' : null,
   ]
     .filter(Boolean)
     .join(' · ')
 }
 
 function needsAttention(rule: RoutingRule): boolean {
-  return rule.isOrphaned || (rule.isEnabled && rule.validationErrors.length > 0)
+  return rule.isOrphaned || (rule.isEnabled && (rule.validationErrors.length > 0 || rule.unavailableModels.length > 0))
 }
 </script>
 

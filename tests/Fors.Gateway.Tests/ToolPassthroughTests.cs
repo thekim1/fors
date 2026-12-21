@@ -147,7 +147,7 @@ public sealed class ToolPassthroughTests(GatewayFixture fixture)
         ];
         var sse = string.Concat(chunks.Select(c => "data: " + c.ToJsonString() + "\n\n")) + "data: [DONE]\n\n";
         fixture.Upstream.Given(Request.Create().WithPath("/v1/*").UsingPost().WithBody(new WildcardMatcher($"*{marker}*")))
-            .AtPriority(1)
+            .AtPriority(0) // above the fixture's streaming stub (1): WireMock breaks a tie by time, and a clock can step back
             .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "text/event-stream").WithBody(sse));
 
         var request = Conversation(marker, "eu/ok");

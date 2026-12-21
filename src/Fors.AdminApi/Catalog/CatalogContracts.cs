@@ -224,10 +224,11 @@ public sealed record RouteDto(Guid Id, string Name, string? Description, ModelKi
         [.. r.Targets.OrderBy(t => t.Priority).Select(t => new RouteTargetDto(
             t.ModelDeploymentId, t.ModelDeployment?.Name, t.ModelDeployment?.ProviderAccount?.Name,
             t.ModelDeployment is { ProviderAccount: { } provider } model ? model.EffectiveResidency(provider) : null,
-            t.Priority, t.Weight))]);
+            t.Priority, t.Weight, t.ModelDeployment is { ProviderAccount: not null } target ? CatalogState.Problem(target) : null))]);
 }
 
-public sealed record RouteTargetDto(Guid ModelId, string? ModelName, string? ProviderName, DataResidency? Residency, int Priority, int Weight);
+/// <summary><c>Problem</c>: why the target gets no requests or no answer now; null when it works.</summary>
+public sealed record RouteTargetDto(Guid ModelId, string? ModelName, string? ProviderName, DataResidency? Residency, int Priority, int Weight, TargetProblem? Problem);
 
 public sealed record CatalogDto(string GatewayBaseUrl, IReadOnlyList<CatalogModelDto> Models, IReadOnlyList<CatalogRouteDto> Routes);
 

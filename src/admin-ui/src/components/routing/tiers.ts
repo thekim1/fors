@@ -1,5 +1,5 @@
 import type { DataResidency, OpsProviderHealth, Route, RouteTarget } from '@/api/types'
-import { CIRCUIT_LABEL, type Tone } from '@/utils/labels'
+import { CIRCUIT_LABEL, TARGET_PROBLEM_LABEL, type Tone } from '@/utils/labels'
 
 export interface TierTarget {
   target: RouteTarget
@@ -37,8 +37,9 @@ export interface TargetStatus {
   ok: boolean
 }
 
-/** Null when no health data is available for the provider. */
-export function targetStatus(health: OpsProviderHealth | undefined): TargetStatus | null {
+/** Why the target does not work, else its provider's state; null when no health data is available for the provider. */
+export function targetStatus(target: RouteTarget, health: OpsProviderHealth | undefined): TargetStatus | null {
+  if (target.problem) return { label: TARGET_PROBLEM_LABEL[target.problem], tone: 'warn', ok: false }
   if (!health) return null
   if (!health.isEnabled) return { label: 'Disabled', tone: 'neutral', ok: false }
   if (health.isDrained) return { label: 'Drained', tone: 'neutral', ok: false }
@@ -47,5 +48,8 @@ export function targetStatus(health: OpsProviderHealth | undefined): TargetStatu
 }
 
 export function routeHasUnhealthyTarget(route: Route, health: Map<string, OpsProviderHealth>): boolean {
-  return route.targets.some((t) => targetStatus(health.get(t.providerName))?.ok === false)
+  return route.targets.some((t) => targetStatus(t, health.get(t.providerName))?.ok === false)
 }
+
+/** An enabled route whose requests all fail: none of its targets works. */
+export const routeHasNoWorkingTarget = (route: Route): boolean => route.isEnabled && route.targets.every((t) => !!t.problem)

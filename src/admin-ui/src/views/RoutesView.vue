@@ -7,9 +7,10 @@ import FallbackChain from '@/components/routing/FallbackChain.vue'
 import ResidencyPaths from '@/components/routing/ResidencyPaths.vue'
 import RouteFormDrawer from '@/components/routing/RouteFormDrawer.vue'
 import RouteList from '@/components/routing/RouteList.vue'
-import { buildTiers } from '@/components/routing/tiers'
+import { buildTiers, routeHasNoWorkingTarget } from '@/components/routing/tiers'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import InlineError from '@/components/ui/InlineError.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -104,6 +105,11 @@ onMounted(load)
               <MenuButton :label="MENU.more(selected.name)" :items="[{ key: 'delete', label: 'Delete route…', icon: 'delete', danger: true }]" @select="deleting = true" />
             </div>
           </div>
+
+          <InlineError
+            v-if="routeHasNoWorkingTarget(selected)" title="Requests to this route fail"
+            message="None of its targets works now. Add a working model, or turn on one of those below."
+          />
 
           <div class="flex flex-col gap-3">
             <h3 class="text-heading">Fallback chain</h3>
