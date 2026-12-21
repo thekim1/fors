@@ -1,6 +1,12 @@
 import { afterEach, vi } from 'vitest'
 import { enableAutoUnmount } from '@vue/test-utils'
 
+// Vue ignores an event that is older than its handler, by Date.now(). A clock that steps back (WSL's does, by a second
+// every now and then) made it drop events, and specs failed at random. In specs the time never goes backwards.
+const clock = Date.now
+let latest = 0
+Date.now = () => (latest = Math.max(latest, clock()))
+
 // jsdom lacks a few browser APIs used by the app.
 if (!window.matchMedia) {
   Object.defineProperty(window, 'matchMedia', {

@@ -10,10 +10,11 @@ const provider = (id: string, name: string, type: Provider['type']) =>
 const model = (id: string, name: string, kind: Model['kind']) =>
   ({ id, name, publicName: name, upstreamModel: name, providerId: 'p1', providerName: 'eu', kind, residency: 'Eu', features: [], contextWindow: null, currentPrice: null, priceMode: 'Manual', isEnabled: true }) as unknown as Model
 
+const listModels = vi.fn(() => Promise.resolve([model('m1', 'eu/chat', 'Chat'), model('m2', 'eu/embed', 'Embedding')]))
 vi.mock('@/api', () => ({
   api: {
     providers: { list: () => Promise.resolve([provider('p1', 'eu', 'OpenAICompatible'), provider('p2', 'claude', 'Anthropic')]) },
-    models: { list: () => Promise.resolve([model('m1', 'eu/chat', 'Chat'), model('m2', 'eu/embed', 'Embedding')]) },
+    models: { list: () => listModels() },
   },
 }))
 
@@ -54,5 +55,17 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
     await flushPromises()
     expect(rows(wrapper)).toBe(1)
     expect(router.currentRoute.value.query).toEqual({ q: 'e', type: 'Anthropic' })
+  })
+
+  it('shows that it loads until both lists are there, never an empty list of models', async () => {
+    let answer!: (models: Model[]) => void
+    listModels.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const { wrapper } = await mountView('/providers?tab=models')
+    expect(wrapper.get('[role=status]').text()).toContain('Loading')
+    expect(wrapper.text()).not.toContain('No models yet')
+
+    answer([model('m1', 'eu/chat', 'Chat')])
+    await flushPromises()
+    expect(rows(wrapper)).toBe(1)
   })
 })

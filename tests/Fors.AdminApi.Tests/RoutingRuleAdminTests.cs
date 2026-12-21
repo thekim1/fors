@@ -125,7 +125,7 @@ public sealed class RoutingRuleAdminTests(AdminFixture fixture)
         }
 
         var syntax = await Rejected(Body("Bad " + Unique(), [model.Name], "budget_used >"), "condition");
-        syntax["errors"]!["condition"]![0]!.GetValue<string>().ShouldContain("tecken");
+        syntax["errors"]!["condition"]![0]!.GetValue<string>().ShouldContain("(character ");
         (await Rejected(Body("Bad " + Unique(), [model.Name], "budget_usd > 1"), "condition"))["errors"]!["condition"]![0]!.GetValue<string>().ShouldContain("Unknown variable");
         await Rejected(Body("Bad " + Unique(), [model.Name], "budget_used"), "condition"); // not true/false
         await Rejected(Body("Bad " + Unique(), ["no/such-model"]), "targets");

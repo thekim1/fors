@@ -243,4 +243,13 @@ describe('ProviderFormDrawer delete', () => {
     expect(wrapper.text()).toContain('used in the routes fors/chat')
     expect(wrapper.emitted('deleted')).toBeUndefined()
   })
+
+  it('says that clients must change when the provider gets another name', async () => {
+    const wrapper = mountForm()
+    expect(wrapper.find('[data-test="rename-note"]').exists()).toBe(false)
+
+    await wrapper.find('#prov-name').setValue('foundry-se')
+
+    expect(wrapper.get('[data-test="rename-note"]').text()).toContain('ai-foundry/<model> must change to foundry-se/<model>')
+  })
 })

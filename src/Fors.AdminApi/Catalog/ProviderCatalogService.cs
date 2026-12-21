@@ -12,7 +12,7 @@ using Fors.Infrastructure.Stores;
 namespace Fors.AdminApi.Catalog;
 
 /// <summary>Providers, model deployments, their prices and route aliases.</summary>
-public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService rules, CredentialProtector protector, ModelListService modelList)
+public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService rules, ModelReferenceService references, CredentialProtector protector, ModelListService modelList)
 {
     public static ProviderCapabilities[] Capabilities(ProviderCapabilities value) =>
         [.. Enum.GetValues<ProviderCapabilities>().Where(c => c != ProviderCapabilities.None && value.HasFlag(c))];
@@ -39,8 +39,10 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     {
         var p = await ProviderAsync(id, ct);
         var before = ProviderAudit.Of(p);
+        var renamed = !string.Equals(p.Name, input.Name, StringComparison.OrdinalIgnoreCase);
+        if (renamed) { await references.RenameProviderAsync(p, input.Name, ct); }
         Apply(p, input);
-        await ctx.SaveAsync(AuditActions.Update, AuditEntities.Provider, id, before, ProviderAudit.Of(p), InvalidationKind.Config, ct);
+        await ctx.SaveAsync(AuditActions.Update, AuditEntities.Provider, id, before, ProviderAudit.Of(p), renamed ? ModelReferenceService.Affected : [InvalidationKind.Config], ct);
         return ProviderDto.Of(p);
     }
 
@@ -71,7 +73,8 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
                 throw new ApiFaultException(409, $"The provider's models are used in the routes {string.Join(", ", routes)}. Remove them from the routes first.");
             }
 
-            await rules.EnsureNotUsedByRulesAsync([.. p.Deployments.Select(m => m.Name)], "deleted", ct);
+            var names = await ModelNames.LoadAsync(ctx.Db, ct);
+            await rules.EnsureNotUsedByRulesAsync([.. p.Deployments.SelectMany(names.Of)], "deleted", ct);
             foreach (var m in p.Deployments) { ctx.StageAudit(AuditActions.Delete, AuditEntities.Model, m.Id, ModelAudit.Of(m), null); }
             ctx.Db.ModelDeployments.RemoveRange(p.Deployments);
         }
@@ -133,11 +136,12 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     {
         var provider = await ProviderAsync(input.ProviderId, ct);
         await EnsureModelNameFreeAsync(input.Name.Trim(), null, provider.Id, ct);
+        await references.ShareNameAsync(input.Name.Trim(), provider, null, input.ConfirmSharedName, ct);
         var m = new ModelDeployment { Name = input.Name.Trim(), UpstreamModel = input.UpstreamModel, ProviderAccount = provider, ProviderAccountId = provider.Id };
         Apply(m, input, provider);
         if (input.Price is { } price) { m.Prices.Add(NewPrice(price)); }
         ctx.Db.ModelDeployments.Add(m);
-        await ctx.SaveAsync(AuditActions.Create, AuditEntities.Model, m.Id, null, ModelAudit.Of(m), InvalidationKind.Config, ct);
+        await ctx.SaveAsync(AuditActions.Create, AuditEntities.Model, m.Id, null, ModelAudit.Of(m), ModelReferenceService.Affected, ct);
         return await DtoAsync(m, ct);
     }
 
@@ -146,10 +150,15 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         var m = await ModelAsync(id, ct);
         await EnsureKindCanChangeAsync(m, input.Kind, ct);
         await EnsureModelNameFreeAsync(input.Name.Trim(), id, m.ProviderAccountId, ct);
-        if (!string.Equals(m.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase)) { await rules.EnsureNotUsedByRulesAsync(m.Name, "renamed", ct); }
+        var renamed = !string.Equals(m.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (renamed)
+        {
+            await rules.EnsureNotUsedByRulesAsync((await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), "renamed", ct);
+            await references.ShareNameAsync(input.Name.Trim(), m.ProviderAccount!, id, input.ConfirmSharedName, ct);
+        }
         var before = ModelAudit.Of(m);
         Apply(m, input, m.ProviderAccount!);
-        await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, before, ModelAudit.Of(m), InvalidationKind.Config, ct);
+        await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, before, ModelAudit.Of(m), renamed ? ModelReferenceService.Affected : [InvalidationKind.Config], ct);
         return await DtoAsync(m, ct);
     }
 
@@ -170,7 +179,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     {
         var m = await ModelAsync(id, ct);
         if (await ctx.Db.RouteTargets.AnyAsync(t => t.ModelDeploymentId == id, ct)) { throw new ApiFaultException(409, "The model is used in a route."); }
-        await rules.EnsureNotUsedByRulesAsync(m.Name, "deleted", ct);
+        await rules.EnsureNotUsedByRulesAsync((await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), "deleted", ct);
         ctx.Db.ModelDeployments.Remove(m);
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Model, id, ModelAudit.Of(m), null, InvalidationKind.Config, ct);
     }

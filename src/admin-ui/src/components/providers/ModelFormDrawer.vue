@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDirty } from '@/composables/useDirty'
-import type { DataResidency, Model, ModelKind, ParameterProfile, Price, Provider, ProviderAuthMode } from '@/api/types'
+import type { DataResidency, Model, ModelKind, ParameterProfile, Price, Provider, ProviderAuthMode, SharedNameProblem } from '@/api/types'
 import { DATA_RESIDENCIES, MODEL_KINDS, PARAMETER_PROFILES } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useModelsStore } from '@/stores/models'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatUsd } from '@/utils/format'
 import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, PARAMETER_PROFILE_LABEL, RESIDENCY, featureLabel } from '@/utils/labels'
+import { sharedNameProblem } from '@/utils/problem'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
@@ -24,6 +25,7 @@ import UiButton from '../ui/UiButton.vue'
 import UiDrawer from '../ui/UiDrawer.vue'
 import AddPriceDialog from './AddPriceDialog.vue'
 import PriceFields from './PriceFields.vue'
+import SharedNameDialog from './SharedNameDialog.vue'
 import { emptyPriceDraft, formatAudioPrice, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceErrors } from './priceDraft'
 
 const props = defineProps<{ open: boolean; model: Model | null; providers: Provider[] }>()
@@ -204,7 +206,10 @@ function outputProblem(): string | false {
   return contextWindow.value.trim() !== '' && Number.isInteger(window) && value > window ? 'The output limit cannot be larger than the context window.' : false
 }
 
-async function submit(): Promise<void> {
+const sharedName = ref<SharedNameProblem | null>(null)
+
+/** `confirmShared`: the user accepted that another provider has the name. Then an error is the dialog's to show. */
+async function submit(confirmShared = false): Promise<void> {
   if (busy.value) return
   const ok = validate({
     providerId: !props.model && !providerId.value && 'Choose the provider that serves this model.',
@@ -218,6 +223,7 @@ async function submit(): Promise<void> {
   priceErrors.value = withPrice ? validatePrice(priceDraft.value) : {}
   if (!ok || Object.keys(priceErrors.value).length > 0) return
   busy.value = true
+  const renamed = name.value.trim() !== props.model?.name
   try {
     const body = {
       name: name.value.trim(),
@@ -236,13 +242,18 @@ async function submit(): Promise<void> {
       requestBaseUrl: foundryRerank.value ? requestBaseUrl.value.trim() : '',
       requestAuthMode: foundryRerank.value && requestAuthMode.value ? requestAuthMode.value : null,
       ...(foundry.value ? { publisher: publisher.value.trim() } : {}),
+      ...(confirmShared ? { confirmSharedName: true } : {}),
     }
     if (props.model) await models.update(props.model.id, body)
     else await models.create({ ...body, providerId: providerId.value, ...(withPrice ? { price: toNewPrice(priceDraft.value) } : {}) })
+    // Another provider's model may have got or lost its provider/ prefix (publicName).
+    if (renamed && models.loaded) await models.load()
     ui.notify('Model saved')
     emit('update:open', false)
   } catch (e) {
-    applyServerError(e)
+    if (confirmShared) throw e
+    sharedName.value = sharedNameProblem(e)
+    if (!sharedName.value) applyServerError(e)
   } finally {
     busy.value = false
   }
@@ -266,7 +277,7 @@ async function priceAdded(): Promise<void> {
     <template v-if="model" #badge>
       <UiBadge :tone="model.isEnabled ? 'ok' : 'neutral'" :label="model.isEnabled ? 'Enabled' : 'Disabled'" />
     </template>
-    <form id="model-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
+    <form id="model-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
       <InlineError v-if="formError" :message="formError" />
       <SelectField v-if="!model" id="model-provider" v-model="providerId" label="Provider" :options="providerOptions" placeholder="Choose a provider" :error="errors.providerId" />
       <TextField id="model-name" v-model="name" label="Name" mono :error="errors.name" hint="The name clients can request directly." />
@@ -375,6 +386,7 @@ async function priceAdded(): Promise<void> {
       />
     </template>
 
+    <SharedNameDialog :open="sharedName !== null" :problems="sharedName ? [sharedName] : []" :action="() => submit(true)" @update:open="sharedName = null" />
     <AddPriceDialog v-model:open="addPrice" :model="model" @saved="priceAdded" />
     <ConfirmDialog v-model:open="confirmDelete" title="Delete model?" confirm-label="Delete model" danger :action="remove">
       <span class="font-mono">{{ model?.name }}</span> is removed for good.

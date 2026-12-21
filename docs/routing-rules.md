@@ -120,7 +120,7 @@ how typical rules are written; nothing happens until an administrator switches o
 | Budget nearly used: cheaper model | `budget_used > 90` | `cheap` |
 
 The targets are placeholder route aliases. **A disabled rule may name a model or route that does not exist yet, but it
-cannot be switched on until it does**: the switch answers "Regeln kan inte aktiveras. Okänd modell eller alias: local. …".
+cannot be switched on until it does**: the switch answers "Unknown model or alias: local. …".
 Either create a route alias with that name under **Models & routing > Routes** (for example `local` pointing at your on-prem
 model), or edit the rule to point at an existing one, then switch it on.
 
@@ -266,7 +266,9 @@ keeps applying to the key that replaces it in a rotation, in the same way budget
 
 ### Names that rules use
 
-A route alias or model that a rule uses as target or fallback cannot be deleted or renamed until the rule is changed.
+A route alias or model that a rule uses as target or fallback cannot be deleted or renamed until the rule is changed, whether
+the rule says `model` or `provider/model`. Renaming a provider, or adding a second provider's model with the same name,
+updates the rules instead ([providers and models](providers-and-models.md)).
 
 ## Condition language
 

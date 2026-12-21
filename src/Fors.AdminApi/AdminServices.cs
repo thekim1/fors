@@ -52,6 +52,7 @@ public static class AdminServices
         services.AddScoped<DataAccessService>();
         services.AddScoped<BudgetAdminService>();
         services.AddScoped<RoutingRuleService>();
+        services.AddScoped<ModelReferenceService>();
         services.AddScoped<ModelAvailabilityService>();
         services.AddScoped<ReportService>();
         services.AddScoped<UsageMetricsService>();

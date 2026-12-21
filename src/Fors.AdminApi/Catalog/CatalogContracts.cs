@@ -107,7 +107,10 @@ public sealed record ModelRequest(
     [property: EnumDataType(typeof(ProviderAuthMode))] ProviderAuthMode? RequestAuthMode = null,
     // The most output tokens one answer can have, handed out on /v1/models. Null or omitted = not known (like ContextWindow,
     // a PUT replaces it); at most the context window.
-    [property: Range(1, int.MaxValue)] int? MaxOutputTokens = null) : AdminRequest, IValidatableObject
+    [property: Range(1, int.MaxValue)] int? MaxOutputTokens = null,
+    // The admin knows that another provider has a model of this name, so clients must name the provider from now on
+    // (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConfirmSharedName = false) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

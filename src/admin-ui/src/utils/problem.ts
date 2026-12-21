@@ -1,5 +1,5 @@
 import { isApiError } from '@/api/client'
-import type { ScopedRulesProblem } from '@/api/types'
+import type { ScopedRulesProblem, SharedNameProblem } from '@/api/types'
 
 export function problemMessage(error: unknown): string {
   if (!isApiError(error)) return 'Something went wrong. Try again.'
@@ -52,4 +52,9 @@ export function scopedRulesProblem(error: unknown): ScopedRulesProblem | null {
   const problem = error.problem
   if (problem?.code !== 'routing_rules_scoped' || !Array.isArray(problem.rules)) return null
   return problem as ScopedRulesProblem
+}
+
+/** The 409 returned when a model gets a name another provider has: ask the user, then repeat with `confirmSharedName`. Null for any other error. */
+export function sharedNameProblem(error: unknown): SharedNameProblem | null {
+  return isApiError(error) && error.status === 409 && error.problem?.code === 'model_name_shared' ? (error.problem as SharedNameProblem) : null
 }

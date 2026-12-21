@@ -69,9 +69,9 @@ public sealed class ControlPlaneTests(AdminFixture fixture)
             }, Ct);
             return (await AdminFixture.ReadAsync(response, HttpStatusCode.Created))["id"]!.GetValue<Guid>();
         }
-        Task<HttpResponseMessage> ModelAsync(Guid providerId, string name) => client.PostAsJsonAsync("/api/models", new
+        Task<HttpResponseMessage> ModelAsync(Guid providerId, string name, bool confirm = false) => client.PostAsJsonAsync("/api/models", new
         {
-            providerId, name, upstreamModel = name, kind = "Chat", parameterProfile = "Standard", isEnabled = true,
+            providerId, name, upstreamModel = name, kind = "Chat", parameterProfile = "Standard", isEnabled = true, confirmSharedName = confirm,
         }, Ct);
         var foundry = await ProviderAsync("foundry-" + suffix);
         var ollama = await ProviderAsync("ollama-" + suffix);
@@ -79,7 +79,7 @@ public sealed class ControlPlaneTests(AdminFixture fixture)
 
         using var first = await ModelAsync(foundry, model);
         (await AdminFixture.ReadAsync(first, HttpStatusCode.Created))["publicName"]!.GetValue<string>().ShouldBe(model);
-        using var second = await ModelAsync(ollama, model.ToLowerInvariant());
+        using var second = await ModelAsync(ollama, model.ToLowerInvariant(), confirm: true);
         (await AdminFixture.ReadAsync(second, HttpStatusCode.Created))["publicName"]!.GetValue<string>().ShouldBe($"ollama-{suffix}/{model.ToLowerInvariant()}");
         using var sameProviderOtherCase = await ModelAsync(ollama, model.ToUpperInvariant());
         sameProviderOtherCase.StatusCode.ShouldBe(HttpStatusCode.Conflict);

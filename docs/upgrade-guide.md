@@ -13,7 +13,7 @@ See [runbook](runbook.md) for the actual deployment procedure.
 
 ## Unreleased: the names from before Fors are gone
 
-- **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). No migration and no
+- **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). No
   configuration change. **From 0.12.0, 0.12.1 or 0.11, upgrade to 0.15.1 first** and follow its notes: the upgrade
   script `deploy/upgrade/upgrade-to-0.12.sh`, the role rename and the Portainer stack's copy of the old volumes are only
   in the 0.12.0 to 0.15.1 bundles. Then upgrade to this release.
@@ -23,6 +23,9 @@ See [runbook](runbook.md) for the actual deployment procedure.
   - `GET /v1/ume/context` (404; use `/v1/fors/context`), the model facts under `ume` in `/v1/models` (only `fors`), and
     the stream cost comment `: ume-cost-usd=…` (send `x-fors-stream-cost: 1` for `: fors-cost-usd=…`);
   - `UME_PROVIDER_*` in an imported configuration document's `credentialEnvironment` (use `FORS_PROVIDER_*`).
+- **Scripts that add or rename models, or import a configuration:** the first time a model name gets a second provider,
+  the admin API now answers 409 with `code: model_name_shared` instead of saving. Send `confirmSharedName: true` to go
+  on ([providers and models](providers-and-models.md), *The same model from several providers*).
 - **Before upgrading, look for old keys** that are still in use. As the Postgres superuser:
 
   ```bash

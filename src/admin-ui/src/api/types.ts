@@ -805,6 +805,8 @@ export interface CreateModelRequest {
   /** Only for a reranker of an Azure AI Foundry provider, on the provider's resource. */
   requestBaseUrl?: string | null
   requestAuthMode?: ProviderAuthMode | null
+  /** The admin accepts that another provider has the name; without it the server answers 409 (SharedNameProblem). */
+  confirmSharedName?: boolean
 }
 
 export interface UpdateModelRequest {
@@ -831,6 +833,8 @@ export interface UpdateModelRequest {
   requestBaseUrl?: string | null
   /** Null or omitted = as the provider does: a PUT replaces it, so send the model's requestAuthMode to keep it. */
   requestAuthMode?: ProviderAuthMode | null
+  /** As for a new model, when the name changes. */
+  confirmSharedName?: boolean
 }
 
 export interface RouteTarget {
@@ -1570,6 +1574,18 @@ export interface ScopedRulesProblem extends ProblemDetails {
   code: 'routing_rules_scoped'
   choices: RoutingRulesChoice[]
   rules: { id: string; name: string; isEnabled: boolean }[]
+}
+
+/** The 409 problem returned when a model gets a name another provider has, and the request did not confirm it. */
+export interface SharedNameProblem extends ProblemDetails {
+  code: 'model_name_shared'
+  name: string
+  /** What clients must call the two models by, provider/name. */
+  existing: string
+  added: string
+  /** Rules and keys that use the plain name; they follow to `existing`. */
+  routingRules: string[]
+  keys: number
 }
 
 export interface DiscoveredModel {

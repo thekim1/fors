@@ -150,6 +150,9 @@ CPUs make every race wider. The rules that keep them stable:
 - **Stay inside one time window.** Rate limits count per calendar minute and budget periods start at midnight in
   Stockholm. Call `TestClock.InOneRateLimitMinuteAsync()` before a test that needs several requests in the same minute
   (the fixtures already keep every test away from midnight). Use a `FakeTimeProvider` where the code takes one.
+- **Do not count on the clock going forward.** WSL's steps back by a second now and then. Vue ignores an event that looks
+  older than its handler, so admin UI specs failed at random; `src/admin-ui/src/test/setup.ts` keeps `Date.now()` from
+  going back in specs.
 
 ### CI and Actions minutes
 
