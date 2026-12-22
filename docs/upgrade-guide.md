@@ -21,12 +21,15 @@ See [runbook](runbook.md) for the actual deployment procedure.
   in the 0.12.0 to 0.15.1 bundles. Then upgrade to this release.
 - **Failed attempts at providers are recorded.** The migration `FailedAttempts` adds that table and a nullable column on
   `ProviderAccounts`, and replaces `fors_retention_step` with a version that knows the table; earlier versions ignore both.
-  `app-roles.sql` grants the gateway role `INSERT` on the table: re-run the role-grant job after the migration, as in every upgrade.
-  Without the grant requests are served as usual, but the gateway logs "Failed to write … rows of failed provider attempts".
+  The gateway role gets `INSERT` on the table.
+- **Database grants need no manual step.** The `migrations` step (Compose and Portainer) or Job (Kubernetes) applies them after
+  the migrations at every start, and the services wait for it. From this release they come with the migrations image instead of the
+  mounted `app-roles.sql`, so updating only the images is enough. If you have changed that file yourself, your changes are no longer
+  applied; the log of `migrations` says "… is not the role grants of this version".
 - **Usage records store more of what was billed.** The migration `UsageQuantities` adds five columns with a default of 0 to
   `UsageRecords`, without rewriting the table; earlier versions ignore them. Records from before the upgrade keep 0.
 - **Missing costs can be filled in** under *Settings > Missing costs*. The migration `FillMissingCosts` adds the database function it
-  uses, and `app-roles.sql` lets the admin role call it: until the role grants are re-run, the page finds the costs but cannot fill them in.
+  uses.
 - **The alert webhook gets a second kind of message.** If you have set `Gateway__AlertWebhookUrl`, its receiver now also gets
   `type: "provider_account"` (a rejected credential or an empty account), besides `budget_threshold`. An address that is not an
   absolute http(s) URL now stops the gateway at startup.
