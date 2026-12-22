@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The images have the fixed glibc (CVE-2026-136270).** Microsoft has rebuilt the .NET 10.0.16 base image, so it is pinned
+  again and the exception in `.trivyignore.yaml` is gone. No API change and no migration. **Rolling update: yes.**
 - **A provider whose account does not work is skipped, and you are told.** When a provider rejects the stored credential or is
   out of credit, requests fall back and the provider goes last for 5 minutes instead of costing every request a wasted call.
   *Needs attention* shows *Credential rejected* or *Out of credit* until a new credential is saved or the provider answers again.
