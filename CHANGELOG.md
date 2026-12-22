@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Try Fors with one file and Docker.** `compose.trial.yaml`, attached to every release from this one, starts the gateway,
+  the admin console, a login with test users, demo data and a fake LLM on your own computer
+  ([Try it on your computer](docs/try-it.md)). No domain, login provider or LLM key is needed. It is only for trying Fors:
+  its passwords are public, so it listens on `127.0.0.1` alone. The release also has a `fake-llm` image, which only the
+  trial uses. Existing installations are not affected. No API change and no migration. **Rolling update: yes.**
 - **A new installation names no organisation.** The menu and the sign-in page showed *Umeå kommun* until someone changed it;
   now they show no name until you set one under *Settings > Branding*. An existing installation keeps the name it shows.
   The examples in the guides no longer use the name either, and the release's SBOM names Fors as the supplier. Migration

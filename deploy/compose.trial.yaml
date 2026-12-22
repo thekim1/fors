@@ -1,0 +1,183 @@
+# Try Fors on your own computer: everything in one file, with demo data, test users and a fake LLM (docs/try-it.md).
+#
+#   docker compose -f compose.trial.yaml up -d --wait     # admin console https://localhost:7443, gateway http://localhost:7080
+#   docker compose -f compose.trial.yaml down -v          # remove everything again
+#
+# NOT for production or real data: the passwords and the API key below are public, the services run in Development mode,
+# and Keycloak runs in its development mode. Therefore every port is bound to 127.0.0.1; do not change that. For a real
+# installation use compose.portainer.yaml or compose.prod.yaml (docs/quick-start-docker.md, docs/production-setup.md).
+#
+# Ports, if one is taken: FORS_TRIAL_ADMIN_PORT (7443), FORS_TRIAL_GATEWAY_PORT (7080), FORS_TRIAL_LOGIN_PORT (7081). They
+# are part of the sign-in's addresses, so choose them before the first start, or run down -v first.
+name: fors-trial
+
+x-service: &service
+  platform: linux/amd64 # the images are built for x64; Docker Desktop emulates it on ARM
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+x-settings: &settings
+  ASPNETCORE_ENVIRONMENT: Development
+  DOTNET_ENVIRONMENT: Development
+  Security__SecretsDirectory: /run/trial/secrets
+  ConnectionStrings__gatewaydb: Host=postgres;Database=gatewaydb;Username=postgres;Password=fors-trial
+  ConnectionStrings__redis: redis:6379,abortConnect=false
+
+x-https: &https
+  Kestrel__Endpoints__Https__Url: https://+:8443
+  Kestrel__Endpoints__Https__Certificate__Path: /run/trial/tls/trial.crt
+  Kestrel__Endpoints__Https__Certificate__KeyPath: /run/trial/tls/trial.key
+
+services:
+  # A self-signed certificate and a key pepper of this installation's own. The admin console's cookies need HTTPS, and it
+  # calls the gateway's operations address over HTTPS.
+  bootstrap:
+    image: docker.io/alpine/openssl@sha256:59c5cb51e536d40587667229468b007a2a6cae1705397e59e5f7774c08b74029
+    entrypoint: [/bin/sh, -euc]
+    command:
+      - |
+        mkdir -p /trial/secrets /trial/tls
+        [ -f /trial/secrets/Security__KeyPepper ] || openssl rand -hex 48 | tr -d '\n' > /trial/secrets/Security__KeyPepper
+        [ -f /trial/tls/trial.crt ] || openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj /CN=localhost \
+          -addext 'subjectAltName=DNS:localhost,DNS:gateway,IP:127.0.0.1' -addext 'extendedKeyUsage=serverAuth' \
+          -keyout /trial/tls/trial.key -out /trial/tls/trial.crt 2>/dev/null
+        chown -R 1654:1654 /trial
+    volumes: [trial:/trial]
+    network_mode: none
+
+  postgres:
+    image: docker.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment: {POSTGRES_PASSWORD: fors-trial, POSTGRES_DB: gatewaydb}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, gatewaydb]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  redis:
+    image: docker.io/library/redis:8.6@sha256:2f07354308a997554f9d676888ca927ada1293c7c2154dd01ae77f57dd9c6d5f
+    healthcheck:
+      test: [CMD, redis-cli, PING]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The browser reaches Keycloak on localhost, the admin console on the Compose network: hence the two host names.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1-1@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: http://localhost:${FORS_TRIAL_LOGIN_PORT:-7081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports: ["127.0.0.1:${FORS_TRIAL_LOGIN_PORT:-7081}:8080"]
+    configs: [{source: realm, target: /opt/keycloak/data/import/fors-realm.json}]
+    healthcheck:
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  fake-llm:
+    <<: *service
+    image: ${FAKELLM_IMAGE:-fors/fake-llm:latest}
+    environment: {ASPNETCORE_ENVIRONMENT: Development, ASPNETCORE_HTTP_PORTS: "8080"}
+
+  migrations:
+    <<: *service
+    image: ${MIGRATIONS_IMAGE:-fors/migrations:latest}
+    environment:
+      <<: *settings
+      Seed__Enabled: "true"
+      Seed__FakeLlmUrl: http://fake-llm:8080/v1
+      Seed__DevKey: fors-sk-ForsTrialKeyOnlyForYourOwnComputer000000001
+    volumes: [trial:/run/trial:ro]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+
+  gateway:
+    <<: *service
+    image: ${GATEWAY_IMAGE:-fors/gateway:latest}
+    environment:
+      <<: [*settings, *https]
+      Kestrel__Endpoints__Http__Url: http://+:8080
+      FORS_HEALTHCHECK_URL: http://localhost:8080/health/ready
+    ports: ["127.0.0.1:${FORS_TRIAL_GATEWAY_PORT:-7080}:8080"]
+    volumes: [trial:/run/trial:ro]
+    depends_on:
+      redis: {condition: service_healthy}
+      fake-llm: {condition: service_started}
+      migrations: {condition: service_completed_successfully}
+    healthcheck: &health
+      test: [CMD, dotnet, Fors.Gateway.dll, --health-check]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  adminapi:
+    <<: *service
+    image: ${ADMINAPI_IMAGE:-fors/adminapi:latest}
+    environment:
+      <<: [*settings, *https]
+      SSL_CERT_DIR: /etc/ssl/certs # the public CAs, beside the trial's own certificate
+      SSL_CERT_FILE: /run/trial/tls/trial.crt
+      Oidc__Authority: http://keycloak:8080/realms/fors
+      Oidc__ClientId: fors-admin
+      Oidc__ClientSecret: fors-trial
+      Gateway__BaseUrl: http://localhost:${FORS_TRIAL_GATEWAY_PORT:-7080}
+      Gateway__OperationsUrl: https://gateway:8443
+    ports: ["127.0.0.1:${FORS_TRIAL_ADMIN_PORT:-7443}:8443"]
+    volumes: [trial:/run/trial:ro]
+    depends_on:
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+      migrations: {condition: service_completed_successfully}
+    healthcheck:
+      <<: *health
+      test: [CMD, dotnet, Fors.AdminApi.dll, --health-check]
+
+volumes:
+  trial:
+  postgres-data:
+
+configs:
+  # The realm of dev/keycloak/fors-realm.json in short: one user per role, all with the password fors-trial.
+  realm:
+    content: |
+      {
+        "realm": "fors", "enabled": true, "displayName": "Fors (trial)", "sslRequired": "none",
+        "registrationAllowed": false, "resetPasswordAllowed": false,
+        "roles": {"realm": [{"name": "gateway-admin"}, {"name": "department-admin"}, {"name": "team-admin"}, {"name": "viewer"}]},
+        "clients": [{
+          "clientId": "fors-admin", "name": "Fors admin console", "enabled": true, "protocol": "openid-connect",
+          "publicClient": false, "secret": "fors-trial", "standardFlowEnabled": true, "directAccessGrantsEnabled": false,
+          "redirectUris": ["https://localhost:${FORS_TRIAL_ADMIN_PORT:-7443}/signin-oidc"],
+          "webOrigins": ["https://localhost:${FORS_TRIAL_ADMIN_PORT:-7443}"],
+          "attributes": {
+            "pkce.code.challenge.method": "S256",
+            "post.logout.redirect.uris": "https://localhost:${FORS_TRIAL_ADMIN_PORT:-7443}/##https://localhost:${FORS_TRIAL_ADMIN_PORT:-7443}/signout-callback-oidc"
+          },
+          "protocolMappers": [
+            {"name": "roles", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-realm-role-mapper",
+             "config": {"claim.name": "roles", "multivalued": "true", "jsonType.label": "String", "id.token.claim": "true", "access.token.claim": "true", "userinfo.token.claim": "true"}},
+            {"name": "department-codes", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
+             "config": {"user.attribute": "departmentCodes", "claim.name": "departmentCodes", "multivalued": "true", "jsonType.label": "String", "id.token.claim": "true", "access.token.claim": "true", "userinfo.token.claim": "true"}},
+            {"name": "team-codes", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
+             "config": {"user.attribute": "teamCodes", "claim.name": "teamCodes", "multivalued": "true", "jsonType.label": "String", "id.token.claim": "true", "access.token.claim": "true", "userinfo.token.claim": "true"}}
+          ]
+        }],
+        "users": [
+          {"username": "gateway-admin", "firstName": "Gateway", "lastName": "Administrator", "email": "gateway-admin@example.invalid", "emailVerified": true, "enabled": true,
+           "realmRoles": ["gateway-admin"], "attributes": {"departmentCodes": ["1000", "3000", "5000"]}, "credentials": [{"type": "password", "value": "fors-trial", "temporary": false}]},
+          {"username": "department-admin", "firstName": "Department", "lastName": "Administrator", "email": "department-admin@example.invalid", "emailVerified": true, "enabled": true,
+           "realmRoles": ["department-admin"], "attributes": {"departmentCodes": ["1000"]}, "credentials": [{"type": "password", "value": "fors-trial", "temporary": false}]},
+          {"username": "team-admin", "firstName": "Team", "lastName": "Administrator", "email": "team-admin@example.invalid", "emailVerified": true, "enabled": true,
+           "realmRoles": ["team-admin"], "attributes": {"teamCodes": ["digitalisering-ai"]}, "credentials": [{"type": "password", "value": "fors-trial", "temporary": false}]},
+          {"username": "viewer", "firstName": "Read-only", "lastName": "Viewer", "email": "viewer@example.invalid", "emailVerified": true, "enabled": true,
+           "realmRoles": ["viewer"], "attributes": {"departmentCodes": ["1000"]}, "credentials": [{"type": "password", "value": "fors-trial", "temporary": false}]}
+        ]
+      }

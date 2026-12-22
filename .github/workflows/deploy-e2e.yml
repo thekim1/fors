@@ -2,7 +2,7 @@ name: Deploy end to end
 # Updates without downtime, tested for real (docs/zero-downtime-updates.md, docs/kubernetes.md): builds the service
 # images, then replaces every instance under load with Docker Compose (compose.rolling.yaml + rolling-update.sh behind
 # nginx) and on a kind cluster (deploy.sh + a rolling restart). Fails if a single request is lost. Also boots a new
-# Portainer stack into setup mode (deploy/tests/setup-mode-boot.sh).
+# Portainer stack into setup mode (deploy/tests/setup-mode-boot.sh) and the trial stack (deploy/tests/trial-boot.sh).
 # About 7 minutes a run, so not on draft pull requests; mark the pull request ready (or run it from the Actions tab).
 on:
   pull_request:
@@ -10,6 +10,8 @@ on:
     paths:
       - deploy/**
       - src/Fors.ServiceDefaults/**
+      - src/Fors.FakeLlm/**
+      - src/Fors.MigrationService/DevSeeder.cs
       - .github/workflows/deploy-e2e.yml
   workflow_dispatch:
   workflow_call:
@@ -45,7 +47,7 @@ jobs:
           npm run build
       - name: Build service images
         run: |
-          for entry in gateway:Gateway adminapi:AdminApi migrations:MigrationService dataapi:DataApi; do
+          for entry in gateway:Gateway adminapi:AdminApi migrations:MigrationService dataapi:DataApi fake-llm:FakeLlm; do
             name="${entry%%:*}"; project="${entry#*:}"
             extra=""; [ "$name" = adminapi ] && extra="-p:PublishAdminUi=true"
             dotnet publish "src/Fors.$project" -c Release -t:PublishContainer --os linux --arch x64 --nologo $extra
@@ -56,6 +58,9 @@ jobs:
         # Only FORS_DOMAIN and the images: the setup code is printed and gives a setup session, a restart prints the same
         # code, and declaring FORS_OIDC_AUTHORITY afterwards completes setup (about a minute; thekim1/fors#100).
         run: deploy/tests/setup-mode-boot.sh
+      - name: Trial stack
+        # What docs/try-it.md promises: an answer with the demo key, and sign-in as gateway-admin (under a minute).
+        run: deploy/tests/trial-boot.sh
       - name: Install kind
         run: |
           command -v kind && exit 0

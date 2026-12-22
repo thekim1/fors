@@ -11,6 +11,7 @@ export const GH = 'https://github.com/thekim1/fors'
 export const DOCS = [
   { group: 'Get started', items: [
     { slug: '', title: 'Introduction', source: 'docs/introduction.md', lead: 'What the gateway does, what it stores and what it does not.' },
+    { slug: 'try-it', title: 'Try it on your computer', source: 'docs/try-it.md', lead: 'The whole of Fors with one file and Docker: demo data, test users and a fake LLM.' },
     { slug: 'quick-start-docker', title: 'Quick start with Docker', source: 'docs/quick-start-docker.md', lead: 'Run the prebuilt images from a GitHub release with Docker Compose and one setting.' },
     { slug: 'production-setup', title: 'Production setup', source: 'docs/production-setup.md', lead: 'Deploy a release bundle with Docker Compose on a Linux host, behind your own login.' },
     { slug: 'kubernetes', title: 'Kubernetes', source: 'docs/kubernetes.md', lead: 'Kustomize manifests with rolling updates, optional in-cluster Postgres and Redis, optional NetworkPolicies and the restricted Pod Security Standard.' },
@@ -156,6 +157,18 @@ export const DEPLOYS = [
  * A path with `since` is left out until the CHANGELOG has that release, so nobody is told to download what is not there.
  */
 export const PATHS = [
+  { id: 'try', since: '0.16.0', title: 'Try it', body: 'One file on your own computer, with demo data and a fake LLM.', icon: 'laptop_mac',
+    guide: ['Things to try', 'docs/try-it.md#things-to-try'],
+    prereqs: ['Docker 28+ or Docker Desktop', 'Compose v2.24+', '2 GB free memory'],
+    steps: [
+      { title: 'Download the file and start it', body: 'It has everything: the gateway, the admin console, a login, demo data and a fake LLM. It listens on your own computer only.', shell: 'bash', code: `curl -fsSLO ${GH}/releases/latest/download/compose.trial.yaml
+docker compose -f compose.trial.yaml up -d --wait` },
+      { title: 'Send your first request', body: 'The demo key is in the file. The fake LLM repeats what you wrote.', shell: 'bash', code: `curl http://localhost:7080/v1/chat/completions \\
+  -H "Authorization: Bearer fors-sk-ForsTrialKeyOnlyForYourOwnComputer000000001" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"fors/chat-standard","messages":[{"role":"user","content":"Hello"}]}'` },
+      { title: 'Open the admin console', body: 'Go to `https://localhost:7443` and accept the certificate, which was made on your computer. Sign in as `gateway-admin` with the password `fors-trial`. Your request is under **Usage**.', note: 'The password and the key are public. Put no real data in a trial; remove it with `docker compose -f compose.trial.yaml down -v`.' },
+    ] },
   { id: 'docker', title: 'Quick start with Docker', body: 'Prebuilt images, one setting and a setup wizard.', icon: 'deployed_code',
     guide: ['The whole guide', 'docs/quick-start-docker.md'],
     prereqs: ['Linux + Docker 28+', 'Compose v2.24+', 'Two hostnames', 'An OIDC provider: Keycloak, Entra ID or AD FS'],
@@ -187,7 +200,7 @@ tar -xzf "fors-$version.tar.gz" && cd "fors-$version"` },
       { title: 'Connect your login', body: 'If you gave the script an authority, sign in at `https://<admin host>:9443`. If you left it empty, read the setup code and open `/setup` on the same address: the wizard takes the provider and tests the sign-in. Roles, department codes and AD groups come from claims ([Identity provider and roles](docs/identity-and-roles.md)).', shell: 'bash', code: `docker compose -f deploy/compose.prod.yaml --env-file deploy/.env logs adminapi | grep 'Setup code'` },
       { title: 'Go to a first answer', body: 'Add a team, a provider, a model, a route and a key, and send a request: [Your first model, key and request](docs/first-request.md). Then read the [Runbook](docs/runbook.md) for backups, certificates and alerting.', shot: 'providers-discover', shotAlt: 'The Discover models dialog listing models from a provider' },
     ] },
-  { id: 'local', title: 'Develop Fors', body: 'The source on Windows, with demo data and a fake LLM.', icon: 'laptop_mac',
+  { id: 'local', title: 'Develop Fors', body: 'The source on Windows, with demo data and a fake LLM.', icon: 'terminal',
     guide: ['Local development', 'docs/local-development.md'],
     prereqs: ['Windows', '.NET SDK __SDK__', 'Aspire 13.6', 'Docker 28+', 'Node 24.15+'],
     steps: [

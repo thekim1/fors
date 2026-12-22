@@ -13,7 +13,8 @@ see [Production setup](production-setup.md) instead.
   console). For a test on your own machine, add both to `/etc/hosts` with `127.0.0.1`.
 - Ports 8443 (gateway) and 9443 (admin console) open to your users. With the Data API, also 10443.
 - **An OIDC provider** for signing in to the admin console (Keycloak, Entra ID or AD FS), where you can register a client.
-  There are no local accounts, so without one you get no further than step 5. If you have none, use
+  There are no local accounts, so without one you get no further than step 5. If you only want to look around, see
+  [Try it on your computer](try-it.md) (*From 0.16.0*). If you have none, use
   [Production setup](production-setup.md) with the optional [Keycloak project](keycloak.md) instead.
 
 ## Step by step

@@ -313,7 +313,7 @@ function startPage() {
   ]
   return `
 <div class="wrap-960 pt-64 stack-40">
-  <header class="stack-12">${eyebrow('Getting started')}<h1 class="h-page">From zero to your first request.</h1><p class="lead-s">Install a release on a Docker host, set up production, or run the source with demo data. The latest release is <a href="${url('docs/changelog/')}">${latest}</a>.</p></header>
+  <header class="stack-12">${eyebrow('Getting started')}<h1 class="h-page">From zero to your first request.</h1><p class="lead-s">${PATHS.some(p => p.id === 'try') ? 'Try Fors on your own computer, install' : 'Install'} a release on a Docker host, set up production, or run the source with demo data. The latest release is <a href="${url('docs/changelog/')}">${latest}</a>.</p></header>
   <div data-tabs class="stack-40"><div role="tablist" aria-label="Path" class="paths">${tabs}</div>${panels}</div>
 
   <section class="stack-16" aria-labelledby="connect-h">

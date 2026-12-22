@@ -91,7 +91,7 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 | Get started | Guides | Operate and reference |
 |---|---|---|
 | [Introduction](docs/introduction.md) | [Routing rules](docs/routing-rules.md) | [Runbook](docs/runbook.md) |
-| [Quick start with Docker](docs/quick-start-docker.md) | [Personal data (PII)](docs/personal-data.md), [Content guard](docs/content-guard.md) | [Upgrade guide](docs/upgrade-guide.md) |
+| [Try it on your computer](docs/try-it.md) (from 0.16.0), [Quick start with Docker](docs/quick-start-docker.md) | [Personal data (PII)](docs/personal-data.md), [Content guard](docs/content-guard.md) | [Upgrade guide](docs/upgrade-guide.md) |
 | [Production setup](docs/production-setup.md) | [Attached files](docs/attached-files.md) | [Data retention and logging](docs/data-retention.md) |
 | [Kubernetes](docs/kubernetes.md) | [Model availability](docs/model-availability.md) | [Updates without downtime](docs/zero-downtime-updates.md) |
 | [Your first model, key and request](docs/first-request.md) | [Call the gateway](docs/calling-the-gateway.md) | [Network and ports](docs/network-and-ports.md) |

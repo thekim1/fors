@@ -1,10 +1,10 @@
 name: Release
 # Push a tag vX.Y.Z (matching <Version> in Directory.Build.props) to release:
 #   1. the full verify workflow runs;
-#   2. the service images are pushed to ghcr.io/<owner>/<repo>/{gateway,adminapi,migrations,dataapi}:X.Y.Z (and :latest,
-#      unless X.Y.Z is a pre-release such as 1.0.0-rc.1);
-#   3. the deploy bundle, pinned to those image digests, is booted with compose.prod.yaml as a smoke test;
-#   4. a GitHub release is created with the bundle, the Portainer stack, the SBOM and checksums.
+#   2. the service images are pushed to ghcr.io/<owner>/<repo>/{gateway,adminapi,migrations,dataapi,fake-llm}:X.Y.Z (and
+#      :latest, unless X.Y.Z is a pre-release such as 1.0.0-rc.1); fake-llm is only for the trial stack;
+#   3. the deploy bundle, pinned to those image digests, is booted with compose.prod.yaml as a smoke test, and so is the trial stack;
+#   4. a GitHub release is created with the bundle, the Portainer stack, the trial stack, the SBOM and checksums.
 on:
   push:
     tags: ['v*.*.*']
@@ -53,7 +53,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           REPOSITORY: ${{ steps.version.outputs.repository }}
         run: |
-          for entry in gateway:Gateway adminapi:AdminApi migrations:MigrationService dataapi:DataApi; do
+          for entry in gateway:Gateway adminapi:AdminApi migrations:MigrationService dataapi:DataApi fake-llm:FakeLlm; do
             name="${entry%%:*}"; project="${entry#*:}"
             extra=""; [ "$name" = adminapi ] && extra="-p:PublishAdminUi=true"
             dotnet publish "src/Fors.$project" -c Release -t:PublishContainer --os linux --arch x64 --nologo \
@@ -63,7 +63,7 @@ jobs:
             digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')"
             # :latest follows the newest release (not pre-releases) for hosts that pull by tag, such as Portainer stacks.
             case "$VERSION" in *-*) ;; *) docker buildx imagetools create -t "ghcr.io/$REPOSITORY/$name:latest" "$ref@$digest" ;; esac
-            echo "${name^^}_IMAGE=$ref@$digest" | tee -a images.env
+            var="${name//-/}"; echo "${var^^}_IMAGE=$ref@$digest" | tee -a images.env
           done
       - name: Build deploy bundle
         run: |
@@ -90,6 +90,8 @@ jobs:
             || { echo "::error::The admin API did not count setup as completed for a declared deployment"; echo "$admin_log"; exit 1; }
           if grep -q 'Setup code' <<< "$admin_log"; then echo "::error::A declared deployment printed a setup code"; exit 1; fi
           $compose down -v
+      - name: Smoke test the trial stack
+        run: deploy/tests/trial-boot.sh dist/compose.trial.yaml
       - uses: actions/download-artifact@v4
         with:
           name: fors-gateway-spdx
@@ -109,6 +111,15 @@ jobs:
             echo '```'
             cat images.env
             echo '```'
+            echo
+            echo "## Try it on your own computer"
+            echo
+            echo '```bash'
+            echo "curl -fsSLO https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/compose.trial.yaml"
+            echo "docker compose -f compose.trial.yaml up -d --wait"
+            echo '```'
+            echo
+            echo "Demo data, test users and a fake LLM, for your own computer only. See docs/try-it.md."
             echo
             echo "## Deploy with Docker Compose"
             echo
