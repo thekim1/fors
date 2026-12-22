@@ -5,6 +5,9 @@
     <ForsServiceContainer>true</ForsServiceContainer>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\deploy\postgres\app-roles.sql" LogicalName="app-roles.sql" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>

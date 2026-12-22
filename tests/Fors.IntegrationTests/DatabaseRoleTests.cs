@@ -1,12 +1,17 @@
+extern alias Migration;
+
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using Fors.Domain.Entities;
 using Fors.Infrastructure;
 using Fors.Infrastructure.Persistence;
 using Fors.TestKit;
+using Migration::Fors.MigrationService;
 
 namespace Fors.IntegrationTests;
 
@@ -68,6 +73,34 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
 
         await ShouldBeDeniedAsync(Connection("fors_gateway"), "SELECT fors_fill_missing_costs(ARRAY[1]::bigint[], ARRAY[1]::numeric[])");
         await ShouldBeDeniedAsync(Connection("fors_data"), "SELECT fors_fill_missing_costs(ARRAY[1]::bigint[], ARRAY[1]::numeric[])");
+    }
+
+    [Fact]
+    public async Task The_migration_service_applies_its_own_grants_whatever_file_the_deployment_has()
+    {
+        // A Portainer stack that only re-pulls its images keeps the grants of the version its file came from.
+        var file = Path.Combine(Path.GetTempPath(), $"app-roles-{Guid.NewGuid():N}.sql");
+        await File.WriteAllTextAsync(file, "GRANT SELECT ON \"ATableThatIsGone\" TO fors_admin;", Ct);
+        try
+        {
+            await ExecuteAsync(Connection("fors_migrator"), "REVOKE EXECUTE ON FUNCTION fors_fill_missing_costs(bigint[], numeric[]) FROM fors_admin");
+            using var logs = new CapturingLoggerProvider();
+            await fixture.ApplyRolesAsync(file, logs.CreateLogger("migrations"));
+            (await ScalarAsync<long>(Connection("fors_admin"), "SELECT count(*) FROM fors_fill_missing_costs(ARRAY[]::bigint[], ARRAY[]::numeric[])")).ShouldBe(0);
+            logs.Entries.Single(e => e.Level == LogLevel.Warning).Message.ShouldContain(file);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        // This version's own file (Portainer's copy may differ in line endings) and no file at all are fine.
+        foreach (var deployed in new[] { DatabaseRolesFixture.RolesSqlPath(), file })
+        {
+            using var logs = new CapturingLoggerProvider();
+            await fixture.ApplyRolesAsync(deployed, logs.CreateLogger("migrations"));
+            logs.Entries.ShouldNotContain(e => e.Level >= LogLevel.Warning);
+        }
     }
 
     [Fact]
@@ -318,11 +351,11 @@ public sealed class DatabaseRolesFixture : IAsyncLifetime
         await ApplyRolesAsync();
     }
 
-    /// <summary>Runs app-roles.sql as the migration service does (EF Core ExecuteSqlRaw, as the schema owner).</summary>
-    public async Task ApplyRolesAsync()
+    /// <summary>Applies the grants with the migration service's code, as the schema owner.</summary>
+    public async Task ApplyRolesAsync(string? deployedFile = null, ILogger? logger = null)
     {
         await using var db = new GatewayDbContext(new DbContextOptionsBuilder<GatewayDbContext>().UseNpgsql(Connection("fors_migrator")).Options);
-        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(RolesSqlPath()));
+        await DatabaseRoles.ApplyAsync(db, deployedFile ?? RolesSqlPath(), logger ?? NullLogger.Instance, CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync() => await _postgres.DisposeAsync();
@@ -339,7 +372,7 @@ public sealed class DatabaseRolesFixture : IAsyncLifetime
         return builder.ConnectionString;
     }
 
-    private static string RolesSqlPath()
+    public static string RolesSqlPath()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
