@@ -14,6 +14,7 @@ import SelectField from '../ui/SelectField.vue'
 import TextField from '../ui/TextField.vue'
 import ToggleChip from '../ui/ToggleChip.vue'
 import UiBadge from '../ui/UiBadge.vue'
+import SearchField from '../ui/SearchField.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
 import AddedModels from './AddedModels.vue'
@@ -526,11 +527,7 @@ const notAdded = computed(() => (sharedOpen.value ? [] : shared.value.map((s) =>
       </p>
       <template v-if="found.length">
         <div class="flex flex-wrap items-center gap-3">
-          <div class="relative min-w-[200px] flex-1">
-            <label for="discover-search" class="sr-only">Search models</label>
-            <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-            <input id="discover-search" v-model="filter" type="search" autocomplete="off" placeholder="Search by name or capability" class="field-input w-full !pl-10" />
-          </div>
+          <SearchField id="discover-search" v-model="filter" label="Search models" placeholder="Search by name or capability" class="min-w-[200px] flex-1" />
           <FilterSelect v-model="kind" label="Kind" :options="kindOptions" />
           <FilterSelect v-model="feature" label="Capability" :options="featureOptions" />
           <FilterSelect v-model="state" label="Show" :options="stateOptions" />

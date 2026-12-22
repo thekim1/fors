@@ -48,7 +48,7 @@ describe('UsageView requests and costs', () => {
   })
 
   it('keeps a changed filter in the address and loads again, and Clear filters empties it', async () => {
-    const { wrapper, router } = await mountView('/usage?tab=requests')
+    const { wrapper, router } = await mountView('/usage?tab=requests&outcome=Success')
     await wrapper.get('[data-test="chip-Outcome"] select').setValue('ProviderError')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ tab: 'requests', outcome: 'ProviderError' })

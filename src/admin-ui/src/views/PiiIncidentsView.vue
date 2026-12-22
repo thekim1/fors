@@ -7,18 +7,16 @@ import { useDepartmentsStore } from '@/stores/departments'
 import { useTeamsStore } from '@/stores/teams'
 import { useKeysStore } from '@/stores/keys'
 import { IS_DAY, IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
-import { FILTERS, OUTCOME_LABEL, PII_ACTION_LABEL, PII_CATEGORY_LABEL } from '@/utils/labels'
+import { OUTCOME_LABEL, PII_ACTION_LABEL, PII_CATEGORY_LABEL } from '@/utils/labels'
 import { formatDateTime, formatNumber, quietZero } from '@/utils/format'
 import { PERIODS, periodRange } from '@/utils/period'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import Pagination from '@/components/ui/Pagination.vue'
-import PeriodPicker from '@/components/ui/PeriodPicker.vue'
 import SummaryTile from '@/components/ui/SummaryTile.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
-import UiButton from '@/components/ui/UiButton.vue'
 
 const PAGE_SIZE = 50
 const ACTIONS = Object.keys(PII_ACTION_LABEL) as PiiAction[]
@@ -28,14 +26,14 @@ const departments = useDepartmentsStore()
 const teams = useTeamsStore()
 const keys = useKeysStore()
 // Layout rule 2: the filters are one row of chips, kept in the address (`?period=7d&category=Email`), applied as they change.
-const { filters, active, clear } = useQueryFilters(
+const query = useQueryFilters(
   { period: '30d', from: '', to: '', department: '', team: '', key: '', category: '', action: '' },
   {
     period: ONE_OF(PERIODS), from: IS_DAY, to: IS_DAY, department: IS_ID, team: IS_ID, key: IS_ID,
     category: ONE_OF(PII_CATEGORIES), action: ONE_OF(ACTIONS),
   },
 )
-const filterRow = ref<HTMLElement | null>(null)
+const { filters } = query
 const range = computed(() => periodRange(filters.period, filters.from, filters.to))
 const page = ref(1)
 
@@ -50,6 +48,13 @@ const keyOptions = computed(() =>
 )
 const categoryOptions = PII_CATEGORIES.map((c) => ({ value: c, label: PII_CATEGORY_LABEL[c] }))
 const actionOptions = ACTIONS.map((a) => ({ value: a, label: PII_ACTION_LABEL[a].label }))
+const chips = computed<BarFilter[]>(() => [
+  { key: 'department', label: 'Department', any: 'All departments', options: departmentOptions.value },
+  { key: 'category', label: 'Category', any: 'All categories', options: categoryOptions },
+  { key: 'action', label: 'Action', any: 'All actions', options: actionOptions },
+  { key: 'team', label: 'Team', any: 'All teams', options: teamOptions.value, more: true },
+  { key: 'key', label: 'Key', any: 'All keys', options: keyOptions.value, more: true },
+])
 
 // A team or key outside the chosen department (or team) no longer applies.
 watch(() => filters.department, () => {
@@ -129,18 +134,10 @@ onMounted(() => {
     description="Requests in which the gateway found personal data, and what it did. Only the category and count are stored, never the values."
   />
 
-  <form ref="filterRow" class="mb-6 flex flex-wrap items-center gap-2" role="search" aria-label="Filter incidents" data-test="filters" @submit.prevent>
-    <PeriodPicker v-model:period="filters.period" v-model:from="filters.from" v-model:to="filters.to" id-prefix="pii" />
-    <FilterChip v-model="filters.department" label="Department" :options="departmentOptions" any="All departments" />
-    <FilterChip v-model="filters.team" label="Team" :options="teamOptions" any="All teams" />
-    <FilterChip v-model="filters.key" label="Key" :options="keyOptions" any="All keys" />
-    <FilterChip v-model="filters.category" label="Category" :options="categoryOptions" any="All categories" />
-    <FilterChip v-model="filters.action" label="Action" :options="actionOptions" any="All actions" />
-    <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
-    <p class="ml-auto text-small text-fg-2 max-md:basis-full" aria-live="polite" data-test="filter-count">
-      <template v-if="report">{{ formatNumber(report.totalIncidents) }} {{ report.totalIncidents === 1 ? 'request' : 'requests' }} with PII</template>
-    </p>
-  </form>
+  <FilterBar
+    class="mb-6" label="Filter incidents" :query="query" :period="{ idPrefix: 'pii' }" :filters="chips"
+    :count="report ? `${formatNumber(report.totalIncidents)} ${report.totalIncidents === 1 ? 'request' : 'requests'} with PII` : ''"
+  />
 
   <AsyncState :loading="usage.piiIncidentsLoading" :error="usage.piiIncidentsError" :empty="!report" @retry="load">
     <template v-if="report">

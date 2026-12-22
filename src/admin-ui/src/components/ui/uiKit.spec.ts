@@ -50,4 +50,11 @@ describe('the UI kit', () => {
     }
     expect(own).toEqual([])
   })
+
+  it('is the only place that draws filters: a page gives FilterBar its list', () => {
+    const own = files.filter((f) => f.endsWith('.vue') && !listed(f) && !f.includes('/components/layout/'))
+      .filter((f) => /<(?:FilterChip|FilterTextChip|PeriodPicker)\b|role="search"[^>]*aria-label="Filter|aria-label="Search|placeholder="Search/.test(sources[f]!.replace(/<SearchField\b[^>]*>/g, '')))
+    expect(own).toEqual([])
+    expect(files.filter((f) => sources[f]!.includes('<FilterBar')).length).toBeGreaterThanOrEqual(8)
+  })
 })

@@ -22,6 +22,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
 import InlineError from '@/components/ui/InlineError.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import TextField from '@/components/ui/TextField.vue'
@@ -396,11 +397,7 @@ async function submit(): Promise<void> {
             <CheckField v-model="values.allowAll" label="Allow all models" description="Includes models added later." />
             <template v-if="!values.allowAll">
               <AsyncState :loading="modelOptions.loading.value" :error="modelOptions.error.value" :empty="false" @retry="modelOptions.load()">
-                <div class="relative">
-                  <label for="key-model-search" class="sr-only">Search models</label>
-                  <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-                  <input id="key-model-search" v-model="modelSearch" type="search" autocomplete="off" placeholder="Search models and routes" class="field-input w-full !pl-10" @keydown.enter.prevent />
-                </div>
+                <SearchField id="key-model-search" v-model="modelSearch" label="Search models" placeholder="Search models and routes" @keydown.enter.prevent />
                 <fieldset class="m-0 flex max-h-72 min-w-0 flex-col gap-1 overflow-auto rounded-input border border-border p-2">
                   <legend class="sr-only">Allowed models</legend>
                   <p v-if="modelChoices.length === 0" class="text-small text-fg-3">{{ selectedProviders ? 'The selected providers have no models yet.' : 'No models are available to choose from yet.' }}</p>

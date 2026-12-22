@@ -9,13 +9,14 @@ import { NO_PASSWORD_MANAGER } from './noAutofill'
  * debounces what it sends.
  */
 const props = defineProps<{ label: string; modelValue: string; any: string; hint?: string }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
+const emit = defineEmits<{ (e: 'update:modelValue', value: string): void; (e: 'remove'): void }>()
 const id = `chip-${useId()}`
 const set = computed(() => props.modelValue.trim() !== '')
 const input = ref<HTMLInputElement | null>(null)
 /** The × goes with its own click: focus moves to the chip's field, not to the body (WCAG 2.4.3). */
 function remove(): void {
   emit('update:modelValue', '')
+  emit('remove')
   void nextTick(() => input.value?.focus())
 }
 </script>

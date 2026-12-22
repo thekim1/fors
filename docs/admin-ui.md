@@ -321,8 +321,11 @@ radius, colour or icon set.
 
 1. **One primary action per view.** A filled button only for the one thing the page is for. Other frequent actions are
    outlined; rare and destructive ones go on a ⋯ menu (`MenuButton`), *Delete* last and red, behind its confirmation.
-2. **Data first, controls second.** A list shows on the first screen. Filters are one row of chips (`FilterChip`,
-   `FilterTextChip`, `PeriodPicker`) kept in the address (`useQueryFilters`): a set filter is coloured, an unset one quiet.
+2. **Data first, controls second.** A list shows on the first screen. Every page filters with `FilterBar`, in one order:
+   search, period, the page's few main filters as chips, *Add filter* with the others, *Clear filters*, and the number of
+   matches when something is left out. A page gives it a list of filters and its `useQueryFilters`, which keeps them in the
+   address; a set filter is coloured and always shown. On a phone the search or period stays and the rest is in a sheet
+   behind *Filters (n)*. With nothing set the bar is one line, and at most two on a phone.
 3. **A field is as wide as its answer.** Numbers 8 to 12 characters (`TextField short`), names and selects about 320 to
    400 px (`max-w-sm`), free text up to the form's width. A form column is at most 680 px.
 4. **Group by the question people ask** ("Is it working?", "What does it cost?"), not by the data model.

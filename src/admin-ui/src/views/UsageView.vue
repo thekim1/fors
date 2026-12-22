@@ -10,7 +10,7 @@ import { useTeamsStore } from '@/stores/teams'
 import { useKeysStore } from '@/stores/keys'
 import { useModelOptions } from '@/composables/useModelOptions'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
-import { ENDPOINT_LABEL, FILTERS, OUTCOME_LABEL, plural } from '@/utils/labels'
+import { ENDPOINT_LABEL, OUTCOME_LABEL, plural } from '@/utils/labels'
 import { PERIODS, periodRange } from '@/utils/period'
 import { problemMessage } from '@/utils/problem'
 import { formatDate, formatDateTime, formatMs, formatNumber, formatUsdCost } from '@/utils/format'
@@ -19,10 +19,9 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import DetailSection from '@/components/ui/DetailSection.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import PeriodPicker from '@/components/ui/PeriodPicker.vue'
 import FilterSelect from '@/components/ui/FilterSelect.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -63,14 +62,14 @@ const { options: modelOptions } = useModelOptions()
 // is the dashboard's only (the request list has no such filter). The summary's grouping is a view choice, kept in the
 // address too but not a filter.
 const OUTCOMES = ['errors', ...REQUEST_OUTCOMES] as const
-const { filters, active, clear } = useQueryFilters(
+const query = useQueryFilters(
   { period: '7d', from: '', to: '', departmentId: '', teamId: '', keyId: '', model: '', provider: '', outcome: '', endpoint: '' },
   { period: ONE_OF(PERIODS), from: IS_DAY, to: IS_DAY, outcome: ONE_OF(OUTCOMES), endpoint: ONE_OF(GATEWAY_ENDPOINTS) },
 )
+const { filters } = query
 const endpointOptions = GATEWAY_ENDPOINTS.map((e) => ({ value: e, label: ENDPOINT_LABEL[e] }))
 const { filters: view } = useQueryFilters({ group: 'department' }, { group: ONE_OF(USAGE_GROUP_BY) })
 const group = computed(() => view.group as UsageGroupBy)
-const filterRow = ref<HTMLElement | null>(null)
 const range = computed(() => periodRange(filters.period, filters.from, filters.to))
 const page = ref(1)
 
@@ -107,6 +106,15 @@ const providerChipOptions = computed(() => {
   return [...[...names].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n })), { value: '-', label: 'No provider (refused)' }]
 })
 const outcomeOptions = [{ value: 'errors', label: 'All errors' }, ...REQUEST_OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABEL[o].label }))]
+const chips = computed<BarFilter[]>(() => [
+  { key: 'departmentId', label: 'Department', any: 'All departments', options: departmentOptions.value },
+  { key: 'teamId', label: 'Team', any: 'All teams', options: teamOptions.value },
+  { key: 'model', label: 'Model', any: 'All models', options: modelChipOptions.value },
+  { key: 'keyId', label: 'Key', any: 'All keys', options: keyOptions.value, more: true },
+  ...(auth.isGatewayAdmin || filters.provider ? [{ key: 'provider', label: 'Provider', any: 'All providers', options: providerChipOptions.value, more: true }] : []),
+  { key: 'outcome', label: 'Outcome', any: 'All requests', options: outcomeOptions, more: true },
+  ...(tab.value === 'dashboard' ? [{ key: 'endpoint', label: 'Endpoint', any: 'All endpoints', options: endpointOptions, more: true }] : []),
+])
 
 // A team or key outside the chosen department (or team) no longer applies.
 watch(() => filters.departmentId, () => {
@@ -259,23 +267,10 @@ onMounted(() => {
 
   <UiTabs id="usage" v-model="tab" :tabs="tabs" label="Usage views" class="mb-6" />
 
-  <form ref="filterRow" class="mb-6 flex flex-wrap items-center gap-2" role="search" aria-label="Filter usage" data-test="filters" @submit.prevent>
-    <PeriodPicker
-      v-model:period="filters.period" v-model:from="filters.from" v-model:to="filters.to" id-prefix="usage"
-      :presets="['24h', '7d', '30d', '90d', 'month', 'custom']" default-period="7d"
-    />
-      <FilterChip v-model="filters.departmentId" label="Department" :options="departmentOptions" any="All departments" />
-      <FilterChip v-model="filters.teamId" label="Team" :options="teamOptions" any="All teams" />
-      <FilterChip v-model="filters.keyId" label="Key" :options="keyOptions" any="All keys" />
-      <FilterChip v-model="filters.model" label="Model" :options="modelChipOptions" any="All models" />
-      <FilterChip v-if="auth.isGatewayAdmin || filters.provider" v-model="filters.provider" label="Provider" :options="providerChipOptions" any="All providers" />
-      <FilterChip v-model="filters.outcome" label="Outcome" :options="outcomeOptions" any="All requests" />
-      <FilterChip v-if="tab === 'dashboard'" v-model="filters.endpoint" label="Endpoint" :options="endpointOptions" any="All endpoints" />
-      <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
-      <p v-if="tab === 'requests'" class="ml-auto text-small text-fg-2 max-md:basis-full" aria-live="polite" data-test="filter-count">
-        <template v-if="!usage.requestsLoading">{{ plural(usage.requests.total, 'request') }}</template>
-      </p>
-  </form>
+  <FilterBar
+    class="mb-6" label="Filter usage" :query="query" :period="{ idPrefix: 'usage', presets: ['24h', '7d', '30d', '90d', 'month', 'custom'] }" :filters="chips"
+    :count="tab === 'requests' ? (usage.requestsLoading ? '' : plural(usage.requests.total, 'request')) : undefined"
+  />
 
   <div v-if="tab === 'dashboard'" id="usage-panel-dashboard" role="tabpanel" aria-labelledby="usage-tab-dashboard">
     <UsageDashboard :filters="filters" />
