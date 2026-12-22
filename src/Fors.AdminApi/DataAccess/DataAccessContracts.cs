@@ -5,8 +5,8 @@ using Fors.Domain.Entities;
 
 namespace Fors.AdminApi.DataAccess;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
 public sealed record DataApiKeyRequest(
     [property: Required, StringLength(200)] string Name,
@@ -28,8 +28,10 @@ public sealed record DataApiKeyRequest(
 }
 
 /// <summary>Where integrations reach the Data API (null when not configured) and the permissions a key can hold.</summary>
+/// <param name="DataApiUrl">The Data API's public address; null when the admin API has no DataApi:PublicUrl.</param>
 public sealed record DataAccessDto(string? DataApiUrl, IReadOnlyList<string> Permissions);
 
+/// <param name="LastUsedAt">Approximate: the Data API records use at most every five minutes.</param>
 public sealed record DataApiKeyDto(
     Guid Id, string Name, string? Description, string Prefix, IReadOnlyList<string> Permissions, KeyStatus Status,
     DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt, DateTimeOffset? LastUsedAt)
@@ -39,4 +41,5 @@ public sealed record DataApiKeyDto(
 }
 
 /// <summary>A new Data API key with its secret, which is shown this once and never stored.</summary>
+/// <param name="Secret">Shown once, never retrievable again.</param>
 public sealed record DataApiKeyCreatedDto(DataApiKeyDto Key, string Secret);

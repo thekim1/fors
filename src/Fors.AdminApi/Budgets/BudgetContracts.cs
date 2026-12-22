@@ -4,8 +4,8 @@ using Fors.Domain;
 
 namespace Fors.AdminApi.Budgets;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
 public sealed record BudgetRequest(
     [property: EnumDataType(typeof(BudgetScope))] BudgetScope Scope,
@@ -39,12 +39,15 @@ public sealed record BudgetRequest(
 }
 
 /// <summary>A budget: cost budgets have <c>LimitUsd</c>/<c>SpentUsd</c>, token quotas <c>LimitTokens</c>/<c>SpentTokens</c> (their USD fields are 0).</summary>
+/// <param name="Unit">Token quotas use limitTokens/spentTokens; their USD fields are 0.</param>
+/// <param name="Residency">Token quotas only: counts only requests served by providers of this residency; null = all.</param>
 public sealed record BudgetDto(
     Guid Id, BudgetScope Scope, Guid ScopeId, string ScopeName, decimal LimitUsd, BudgetPeriod Period, IReadOnlyList<int> AlertThresholds,
     bool IsActive, DateTimeOffset PeriodStart, DateTimeOffset PeriodEnd, decimal SpentUsd, decimal PercentUsed,
     BudgetUnit Unit = BudgetUnit.Usd, long LimitTokens = 0, long SpentTokens = 0, DataResidency? Residency = null);
 
 /// <summary>An alert; for a token quota <c>SpentTokens</c>/<c>LimitTokens</c> are set and the USD amounts are 0.</summary>
+/// <param name="SpentTokens">Set for token quotas (their USD amounts are 0).</param>
 public sealed record AlertDto(
     Guid Id, Guid BudgetId, BudgetScope Scope, string ScopeName, int ThresholdPercent, decimal SpentUsd, decimal LimitUsd,
     DateTimeOffset PeriodStart, DateTimeOffset Timestamp, bool Acknowledged, long? SpentTokens = null, long? LimitTokens = null);

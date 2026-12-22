@@ -7,8 +7,8 @@ using Fors.Domain.Routing.Expressions;
 
 namespace Fors.AdminApi.RoutingRules;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
 /// <summary>Limits of routing rules, shared by the API and the configuration document.</summary>
 public static class RoutingRuleLimits
@@ -34,12 +34,14 @@ public sealed record RoutingRuleRequest(
     bool Chain = false,
     [property: MaxLength(RoutingRuleSet.MaxTargets)] string[]? Fallbacks = null) : AdminRequest;
 
+/// <param name="Enable">Enable the rule again (default).</param>
 public sealed record RoutingRuleReassignRequest(
     [property: EnumDataType(typeof(RoutingScope))] RoutingScope Scope,
     [property: MaxLength(RoutingRuleSet.MaxOwners)] Guid[]? ScopeIds = null,
     bool Enable = true) : AdminRequest;
 
 /// <summary>Order within one scope (all key rules, all team rules, ...); rules shared by several owners keep one priority.</summary>
+/// <param name="RuleIds">Rule ids in the order they should be checked.</param>
 public sealed record RoutingRuleReorderRequest(
     [property: EnumDataType(typeof(RoutingScope))] RoutingScope Scope,
     [property: Required, MinLength(1), MaxLength(1000)] Guid[] RuleIds) : AdminRequest;
@@ -53,6 +55,8 @@ public sealed record ConditionCheckRequest([property: StringLength(5000)] string
 /// <c>Draft</c>: a rule that is not saved, tested together with the stored ones as if it were; <c>DraftId</c> is the
 /// stored rule it would replace, left out for a new rule. A draft that could not be saved is refused as saving it would be.
 /// </summary>
+/// <param name="Draft">An unsaved rule, tested as if it were saved.</param>
+/// <param name="DraftId">The saved rule the draft replaces.</param>
 public sealed record RoutingRuleTestRequest(
     [property: Required, StringLength(200)] string Model,
     [property: StringLength(50)] string? Endpoint = null,
@@ -76,6 +80,13 @@ public sealed record RoutingRuleTestRequest(
 /// targets or fallbacks that do not exist; the rule cannot be enabled until they do. <c>ValidationErrors</c> lists why
 /// the gateway ignores an enabled rule. <c>UnavailableModels</c>: targets or fallbacks that exist but get no answer now.
 /// </summary>
+/// <param name="Name">The rule's title.</param>
+/// <param name="IsTemplate">A shipped example rule, off until someone adopts it. Editing or enabling it makes it an ordinary rule.</param>
+/// <param name="Priority">Lower is checked first within a scope.</param>
+/// <param name="ScopeIds">The keys, teams or departments (of the scope's kind) the rule is shared by; empty for global rules.</param>
+/// <param name="IsOrphaned">None of the rule's keys/teams/departments exists any more: the rule never applies until it is reassigned.</param>
+/// <param name="MissingModels">Targets or fallbacks that do not exist; the rule cannot be enabled until they do.</param>
+/// <param name="UnavailableModels">Targets or fallbacks that exist but get no answer now.</param>
 public sealed record RuleView(
     Guid Id, string Name, string? Description, bool IsEnabled, bool IsTemplate, int Priority, string Scope, IReadOnlyList<Guid> ScopeIds,
     IReadOnlyList<RuleOwnerView> Owners, bool IsOrphaned, string Condition, bool Chain, IReadOnlyList<RuleTargetView> Targets, IReadOnlyList<string> Fallbacks,
@@ -87,10 +98,13 @@ public sealed record RuleModelProblem(string Model, TargetProblem Problem);
 
 public sealed record RuleOwnerView(Guid Id, string? Name);
 
+/// <param name="Model">A route alias or model name.</param>
 public sealed record RuleTargetView(string Model, int Weight);
 
 public sealed record RuleProblem(string Message, int? Position, int? Length);
 
+/// <param name="Variables">Variables the condition uses.</param>
+/// <param name="Available">Every variable a condition may use.</param>
 public sealed record ConditionCheckResult(bool Valid, IReadOnlyList<ConditionError> Errors, IReadOnlyList<string> Variables, IReadOnlyList<VariableView> Available);
 
 public sealed record ConditionError(int Position, int Length, string Message)
@@ -115,6 +129,7 @@ public sealed record RuleEvaluationView(Guid RuleId, string Name, string Scope, 
         [.. e.Trace.Select(t => new TraceView(t.Text, t.LeftValue, t.Result))]);
 }
 
+/// <param name="Result">null = the comparison could not be evaluated (for example a header that was not sent).</param>
 public sealed record TraceView(string Text, string? LeftValue, bool? Result);
 
 public sealed record IgnoredRuleView(Guid RuleId, string RuleName, string Message, int? Position, int? Length)

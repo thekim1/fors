@@ -32,7 +32,7 @@ const rulesProblem = {
 }
 
 const department = (teamCount: number): Department => ({ id: 'd1', name: 'Kommunstyrelsen', costCenterCode: 'KS', isActive: true, teamCount, createdAt: '2026-01-01T00:00:00Z', memberGroups: [] })
-const team: Team = { id: 't1', departmentId: 'd1', departmentName: 'Kommunstyrelsen', name: 'Servicedesk', description: null, isActive: true, keyCount: 0, createdAt: '2026-01-01T00:00:00Z' }
+const team: Team = { id: 't1', departmentId: 'd1', departmentName: 'Kommunstyrelsen', name: 'Servicedesk', description: null, isActive: true, keyCount: 0, createdAt: '2026-01-01T00:00:00Z', requestPolicy: null, code: null }
 
 async function mountView(departments: Department[], teams: Team[]) {
   const pinia = createPinia()

@@ -7,9 +7,19 @@ using Fors.Domain.Requests;
 
 namespace Fors.AdminApi.Keys;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
+/// <param name="AllowedProviders">Provider account names the key may use. Empty = all; omitted = unchanged.</param>
+/// <param name="AttachmentPolicy">Omitted = Allowed on create, unchanged on update.</param>
+/// <param name="AllowedIpRanges">Single IPs or CIDR networks. Empty = any address; omitted = unchanged.</param>
+/// <param name="AllowProviderTools">Omitted = false on create, unchanged on update.</param>
+/// <param name="RequestPolicy">On top of the team's policy. Omitted = unchanged on update; {} clears it.</param>
+/// <param name="ContentGuardPolicy">The on-prem content guard (docs/content-guard.md). Omitted = Off on create, unchanged on update.</param>
+/// <param name="RequireMaxResidency">Requests must send x-fors-max-residency. Omitted = off on create, unchanged on update.</param>
+/// <param name="IntegrationId">The integration the key belongs to (docs/integrations.md); set on create only, an update must leave it out or repeat it.</param>
+/// <param name="IntegrationRole">The key's part in it: Assigned (default with an integration) or Credential (gateway admins, in the owner team). Create only.</param>
+/// <param name="IntegrationScopes">What a credential key may do on the Integration API; gateway admins only. Omitted = none on create, unchanged on update.</param>
 public sealed record KeyRequest(
     Guid TeamId,
     [property: Required, StringLength(200)] string Name,
@@ -27,17 +37,11 @@ public sealed record KeyRequest(
     bool? AllowProviderTools = null,
     bool? AllowProviderStorage = null,
     [property: Range(1, 100_000)] int? MaxConcurrentRequests = null,
-    // On top of the team's policy. Omitted = unchanged on update; {} clears it.
     RequestPolicy? RequestPolicy = null,
-    // The on-prem content guard (docs/content-guard.md). Omitted = Off on create, unchanged on update.
     [property: EnumDataType(typeof(ContentGuardPolicy))] ContentGuardPolicy? ContentGuardPolicy = null,
-    // Requests must send x-fors-max-residency. Omitted = off on create, unchanged on update.
     bool? RequireMaxResidency = null,
-    // The integration the key belongs to (docs/integrations.md); set on create only, an update must leave it out or repeat it.
     Guid? IntegrationId = null,
-    // The key's part in it: Assigned (default with an integration) or Credential (gateway admins, in the owner team). Create only.
     [property: EnumDataType(typeof(IntegrationRole))] IntegrationRole? IntegrationRole = null,
-    // What a credential key may do on the Integration API; gateway admins only. Omitted = none on create, unchanged on update.
     [property: MaxLength(20)] List<string>? IntegrationScopes = null) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -73,9 +77,9 @@ public sealed record KeyRequest(
     }
 }
 
+/// <param name="ExpiresAt">When the new key expires. Omitted = when the old one does, unless neverExpires.</param>
 public sealed record RotateRequest(
     [property: EnumDataType(typeof(KeyRotationMode))] KeyRotationMode Mode = KeyRotationMode.RevokeImmediately,
-    // When the new key expires. Omitted = when the old one does, unless neverExpires.
     DateTimeOffset? ExpiresAt = null,
     bool NeverExpires = false) : AdminRequest, IValidatableObject
 {
@@ -92,6 +96,20 @@ public enum RevealPurpose { Reveal, Copy }
 
 public sealed record RevealRequest([property: EnumDataType(typeof(RevealPurpose))] RevealPurpose Purpose = RevealPurpose.Reveal) : AdminRequest;
 
+/// <param name="AllowedModels">Empty = all models allowed.</param>
+/// <param name="AllowedResidencies">Empty = all residencies allowed.</param>
+/// <param name="AllowedProviders">Provider account names the key may use. Empty = all providers.</param>
+/// <param name="AttachmentPolicy">Which file parts (images, documents, audio, video) requests may carry.</param>
+/// <param name="CanReveal">True when the full key is stored encrypted and a gateway-admin can reveal it.</param>
+/// <param name="AllowedIpRanges">Client addresses (single IPs or CIDR networks) the key may be used from. Empty = any address.</param>
+/// <param name="AllowProviderTools">Tools the provider runs itself (web search, MCP, ...). False: only function tools.</param>
+/// <param name="AllowProviderStorage">Conversations kept at the provider (store, background, conversations). False: refused, Responses get store: false.</param>
+/// <param name="MaxConcurrentRequests">Requests in flight at once across all gateway instances; null = no limit.</param>
+/// <param name="ContentGuardPolicy">What the on-prem content guard does with the key's requests (docs/content-guard.md).</param>
+/// <param name="RequireMaxResidency">Every request must send x-fors-max-residency (400 otherwise).</param>
+/// <param name="IntegrationId">The integration the key belongs to (docs/integrations.md); null for an ordinary key.</param>
+/// <param name="IntegrationRole">Assigned keys are used only through the integration; credential keys are the integration's own.</param>
+/// <param name="IntegrationScopes">What a credential key may do on the Integration API.</param>
 public sealed record KeyDto(
     Guid Id, Guid TeamId, string? TeamName, Guid? DepartmentId, string? DepartmentName, string Name, string? Description, string Prefix,
     KeyStatus Status, bool IsEnabled, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt,
@@ -116,6 +134,7 @@ public sealed record KeyDto(
 }
 
 /// <summary>A new key with its secret, which is shown this once; null for a key assigned to an integration, which has none.</summary>
+/// <param name="Secret">Shown once, never retrievable again; null for a key assigned to an integration, which has no secret.</param>
 public sealed record KeyCreatedDto(KeyDto Key, string? Secret);
 
 public sealed record KeyRotatedDto(KeyDto Key, string Secret, KeyDto PreviousKey);

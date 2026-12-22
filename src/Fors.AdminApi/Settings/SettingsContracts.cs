@@ -5,8 +5,8 @@ using Fors.Domain.Usage;
 
 namespace Fors.AdminApi.Settings;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
 public sealed record NetworkSettingsRequest(
     [property: Required, MaxLength(NetworkRanges.MaxEntries)] List<string> TrustedProxies) : AdminRequest, IValidatableObject
@@ -34,9 +34,11 @@ public sealed record NetworkSettingsRequest(
 /// The gateway's alert webhook. <c>Configured</c> is null when the gateway does not say (unreachable, or before 0.16.0);
 /// <c>Format</c>: Json, Teams or Slack. Never the address.
 /// </summary>
+/// <param name="Configured">null: the gateway could not be asked.</param>
 public sealed record AlertSettingsDto(bool? Configured, string? Format);
 
 /// <summary>Whether the receiver accepted the test alert, and its status code (null: it did not answer).</summary>
+/// <param name="StatusCode">The receiver's status code; null when it did not answer.</param>
 public sealed record AlertTestDto(bool Delivered, int? StatusCode);
 
 public sealed record RetentionSettingsRequest(
@@ -48,6 +50,8 @@ public sealed record RetentionSettingsRequest(
 /// totals exist; null until the first removal). <c>NextUsageCutoff</c>: usage, refused-credential and alert rows before it go
 /// at the next run with today's settings. <c>NextAuditCutoff</c>: the same for audit entries; null when they are kept for ever.
 /// </summary>
+/// <param name="AuditRetentionDays">null = audit entries are kept for ever.</param>
+/// <param name="UsageRetainedFrom">The oldest instant usage records cover; before it only monthly totals exist.</param>
 public sealed record RetentionSettingsDto(
     int UsageRetentionDays, int? AuditRetentionDays, DateTimeOffset? UsageRetainedFrom, DateTimeOffset NextUsageCutoff, DateTimeOffset? NextAuditCutoff,
     bool Enabled, DateTimeOffset? NextRunAt, bool Running, DateTimeOffset? LastRunAt, long? LastRunDeleted, string? LastRunError);
@@ -58,6 +62,7 @@ public sealed record RetentionSettingsDto(
 /// </summary>
 public sealed record ObservedConnectionDto(string? RemoteAddress, string? ForwardedFor);
 
+/// <param name="TrustedProxies">Reverse proxies whose X-Forwarded-For the gateway believes. Empty = the header is ignored.</param>
 public sealed record NetworkSettingsDto(IReadOnlyList<string> TrustedProxies, DateTimeOffset? UpdatedAt, ObservedConnectionDto Observed);
 
 /// <summary>
@@ -70,6 +75,8 @@ public sealed record RequestLogSettingsRequest(bool LogAllRequests, bool NoTimeL
 /// Whether the gateways log every request. <c>Active</c>: logging is on right now (switched on and not expired).
 /// <c>Until</c>: when it switches itself off; null with <c>Active</c> = no time limit.
 /// </summary>
+/// <param name="Active">Logging every request is on right now.</param>
+/// <param name="Until">When it switches itself off; null while active = no time limit.</param>
 public sealed record RequestLogSettingsDto(bool Active, DateTimeOffset? Until, DateTimeOffset? UpdatedAt);
 
 /// <summary>
@@ -96,6 +103,7 @@ public sealed record SignInSettingsDto(
 /// The client secret as the API shows it: never the value, encrypted or not. <c>Unreadable</c>: one is stored that the key
 /// ring cannot unprotect (sign-in is then not configured). <c>Locked</c>: the deployment sets it.
 /// </summary>
+/// <param name="ExpiresOn"><c>yyyy-mm-dd</c>, a reminder entered with a stored secret; null for a deployment secret.</param>
 public sealed record SignInSecretStatus(bool Set, string Source, DateTimeOffset? SetAt, DateOnly? ExpiresOn, bool Unreadable)
 {
     public bool Locked => Source == SignInValueSources.Deployment;

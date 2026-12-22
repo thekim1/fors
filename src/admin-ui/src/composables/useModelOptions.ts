@@ -14,6 +14,9 @@ export interface ModelOption {
   providers: string[]
 }
 
+/** The values that are there, once each. */
+const known = <T>(values: (T | null)[]): T[] => [...new Set(values.filter((v) => v !== null))]
+
 /**
  * Names that can be put in a key's "allowed models" list: route aliases + model names.
  * gateway-admin reads /api/routes and /api/models; other roles fall back to the catalogue,
@@ -34,10 +37,10 @@ export function useModelOptions() {
         ...routes.items.map((r) => ({
           name: r.name,
           source: 'route' as const,
-          residencies: [...new Set(r.targets.map((t) => t.residency))],
-          providers: [...new Set(r.targets.map((t) => t.providerName))],
+          residencies: known(r.targets.map((t) => t.residency)),
+          providers: known(r.targets.map((t) => t.providerName)),
         })),
-        ...models.items.map((m) => ({ name: m.publicName, source: 'model' as const, residencies: [m.residency], providers: [m.providerName] })),
+        ...models.items.map((m) => ({ name: m.publicName, source: 'model' as const, residencies: known([m.residency]), providers: known([m.providerName]) })),
       ]
     }
     const data = catalog.catalog

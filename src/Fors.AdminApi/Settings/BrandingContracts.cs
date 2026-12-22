@@ -18,4 +18,6 @@ public sealed record LogoRequest([property: Required] string Data) : AdminReques
 /// What the admin console shows as its owner. <c>LogoUrl</c>: where to load the logo from (changes with the logo, so it
 /// can be cached); null = the built-in icon.
 /// </summary>
+/// <param name="OrganisationName">Shown under the product name; empty shows none.</param>
+/// <param name="LogoUrl">Where to load the logo from; null shows the built-in icon.</param>
 public sealed record BrandingDto(string OrganisationName, string? LogoUrl, DateTimeOffset? UpdatedAt);

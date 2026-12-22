@@ -12,6 +12,7 @@ function budget(period: BudgetPeriod, limitUsd: number, spentUsd = 0): Budget {
   return {
     id: `b-${period}`, scope: 'VirtualKey', scopeId: 'k1', scopeName: 'Key', limitUsd, period, alertThresholds: [80, 100], isActive: true,
     periodStart: '2026-10-01T00:00:00Z', periodEnd: '2026-11-01T00:00:00Z', spentUsd, percentUsed: limitUsd ? (spentUsd / limitUsd) * 100 : 0,
+    unit: 'Usd', limitTokens: 0, spentTokens: 0, residency: null,
   }
 }
 

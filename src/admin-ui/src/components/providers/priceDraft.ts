@@ -60,7 +60,7 @@ export const emptyPriceDraft = (): PriceDraft => ({ input: '', cached: '', cache
 export const isPriceDraftEmpty = (d: PriceDraft): boolean => FIELDS.every((f) => !d[f].trim()) && !d.from.trim()
 
 /** The draft that shows a price; rates that are not charged are left empty, except the token prices. */
-export function priceToDraft(p: PriceRates | null | undefined): PriceDraft {
+export function priceToDraft(p: NewPrice | null | undefined): PriceDraft {
   const draft = emptyPriceDraft()
   if (!p) return draft
   for (const rate of RATES) {
@@ -71,7 +71,7 @@ export function priceToDraft(p: PriceRates | null | undefined): PriceDraft {
   return draft
 }
 
-export const samePrice = (a: PriceRates, b: PriceRates): boolean => RATES.every((rate) => (a[rate] ?? unset(rate)) === (b[rate] ?? unset(rate)))
+export const samePrice = (a: NewPrice, b: NewPrice): boolean => RATES.every((rate) => (a[rate] ?? unset(rate)) === (b[rate] ?? unset(rate)))
 
 const parse = (value: string): number => Number(value.replace(',', '.'))
 const invalid = (value: string): boolean => value.trim() === '' || !Number.isFinite(parse(value)) || parse(value) < 0
@@ -107,7 +107,7 @@ export function toNewPrice(d: PriceDraft): NewPrice {
     return name === 'audioPerMinuteUsd' ? perMinute(parse(typed), d.audioUnit) : parse(typed)
   }
   return {
-    ...(Object.fromEntries(RATES.map((name) => [name, rate(name)])) as unknown as Required<PriceRates>),
+    ...(Object.fromEntries(RATES.map((name) => [name, rate(name)])) as unknown as PriceRates),
     effectiveFrom: d.from ? new Date(d.from).toISOString() : null,
   }
 }

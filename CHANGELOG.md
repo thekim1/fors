@@ -20,6 +20,9 @@
   each place that copies or compares prices. No change for clients or administrators, no migration. **Rolling update: yes.**
 - **The admin API resolves model names in one place** (`ModelNames`) for rules, routes, import and export, and the list of routing rules
   no longer loads every model twice. No API change, no migration. **Rolling update: yes.**
+- **The admin UI's API types are generated from the admin API** (`scripts/Update-ApiTypes.ps1`), and a test fails when they are out of
+  date. They were a hand-written copy, so a field could be missed. What the fields mean is now also shown in the admin API's reference
+  (`/scalar`), which lists the provider capabilities too. No API change, no migration. **Rolling update: yes.**
 - **Admin UI tooling without the postcss-selector-parser advisory** (GHSA-67xj-gfww-g738). Only the linter used it; the published admin
   UI does not contain it. **Rolling update: yes.**
 - **Fix: a period means the same on both tabs of *Usage*.** *Last 7 days* (and 30 and 90) counted back from the current time on the
