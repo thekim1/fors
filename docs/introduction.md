@@ -5,7 +5,7 @@ the OpenAI or Anthropic SDK they already have, point it at the gateway and use a
 key. The gateway decides which provider serves the request, checks the key's limits and budget, and records what the
 request cost.
 
-Fors is built by two private developers for Swedish municipalities; the examples use Umeå kommun. It is **not a production approval, legal compliance attestation or WCAG certification**.
+Fors is built by two private developers for Swedish municipalities. It is **not a production approval, legal compliance attestation or WCAG certification**.
 
 ## What it does
 

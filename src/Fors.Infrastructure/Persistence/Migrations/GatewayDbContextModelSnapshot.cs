@@ -222,7 +222,7 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
-                        .HasDefaultValue("Umeå kommun");
+                        .HasDefaultValue("");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

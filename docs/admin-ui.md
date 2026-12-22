@@ -227,7 +227,7 @@ The data comes from `GET /api/settings/version` ([docs/admin-api.md](admin-api.m
 header and on the sign-in page:
 
 - **Organisation name**, shown under *Fors* and in the sign-in text (*Admin console for ...*). At most 80 characters;
-  empty shows no name. The default is *Umeå kommun*.
+  empty, the default, shows no name.
 - **Logo**, shown at 36 × 36 pixels in place of the built-in icon: PNG, JPEG, WebP or SVG, at most 256 KB (the admin API
   detects the type from the file, not its name). SVG files with scripts, event handlers, `javascript:` links or embedded
   HTML are refused; the logo is shown in an `img` element and served with a sandboxing Content-Security-Policy, so it
