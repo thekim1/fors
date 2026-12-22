@@ -1086,7 +1086,13 @@ export interface UsageSummaryQuery {
   groupBy?: UsageGroupBy
   departmentId?: string
   teamId?: string
+  keyId?: string
+  model?: string
+  provider?: string
 }
+
+/** What the export is limited to: the summary's filters. */
+export type UsageExportQuery = Omit<UsageSummaryQuery, 'groupBy'>
 
 export interface UsageSummaryRow {
   key: string
@@ -1204,6 +1210,8 @@ export interface UsageMetricsQuery {
   model?: string
   provider?: string
   outcome?: RequestOutcome
+  /** Everything that did not succeed. */
+  errors?: boolean
   endpoint?: GatewayEndpointName
 }
 

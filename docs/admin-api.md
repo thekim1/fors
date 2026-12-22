@@ -492,15 +492,17 @@ and invalidate the gateway catalogue.
   thresholdPercent, spentUsd, limitUsd, periodStart }`.
 
 ## Usage (metadata only – never prompt/response content)
-- `GET /api/usage/summary?from=&to=&groupBy=department|team|key|model|provider|day&departmentId=&teamId=`
+- `GET /api/usage/summary?from=&to=&groupBy=department|team|key|model|provider|day&departmentId=&teamId=&keyId=&model=&provider=`
   → `{ from, to, totalCostUsd, totalRequests, totalInputTokens, totalOutputTokens, totalErrors, rows: [{ key, label, requests, inputTokens, outputTokens, costUsd, errors, fallbacks }] }`
-- `GET /api/usage/metrics?from=&to=&bucket=auto|hour|day&departmentId=&teamId=&keyId=&model=&provider=&outcome=&endpoint=` (any role, own departments)
+  - Filters as in `/api/usage/requests`: `model` is the requested model, `provider` the provider account name or `-` for requests no provider
+    handled. They limit the monthly totals of older months too.
+- `GET /api/usage/metrics?from=&to=&bucket=auto|hour|day&departmentId=&teamId=&keyId=&model=&provider=&outcome=&errors=&endpoint=` (any role, own departments)
   → `{ from, to, bucket, timeZone, recordsFrom, totals, buckets: [...], models: [...] }`, the Usage dashboard. Cost is in **USD**.
   - `bucket`: `auto` (default) is `hour` for periods up to two days, else `day`. Hours are cut in UTC, days at Europe/Stockholm midnight
     (`timeZone`). `hour` allows at most 7 days; the period is at most one year (default: the last 30 days). Every bucket in the
     period is returned, empty ones with zeros and `null` timings, so the series have no gaps.
-  - Filters: `model` is the requested model (alias or deployment name), `provider` the provider account name, `outcome` a
-    `RequestOutcome`, `endpoint` a `GatewayEndpoint` name. Anything else is 400.
+  - Filters: `model` is the requested model (alias or deployment name), `provider` the provider account name or `-` for requests no
+    provider handled, `outcome` a `RequestOutcome`, `errors=true` everything that did not succeed, `endpoint` a `GatewayEndpoint` name. Anything else is 400.
   - `totals` and each bucket: `requests`, `successes`, `providerErrors`, `refused` (BudgetExceeded, RateLimited, PiiBlocked,
     Rejected), `cancelled`, `fallbacks` (requests with at least one fallback), `costUsd`, `inputTokens`, `cachedInputTokens`,
     `outputTokens`, `latency` and `overhead` (each `{ avg, p50, p90, p95, p99 }` in ms) and `tokensPerSecond`. `totals` also
@@ -523,10 +525,10 @@ and invalidate the gateway catalogue.
   `category` is `Personnummer|Samordningsnummer|Email|Phone|Iban`, `action` is `Allow|Redact|Block|RerouteToOnPrem` (case-insensitive;
   anything else is 400). `items`/`total` honour every filter; `categories`, `actions` and `totalIncidents` cover the period and the
   department/team/key filters only. Default period: the last 30 days, at most one year. Keys with PII policy `Off` are not scanned and have no incidents.
-- `GET /api/usage/export.csv?from=&to=` → CSV: ansvarskod, förvaltning, team, nyckel, requests, tokens, kostnad USD.
+- `GET /api/usage/export.csv?from=&to=&departmentId=&teamId=&keyId=&model=&provider=` → CSV: ansvarskod, förvaltning, team, nyckel, requests, tokens, kostnad USD.
   Semicolon-separated; cells are quoted only when they contain a semicolon, a quote or a line break. A text cell a spreadsheet would run as
   a formula (starting with a tab or line break, or with `=`, `+`, `-` or `@` after any leading spaces) is prefixed with `'`;
-  numbers such as `-1.5` are left as they are. The Data API's CSV (comma-separated) uses the same rule.
+  numbers such as `-1.5` are left as they are. The filters are the summary's; the audit log says which were used. The Data API's CSV (comma-separated) uses the same rule.
 
 ## Catalogue (developer portal, any authenticated user)
 - `GET /api/catalog` → `{ gatewayBaseUrl, routes: [{ name, description, kind, residencies: DataResidency[], capabilities: ProviderCapabilities[], inputUsdPerMillion, outputUsdPerMillion }], models: [{ name, kind, residency, capabilities, inputUsdPerMillion, outputUsdPerMillion, description|null, features|null }] }`

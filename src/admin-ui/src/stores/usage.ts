@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { api } from '@/api'
-import type { Paged, PiiIncidentReport, PiiIncidentsQuery, UsageMetrics, UsageMetricsQuery, UsageRequest, UsageRequestsQuery, UsageSummary, UsageSummaryQuery } from '@/api/types'
+import type { Paged, PiiIncidentReport, PiiIncidentsQuery, UsageExportQuery, UsageMetrics, UsageMetricsQuery, UsageRequest, UsageRequestsQuery, UsageSummary, UsageSummaryQuery } from '@/api/types'
 import { useLoadable } from './loadable'
 
 export const useUsageStore = defineStore('usage', () => {
@@ -11,18 +11,10 @@ export const useUsageStore = defineStore('usage', () => {
 
   const loadSummary = (query: UsageSummaryQuery) => summary.run(() => api.usage.summary(query))
   const loadRequests = (query: UsageRequestsQuery) => requests.run(() => api.usage.requests(query))
-  // Filters change the dashboard at once, so an earlier, slower answer must not overwrite a later one.
-  let metricsCall = 0
-  const loadMetrics = (query: UsageMetricsQuery) => {
-    const call = ++metricsCall
-    return metrics.run(async () => {
-      const result = await api.usage.metrics(query)
-      return call === metricsCall ? result : metrics.data.value
-    })
-  }
+  const loadMetrics = (query: UsageMetricsQuery) => metrics.run(() => api.usage.metrics(query))
   const loadPiiIncidents = (query: PiiIncidentsQuery) => piiIncidents.run(() => api.usage.piiIncidents(query))
   const lookup = (requestId: string) => api.usage.request(requestId)
-  const exportCsvUrl = (from?: string, to?: string) => api.usage.exportCsvUrl(from, to)
+  const exportCsvUrl = (query: UsageExportQuery) => api.usage.exportCsvUrl(query)
 
   return {
     summary: summary.data,

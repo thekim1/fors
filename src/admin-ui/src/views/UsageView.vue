@@ -22,7 +22,9 @@ import DetailSection from '@/components/ui/DetailSection.vue'
 import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
+import Pagination from '@/components/ui/Pagination.vue'
 import FilterSelect from '@/components/ui/FilterSelect.vue'
+import SummaryTile from '@/components/ui/SummaryTile.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
@@ -57,10 +59,11 @@ const keys = useKeysStore()
 const auth = useAuthStore()
 const providers = useProvidersStore()
 const { options: modelOptions } = useModelOptions()
-// Layout rule 2: one row of chips for both tabs, above them, kept in the address under the names other pages link with
-// (requestsLink): `?tab=requests&outcome=errors&period=custom&from=2026-11-24`. The last 7 days by default. *Endpoint*
-// is the dashboard's only (the request list has no such filter). The summary's grouping is a view choice, kept in the
-// address too but not a filter.
+// Layout rule 2: one filter bar for both tabs, above them, because a filter stands above everything it changes. It is kept in
+// the address under the names other pages link with (requestsLink): `?tab=requests&outcome=errors&period=custom&from=2026-11-24`.
+// The last 7 days by default. *Endpoint* is the dashboard's only (the request list has no such filter). *Outcome* is in the
+// bar on the dashboard, and at the request list on the other tab: a summary of only the failed requests would hide the
+// total. The summary's grouping is a view choice, kept in the address too but not a filter.
 const OUTCOMES = ['errors', ...REQUEST_OUTCOMES] as const
 const query = useQueryFilters(
   { period: '7d', from: '', to: '', departmentId: '', teamId: '', keyId: '', model: '', provider: '', outcome: '', endpoint: '' },
@@ -112,8 +115,12 @@ const chips = computed<BarFilter[]>(() => [
   { key: 'model', label: 'Model', any: 'All models', options: modelChipOptions.value },
   { key: 'keyId', label: 'Key', any: 'All keys', options: keyOptions.value, more: true },
   ...(auth.isGatewayAdmin || filters.provider ? [{ key: 'provider', label: 'Provider', any: 'All providers', options: providerChipOptions.value, more: true }] : []),
-  { key: 'outcome', label: 'Outcome', any: 'All requests', options: outcomeOptions, more: true },
-  ...(tab.value === 'dashboard' ? [{ key: 'endpoint', label: 'Endpoint', any: 'All endpoints', options: endpointOptions, more: true }] : []),
+  ...(tab.value === 'dashboard'
+    ? [
+        { key: 'outcome', label: 'Outcome', any: 'All requests', options: outcomeOptions, more: true },
+        { key: 'endpoint', label: 'Endpoint', any: 'All endpoints', options: endpointOptions, more: true },
+      ]
+    : []),
 ])
 
 // A team or key outside the chosen department (or team) no longer applies.
@@ -126,17 +133,16 @@ watch(() => [filters.departmentId, filters.teamId], () => {
 const scope = computed(() => ({
   ...(filters.departmentId && { departmentId: filters.departmentId }),
   ...(filters.teamId && { teamId: filters.teamId }),
-}))
-const requestScope = computed(() => ({
-  ...scope.value,
   ...(filters.keyId && { keyId: filters.keyId }),
   ...(filters.model && { model: filters.model }),
   ...(filters.provider && { provider: filters.provider }),
+}))
+const requestScope = computed(() => ({
+  ...scope.value,
   ...(filters.outcome === 'errors' ? { errors: true } : filters.outcome ? { outcome: filters.outcome as RequestOutcome } : {}),
 }))
 const showingErrors = computed(() => filters.outcome !== '' && filters.outcome !== 'Success')
-const exportUrl = computed(() => usage.exportCsvUrl(dates.value.from, dates.value.to))
-const pageCount = computed(() => Math.max(1, Math.ceil(usage.requests.total / PAGE_SIZE)))
+const exportUrl = computed(() => usage.exportCsvUrl({ ...dates.value, ...scope.value }))
 
 async function load(): Promise<void> {
   await Promise.all([
@@ -261,7 +267,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageHeader title="Usage" description="How the gateway is used and how it performs: requests, cost, tokens and timings. Metadata only, never prompt or response content.">
+  <PageHeader title="Usage" description="Requests, cost, tokens and timings. Metadata only, never prompt or response content.">
     <UiButton :href="exportUrl" icon="download" :disabled="!exportUrl" download>Export CSV</UiButton>
   </PageHeader>
 
@@ -269,7 +275,6 @@ onMounted(() => {
 
   <FilterBar
     class="mb-6" label="Filter usage" :query="query" :period="{ idPrefix: 'usage', presets: ['24h', '7d', '30d', '90d', 'month', 'custom'] }" :filters="chips"
-    :count="tab === 'requests' ? (usage.requestsLoading ? '' : plural(usage.requests.total, 'request')) : undefined"
   />
 
   <div v-if="tab === 'dashboard'" id="usage-panel-dashboard" role="tabpanel" aria-labelledby="usage-tab-dashboard">
@@ -277,22 +282,22 @@ onMounted(() => {
   </div>
 
   <div v-else id="usage-panel-requests" role="tabpanel" aria-labelledby="usage-tab-requests">
-    <p v-if="filters.model || filters.provider || filters.outcome" class="-mt-3 mb-6 text-small text-fg-3">Model, provider and outcome only filter the request list, not the summary.</p>
-
     <section aria-labelledby="summary-h" class="mb-8">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="summary-h" class="text-heading">Summary by {{ GROUP_LABEL[group].toLowerCase() }}</h2>
-        <!-- Layout audit step 10 (rule 3): a compact select with its label beside it, at the heading it changes. -->
-        <FilterSelect v-model="view.group" label="Group by" :options="groupOptions" />
-      </div>
+      <h2 id="summary-h" class="sr-only">Summary</h2>
       <AsyncState :loading="usage.summaryLoading" :error="usage.summaryError" :empty="!usage.summary" @retry="load">
-        <p v-if="usage.summary" class="mb-3 text-fg-2">
-          {{ formatUsdCost(usage.summary.totalCostUsd) }} across {{ formatNumber(usage.summary.totalRequests) }} requests and
-          {{ formatNumber(usage.summary.totalInputTokens + usage.summary.totalOutputTokens) }} tokens<template v-if="usage.summary.totalErrors > 0">,
-            {{ plural(usage.summary.totalErrors, 'error') }}.
-            <button v-if="!showingErrors" type="button" class="inline-flex min-h-6 items-center font-medium text-accent-ink underline" @click="showAllErrors">Show the failed requests</button>
-          </template><template v-else>.</template>
-        </p>
+        <div v-if="usage.summary" class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4" data-test="usage-totals">
+          <SummaryTile title="Requests" :value="formatNumber(usage.summary.totalRequests)" :quiet="!usage.summary.totalRequests" />
+          <SummaryTile title="Cost" :value="formatUsdCost(usage.summary.totalCostUsd)" :quiet="!usage.summary.totalCostUsd" />
+          <SummaryTile title="Tokens" :value="formatNumber(usage.summary.totalInputTokens + usage.summary.totalOutputTokens)" :quiet="!usage.summary.totalInputTokens && !usage.summary.totalOutputTokens" />
+          <SummaryTile title="Errors" :value="formatNumber(usage.summary.totalErrors)" :quiet="!usage.summary.totalErrors">
+            <button v-if="usage.summary.totalErrors > 0" type="button" class="inline-flex min-h-6 items-center text-left font-medium text-accent-ink underline max-md:min-h-11" @click="showAllErrors">Show failed requests</button>
+          </SummaryTile>
+        </div>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-heading">By {{ GROUP_LABEL[group].toLowerCase() }}</h3>
+          <!-- Layout audit step 10 (rule 3): a compact select with its label beside it, at the heading it changes. -->
+          <FilterSelect v-model="view.group" label="Group by" :options="groupOptions" />
+        </div>
         <p v-if="usage.summary?.monthlyTotalsBefore" class="mb-3 flex items-start gap-2 text-small text-fg-2">
           <AppIcon name="info" :size="18" class="mt-px shrink-0" />
           Usage before {{ formatDate(usage.summary.monthlyTotalsBefore) }} is only kept as monthly totals (data retention, see Settings). Those months count in full, and by day they show as one row per month.
@@ -303,7 +308,7 @@ onMounted(() => {
           <template #cell-tokens="{ row }">{{ formatNumber(row.inputTokens + row.outputTokens) }}</template>
           <template #cell-costUsd="{ row }">{{ formatUsdCost(row.costUsd) }}</template>
           <template #cell-errors="{ row }">
-            <button v-if="canListErrors(row)" type="button" class="font-medium text-accent-ink underline" @click.stop="showErrors(row)">
+            <button v-if="canListErrors(row)" type="button" class="inline-flex min-h-6 min-w-6 items-center justify-end font-medium text-accent-ink underline max-md:min-h-11 max-md:min-w-11" @click.stop="showErrors(row)">
               {{ formatNumber(row.errors) }}<span class="sr-only"> failed requests for {{ row.label }}: show them</span>
             </button>
             <template v-else>{{ formatNumber(row.errors) }}</template>
@@ -314,7 +319,11 @@ onMounted(() => {
 
     <section aria-labelledby="requests-h" class="mb-8">
       <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <h2 id="requests-h" class="scroll-mt-4 text-heading">{{ showingErrors ? 'Failed requests' : 'Requests' }}</h2>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 id="requests-h" class="scroll-mt-4 text-heading">{{ showingErrors ? 'Failed requests' : 'Requests' }}</h2>
+          <FilterSelect v-model="filters.outcome" label="Outcome" :options="[{ value: '', label: 'All requests' }, ...outcomeOptions]" data-test="outcome" />
+          <p class="text-small text-fg-2" aria-live="polite" data-test="request-count">{{ usage.requestsLoading ? '' : plural(usage.requests.total, 'request') }}</p>
+        </div>
         <!-- Layout audit step 10 (rule 4): looking up one request is its own small form at the list it belongs to. -->
         <form class="flex flex-col gap-1 max-md:w-full" role="search" aria-label="Look up a request" novalidate data-test="lookup" @submit.prevent="lookup">
           <span class="flex items-center gap-2">
@@ -354,13 +363,7 @@ onMounted(() => {
             <span v-if="row.errorCode" class="block font-mono text-caption text-fg-3">{{ row.errorCode }}</span>
           </template>
         </DataTable>
-        <nav v-if="usage.requests.total > PAGE_SIZE" aria-label="Request pages" class="mt-3 flex items-center justify-between gap-3">
-          <span class="text-small text-fg-2">Page {{ page }} of {{ pageCount }}</span>
-          <span class="flex gap-2">
-            <UiButton size="sm" :disabled="page <= 1" @click="goTo(page - 1)">Previous</UiButton>
-            <UiButton size="sm" :disabled="page >= pageCount" @click="goTo(page + 1)">Next</UiButton>
-          </span>
-        </nav>
+        <Pagination v-if="usage.requests.total > PAGE_SIZE" :page="page" :page-size="PAGE_SIZE" :total="usage.requests.total" label="Request pages" @update:page="goTo" />
       </AsyncState>
     </section>
 

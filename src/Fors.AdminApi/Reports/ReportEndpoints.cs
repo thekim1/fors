@@ -18,17 +18,17 @@ public static class ReportEndpoints
         reports.MapGet("/usage/requests/{requestId}", async (string requestId, ReportService service, CancellationToken ct) =>
             TypedResults.Ok(await service.RequestAsync(requestId, ct)))
             .WithName("GetUsageRequest");
-        reports.MapGet("/usage/summary", async (DateTimeOffset? from, DateTimeOffset? to, string? groupBy, Guid? departmentId, Guid? teamId, ReportService service, CancellationToken ct) =>
-            TypedResults.Ok(await service.SummaryAsync(from, to, groupBy, departmentId, teamId, ct)))
+        reports.MapGet("/usage/summary", async (DateTimeOffset? from, DateTimeOffset? to, string? groupBy, Guid? departmentId, Guid? teamId, Guid? keyId, string? model, string? provider, ReportService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.SummaryAsync(from, to, groupBy, new UsageFilter(departmentId, teamId, keyId, model, provider), ct)))
             .WithName("GetUsageSummary").WithSummary("Totals grouped by department, team, key, model, provider or day");
-        reports.MapGet("/usage/metrics", async (DateTimeOffset? from, DateTimeOffset? to, string? bucket, Guid? departmentId, Guid? teamId, Guid? keyId, string? model, string? provider, RequestOutcome? outcome, GatewayEndpoint? endpoint, UsageMetricsService metrics, CancellationToken ct) =>
-            TypedResults.Ok(await metrics.GetAsync(new UsageMetricsQuery(from, to, bucket, departmentId, teamId, keyId, model, provider, outcome, endpoint), ct)))
+        reports.MapGet("/usage/metrics", async (DateTimeOffset? from, DateTimeOffset? to, string? bucket, Guid? departmentId, Guid? teamId, Guid? keyId, string? model, string? provider, RequestOutcome? outcome, bool? errors, GatewayEndpoint? endpoint, UsageMetricsService metrics, CancellationToken ct) =>
+            TypedResults.Ok(await metrics.GetAsync(new UsageMetricsQuery(from, to, bucket, departmentId, teamId, keyId, model, provider, outcome, errors, endpoint), ct)))
             .WithName("GetUsageMetrics").WithSummary("Dashboard figures per hour or day: requests by outcome, cost in USD, tokens, cache hits, latency, gateway overhead, time to first token and throughput");
         reports.MapGet("/usage/pii-incidents", async (DateTimeOffset? from, DateTimeOffset? to, Guid? keyId, Guid? teamId, Guid? departmentId, string? category, string? action, int? page, int? pageSize, PiiIncidentService pii, CancellationToken ct) =>
             TypedResults.Ok(await pii.ListAsync(new PiiIncidentQuery(from, to, keyId, teamId, departmentId, category, action, page, pageSize), ct)))
             .WithName("ListPiiIncidents").WithSummary("Requests in which PII was detected, newest first, with counts per category and action");
-        reports.MapGet("/usage/export.csv", async (DateTimeOffset? from, DateTimeOffset? to, ReportService service, CancellationToken ct) =>
-            TypedResults.File(await service.ExportCsvAsync(from, to, ct), "text/csv; charset=utf-8", "anvandning.csv"))
+        reports.MapGet("/usage/export.csv", async (DateTimeOffset? from, DateTimeOffset? to, Guid? departmentId, Guid? teamId, Guid? keyId, string? model, string? provider, ReportService service, CancellationToken ct) =>
+            TypedResults.File(await service.ExportCsvAsync(from, to, new UsageFilter(departmentId, teamId, keyId, model, provider), ct), "text/csv; charset=utf-8", "anvandning.csv"))
             .WithName("ExportUsageCsv").WithSummary("Cost per cost centre, department, team and key (semicolon-separated, Swedish decimals)");
         api.MapGet("/audit", async (int? page, int? pageSize, string? entityType, string? actor, ReportService service, CancellationToken ct) =>
             TypedResults.Ok(await service.AuditAsync(page, pageSize, entityType, actor, ct)))

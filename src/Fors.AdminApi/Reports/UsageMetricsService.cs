@@ -21,7 +21,7 @@ public enum MetricsBucket
 /// <summary>The filters of <c>/api/usage/metrics</c>; every one is optional.</summary>
 public sealed record UsageMetricsQuery(
     DateTimeOffset? From, DateTimeOffset? To, string? Bucket, Guid? DepartmentId, Guid? TeamId, Guid? KeyId,
-    string? Model, string? Provider, RequestOutcome? Outcome, GatewayEndpoint? Endpoint);
+    string? Model, string? Provider, RequestOutcome? Outcome, bool? Errors, GatewayEndpoint? Endpoint);
 
 /// <summary>One bucket (or, with a null start, the whole period) as aggregated in SQL.</summary>
 public sealed class UsageMetricsRow
@@ -155,14 +155,14 @@ public sealed class UsageMetricsService(AdminContext ctx)
             parameters.Add(new("departments", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = departments });
         }
 
-        void Add(string column, string name, object? value, NpgsqlDbType type)
+        void Add(string column, string name, object? value, NpgsqlDbType type, string comparison = "=")
         {
             if (value is null)
             {
                 return;
             }
 
-            where.Append(CultureInfo.InvariantCulture, $""" AND u."{column}" = @{name}""");
+            where.Append(CultureInfo.InvariantCulture, $""" AND u."{column}" {comparison} @{name}""");
             parameters.Add(new(name, type) { Value = value });
         }
 
@@ -170,8 +170,21 @@ public sealed class UsageMetricsService(AdminContext ctx)
         Add("TeamId", "team", q.TeamId, NpgsqlDbType.Uuid);
         Add("VirtualKeyId", "key", q.KeyId, NpgsqlDbType.Uuid);
         Add("RequestedModel", "model", string.IsNullOrWhiteSpace(q.Model) ? null : q.Model.Trim(), NpgsqlDbType.Text);
-        Add("ProviderName", "provider", string.IsNullOrWhiteSpace(q.Provider) ? null : q.Provider.Trim(), NpgsqlDbType.Text);
+        if (q.Provider?.Trim() is UsageQueries.NoProvider)
+        {
+            where.Append(""" AND u."ProviderName" IS NULL""");
+        }
+        else
+        {
+            Add("ProviderName", "provider", string.IsNullOrWhiteSpace(q.Provider) ? null : q.Provider.Trim(), NpgsqlDbType.Text);
+        }
+
         Add("Outcome", "outcome", q.Outcome?.ToString(), NpgsqlDbType.Text);
+        if (q.Errors == true)
+        {
+            Add("Outcome", "success", nameof(RequestOutcome.Success), NpgsqlDbType.Text, "<>");
+        }
+
         Add("Endpoint", "endpoint", q.Endpoint?.ToString(), NpgsqlDbType.Text);
         return (where.ToString(), parameters);
     }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Usage: every filter changes every figure.** Key, model and provider now also limit the summary on *Requests and costs*,
+  and *Export CSV* follows all the filters in the bar (it used to follow only the period). The totals are four tiles, and
+  the outcome is chosen at the request list it belongs to. Also fixed: on the dashboard, *Outcome: All errors* gave an
+  error, and *Provider: No provider (refused)* always showed nothing; and a slow answer could replace the figures of a
+  filter chosen after it. API: `GET /api/usage/summary` and `/api/usage/export.csv` take `keyId`, `model` and `provider`
+  (the export also `departmentId` and `teamId`), and `GET /api/usage/metrics` takes `errors=true`. No migration.
+  **Rolling update: yes.**
 - **The same filters everywhere, in one line.** Every page with filters now has the same bar: search, period, the filters
   used most, *Add filter* for the others, *Clear filters* and how many match, such as *3 of 104 keys*. A filter is as wide
   as what is chosen, not as its longest choice, and a set filter always shows. On a phone the filters are in a sheet behind

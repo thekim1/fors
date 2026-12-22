@@ -57,6 +57,15 @@ async function mountDashboard(f: UsageFilters = filters()) {
 beforeEach(() => metrics.mockReset())
 
 describe('UsageDashboard', () => {
+  it('asks for everything that did not succeed as errors, and for one outcome by its name', async () => {
+    metrics.mockResolvedValue(data())
+    await mountDashboard(filters({ outcome: 'errors' }))
+    expect(metrics.mock.lastCall![0]).toMatchObject({ errors: true })
+    expect(metrics.mock.lastCall![0]).not.toHaveProperty('outcome')
+    await mountDashboard(filters({ outcome: 'ProviderError' }))
+    expect(metrics.mock.lastCall![0]).toMatchObject({ outcome: 'ProviderError' })
+  })
+
   it('says it is loading until the first answer, then keeps the cards while a filter reloads them', async () => {
     let answer!: (value: UsageMetrics) => void
     metrics.mockReturnValue(new Promise<UsageMetrics>((resolve) => (answer = resolve)))

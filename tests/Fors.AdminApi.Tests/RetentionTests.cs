@@ -163,6 +163,20 @@ public sealed class RetentionTests(AdminFixture fixture)
                 text.ShouldContain("Retention;3;");
             }
 
+            // The filters limit the monthly totals as they do the records.
+            foreach (var (filter, requests) in new[] { ($"keyId={keyId}", 3), ($"keyId={keyId}&model=test/model&provider=test", 3), ($"keyId={keyId}&provider=-", 0), ($"keyId={keyId}&model=other", 0) })
+            {
+                foreach (var group in new[] { "key", "day" })
+                {
+                    using var filtered = await client.GetAsync($"/api/usage/summary?groupBy={group}&from={from}&{filter}", Ct);
+                    (await AdminFixture.ReadAsync(filtered))["totalRequests"]!.GetValue<long>().ShouldBe(requests, $"{group}: {filter}");
+                }
+
+                using var export = await client.GetAsync($"/api/usage/export.csv?from={from}&{filter}", Ct);
+                var lines = (await export.Content.ReadAsStringAsync(Ct)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
+                lines.Count.ShouldBe(requests == 0 ? 0 : 1, filter);
+            }
+
             // Audit kept for ever: an old entry survives the next run.
             var keptAudit = Guid.NewGuid().ToString();
             using (var scope = fixture.Services.CreateScope())
