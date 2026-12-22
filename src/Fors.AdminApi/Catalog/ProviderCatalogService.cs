@@ -12,7 +12,8 @@ using Fors.Infrastructure.Stores;
 namespace Fors.AdminApi.Catalog;
 
 /// <summary>Providers, model deployments, their prices and route aliases.</summary>
-public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService rules, ModelReferenceService references, CredentialProtector protector, ModelListService modelList)
+public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRuleService rules, ModelReferenceService references, CredentialProtector protector, ModelListService modelList,
+    ICircuitBreakerStore circuits, ILogger<ProviderCatalogService> logger)
 {
     public static ProviderCapabilities[] Capabilities(ProviderCapabilities value) =>
         [.. Enum.GetValues<ProviderCapabilities>().Where(c => c != ProviderCapabilities.None && value.HasFlag(c))];
@@ -43,8 +44,31 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         if (renamed) { await references.RenameProviderAsync(p, input.Name, ct); }
         Apply(p, input);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Provider, id, before, ProviderAudit.Of(p), renamed ? ModelReferenceService.Affected : [InvalidationKind.Config], ct);
+        if (input.Credential is not null) { await EndAccountPauseAsync(id, ct); }
         return ProviderDto.Of(p);
     }
+
+    /// <summary>
+    /// A new credential deserves a try at once: ends a pause for a rejected credential or an empty account, but not a circuit
+    /// that is open for another reason. The credential is saved already, so a store that is down only means the pause runs out.
+    /// </summary>
+    private async Task EndAccountPauseAsync(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            if ((await circuits.GetOpenAsync([id], ct)).TryGetValue(id, out var reason) && reason is CircuitReason.CredentialRejected or CircuitReason.OutOfCredit)
+            {
+                await circuits.SetStateAsync(id, CircuitState.Closed, null, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogPauseNotEnded(logger, ex.GetType().Name, id);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The pause of provider {ProviderId} could not be ended ({ExceptionType}); it runs out by itself")]
+    private static partial void LogPauseNotEnded(ILogger logger, string exceptionType, Guid providerId);
 
     public async Task<ProviderDto> DrainAsync(Guid id, bool drained, CancellationToken ct)
     {
@@ -91,7 +115,11 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
 
         p.Name = input.Name; p.DisplayName = input.DisplayName; p.BaseUrl = input.BaseUrl.TrimEnd('/'); p.Type = input.Type; p.AuthMode = input.AuthMode;
         p.Residency = input.Residency; p.TimeoutSeconds = input.TimeoutSeconds; p.IsEnabled = input.IsEnabled;
-        if (input.Credential is not null) { p.EncryptedCredential = input.Credential.Length == 0 ? null : protector.Protect(input.Credential); }
+        if (input.Credential is not null)
+        {
+            p.EncryptedCredential = input.Credential.Length == 0 ? null : protector.Protect(input.Credential);
+            p.CredentialChangedAt = ctx.Now;
+        }
         if (input.AutoUpdatePrices is { } auto) { p.AutoUpdatePrices = auto; }
         if (input.RiksbankExchangeRate is { } riksbank) { p.RiksbankExchangeRate = riksbank; }
         if (input.DisableUnlistedModels is { } disable) { p.DisableUnlistedModels = disable; }

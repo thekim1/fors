@@ -1,4 +1,5 @@
 using System.Buffers;
+using Fors.Domain;
 using Fors.Domain.Usage;
 
 namespace Fors.Infrastructure.Providers;
@@ -11,7 +12,7 @@ public enum FailureKind
     /// <summary>Overloaded, unreachable, timed out or answered garbage: try the next provider and count it against the circuit breaker.</summary>
     Transient = 0,
 
-    /// <summary>Our configuration is wrong (upstream 401/403/404, plain HTTP in production, undecryptable credential): try the next provider.</summary>
+    /// <summary>Our configuration or account is wrong (credential, credit, access, model name, plain HTTP in production): try the next provider.</summary>
     ProviderConfig = 1,
 
     /// <summary>The client's request is the problem (e.g. an invalid parameter): answer it, another provider would refuse it too.</summary>
@@ -21,23 +22,36 @@ public enum FailureKind
     Unsupported = 3,
 }
 
-/// <summary>Upstream failed before any byte was sent to the client. <see cref="Kind"/> decides fallback and circuit breaking.</summary>
-public sealed class ProviderFailure(int statusCode, FailureKind kind, string reason, string? body = null, string? contentType = null, TimeSpan? retryAfter = null) : ProviderResult
+/// <summary>
+/// Upstream failed before any byte was sent to the client. <see cref="Cause"/> says why; its <see cref="Kind"/> decides
+/// fallback and circuit breaking.
+/// </summary>
+public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, string reason, string? body = null, string? contentType = null, TimeSpan? retryAfter = null) : ProviderResult
 {
     /// <summary>Production refuses to send content or credentials over plain HTTP.</summary>
-    public static ProviderFailure HttpsRequired { get; } = new(503, FailureKind.ProviderConfig, "https_required");
+    public static ProviderFailure HttpsRequired { get; } = new(503, ProviderFailureCause.Misconfigured, "https_required");
 
     /// <summary>The stored credential cannot be decrypted (Data Protection key ring missing?).</summary>
-    public static ProviderFailure CredentialUnavailable { get; } = new(500, FailureKind.ProviderConfig, "credential_unavailable");
+    public static ProviderFailure CredentialUnavailable { get; } = new(500, ProviderFailureCause.Misconfigured, "credential_unavailable");
 
-    public static ProviderFailure EndpointNotSupported { get; } = new(400, FailureKind.Unsupported, "endpoint_not_supported");
+    public static ProviderFailure EndpointNotSupported { get; } = new(400, ProviderFailureCause.EndpointNotSupported, "endpoint_not_supported");
 
-    public static ProviderFailure Timeout { get; } = new(504, FailureKind.Transient, "timeout");
+    public static ProviderFailure Timeout { get; } = new(504, ProviderFailureCause.Timeout, "timeout");
 
-    public static ProviderFailure InvalidJson { get; } = new(502, FailureKind.Transient, "invalid_json");
+    public static ProviderFailure InvalidJson { get; } = new(502, ProviderFailureCause.InvalidAnswer, "invalid_json");
 
     public int StatusCode { get; } = statusCode;
-    public FailureKind Kind { get; } = kind;
+    public ProviderFailureCause Cause { get; } = cause;
+
+    public FailureKind Kind => Cause switch
+    {
+        ProviderFailureCause.CredentialRejected or ProviderFailureCause.OutOfCredit or ProviderFailureCause.AccessDenied
+            or ProviderFailureCause.ModelNotFound or ProviderFailureCause.Misconfigured => FailureKind.ProviderConfig,
+        ProviderFailureCause.EndpointNotSupported => FailureKind.Unsupported,
+        ProviderFailureCause.RequestRejected => FailureKind.ClientError,
+        _ => FailureKind.Transient,
+    };
+
     public string Reason { get; } = reason;
     public string? Body { get; } = body;
     public string? ContentType { get; } = contentType;
@@ -59,17 +73,21 @@ public sealed class ProviderFailure(int statusCode, FailureKind kind, string rea
     /// <summary>Only transient failures say something about the provider's health.</summary>
     public bool CountsAgainstCircuit => Kind == FailureKind.Transient;
 
-    /// <summary>What an upstream HTTP error status means.</summary>
-    public static FailureKind KindForStatus(int status) => status switch
-    {
-        408 or 409 or 429 or >= 500 => FailureKind.Transient,
-        401 or 403 or 404 => FailureKind.ProviderConfig,
-        _ => FailureKind.ClientError,
-    };
+    /// <summary>
+    /// The whole provider is unusable until someone acts (a new credential, more credit), whatever the model: worth pausing.
+    /// </summary>
+    public bool PausesProvider => Cause is ProviderFailureCause.CredentialRejected or ProviderFailureCause.OutOfCredit;
+
+    /// <summary>The same failure with another error body (translated to the client API's shape).</summary>
+    public ProviderFailure WithBody(string body, string contentType) => new(StatusCode, Cause, Reason, body, contentType, RetryAfter);
 
     /// <summary>A failure for an upstream HTTP error status, with the provider's error body when there is one.</summary>
-    public static ProviderFailure FromStatus(int status, string? body = null, string? contentType = null, TimeSpan? retryAfter = null) =>
-        new(status, KindForStatus(status), $"http_{status}", body, contentType, retryAfter);
+    public static ProviderFailure FromStatus(int status, string? body = null, string? contentType = null, TimeSpan? retryAfter = null)
+    {
+        var cause = ProviderFailureCauses.Of(status, body);
+        // "http_400" alone would look like the client's mistake.
+        return new(status, cause, cause == ProviderFailureCause.OutOfCredit ? "out_of_credit" : $"http_{status}", body, contentType, retryAfter);
+    }
 }
 
 /// <summary>

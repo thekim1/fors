@@ -966,7 +966,7 @@ export interface BudgetAlert {
 // ---------- Needs attention ----------
 export type AttentionSeverity = 'Notice' | 'Warning' | 'Critical'
 export type AttentionKind =
-  | 'CircuitOpen' | 'ModelsUnlisted' | 'RouteFails' | 'RuleFails' | 'BudgetAlert' | 'KeyExpiring' | 'ModelRetiring'
+  | 'CredentialRejected' | 'OutOfCredit' | 'CircuitOpen' | 'ModelsUnlisted' | 'RouteFails' | 'RuleFails' | 'BudgetAlert' | 'KeyExpiring' | 'ModelRetiring'
   | 'RuleIgnored' | 'RuleMissesModel' | 'RuleNeedsOwner' | 'ModelsUnpriced'
 
 /** One thing to fix; `kind` says what `id` is and which of the other properties are set (utils/attention.ts writes the text). */
@@ -1409,17 +1409,26 @@ export interface ProviderStatsQuery {
   bucket?: 'hour' | 'day'
 }
 
+/** Why attempts at a provider failed. */
+export type ProviderFailureCause =
+  | 'CredentialRejected' | 'OutOfCredit' | 'AccessDenied' | 'ModelNotFound' | 'RateLimited' | 'Timeout' | 'ConnectionFailed'
+  | 'ServerError' | 'InvalidAnswer' | 'Misconfigured' | 'EndpointNotSupported' | 'RequestRejected'
+
 export interface ProviderRank {
   providerId: string
   name: string
   exists: boolean
+  /** Requests sent to the provider, those a fallback then answered included. */
   requests: number
+  /** Requests it failed, whether or not a fallback then answered. */
   providerErrors: number
   /** 1 − provider error rate over the period. */
   availability: number
   fallbackRate: number
   p50FirstTokenMs: number | null
   p95FirstTokenMs: number | null
+  /** All failed attempts by cause, most frequent first. */
+  causes: { cause: ProviderFailureCause; count: number }[]
 }
 
 export interface ProviderBucket {

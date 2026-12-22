@@ -147,7 +147,7 @@ onBeforeUnmount(() => clearTimeout(poll))
           inputmode="numeric"
           short
           :error="errors.usageRetentionDays"
-          hint="Usage records, refused keys and budget alerts. Whole months are removed. 90 to 3 650 days."
+          hint="Usage records, refused keys, failed attempts at providers and budget alerts. Whole months are removed. 90 to 3 650 days."
         />
         <div class="flex flex-col gap-2">
           <TextField

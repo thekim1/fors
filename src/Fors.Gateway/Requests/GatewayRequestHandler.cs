@@ -353,6 +353,7 @@ public sealed class GatewayRequestHandler(
             if (!stages.TryGetCredential(snapshot, provider, out var credential))
             {
                 lastFailure = ProviderFailure.CredentialUnavailable;
+                stages.RecordAttempt(deployment, lastFailure, followed: i < candidates.Count - 1);
                 continue;
             }
 
@@ -390,9 +391,11 @@ public sealed class GatewayRequestHandler(
             switch (result)
             {
                 case ProviderFailure failure when failure.CanFallBack:
-                    await stages.RecordFailureAsync(state, deployment, failure);
+                    var last = i == candidates.Count - 1;
+                    var again = last && failure.IsRetryable && retriesLeft > 0;
+                    await stages.RecordFailureAsync(state, deployment, failure, followed: !last || again);
                     lastFailure = failure;
-                    if (i == candidates.Count - 1 && failure.IsRetryable && retriesLeft > 0)
+                    if (again)
                     {
                         var delay = RequestStages.RetryDelay(retry, retry.MaxRetries - retriesLeft);
                         retriesLeft--;

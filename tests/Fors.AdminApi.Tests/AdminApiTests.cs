@@ -740,7 +740,7 @@ public sealed class AdminApiTests(AdminFixture fixture)
         using var circuit = await client.PostAsJsonAsync($"/api/ops/providers/{id}/circuit", new { state = "Open" }, TestContext.Current.CancellationToken);
         circuit.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var open = await fixture.Services.GetRequiredService<ICircuitBreakerStore>().GetOpenAsync([id], TestContext.Current.CancellationToken);
-        open.ShouldContain(id);
+        open[id].ShouldBe(CircuitReason.Operator);
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
         var stored = await db.ProviderAccounts.SingleAsync(p => p.Id == id, TestContext.Current.CancellationToken);

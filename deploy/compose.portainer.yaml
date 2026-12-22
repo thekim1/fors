@@ -547,8 +547,8 @@ configs:
       -- the Data Protection key ring but does not add keys (it only decrypts; the admin API creates and rotates them).
       GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts", "ModelDeployments", "ModelPrices",
         "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
-        "UsageRecords", "UsageMonthlyTotals", "AlertEvents", "AuthFailures", "DataProtectionKeys" TO fors_gateway;
-      GRANT INSERT ON "UsageRecords", "AlertEvents", "AuthFailures" TO fors_gateway;
+        "UsageRecords", "UsageMonthlyTotals", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys" TO fors_gateway;
+      GRANT INSERT ON "UsageRecords", "AlertEvents", "AuthFailures", "FailedAttempts" TO fors_gateway;
       GRANT UPDATE ("LastUsedAt") ON "VirtualKeys" TO fors_gateway;
       -- The organisation's name for integrations' context; never the logo.
       GRANT SELECT ("OrganisationName") ON "Branding" TO fors_gateway;
@@ -559,7 +559,7 @@ configs:
       -- entries, creates Data Protection keys. Settings column by column, without UsageRetainedFrom.
       GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "DataApiKeys", "ProviderAccounts", "ModelDeployments", "ModelPrices",
         "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
-        "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "DataProtectionKeys",
+        "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys",
         "Branding", "SignInSettings", "SetupSessions", "SetupTests", "__EFMigrationsHistory" TO fors_admin;
       GRANT INSERT, UPDATE, DELETE ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts",
         "ModelDeployments", "ModelPrices", "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets",

@@ -95,6 +95,10 @@ public sealed class RetentionTests(AdminFixture fixture)
                 FirstSeen = now.AddDays(-200), LastSeen = now.AddDays(-200), Reason = AuthFailureReason.InvalidKey, Endpoint = GatewayEndpoint.ChatCompletions,
                 KeyPrefix = prefix, Count = 1,
             });
+            db.FailedAttempts.AddRange(new[] { now.AddDays(-200), now.AddDays(-5) }.Select(at => new FailedAttempt
+            {
+                FirstSeen = at, LastSeen = at, ProviderAccountId = keyId, ProviderName = prefix, Cause = ProviderFailureCause.Timeout, StatusCode = 504, Count = 1,
+            }));
             db.AlertEvents.Add(new AlertEvent
             {
                 BudgetId = Guid.NewGuid(), Scope = BudgetScope.VirtualKey, ScopeId = keyId, PeriodStart = now.AddDays(-500), ThresholdPercent = 80,
@@ -111,7 +115,7 @@ public sealed class RetentionTests(AdminFixture fixture)
                 save.EnsureSuccessStatusCode();
             }
 
-            (await fixture.Services.GetRequiredService<RetentionService>().RunOnceAsync(Ct)).ShouldBeGreaterThanOrEqualTo(5);
+            (await fixture.Services.GetRequiredService<RetentionService>().RunOnceAsync(Ct)).ShouldBeGreaterThanOrEqualTo(6);
 
             using (var scope = fixture.Services.CreateScope())
             {
@@ -121,6 +125,7 @@ public sealed class RetentionTests(AdminFixture fixture)
                 total.MonthStart.ShouldBe(oldMonth);
                 (total.Requests, total.SuccessfulRequests, total.Fallbacks, total.CostUsd).ShouldBe((2L, 1L, 1L, 4m));
                 (await db.AuthFailures.AnyAsync(f => f.KeyPrefix == prefix, Ct)).ShouldBeFalse();
+                (await db.FailedAttempts.SingleAsync(f => f.ProviderName == prefix, Ct)).LastSeen.ShouldBeGreaterThan(now.AddDays(-6));
                 (await db.AlertEvents.AnyAsync(a => a.ScopeId == keyId, Ct)).ShouldBeFalse();
                 (await db.AuditLog.AnyAsync(a => a.EntityId == auditId, Ct)).ShouldBeFalse();
 

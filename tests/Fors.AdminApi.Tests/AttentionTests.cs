@@ -7,6 +7,7 @@ using Fors.Domain;
 using Fors.Domain.Budgets;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Persistence;
+using Fors.Infrastructure.Stores;
 
 namespace Fors.AdminApi.Tests;
 
@@ -112,6 +113,65 @@ public sealed class AttentionTests(AdminFixture fixture) : IAsyncLifetime
         await SendAsync(HttpMethod.Post, $"/api/ops/providers/{_provider}/circuit", new { state = "Closed" }, HttpStatusCode.NoContent);
         (await AboutAsync(_provider)).ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData(CircuitReason.CredentialRejected, ProviderFailureCause.CredentialRejected)]
+    [InlineData(CircuitReason.OutOfCredit, ProviderFailureCause.OutOfCredit)]
+    public async Task An_unusable_account_is_critical_until_a_new_credential_is_saved(CircuitReason reason, ProviderFailureCause cause)
+    {
+        var circuits = fixture.Services.GetRequiredService<ICircuitBreakerStore>();
+        await circuits.PauseAsync(_provider, reason, TimeSpan.FromMinutes(5), Ct);
+        (await AboutAsync(_provider)).ShouldBe([$"{cause} Critical"]);
+
+        // The pause runs out, and the last thing known is still that the account does not work.
+        await circuits.SetStateAsync(_provider, CircuitState.Closed, null, Ct);
+        await FailedAsync(cause, DateTimeOffset.UtcNow.AddMinutes(-10));
+        await FailedAsync(ProviderFailureCause.Timeout, DateTimeOffset.UtcNow.AddMinutes(-5));
+        (await AboutAsync(_provider)).ShouldBe([$"{cause} Critical"]);
+
+        await circuits.PauseAsync(_provider, reason, TimeSpan.FromMinutes(5), Ct);
+        await SaveProviderAsync(credential: null); // another change says nothing about the credential
+        (await AboutAsync(_provider)).ShouldBe([$"{cause} Critical"]);
+        await SaveProviderAsync("a-new-credential");
+        (await AboutAsync(_provider)).ShouldBeEmpty();
+        (await circuits.GetOpenAsync([_provider], Ct)).ShouldBeEmpty(); // the next request tries it
+    }
+
+    [Fact]
+    public async Task An_unusable_account_is_gone_when_the_provider_answers_again()
+    {
+        await FailedAsync(ProviderFailureCause.OutOfCredit, DateTimeOffset.UtcNow.AddMinutes(-10));
+        await UsageAsync(DateTimeOffset.UtcNow.AddMinutes(-20), RequestOutcome.Success);
+        await UsageAsync(DateTimeOffset.UtcNow.AddMinutes(-5), RequestOutcome.ProviderError);
+        (await AboutAsync(_provider)).ShouldBe(["OutOfCredit Critical"]);
+        await UsageAsync(DateTimeOffset.UtcNow.AddMinutes(-1), RequestOutcome.Success);
+        (await AboutAsync(_provider)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_new_credential_keeps_a_circuit_an_operator_opened()
+    {
+        await SendAsync(HttpMethod.Post, $"/api/ops/providers/{_provider}/circuit", new { state = "Open" }, HttpStatusCode.NoContent);
+        await SaveProviderAsync("a-new-credential");
+        (await AboutAsync(_provider)).ShouldBe(["CircuitOpen Critical"]);
+    }
+
+    private Task<JsonNode> SaveProviderAsync(string? credential) => SendAsync(HttpMethod.Put, $"/api/providers/{_provider}", new
+    {
+        name = Name("p"), baseUrl = "https://provider.test/v1", type = "OpenAI", authMode = "Bearer", residency = "Eu", timeoutSeconds = 20, isEnabled = true, credential,
+    });
+
+    private Task FailedAsync(ProviderFailureCause cause, DateTimeOffset at) => DbAsync(db =>
+    {
+        db.FailedAttempts.Add(new FailedAttempt { FirstSeen = at, LastSeen = at, ProviderAccountId = _provider, ProviderName = Name("p"), Cause = cause, StatusCode = 401, Count = 1 });
+        return db.SaveChangesAsync(Ct);
+    });
+
+    private Task UsageAsync(DateTimeOffset at, RequestOutcome outcome) => DbAsync(db =>
+    {
+        db.UsageRecords.Add(new UsageRecord { RequestId = "req_" + Guid.NewGuid().ToString("N"), Timestamp = at, RequestedModel = "m", ProviderAccountId = _provider, Outcome = outcome, StatusCode = 200 });
+        return db.SaveChangesAsync(Ct);
+    });
 
     [Fact]
     public async Task A_route_and_a_rule_without_a_working_target_are_critical_until_one_works()

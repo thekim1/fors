@@ -16,6 +16,7 @@ import type {
   PiiPolicy,
   PriceMode,
   ProviderCapability,
+  ProviderFailureCause,
   ProviderStatus,
   RequestOutcome,
   Role,
@@ -68,6 +69,21 @@ export const PROVIDER_STATUS: Record<ProviderStatus, { label: string; tone: Tone
   CircuitOpen: { label: 'Circuit open', tone: 'danger' },
   NoRecentTraffic: { label: 'No recent traffic', tone: 'neutral' },
   Disabled: { label: 'Disabled', tone: 'neutral' },
+}
+
+export const FAILURE_CAUSE_LABEL: Record<ProviderFailureCause, string> = {
+  CredentialRejected: 'Credential rejected',
+  OutOfCredit: 'Out of credit',
+  AccessDenied: 'Access denied',
+  ModelNotFound: 'Model not found',
+  RateLimited: 'Rate limited',
+  Timeout: 'Timeout',
+  ConnectionFailed: 'No connection',
+  ServerError: 'Server error',
+  InvalidAnswer: 'Unreadable answer',
+  Misconfigured: 'Not sent (configuration)',
+  EndpointNotSupported: 'Endpoint not supported',
+  RequestRejected: 'Request rejected',
 }
 
 export const CIRCUIT_LABEL: Record<CircuitState, { label: string; tone: Tone }> = {

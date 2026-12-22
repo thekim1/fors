@@ -13,7 +13,13 @@ public enum AttentionSeverity
 /// <summary>What needs attention, in the order items of the same severity are listed (docs/admin-ui.md, <i>Needs attention</i>).</summary>
 public enum AttentionKind
 {
-    /// <summary>A provider's circuit is open. <c>Id</c>: the provider.</summary>
+    /// <summary>A provider rejects its stored credential. <c>Id</c>: the provider.</summary>
+    CredentialRejected,
+
+    /// <summary>A provider's account is out of credit. <c>Id</c>: the provider.</summary>
+    OutOfCredit,
+
+    /// <summary>A provider's circuit is open for another reason. <c>Id</c>: the provider.</summary>
     CircuitOpen,
 
     /// <summary>A provider no longer lists <c>Models</c>; <c>Failing</c> routes and rules have no working target because of it. <c>Id</c>: the provider.</summary>

@@ -13,6 +13,8 @@ describe('attentionView', () => {
   afterEach(() => vi.useRealTimers())
 
   it.each<[AttentionKind, Partial<AttentionItem>, string, string]>([
+    ['CredentialRejected', { name: 'azure-se' }, '/providers?q=azure-se', 'Save a new credential'],
+    ['OutOfCredit', {}, '/operations', 'Add credit'],
     ['CircuitOpen', {}, '/operations', 'until the circuit closes'],
     ['ModelsUnlisted', { models: ['a', 'b'], failing: ['chat'] }, '/providers?unlisted=id-1', '2 models are no longer offered by the provider. chat has no working target left.'],
     ['RouteFails', { name: 'fors/chat' }, '/routes/fors%2Fchat', 'every request to the route fails'],

@@ -22,7 +22,7 @@ public sealed class OperationsService(
         var providers = await ctx.Db.ProviderAccounts.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct);
         var open = await circuits.GetOpenAsync(providers.Select(p => p.Id).ToArray(), ct);
         var stats = (await stability.PeriodAsync(checkedAt.AddDays(-1), checkedAt.AddHours(1), checkedAt - ProviderStabilityService.RecentWindow, ct))
-            .ToDictionary(s => s.ProviderId);
+            .Providers.ToDictionary(s => s.ProviderId);
         var report = await health.CheckHealthAsync(ct);
         var schema = (await ctx.Db.Database.GetAppliedMigrationsAsync(ct)).LastOrDefault() ?? "none";
         var gateway = await gatewayClient.ReadAsync(ct);
@@ -40,11 +40,11 @@ public sealed class OperationsService(
             {
                 var s = stats.GetValueOrDefault(p.Id);
                 var requests = s?.Requests ?? 0;
-                var circuit = open.Contains(p.Id) ? CircuitState.Open : CircuitState.Closed;
-                var (status, reason) = ProviderStabilityService.Classify(p.IsEnabled, circuit, s?.RecentRequests ?? 0, s?.RecentProviderErrors ?? 0);
+                CircuitReason? why = open.TryGetValue(p.Id, out var opened) ? opened : null;
+                var (status, reason) = ProviderStabilityService.Classify(p.IsEnabled, why, s?.RecentRequests ?? 0, s?.RecentProviderErrors ?? 0);
                 return new ProviderHealthDto(
-                    p.Id, p.Name, p.Type, p.Residency, p.IsEnabled, p.IsDrained, circuit,
-                    requests, requests == 0 ? 0 : s!.Errors / (double)requests, requests == 0 ? 0 : s!.Fallbacks / (double)requests,
+                    p.Id, p.Name, p.Type, p.Residency, p.IsEnabled, p.IsDrained, why is null ? CircuitState.Closed : CircuitState.Open,
+                    requests, requests == 0 ? 0 : s!.Errors / (double)requests, s is not { Recorded: > 0 } ? 0 : s.Fallbacks / (double)s.Recorded,
                     s?.P50FirstTokenMs, s?.P95FirstTokenMs, requests == 0 ? 0 : s!.ProviderErrors / (double)requests, status, reason,
                     s?.RecentRequests ?? 0, s?.RecentProviderErrors ?? 0);
             })]);

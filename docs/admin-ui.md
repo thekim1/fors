@@ -112,6 +112,8 @@ the cause does; there is nothing to tick off, except budget alerts, which are ac
 
 | Card | Shows | Fix |
 |---|---|---|
+| *Credential rejected* | a provider that does not accept the stored credential | save a new one on the provider |
+| *Out of credit* | a provider whose account has no credit left or has reached its spending limit | add credit, then *Close circuit* on *Health & operations* |
 | *Circuit open* | a provider requests are not sent to | *Health & operations* |
 | *Model no longer offered* | a provider's models that are used but not in its list, and what fails because of them | [Review](#models-a-provider-no-longer-offers) |
 | *Route fails*, *Routing rule fails* | every target is disabled, drained or no longer offered | the route or rule |
@@ -129,29 +131,34 @@ The **Providers** card on Overview and the provider table on **Health & operatio
 computes it each time the page loads (Health & operations has *Refresh*; nothing is cached or stored):
 
 - **Circuit open** while the gateway's circuit breaker is open (by default 5 transient failures within 60 s open it for 30 s; an
-  admin can open or close it for 15 minutes), **Disabled** for a disabled provider.
+  admin can open or close it for 15 minutes; a rejected credential or an account without credit opens it at once for 5 minutes, and
+  the reason says which), **Disabled** for a disabled provider.
 - Otherwise from the **last hour**: with no requests *No recent traffic*; with fewer than 10 *Healthy* (too few to judge);
   otherwise **Degraded** when 5 % or more of the requests failed at the provider and **Down** from 50 %. The reason
   ("4 of 40 requests failed at the provider in the last hour (10 %).") is shown next to the status.
-- Only **provider errors** count: 5xx answers, timeouts and streams that broke off. Client errors the provider rejected
+- Only **provider errors** count: 5xx answers, timeouts, streams that broke off, and a credential, account or model the
+  provider refuses. A rate limit that a fallback absorbed is a quota, not a health problem, and does not count. Client errors the provider rejected
   (4xx), cancelled requests, the gateway's own internal errors and requests the gateway refused (budget, rate limit, PII)
   do not. A burst of failures therefore stops affecting the status an hour later.
 
-The 24-hour columns (requests, provider errors, all failed requests, first token p50 and p95) come from the same usage
-records. Speed is the **provider's time to first token** (`UsageRecords.ProviderFirstTokenMs`): on a streamed answer, from
+The 24-hour columns (requests, provider errors, all failed requests, first token p50 and p95) come from the same
+figures. Speed is the **provider's time to first token** (`UsageRecords.ProviderFirstTokenMs`): on a streamed answer, from
 sending the request to the provider that answered until its first event arrived. It measures how quickly the provider
 responds, not how long the prompt or the answer is: failed attempts at other providers, retries and the gateway's own time
 are left out, and so is the rest of the stream. The whole request's latency (`LatencyMs`) is not used here because it
 grows with the length of the answer and includes fallback attempts. Answers that are not streamed only arrive once
 complete, so they have no comparable figure and are not counted; a provider that streamed nothing in the period shows
-*—*. Requests recorded before 0.8.2 have no provider first token. The gateway writes one record per request, on the provider
-that answered (or failed last); a provider that failed and was replaced by a fallback is not charged with that failure
-in the statistics (only its circuit breaker sees it); a request on which every provider failed (502/504
-`all_providers_failed`) is recorded on the last provider tried, so a provider that is down shows up as failing.
+*—*. Requests recorded before 0.8.2 have no provider first token.
+
+*From 0.16.0*, a request that failed at one provider and was answered by another counts at both: as an error at the first and
+a success at the second. A provider whose failures a fallback always saves therefore no longer looks healthy. The gateway writes one usage
+record per request, on the provider that answered or failed last, and counts the failed attempts before it in `FailedAttempts`
+(within 30 seconds). Periods before the upgrade have only the usage records, so a provider's error rate can rise with it.
 
 **Health & operations › Provider stability** shows the p95 time to first token and the provider error rate per provider over the
 last 24 hours or 7 days (per hour) or 30 days (per day, Swedish time), plus a ranking with the most stable provider first
-(availability, then p95 time to first token). Each chart has a text summary and a table view. The data comes from `GET /api/ops/providers/stats`
+(availability, then p95 time to first token) and **why** each provider failed: credential rejected, out of credit, access denied, model
+not found, rate limited, timeout, no connection, server error and so on (rate limits too, although a fallback absorbing one is not an error). Each chart has a text summary and a table view. The data comes from `GET /api/ops/providers/stats`
 ([docs/admin-api.md](admin-api.md)).
 
 ## Usage dashboard

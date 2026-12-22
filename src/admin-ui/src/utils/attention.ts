@@ -29,6 +29,16 @@ const models = (query: Record<string, string>) => ({ name: 'providers', query: {
 const rule = (item: AttentionItem) => ({ name: 'routing-rules', params: { rule: item.id } })
 
 const VIEWS: Record<AttentionKind, (item: AttentionItem) => Omit<AttentionView, 'key' | 'tone' | 'title'>> = {
+  CredentialRejected: (item) => ({
+    label: 'Credential rejected', icon: 'key',
+    body: 'The provider does not accept the stored credential. Requests use other providers where a route has one, and fail otherwise. Save a new credential.',
+    action: 'Open provider', to: { name: 'providers', query: { q: item.name } },
+  }),
+  OutOfCredit: () => ({
+    label: 'Out of credit', icon: 'money_off',
+    body: 'The provider says the account has no credit left or has reached its spending limit. Requests use other providers where a route has one, and fail otherwise. Add credit, then close the circuit to use the provider at once.',
+    action: 'Open Health & operations', to: { name: 'ops' },
+  }),
   CircuitOpen: () => ({
     label: 'Circuit open', icon: 'bolt', body: 'Requests are not sent to this provider until the circuit closes.', action: 'Open Health & operations', to: { name: 'ops' },
   }),

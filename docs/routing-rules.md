@@ -35,8 +35,13 @@ How it behaves: the target is tried first (with its own provider order from the 
 in a way that can be retried (a timeout, 408, 409, 429, a 5xx or a provider configuration error), and never after the response has started
 streaming. Other client errors (such as 400) are returned as they are. The response header `x-fors-fallbacks` counts the extra attempts and
 `x-fors-rule` names the rule. Providers whose circuit breaker is open are moved last, so the fallback is tried before a known-broken primary.
-Only transient failures (timeouts, connection errors, 408, 409, 429, 5xx) count toward the circuit breaker; a provider configuration
-error (such as an upstream 401, 403 or 404) falls back to the next provider without opening the circuit.
+Only transient failures (timeouts, connection errors, 408, 409, 429, 5xx) count toward the circuit breaker; an upstream 403 or 404 may
+concern one model only and falls back to the next provider without opening the circuit.
+*From 0.16.0*, an account that does not work **pauses the provider** at the first failure: a rejected credential (an upstream 401) or no
+credit left (402, OpenAI's `insufficient_quota`, Anthropic's "credit balance is too low", which used to be returned to the client).
+The request falls back, and for 5 minutes the provider goes last for every gateway instance, so requests stop paying a wasted round
+trip to it. After that one request tries it again; saving a new credential ends the pause at once. The time is
+`CircuitBreaker:AccountPauseDuration` (default 5 minutes, at most 1 hour; `00:00:00` tries the provider first every time).
 A failure that says when to come back (`Retry-After` or `retry-after-ms`, as Azure OpenAI and OpenAI send with a 429) puts that
 one model deployment on **cooldown** for that long instead, shared by all gateway instances: it goes last, like an open circuit,
 so requests stop paying a wasted round trip to a deployment that is out of quota. A cooldown is a quota, not a health problem,

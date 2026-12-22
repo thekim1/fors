@@ -4,6 +4,7 @@ import { api } from '@/api'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import type { ProviderRank, ProviderStability } from '@/api/types'
 import { formatMs, formatNumber, formatRatio, formatShortDate, formatTime, TIME_ZONE } from '@/utils/format'
+import { FAILURE_CAUSE_LABEL } from '@/utils/labels'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
@@ -96,6 +97,7 @@ const columns: Column[] = [
   { key: 'name', label: 'Provider' },
   { key: 'availability', label: 'Availability', align: 'right' },
   { key: 'providerErrors', label: 'Provider errors', align: 'right' },
+  { key: 'causes', label: 'Why' },
   { key: 'requests', label: 'Requests', align: 'right' },
   { key: 'p50', label: 'First token p50', align: 'right' },
   { key: 'p95', label: 'First token p95', align: 'right' },
@@ -120,8 +122,8 @@ const rankLabel = (p: ProviderRank) => (p.exists ? p.name : `${p.name} (deleted)
         Showing the {{ PERIOD_TEXT[period] }}<template v-if="data.bucket === 'Day'"> (days in Swedish time)</template>. Speed is the provider's time to first token: on streamed
         answers, from sending the request to the provider that answered until its first token arrived. It does not grow with the length of the answer and
         leaves out failed attempts at other providers and the gateway's own time. Answers that are not streamed only arrive once complete, so they are not
-        counted. Provider errors are 5xx answers, timeouts and broken
-        streams; client errors, cancellations and requests the gateway refused are not counted.
+        counted. Provider errors are 5xx answers, timeouts, broken
+        streams, and a credential, account or model the provider refuses; client errors, cancellations and requests the gateway refused are not counted.
         <template v-if="hidden > 0"> The charts show the {{ MAX_SERIES }} busiest providers; the table lists all {{ data.providers.length }}.</template>
       </p>
 
@@ -147,6 +149,12 @@ const rankLabel = (p: ProviderRank) => (p.exists ? p.name : `${p.name} (deleted)
           <template #cell-name="{ row }"><span class="font-medium">{{ rankLabel(row) }}</span></template>
           <template #cell-availability="{ row }">{{ formatRatio(row.availability) }}</template>
           <template #cell-providerErrors="{ row }">{{ formatNumber(row.providerErrors) }}</template>
+          <template #cell-causes="{ row }">
+            <ul v-if="row.causes.length" class="text-small text-fg-2">
+              <li v-for="c in row.causes" :key="c.cause">{{ FAILURE_CAUSE_LABEL[c.cause] }}: {{ formatNumber(c.count) }}</li>
+            </ul>
+            <template v-else>—</template>
+          </template>
           <template #cell-requests="{ row }">{{ formatNumber(row.requests) }}</template>
           <template #cell-p50="{ row }">
             <span v-if="row.p50FirstTokenMs !== null">{{ formatMs(row.p50FirstTokenMs) }}</span>
@@ -159,8 +167,9 @@ const rankLabel = (p: ProviderRank) => (p.exists ? p.name : `${p.name} (deleted)
           <template #cell-fallbackRate="{ row }">{{ formatRatio(row.fallbackRate) }}</template>
         </DataTable>
         <p class="text-small text-fg-3">
-          Availability is the share of requests that did not fail at the provider. A request that failed at one provider and was answered by a fallback
-          is recorded once, on the provider that answered; the fallback rate shows how often that happened.
+          Availability is the share of requests that did not fail at the provider. A request that failed at one provider and was answered by another
+          counts at both: as an error at the first and a success at the second. The fallback rate is how often the provider answered after another one failed.
+          <em>Why</em> counts every failed attempt, also rate limits that another provider absorbed (not errors), but not streams that broke off. Attempts saved by a fallback are recorded from version 0.16.0.
         </p>
       </section>
     </div>

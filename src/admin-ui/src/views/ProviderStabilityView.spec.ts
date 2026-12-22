@@ -17,8 +17,8 @@ const stats: ProviderStability = {
   bucket: 'Hour',
   timeZone: 'UTC',
   providers: [
-    { providerId: 'b', name: 'onprem-llm', exists: true, requests: 40, providerErrors: 0, availability: 1, fallbackRate: 0, p50FirstTokenMs: 300, p95FirstTokenMs: 900 },
-    { providerId: 'a', name: 'azure-se', exists: true, requests: 100, providerErrors: 10, availability: 0.9, fallbackRate: 0.05, p50FirstTokenMs: 800, p95FirstTokenMs: 4500 },
+    { providerId: 'b', name: 'onprem-llm', exists: true, requests: 40, providerErrors: 0, availability: 1, fallbackRate: 0, p50FirstTokenMs: 300, p95FirstTokenMs: 900, causes: [] },
+    { providerId: 'a', name: 'azure-se', exists: true, requests: 100, providerErrors: 10, availability: 0.9, fallbackRate: 0.05, p50FirstTokenMs: 800, p95FirstTokenMs: 4500, causes: [{ cause: 'CredentialRejected', count: 8 }, { cause: 'Timeout', count: 2 }] },
   ],
   buckets: [
     { providerId: 'a', start: '2026-10-10T10:00:00Z', requests: 50, providerErrors: 0, errorRate: 0, fallbacks: 0, p50FirstTokenMs: 700, p95FirstTokenMs: 1200 },
@@ -54,6 +54,8 @@ describe('ProviderStabilityView', () => {
     const rows = wrapper.find('table').findAll('tbody tr')
     expect(rows.map((r) => r.text())).toEqual([expect.stringContaining('onprem-llm'), expect.stringContaining('azure-se')])
     expect(rows[1]!.text()).toContain('90%')
+    expect(rows[1]!.findAll('li').map((l) => l.text())).toEqual(['Credential rejected: 8', 'Timeout: 2'])
+    expect(rows[0]!.find('li').exists()).toBe(false)
 
     const charts = wrapper.findAll('svg[role="img"]')
     expect(charts).toHaveLength(2)

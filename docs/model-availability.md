@@ -23,7 +23,7 @@ behaviour changes.
 
 Nothing changes on the request path: the flags are not read by the gateway. A request to a model the provider has
 removed gets an upstream 404, which is a `ProviderConfig` failure: the gateway tries the route's next target and does not
-count it against the provider's circuit. So a route with other working targets keeps answering, at the cost of one
+count it against the provider's circuit (*Provider stability* shows it as *Model not found*). So a route with other working targets keeps answering, at the cost of one
 wasted upstream call per request; a model called by name, or a route without another working target, fails. Disabling
 the model removes the wasted call, because the gateway skips disabled models (`RouteSelector`).
 

@@ -32,6 +32,7 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
     public DbSet<AlertEvent> AlertEvents => Set<AlertEvent>();
     public DbSet<AuthFailure> AuthFailures => Set<AuthFailure>();
+    public DbSet<FailedAttempt> FailedAttempts => Set<FailedAttempt>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -325,6 +326,14 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.RecordedAt).HasDefaultValueSql("now()");
             e.HasIndex(x => x.LastSeen);
             e.HasIndex(x => new { x.VirtualKeyId, x.LastSeen });
+        });
+
+        modelBuilder.Entity<FailedAttempt>(e =>
+        {
+            e.Property(x => x.ProviderName).HasMaxLength(100);
+            e.Property(x => x.UpstreamModel).HasMaxLength(200);
+            e.Property(x => x.Cause).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => x.LastSeen);
         });
     }
 

@@ -180,6 +180,7 @@ public sealed partial class RealtimeRequestHandler(
                 if (!stages.TryGetCredential(snapshot, provider, out var credential))
                 {
                     lastFailure = ProviderFailure.CredentialUnavailable;
+                    stages.RecordAttempt(target, lastFailure, followed: i < candidates.Count - 1);
                     continue;
                 }
 
@@ -209,7 +210,7 @@ public sealed partial class RealtimeRequestHandler(
                     return;
                 }
 
-                await stages.RecordFailureAsync(state, target, failure);
+                await stages.RecordFailureAsync(state, target, failure, followed: i < candidates.Count - 1);
                 lastFailure = failure;
             }
 

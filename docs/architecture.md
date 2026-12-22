@@ -44,9 +44,12 @@ rate-limited request still reserves nothing; a request refused after the reserva
 target) gives it back when it is accounted. Such a key's exhausted budget is reported (402) before the PII and routing
 checks rather than after them.
 Fallback occurs for transient failures (408, 409, 429, 5xx, timeouts, connection errors, invalid JSON) and
-provider-configuration failures (upstream 401/403/404, plain HTTP in production, an undecryptable credential, an
+provider-configuration failures (upstream 401/402/403/404, an account without credit, plain HTTP in production, an undecryptable credential, an
 endpoint the provider type cannot serve), never after streaming has sent bytes. Only transient failures count
-toward the circuit breaker, so a misconfigured provider does not open its circuit. A transient failure with `Retry-After`
+toward the circuit breaker. A rejected credential or an empty account instead opens it at once for 5 minutes
+(`ProviderFailureCauses` decides from the status and the error's code; `CircuitReason` is the value of the circuit's Redis key).
+Failed attempts are counted in memory (`FailedAttemptRecorder`) and written every 30 seconds as `FailedAttempts` rows: provider,
+model, cause, status and counts, never the provider's error text. A transient failure with `Retry-After`
 puts that deployment on a shared cooldown instead (it goes last until then; read in the same Redis `MGET` as the circuits).
 Within a priority, targets are ordered by weight, or with `Gateway:LoadBalancing=LeastLoaded` by power of two choices over
 per-instance latency, success and in-flight averages (`DeploymentLoad`). Unknown JSON fields pass through;
