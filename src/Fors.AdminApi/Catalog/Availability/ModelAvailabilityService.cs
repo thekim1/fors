@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Common;
+using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Persistence;
 
@@ -22,9 +24,10 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
     /// Records what a listing says about the provider's models (<i>State changes</i>): a conclusive listing flags and
     /// unflags models and sets <see cref="ProviderAccount.ModelsCheckedAt"/>; any other result only sets
     /// <see cref="ProviderAccount.ModelsCheckError"/>. Stages the changes and their audit entries; the caller saves them.
-    /// Returns the models that became unlisted.
+    /// Listed models also get the provider's retirement date (<i>Retirement dates</i>), GDM's from <paramref name="gdm"/>, its
+    /// public catalogue. Returns the models that became unlisted.
     /// </summary>
-    public static int Record(GatewayDbContext db, ProviderAccount provider, ModelListing? listing, string? error, string actor, DateTimeOffset now)
+    public static int Record(GatewayDbContext db, ProviderAccount provider, ModelListing? listing, string? error, string actor, DateTimeOffset now, GdmCatalog? gdm)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(provider);
@@ -39,14 +42,25 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
         var newlyUnlisted = 0;
         foreach (var m in provider.Deployments)
         {
-            if (listing.Lists(m))
+            if (listing.TryGetRetiresOn(m, out var retiresOn))
             {
+                var before = ModelAvailabilityAudit.Of(m);
                 m.UpstreamLastSeenAt = now;
-                if (m.UpstreamMissingSince is not null)
+                m.UpstreamMissingSince = null;
+                m.UpstreamMissingAcknowledged = false;
+                if (provider.Type != ProviderType.Gdm)
                 {
-                    m.UpstreamMissingSince = null;
-                    m.UpstreamMissingAcknowledged = false;
-                    db.AuditLog.Add(Entry(actor, now, AuditActions.Availability, m.Id, null, ModelAvailabilityAudit.Of(m)));
+                    m.UpstreamRetiresOn = retiresOn;
+                }
+                else if ((gdm?.Find(m.ModelName) ?? gdm?.Find(m.UpstreamModel)) is { } published)
+                {
+                    // Without a catalogue entry (it could not be read, or lacks the model) nothing is known: the date stays.
+                    m.UpstreamRetiresOn = ModelListing.Day(published.RetiresAt);
+                }
+                var after = ModelAvailabilityAudit.Of(m);
+                if (after != before)
+                {
+                    db.AuditLog.Add(Entry(actor, now, AuditActions.Availability, m.Id, before, after));
                 }
             }
             else if (m.UpstreamMissingSince is null)
@@ -61,9 +75,9 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
     }
 
     /// <summary>As <see cref="Record"/> for an admin's <i>Discover models</i>, saved at once (the gateways do not read these fields).</summary>
-    public async Task RecordAsync(ProviderAccount provider, ModelListing? listing, string? error, CancellationToken ct)
+    public async Task RecordAsync(ProviderAccount provider, ModelListing? listing, string? error, GdmCatalog? gdm, CancellationToken ct)
     {
-        Record(ctx.Db, provider, listing, error, ctx.Actor, ctx.Now);
+        Record(ctx.Db, provider, listing, error, ctx.Actor, ctx.Now, gdm);
         await ctx.Db.SaveChangesAsync(ct);
     }
 

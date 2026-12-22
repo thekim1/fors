@@ -166,6 +166,11 @@ or keep it as it is. The admin API checks every provider once a night as well an
 empty list flags nothing. The details, including what counts as listed and the optional automatic disabling, are in
 [model availability](model-availability.md).
 
+**Retirement dates.** Anthropic, OpenAI and GDM publish the day they retire a model. Discovery and the nightly check read
+it, and *Providers & models* shows it, with a *Retiring* status filter. For other providers, or to use another date, set
+**Retirement date** in the model; it wins until you empty it. Nothing is disabled on the date
+([details](model-availability.md#retirement-dates)).
+
 For Azure AI Foundry, paste the **project endpoint** from the Foundry portal (`https://<resource>.services.ai.azure.com/api/projects/<project>`)
 as the base URL. It is saved as entered, because discovery needs the project: `/openai/v1/models` would list every model the
 resource *could* deploy, so discovery asks the project API for the deployments instead, and a model is added under its deployment

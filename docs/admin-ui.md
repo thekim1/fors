@@ -236,6 +236,16 @@ set your own. The price history has a **Source** column: the models.dev entry a 
   ([Replacing a model](providers-and-models.md#replacing-a-model)).
 - *Routes* and *Routing rules* mark targets that do not work, and say when every request fails.
 
+## Retirement dates
+
+- **Providers & models > Models** shows *Retires 27 Dec 2026* on a model with a retirement date, as a warning from 60 days
+  before while it is enabled, and *Retirement date passed …* afterwards. **Status: Retiring** lists only these models
+  (`/providers?tab=models&status=retiring`). *Discover models* shows the date before you add a model.
+- The dates of Anthropic, OpenAI and GDM models are read every night. **Retirement date** in the model's drawer sets your
+  own, for example for a Foundry deployment; it wins over the provider's until you empty the field.
+- Nothing is disabled on the date. Use *Replace model…* before it. The rules are in
+  [Model availability](model-availability.md#retirement-dates).
+
 ## Models a provider no longer offers
 
 When *Discover models* or the nightly check finds that a provider no longer lists a model added for it, the model is

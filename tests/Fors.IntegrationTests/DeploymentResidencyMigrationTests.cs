@@ -47,6 +47,7 @@ public sealed class DeploymentResidencyMigrationTests(DeploymentResidencyFixture
         await using var db = TestPostgres.Context(fixture.ConnectionString);
         var written = await db.ModelDeployments.AsNoTracking().SingleAsync(m => m.Id == id, Ct);
         (written.Residency, written.RequestBaseUrl, written.Description).ShouldBe((null, null, "changed by 0.9.0"));
+        (written.UpstreamRetiresOn, written.RetiresOnOverride, written.UpstreamMissingSince).ShouldBe((null, null, null)); // later versions' columns
     }
 
     [Fact]

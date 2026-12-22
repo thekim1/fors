@@ -534,6 +534,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateOnly?>("RetiresOnOverride")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset?>("UpstreamLastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -547,6 +550,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly?>("UpstreamRetiresOn")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 

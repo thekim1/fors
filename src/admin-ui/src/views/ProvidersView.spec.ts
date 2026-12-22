@@ -57,6 +57,28 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
     expect(router.currentRoute.value.query).toEqual({ q: 'e', type: 'Anthropic' })
   })
 
+  it('marks models with a retirement date and finds them with the Retiring filter, which Providers does not have', async () => {
+    // Far from today on both sides, so the clock does not matter.
+    listModels.mockResolvedValueOnce([
+      model('m1', 'stays', 'Chat'),
+      { ...model('m2', 'later', 'Chat'), retiresOn: '2098-05-20' },
+      { ...model('m3', 'passed', 'Chat'), retiresOn: '2020-05-20' },
+    ])
+    const { wrapper, router } = await mountView('/providers?tab=models')
+    await wrapper.get('[data-test="chip-Status"] select').setValue('retiring')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ tab: 'models', status: 'retiring' })
+    expect(rows(wrapper)).toBe(2)
+    expect(wrapper.text()).toContain('Retires 20 May 2098')
+    expect(wrapper.text()).toContain('Retirement date passed 20 May 2020')
+
+    await wrapper.findAll('[role=tab]')[0]!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(rows(wrapper)).toBe(2)
+  })
+
   it('shows that it loads until both lists are there, never an empty list of models', async () => {
     let answer!: (models: Model[]) => void
     listModels.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))

@@ -718,6 +718,12 @@ export interface Model {
   unlistedSince?: IsoDateTime | null
   /** An admin keeps the unlisted model as it is. */
   unlistedAcknowledged?: boolean
+  /** The retirement date in effect, yyyy-mm-dd: the admin's, else the provider's; null without one. */
+  retiresOn?: string | null
+  /** The retirement date an admin set; null = the provider's applies. */
+  retiresOnOverride?: string | null
+  /** The retirement date the provider publishes. */
+  providerRetiresOn?: string | null
 }
 
 /** How serious an unlisted model is: Critical when a route or rule using it has no working target left. */
@@ -823,6 +829,10 @@ export interface CreateModelRequest {
   /** Only for a reranker of an Azure AI Foundry provider, on the provider's resource. */
   requestBaseUrl?: string | null
   requestAuthMode?: ProviderAuthMode | null
+  /** The admin's retirement date, yyyy-mm-dd. */
+  retiresOn?: string
+  /** The retirement date discovery found; the nightly check then keeps it up to date. */
+  providerRetiresOn?: string | null
   /** The admin accepts that another provider has the name; without it the server answers 409 (SharedNameProblem). */
   confirmSharedName?: boolean
 }
@@ -851,6 +861,8 @@ export interface UpdateModelRequest {
   requestBaseUrl?: string | null
   /** Null or omitted = as the provider does: a PUT replaces it, so send the model's requestAuthMode to keep it. */
   requestAuthMode?: ProviderAuthMode | null
+  /** The admin's retirement date, yyyy-mm-dd. Optional; omitted keeps it, "" removes it (the provider's applies). */
+  retiresOn?: string
   /** As for a new model, when the name changes. */
   confirmSharedName?: boolean
 }
@@ -1672,6 +1684,8 @@ export interface DiscoveredModel {
   residency: DataResidency | null
   /** The model name sent to the provider when it differs from id (GDM docling-advanced is sent as docling). */
   upstreamModel?: string | null
+  /** The day the provider retires the model, yyyy-mm-dd; null when it publishes none. */
+  retiresOn?: string | null
 }
 
 export interface DiscoveredPrice {

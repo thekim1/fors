@@ -13,8 +13,8 @@ See [runbook](runbook.md) for the actual deployment procedure.
 
 ## Unreleased: the names from before Fors are gone
 
-- **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). No
-  configuration change. **From 0.12.0, 0.12.1 or 0.11, upgrade to 0.15.1 first** and follow its notes: the upgrade
+- **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). The
+  migration `ModelRetirementDates` only adds two nullable columns, which earlier versions ignore. No configuration change. **From 0.12.0, 0.12.1 or 0.11, upgrade to 0.15.1 first** and follow its notes: the upgrade
   script `deploy/upgrade/upgrade-to-0.12.sh`, the role rename and the Portainer stack's copy of the old volumes are only
   in the 0.12.0 to 0.15.1 bundles. Then upgrade to this release.
 - **Refused from now on**, accepted since the rename in 0.12.0 as old names:

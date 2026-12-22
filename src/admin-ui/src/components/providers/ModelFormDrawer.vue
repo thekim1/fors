@@ -8,9 +8,10 @@ import { useFormErrors } from '@/composables/useFormErrors'
 import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime, formatUsd } from '@/utils/format'
+import { formatDate, formatDateTime, formatUsd } from '@/utils/format'
 import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, PARAMETER_PROFILE_LABEL, RESIDENCY, featureLabel } from '@/utils/labels'
 import { sharedNameProblem } from '@/utils/problem'
+import { retirement } from '@/utils/retirement'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import DataTable, { type Column } from '../ui/DataTable.vue'
@@ -51,6 +52,7 @@ const { errors, formError, inUse, clear, validate, applyServerError } = useFormE
   publisher: 'model-publisher',
   requestBaseUrl: 'model-request-url',
   requestAuthMode: 'model-request-auth',
+  retiresOn: 'model-retires-on',
 })
 
 const providerId = ref('')
@@ -71,6 +73,8 @@ const requestBaseUrl = ref('')
 /** '' = as the provider does. */
 const requestAuthMode = ref<ProviderAuthMode | ''>('')
 const features = ref<string[]>([])
+/** The admin's retirement date (yyyy-mm-dd); '' = the provider's. */
+const retiresOn = ref('')
 const busy = ref(false)
 const priceDraft = ref(emptyPriceDraft())
 const priceErrors = ref<PriceErrors>({})
@@ -138,6 +142,14 @@ const requestAddressHint = computed(() => {
     ? `Requests go to ${saved}/rerank. Leave empty to use https://<resource>.services.ai.azure.com/providers/<publisher>/v2; only an address on the provider’s resource is used, since its key is sent.`
     : 'Optional. Empty: https://<resource>.services.ai.azure.com/providers/<publisher>/v2 (the gateway appends /rerank). Only an address on the provider’s resource is used, since its key is sent.'
 })
+const badge = computed(() => (props.model ? retirement(props.model) : null))
+const retiresOnHint = computed(() => {
+  const published = props.model?.providerRetiresOn
+  if (!published) return 'Optional. When the provider stops serving the model. Fors reads it from Anthropic, OpenAI and GDM; set it for other providers.'
+  return retiresOn.value
+    ? `Your date is used. ${props.model!.providerName} says ${formatDate(published)}; empty the field to use that.`
+    : `${props.model!.providerName} says ${formatDate(published)}, checked every night. Enter a date only to use your own instead.`
+})
 /** A saved Foundry reranker the gateway cannot route: no publisher and no address. */
 const missingAddress = computed(() => !!props.model && foundryRerank.value && props.model.kind === 'Rerank' && !props.model.rerankBaseUrl)
 
@@ -169,7 +181,7 @@ const { changes: unsaved, reset: markSaved } = useDirty(() => ({
   providerId: providerId.value, name: name.value, upstreamModel: upstreamModel.value, kind: kind.value, parameterProfile: parameterProfile.value,
   contextWindow: contextWindow.value, maxOutputTokens: maxOutputTokens.value, isEnabled: isEnabled.value, autoUpdatePrice: autoUpdatePrice.value,
   description: description.value, baseModel: baseModel.value, residency: residency.value, publisher: publisher.value,
-  requestBaseUrl: requestBaseUrl.value, requestAuthMode: requestAuthMode.value, features: features.value,
+  requestBaseUrl: requestBaseUrl.value, requestAuthMode: requestAuthMode.value, features: features.value, retiresOn: retiresOn.value,
   newPrice: addPrice.value ? JSON.stringify(priceDraft.value) : null,
 }))
 
@@ -195,6 +207,7 @@ watch(
     requestBaseUrl.value = m?.requestBaseUrl ?? ''
     requestAuthMode.value = m?.requestAuthMode ?? ''
     features.value = [...(m?.features ?? [])]
+    retiresOn.value = m?.retiresOnOverride ?? ''
     priceDraft.value = emptyPriceDraft()
     priceErrors.value = {}
     prices.value = []
@@ -272,6 +285,7 @@ async function submit(confirmed: { impactSeen?: boolean; sharedName?: boolean } 
       description: description.value.trim(),
       baseModel: baseModel.value.trim(),
       residency: residency.value || null,
+      retiresOn: retiresOn.value,
       // A request address and authentication belong to a Foundry reranker only; otherwise they are removed.
       requestBaseUrl: foundryRerank.value ? requestBaseUrl.value.trim() : '',
       requestAuthMode: foundryRerank.value && requestAuthMode.value ? requestAuthMode.value : null,
@@ -309,7 +323,10 @@ async function priceAdded(): Promise<void> {
 <template>
   <UiDrawer :unsaved="unsaved" wide :open="open" :title="model ? 'Edit model' : 'New model'" :subtitle="model?.name" @update:open="emit('update:open', $event)">
     <template v-if="model" #badge>
-      <UiBadge :tone="model.isEnabled ? 'ok' : 'neutral'" :label="model.isEnabled ? 'Enabled' : 'Disabled'" />
+      <span class="flex flex-wrap gap-1.5">
+        <UiBadge :tone="model.isEnabled ? 'ok' : 'neutral'" :label="model.isEnabled ? 'Enabled' : 'Disabled'" />
+        <UiBadge v-if="badge" :tone="badge.tone" :label="badge.label" />
+      </span>
     </template>
     <form id="model-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
       <InlineError v-if="formError" :message="formError"><InUseLinks :problem="inUse" /></InlineError>
@@ -367,6 +384,7 @@ async function priceAdded(): Promise<void> {
           <ToggleChip v-for="f in featureOptions" :key="f" :label="featureLabel(f)" :model-value="features.includes(f)" @update:model-value="toggleFeature(f, $event)" />
         </div>
       </FieldGroup>
+      <TextField id="model-retires-on" v-model="retiresOn" type="date" short label="Retirement date" :error="errors.retiresOn" :hint="retiresOnHint" />
       <CheckField v-model="isEnabled" label="Enabled" description="Turn off to stop routing to this model." />
       <CheckField
         v-model="autoUpdatePrice"

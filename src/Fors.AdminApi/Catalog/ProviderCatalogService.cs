@@ -129,7 +129,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         var provider = await ProviderAsync(input.ProviderId, ct);
         await EnsureModelNameFreeAsync(input.Name.Trim(), null, provider.Id, ct);
         await references.ShareNameAsync(input.Name.Trim(), provider, null, input.ConfirmSharedName, ct);
-        var m = new ModelDeployment { Name = input.Name.Trim(), UpstreamModel = input.UpstreamModel, ProviderAccount = provider, ProviderAccountId = provider.Id };
+        var m = new ModelDeployment { Name = input.Name.Trim(), UpstreamModel = input.UpstreamModel, ProviderAccount = provider, ProviderAccountId = provider.Id, UpstreamRetiresOn = input.ProviderRetiresOn };
         Apply(m, input, provider);
         if (input.Price is { } price) { m.Prices.Add(NewPrice(price)); }
         ctx.Db.ModelDeployments.Add(m);
@@ -191,6 +191,10 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
     public void Apply(ModelDeployment m, ModelRequest input, ProviderAccount provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
+        if (!string.Equals(m.UpstreamModel.Trim(), input.UpstreamModel.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            m.UpstreamRetiresOn = null; // it was another model's; the next check finds the new one's
+        }
         m.Name = input.Name.Trim(); m.UpstreamModel = input.UpstreamModel.Trim(); m.Kind = input.Kind; m.ParameterProfile = input.ParameterProfile;
         m.ContextWindow = input.ContextWindow; m.MaxOutputTokens = input.MaxOutputTokens; m.IsEnabled = input.IsEnabled;
         m.Residency = input.Residency; m.RequestAuthMode = input.RequestAuthMode;
@@ -198,6 +202,7 @@ public sealed class ProviderCatalogService(AdminContext ctx, RoutingRuleService 
         if (input.Description is { } description) { m.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(); }
         if (input.BaseModel is { } baseModel) { m.BaseModel = string.IsNullOrWhiteSpace(baseModel) ? null : baseModel.Trim(); }
         if (input.Publisher is { } publisher) { m.Publisher = string.IsNullOrWhiteSpace(publisher) ? null : publisher.Trim(); }
+        if (input.RetiresOn is { } retiresOn) { m.RetiresOnOverride = ModelRequest.ParseDate(retiresOn); }
         if (input.RequestBaseUrl is { } url) { m.RequestBaseUrl = string.IsNullOrWhiteSpace(url) ? null : url.Trim(); }
         if ((m.RequestBaseUrl is not null || m.RequestAuthMode is not null) && !FoundryEndpoint.IsRerank(provider, m))
         {

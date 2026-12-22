@@ -23,6 +23,7 @@ import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
 import { formatDate, formatNumber, formatUsd } from '@/utils/format'
 import { FILTERS, KIND_LABEL, MODEL_FEATURES, PRICE_MODE_LABEL, PROVIDER_TYPE_LABEL, RESIDENCY, featureLabel, plural } from '@/utils/labels'
+import { retirement } from '@/utils/retirement'
 
 const providers = useProvidersStore()
 const models = useModelsStore()
@@ -88,7 +89,7 @@ const modelColumns: Column[] = [
 const PRICE_FILTERS = ['priced', 'unpriced', 'List', 'Manual', 'Unlisted']
 const { filters, active, clear } = useQueryFilters(
   { q: '', status: '', type: '', residency: '', provider: '', kind: '', capability: '', price: '' },
-  { status: ONE_OF(['enabled', 'disabled', 'drained']), price: ONE_OF(PRICE_FILTERS) },
+  { status: ONE_OF(['enabled', 'disabled', 'drained', 'retiring']), price: ONE_OF(PRICE_FILTERS) },
 )
 const filterRow = ref<HTMLElement | null>(null)
 const OWN: Record<'providers' | 'models', string[]> = { providers: ['type', 'residency'], models: ['provider', 'kind', 'capability', 'price'] }
@@ -96,7 +97,7 @@ const OWN: Record<'providers' | 'models', string[]> = { providers: ['type', 'res
 watch(() => route.query.tab, () => {
   const other = segment.value === 'models' ? OWN.providers : OWN.models
   for (const key of other) filters[key as keyof typeof filters] = ''
-  if (segment.value === 'models' && filters.status === 'drained') filters.status = ''
+  if (filters.status === (segment.value === 'models' ? 'drained' : 'retiring')) filters.status = '' // the other tab's
 })
 const ALL = ''
 const includes = (query: string, ...values: (string | null | undefined)[]) => values.some((v) => v?.toLowerCase().includes(query))
@@ -166,6 +167,7 @@ const featureOptions = computed(() => {
 const modelStatusOptions = ([
   { value: 'enabled', label: 'Enabled' },
   { value: 'disabled', label: 'Disabled' },
+  { value: 'retiring', label: 'Retiring' },
 ])
 const priceOptions = ([
   { value: 'priced', label: 'Has price' },
@@ -183,6 +185,7 @@ const filteredModels = computed(() => {
     if (modelFeature.value !== ALL && !m.features.includes(modelFeature.value)) return false
     if (modelStatus.value === 'enabled' && !m.isEnabled) return false
     if (modelStatus.value === 'disabled' && m.isEnabled) return false
+    if (modelStatus.value === 'retiring' && !m.retiresOn) return false
     if (modelPrice.value === 'priced' && !m.currentPrice) return false
     if (modelPrice.value === 'unpriced' && m.currentPrice) return false
     if (['List', 'Manual', 'Unlisted'].includes(modelPrice.value) && m.priceMode !== modelPrice.value) return false
@@ -354,6 +357,7 @@ onMounted(load)
             <span v-if="row.isEnabled" class="text-small text-fg-2">Enabled</span><UiBadge v-else tone="neutral" label="Disabled" />
             <UiBadge v-if="row.unlistedSince && !row.unlistedAcknowledged" tone="warn" :label="`Not offered since ${formatDate(row.unlistedSince)}`" />
             <UiBadge v-else-if="row.unlistedSince" tone="neutral" label="Not listed, kept" />
+            <UiBadge v-if="retirement(row)" :tone="retirement(row)!.tone" :label="retirement(row)!.label" />
           </span>
         </template>
       </DataTable>
