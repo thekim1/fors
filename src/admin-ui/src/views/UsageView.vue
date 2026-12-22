@@ -271,7 +271,7 @@ onMounted(() => {
       <FilterChip v-if="auth.isGatewayAdmin || filters.provider" v-model="filters.provider" label="Provider" :options="providerChipOptions" any="All providers" />
       <FilterChip v-model="filters.outcome" label="Outcome" :options="outcomeOptions" any="All requests" />
       <FilterChip v-if="tab === 'dashboard'" v-model="filters.endpoint" label="Endpoint" :options="endpointOptions" any="All endpoints" />
-      <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
+      <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
       <p v-if="tab === 'requests'" class="ml-auto text-small text-fg-2 max-md:basis-full" aria-live="polite" data-test="filter-count">
         <template v-if="!usage.requestsLoading">{{ plural(usage.requests.total, 'request') }}</template>
       </p>
@@ -327,9 +327,9 @@ onMounted(() => {
             <input
               id="lookup-id" v-model="lookupId" type="search" autocomplete="off" spellcheck="false" placeholder="Request ID"
               aria-describedby="lookup-hint" :aria-invalid="lookupMessage ? 'true' : undefined" :aria-errormessage="lookupMessage ? 'lookup-message' : undefined"
-              class="field-input !h-ctl w-72 font-mono max-md:!h-11 max-md:w-auto max-md:flex-1"
+              class="field-input w-72 min-w-0 font-mono max-md:w-auto max-md:flex-1"
             />
-            <UiButton type="submit" size="sm" class="max-md:h-11" :loading="lookupBusy">Look up</UiButton>
+            <UiButton type="submit" :loading="lookupBusy">Look up</UiButton>
           </span>
           <span id="lookup-hint" class="text-caption text-fg-3">From the x-request-id response header.</span>
           <span v-if="lookupMessage" id="lookup-message" class="text-caption text-danger" role="alert">{{ lookupMessage }}</span>

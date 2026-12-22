@@ -340,13 +340,17 @@ radius, colour or icon set.
    & operations* the component list folds under *Details* while every component is healthy and lists only the ones
    that are not otherwise.
 10. **As good on a phone.** One column below 760 px with no sideways scrolling down to 320 px; menus become bottom
-    sheets; touch targets are at least 44 × 44 px on a phone (`max-md:h-11`); summary tiles are two by two. A page's
+    sheets; touch targets are at least 44 × 44 px on a phone (the size tokens see to it); summary tiles are two by two. A page's
     primary action spans the header, beside a ⋯ that holds its secondary actions (`MenuButton` with `phoneOnly` items:
     *Test a request* on Routing rules, *Add from manifest* on Integrations); a segmented control scrolls in one row.
 11. **Accessible by construction:** WCAG 2.2 AA in the three themes and at phone width. Fors checks this automatically
     (`tests/e2e/specs/accessibility.spec.ts`: axe on every page and on the menus, sheets, filter chips and save bar while
     open, at 1 280 and 390 px; reflow at 320 px; target size; keyboard and focus), and does not plan a manual
     screen-reader pass (see the [accessibility statement](accessibility-statement.md)).
+
+12. **One size.** Controls that stand together are equally high: `--ctl` (36 px, 44 px on a phone) in `styles/tokens.css`
+    is the height of buttons, fields, selects, chips, search boxes and segmented controls. `size="sm"` (32 px) is only for
+    a button alone in a table row, a card or a notice. A page never sets a control's height itself.
 
 Also: a page under another has a breadcrumb above its title (`PageBreadcrumb`) and the menu keeps its parent lit; a
 list-and-detail page (*Organisation*, *Routes*, *Routing rules*) keeps the chosen item in the address
@@ -355,11 +359,17 @@ and where it stacks (below 1 024 px) the list alone or the item alone, its name 
 back to the list; a section's title is inside the card it titles; a radio card shows its choice with `has-checked:bg-accent-soft
 has-checked:shadow-inset-selected`, not only by its dot.
 
-### Shared with Källa
+### The UI kit
 
-Källa's admin UI copies Fors's design system: the files in its `src/admin-ui/design-system.lock` (the Tailwind config,
-`styles/`, the icon fonts, `components/ui/`, the shell in `components/layout/`) and the components and composables of
-the layout rules above. **A change to one of them is offered to Källa too** (an issue in thekim1/kalla), and a change
-Källa makes to one comes back here, so the two stay alike. The shared components read their texts from the shared label
-groups at the end of `src/utils/labels.ts` (`COMMON`, `SHELL`, `UNSAVED`, `FILTERS`, `MENU`), with the same names and
-keys in both repositories, so the files copy unchanged.
+The parts every page is built from are a kit that Källa's admin UI uses too: the files listed in `src/admin-ui/ui-kit.json`
+(the Tailwind config, `styles/`, everything in `components/ui/`, the breadcrumb, and the composables of the layout rules).
+
+- **A kit file knows nothing of Fors.** It imports only other kit files, Vue, and the few modules the list names as
+  `provided`, which each application has under the same name: its texts (`utils/labels.ts`, the groups `COMMON`, `SHELL`,
+  `UNSAVED`, `FILTERS` and `MENU`), number formats, problem messages and toasts.
+- **What several pages share but only Fors has goes in `components/shared/`**, such as a key's status or a link to a
+  routing rule.
+- **`components/ui/uiKit.spec.ts` checks both**, and that no page sets a control's height itself.
+  `tests/e2e/specs/controlSizes.spec.ts` measures every page at 1 280 and 390 px.
+- **A change to the kit is made here and offered to Källa** (an issue in thekim1/kalla), and one Källa needs comes back
+  here, so the two stay alike.

@@ -2,6 +2,20 @@
    Apply a theme with <html data-theme="light|dark|lumen">. Default = light.
    Every text/background pair below meets WCAG 2.2 AA (4.5:1 body, 3:1 UI boundaries). */
 
+/* The height of every control that can stand in a row (button, field, select, chip, search, segmented control), so a row
+   never mixes heights. --ctl-sm is for a button alone in a table row, a card or a notice. On a phone both are the 44 px a
+   finger needs, so no component or page sets a control's height itself. The width is Tailwind's `md`. */
+:root {
+  --ctl: 36px;
+  --ctl-sm: 32px;
+}
+@media (width < 48rem) {
+  :root {
+    --ctl: 44px;
+    --ctl-sm: 44px;
+  }
+}
+
 :root,
 [data-theme="light"] {
   color-scheme: light;

@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
       <span class="font-medium" data-test="save-bar-count">{{ L.count(changes) }}</span>
       <span v-if="consequence" class="text-fg-2" data-test="save-bar-consequence"> · {{ consequence }}</span>
     </p>
-    <div class="flex gap-2 max-md:w-full max-md:[&>*]:h-11 max-md:[&>*]:flex-1">
+    <div class="flex gap-2 max-md:w-full max-md:[&>*]:flex-1">
       <div v-if="slots.phone" class="contents md:hidden"><slot name="phone" /></div>
       <UiButton :disabled="saving" data-test="save-bar-discard" @click="discarding = true">{{ L.discard }}</UiButton>
       <UiButton variant="primary" :loading="saving" :disabled="disabled" data-test="save-bar-save" @click="emit('save')">{{ L.save }}</UiButton>
@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
   <div
     v-if="changes === 0 && slots.phone"
     ref="strip"
-    class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-topbar flex p-3 md:hidden [&>*]:h-11 [&>*]:flex-1"
+    class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-topbar flex p-3 md:hidden [&>*]:flex-1"
     data-test="save-bar-phone"
   >
     <slot name="phone" />

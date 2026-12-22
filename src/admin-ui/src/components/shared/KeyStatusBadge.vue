@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { KeyStatus } from '@/api/types'
 import { KEY_STATUS } from '@/utils/labels'
-import UiBadge from './UiBadge.vue'
+import UiBadge from '../ui/UiBadge.vue'
 
 defineProps<{ status: KeyStatus }>()
 </script>

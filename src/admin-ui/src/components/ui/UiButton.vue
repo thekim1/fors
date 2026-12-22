@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger' | 'danger-solid'
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl'
+/** `sm` only where the button stands alone (a table row, a card, a notice): beside a field or another control it is `md`. */
+export type ButtonSize = 'sm' | 'md' | 'lg'
 
 const props = withDefaults(
   defineProps<{
@@ -33,9 +34,8 @@ const classes = computed(() => [
     danger: 'bg-transparent text-danger hover:bg-danger-soft',
     'danger-solid': 'bg-danger text-danger-fg hover:opacity-90',
   }[props.variant],
-  { sm: 'h-ctl-sm', md: 'h-ctl', lg: 'h-ctl-lg', xl: 'h-ctl-xl text-body-lg' }[props.size],
-  props.iconOnly ? 'w-8 !px-0' : '',
-  props.size === 'sm' ? '!px-3' : '',
+  { sm: 'h-ctl-sm', md: 'h-ctl', lg: 'h-ctl-lg' }[props.size],
+  props.iconOnly ? [{ sm: 'w-ctl-sm', md: 'w-ctl', lg: 'w-ctl-lg' }[props.size], '!px-0'] : props.size === 'sm' ? '!px-3' : '',
   props.block ? 'w-full' : '',
 ])
 

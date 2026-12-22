@@ -40,7 +40,7 @@ function onKey(event: KeyboardEvent, index: number): void {
       :aria-selected="modelValue === tab.value"
       :aria-controls="`${id}-panel-${tab.value}`"
       :tabindex="modelValue === tab.value ? 0 : -1"
-      class="-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-body font-medium"
+      class="-mb-px inline-flex h-10 items-center max-md:h-11 gap-1.5 border-b-2 px-3 text-body font-medium"
       :class="modelValue === tab.value ? 'border-accent text-fg' : 'border-transparent text-fg-2 hover:text-fg'"
       @click="emit('update:modelValue', tab.value)"
       @keydown="onKey($event, index)"

@@ -455,6 +455,7 @@ export function featureLabel(feature: string): string {
 
 /** Words more than one shared component uses. */
 export const COMMON = {
+  cancel: 'Cancel',
   close: 'Close',
 } as const
 

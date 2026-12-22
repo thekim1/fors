@@ -30,9 +30,9 @@ function remove(): void {
 
 <template>
   <span
-    class="inline-flex h-ctl min-w-0 max-w-[min(100%,20rem)] items-center rounded-full text-small max-md:h-11 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-(--focus) has-[select:focus-visible]:outline-solid"
+    class="inline-flex h-ctl min-w-0 max-w-[min(100%,20rem)] items-center rounded-full text-small has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-(--focus) has-[select:focus-visible]:outline-solid"
     :class="set ? 'bg-accent-soft text-accent-ink shadow-inset-selected' : 'bg-surface text-fg shadow-inset-input'"
-    :data-test="`chip-${label}`"
+    data-control :data-test="`chip-${label}`"
   >
     <label :for="id" class="shrink-0 cursor-pointer pl-3 font-medium">{{ label }}:</label>
     <select

@@ -185,7 +185,7 @@ const OUTCOME = {
             <div v-for="(h, i) in headers" :key="h.uid" class="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
               <TextField v-model="h.name" :label="`Header ${i + 1} name`" mono placeholder="x-fors-tier" />
               <TextField v-model="h.value" :label="`Header ${i + 1} value`" mono />
-              <UiButton size="sm" variant="danger" icon="delete" icon-only :aria-label="`Remove header ${i + 1}`" @click="headers.splice(i, 1)" />
+              <UiButton variant="danger" icon="delete" icon-only :aria-label="`Remove header ${i + 1}`" @click="headers.splice(i, 1)" />
             </div>
             <div><UiButton size="sm" icon="add" @click="addPair(headers)">Add header</UiButton></div>
           </fieldset>
@@ -194,7 +194,7 @@ const OUTCOME = {
             <div v-for="(p, i) in params" :key="p.uid" class="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
               <TextField v-model="p.name" :label="`Parameter ${i + 1} name`" mono placeholder="max_tokens" />
               <TextField v-model="p.value" :label="`Parameter ${i + 1} value`" mono hint="Numbers and true/false keep their type." />
-              <UiButton size="sm" variant="danger" icon="delete" icon-only :aria-label="`Remove parameter ${i + 1}`" @click="params.splice(i, 1)" />
+              <UiButton variant="danger" icon="delete" icon-only :aria-label="`Remove parameter ${i + 1}`" @click="params.splice(i, 1)" />
             </div>
             <div><UiButton size="sm" icon="add" @click="addPair(params)">Add parameter</UiButton></div>
           </fieldset>

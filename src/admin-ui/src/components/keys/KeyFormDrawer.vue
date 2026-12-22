@@ -13,7 +13,7 @@ import { ASSIGNED_KEY_HINT, ATTACHMENT_HINT, ATTACHMENT_LABEL, ATTACHMENT_LIMIT_
 import { dateInputToIso, isBlank, isoToDateInput, parseInteger } from '@/utils/validation'
 import { addressListError, formatAddressList, parseAddressList } from '@/utils/addresses'
 import { todayIso } from '@/utils/format'
-import AddressListField from '@/components/ui/AddressListField.vue'
+import AddressListField from '@/components/shared/AddressListField.vue'
 import AdvancedSection from '@/components/ui/AdvancedSection.vue'
 import RequestPolicyFields from '@/components/policy/RequestPolicyFields.vue'
 import { emptyPolicyDraft, fromPolicyDraft, toPolicyDraft, type PolicyErrors } from '@/components/policy/policyDraft'

@@ -8,6 +8,7 @@ defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
 <template>
   <button
     type="button"
+    data-control
     :aria-pressed="modelValue"
     class="inline-flex h-ctl items-center gap-1.5 rounded-control px-3 font-medium"
     :class="modelValue ? 'bg-accent-soft text-accent-ink shadow-inset-selected' : 'bg-surface text-fg shadow-inset-input'"

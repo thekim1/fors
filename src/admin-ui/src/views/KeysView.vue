@@ -15,9 +15,9 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import KeyStatusBadge from '@/components/ui/KeyStatusBadge.vue'
+import KeyStatusBadge from '@/components/shared/KeyStatusBadge.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import ResidencyLabel from '@/components/ui/ResidencyLabel.vue'
+import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import SecretDialog from '@/components/ui/SecretDialog.vue'
 import FilterChip from '@/components/ui/FilterChip.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
     <FilterChip v-model="filters.status" label="Status" :options="statusOptions" :any="`All (${keys.items.length})`" />
     <FilterChip v-model="filters.expiry" label="Expires" :options="expiryOptions" any="Any time" />
     <FilterChip v-model="filters.used" label="Used" :options="usedOptions" any="Any time" />
-    <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
+    <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
   </form>
 
   <AsyncState :loading="keys.loading" :error="keys.error" :empty="keys.items.length === 0" empty-text="No keys yet. Create one to give an application access." @retry="keys.load()">

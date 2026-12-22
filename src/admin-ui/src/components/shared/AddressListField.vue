@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { addressListError, formatAddressList, parseAddressList } from '@/utils/addresses'
-import FormField from './FormField.vue'
+import FormField from '../ui/FormField.vue'
 
 /**
  * A list of IP addresses and CIDR networks as chips (layout rule 3, as Källa's host lists): type or paste an entry and
@@ -58,7 +58,7 @@ const invalid = (entry: string) => addressListError([entry]) !== null
 <template>
   <FormField :id="id" v-slot="{ id: fieldId, describedBy, invalid: fieldInvalid }" :label="label" :hint="hint" :error="error">
     <div
-      class="field-input !h-auto flex min-h-11 flex-wrap items-center gap-1.5 py-1.5"
+      class="field-input !h-auto flex min-h-ctl flex-wrap items-center gap-1.5 py-1.5"
       :class="fieldInvalid ? 'shadow-inset-error' : ''"
       data-test="address-list"
     >

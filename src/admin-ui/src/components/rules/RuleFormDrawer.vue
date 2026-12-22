@@ -281,9 +281,9 @@ async function submit(): Promise<void> {
             <FormField :id="`rule-fallback-${i}`" v-slot="{ id: fieldId }" :label="`Fallback ${i + 1}`" class="min-w-0 flex-1">
               <input :id="fieldId" v-model="f.model" list="rule-model-names" class="field-input font-mono" autocomplete="off" spellcheck="false" />
             </FormField>
-            <UiButton size="sm" icon="arrow_upward" icon-only :aria-label="`Move fallback ${i + 1} earlier`" :disabled="i === 0" @click="moveFallback(i, -1)" />
-            <UiButton size="sm" icon="arrow_downward" icon-only :aria-label="`Move fallback ${i + 1} later`" :disabled="i === fallbacks.length - 1" @click="moveFallback(i, 1)" />
-            <UiButton size="sm" variant="danger" icon="delete" icon-only :aria-label="`Remove fallback ${i + 1}`" @click="fallbacks.splice(i, 1)" />
+            <UiButton icon="arrow_upward" icon-only :aria-label="`Move fallback ${i + 1} earlier`" :disabled="i === 0" @click="moveFallback(i, -1)" />
+            <UiButton icon="arrow_downward" icon-only :aria-label="`Move fallback ${i + 1} later`" :disabled="i === fallbacks.length - 1" @click="moveFallback(i, 1)" />
+            <UiButton variant="danger" icon="delete" icon-only :aria-label="`Remove fallback ${i + 1}`" @click="fallbacks.splice(i, 1)" />
           </li>
         </ol>
         <InlineError v-if="errors.fallbacks" :message="errors.fallbacks" />

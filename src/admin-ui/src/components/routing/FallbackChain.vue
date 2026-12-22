@@ -2,7 +2,7 @@
 import type { OpsProviderHealth } from '@/api/types'
 import { targetStatus, type Tier } from './tiers'
 import AppIcon from '../ui/AppIcon.vue'
-import ResidencyLabel from '../ui/ResidencyLabel.vue'
+import ResidencyLabel from '../shared/ResidencyLabel.vue'
 import UiBadge from '../ui/UiBadge.vue'
 
 defineProps<{ tiers: Tier[]; health: Map<string, OpsProviderHealth> }>()

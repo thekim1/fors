@@ -17,7 +17,7 @@ import FilterChip from '@/components/ui/FilterChip.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import ResidencyLabel from '@/components/ui/ResidencyLabel.vue'
+import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
@@ -265,7 +265,7 @@ onMounted(load)
         <FilterChip v-model="providerType" label="Type" :options="providerTypeOptions" any="All types" />
         <FilterChip v-model="providerResidency" label="Residency" :options="residencyOptions" any="All residencies" />
         <FilterChip v-model="providerStatus" label="Status" :options="statusOptions" any="All statuses" />
-        <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clearProviderFilters">{{ FILTERS.clear }}</UiButton>
+        <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearProviderFilters">{{ FILTERS.clear }}</UiButton>
       </form>
       <form v-else ref="filterRow" class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter models" data-test="filters" @submit.prevent>
         <div class="relative min-w-[240px] max-w-sm flex-1">
@@ -278,7 +278,7 @@ onMounted(load)
         <FilterChip v-model="modelFeature" label="Capability" :options="featureOptions" any="Any capability" />
         <FilterChip v-model="modelPrice" label="Price" :options="priceOptions" any="Any price" />
         <FilterChip v-model="modelStatus" label="Status" :options="modelStatusOptions" any="All statuses" />
-        <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clearModelFilters">{{ FILTERS.clear }}</UiButton>
+        <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearModelFilters">{{ FILTERS.clear }}</UiButton>
       </form>
 
       <DataTable

@@ -31,7 +31,7 @@ function close(): void {
         <span v-if="subtitle" class="font-mono text-small text-fg-3">{{ subtitle }}</span>
         <p :id="descriptionId" class="sr-only">{{ description ?? title }}</p>
       </div>
-      <button type="button" aria-label="Close" class="grid size-8 flex-none place-items-center rounded-control text-fg-2 hover:bg-hover" @click="close">
+      <button type="button" aria-label="Close" class="grid h-ctl w-ctl flex-none place-items-center rounded-control text-fg-2 hover:bg-hover" @click="close">
         <AppIcon name="close" />
       </button>
     </header>

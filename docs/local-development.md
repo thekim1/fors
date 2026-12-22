@@ -107,7 +107,8 @@ to the `fors-admin` client's redirect URIs in the bundled Keycloak.
 `Design prototype/` (tokens in `src/admin-ui/src/styles/tokens.css`, Tailwind config in
 `tailwind.config.cjs`). The UI is English only, with light, dark and Lumen themes
 (`data-theme`, remembered in `localStorage`). Reusable building blocks live in
-`src/components/ui` (buttons, tables, drawers, dialogs, form fields, meters), the page shell in
+`src/components/ui` (buttons, tables, drawers, dialogs, form fields, meters; [the UI kit](admin-ui.md#the-ui-kit) shared with
+Källa), what only Fors's pages share in `src/components/shared`, the page shell in
 `src/components/layout`, and pages in `src/views`. Icons are a subset of Material Symbols; after
 adding an icon name run `python src/admin-ui/scripts/subset-icons.py` (it needs the Python package `fonttools[woff]`).
 

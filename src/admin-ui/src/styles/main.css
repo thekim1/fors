@@ -91,7 +91,7 @@
     @apply inline-flex h-badge items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-caption;
   }
   .field-input {
-    @apply h-10 w-full rounded-control bg-surface px-3 text-fg shadow-inset-input placeholder:text-fg-3;
+    @apply h-ctl w-full rounded-control bg-surface px-3 text-fg shadow-inset-input placeholder:text-fg-3;
   }
   .field-input[aria-invalid='true'] {
     @apply shadow-inset-error;
