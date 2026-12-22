@@ -529,6 +529,25 @@ and invalidate the gateway catalogue.
 ## Catalogue (developer portal, any authenticated user)
 - `GET /api/catalog` → `{ gatewayBaseUrl, routes: [{ name, description, kind, residencies: DataResidency[], capabilities: ProviderCapabilities[], inputUsdPerMillion, outputUsdPerMillion }], models: [{ name, kind, residency, capabilities, inputUsdPerMillion, outputUsdPerMillion, description|null, features|null }] }`
 
+## Needs attention
+- `GET /api/attention` (gateway and department admins) → `AttentionItem[]`, most severe first, everything in one answer:
+  `{ kind, severity: "Critical"|"Warning"|"Notice", id, name, context, message, models, failing, retiresOn, expiresAt, alert }`.
+  Nothing is stored: an item is there as long as its cause is. A department admin gets only `BudgetAlert` and `KeyExpiring`,
+  for their own departments.
+
+| `kind` | `id` | Severity | Also set |
+|---|---|---|---|
+| `CircuitOpen` | provider | Critical | |
+| `ModelsUnlisted` | provider | Critical when a route or rule fails because of it, else Warning | `models`; `failing`: those routes and rules |
+| `RouteFails`, `RuleFails` | route, rule | Critical | Not repeated when `ModelsUnlisted` names it |
+| `BudgetAlert` | alert, not acknowledged | Critical at 100 % in the current period, else Warning | `alert`: as in `GET /api/alerts` |
+| `KeyExpiring` | active key that expires within 14 days | Warning | `context`: team; `expiresAt` |
+| `ModelRetiring` | enabled model that retires within 60 days, or has | Warning from 30 days before, else Notice | `context`: provider; `retiresOn` |
+| `RuleIgnored` | enabled rule the gateway does not use | Warning | `message`: why |
+| `RuleMissesModel` | enabled rule that also names models that do not exist | Warning | `models` |
+| `RuleNeedsOwner` | rule without an existing owner | Warning when enabled, else Notice | |
+| `ModelsUnpriced` | provider | Notice | `models`: enabled, without a price |
+
 ## Operations (gateway-admin)
 - `GET /api/ops/health` → `{ checkedAt, components: [{ name, status: "Healthy"|"Degraded"|"Unhealthy", description }], versions: { adminApi, gateway: string|null, schema }, usageWriter: { queueDepth, capacity, inFlightRecords, lastWriteAt: string|null, consecutiveFailures, journaledBatches }|null, providers: [{ id, name, type, residency, isEnabled, isDrained, circuitState, requests24h, errorRate24h, providerErrorRate24h, fallbackRate24h, p50FirstTokenMs, p95FirstTokenMs, status, statusReason, recentRequests, recentProviderErrors }] }` (providers sorted by name; `p50FirstTokenMs`/`p95FirstTokenMs` are the provider's time to first token on streamed answers over 24 h, see `/api/ops/providers/stats`; `null` when it streamed none)
   - `errorRate24h`: share of the last 24 h's requests that did not succeed (client errors and cancellations included). `providerErrorRate24h`: only *provider errors*, i.e. outcome `ProviderError` with status ≥ 500 and an error code other than `internal_error` (upstream 5xx, timeouts, broken streams).

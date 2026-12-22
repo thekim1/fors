@@ -101,6 +101,26 @@ that the browser is asked not to fill in.
 the client secret only whether it is set, when, and its expiry date (`GET /api/settings/sign-in`). They change only in
 setup mode or in the deployment.
 
+## Needs attention
+
+The **Overview** starts with what fails, will fail or waits for a decision, for gateway and department admins. The three
+most severe show, and **Show all (N)** shows the rest; N is always the whole list. Red: requests fail now. Yellow: they
+will, or a decision is due. Grey: worth a look. Each card has a button to the place where it is fixed, and goes away when
+the cause does; there is nothing to tick off, except budget alerts, which are acknowledged under *Budgets & alerts*.
+
+| Card | Shows | Fix |
+|---|---|---|
+| *Circuit open* | a provider requests are not sent to | *Health & operations* |
+| *Model no longer offered* | a provider's models that are used but not in its list, and what fails because of them | [Review](#models-a-provider-no-longer-offers) |
+| *Route fails*, *Routing rule fails* | every target is disabled, drained or no longer offered | the route or rule |
+| *Budget alert* | a threshold that was passed; red while the budget is used up | acknowledge it, or raise the limit |
+| *Key expires soon* | within 14 days | [rotate it](#key-expiry-and-rotation), or change its date |
+| *Model retires* | within 60 days, or already; yellow from 30 days before | [replace it](#changing-or-replacing-a-model) |
+| *Routing rule ignored*, *… needs an owner*, *Routing rule* | the rule is invalid, belongs to nobody, or names a model that does not exist | the rule |
+| *No price* | a provider's enabled models whose cost is not counted | set a price, 0 for a free model |
+
+Department admins see the cards for the keys and budgets of their own departments.
+
 ## Provider status and stability
 
 The **Providers** card on Overview and the provider table on **Health & operations** show each provider's status. The admin API
@@ -269,7 +289,7 @@ flagged, never deleted. The rules are in [Model availability](model-availability
   working model left), **Needs a decision** (still enabled and used) or **No impact**. **Disable** turns it off, so
   routes use their other targets; **Replace** moves every route and routing rule to another model of the same kind and
   disables the old one; **Keep as it is** is for a provider that serves a model without listing it.
-- **Overview** puts *Requests fail* first among the cards that need attention, and *Needs a decision* after the alerts.
+- **Overview** has them under [*Needs attention*](#needs-attention), one card per provider.
 - **Settings > Model availability** (gateway-admin) shows when each provider was last checked, or why its list could
   not be read, and **Check now** runs the check at once.
 - The provider drawer has **Disable models the provider no longer offers** (off by default): the nightly check then
