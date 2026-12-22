@@ -14,9 +14,10 @@ namespace Fors.AdminApi.Tests;
 /// <summary>The filters of the Usage page: the summary and the export answer to the same ones as the request list.</summary>
 public sealed class UsageFilterTests(AdminFixture fixture)
 {
-    // A day far back, so nothing another test writes falls in the period.
-    private static readonly DateTimeOffset Day = new(2024, 3, 12, 10, 0, 0, TimeSpan.Zero);
-    private const string Period = "from=2024-03-12T00:00:00Z&to=2024-03-13T00:00:00Z";
+    // A recent day: RetentionTests, which may run first, moves the shared database's oldest kept record to 90 days ago, and
+    // reports read only monthly totals before it. Every request below is limited to the test's own department, team or key.
+    private static readonly DateTimeOffset Day = new(DateTime.UtcNow.Date.AddDays(-10).AddHours(10), TimeSpan.Zero);
+    private static readonly string Period = $"from={Day.AddHours(-10):yyyy-MM-dd}T00:00:00Z&to={Day.AddHours(14):yyyy-MM-dd}T00:00:00Z";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
