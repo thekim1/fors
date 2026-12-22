@@ -13,8 +13,8 @@ Read [security/compliance](security-and-compliance.md) before introducing real d
 
 ## Quick start (recommended)
 
-Download a release bundle (*Releases* below), or build and push the images yourself (*Build and
-publish*), then run `deploy/init-deployment.sh` on the Docker host and
+Download a release bundle ([Releases](#releases)), or build and push the images yourself
+([Build and release](releasing.md#build-the-images-yourself)), then run `deploy/init-deployment.sh` on the Docker host and
 `docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait`.
 The script generates everything in *Nonsecret deployment inputs* and *Certificate and secret
 layout* below (internal CA, certificates, secrets, `deploy/.env`) and prints the OIDC redirect
@@ -262,74 +262,20 @@ in `deploy/.env`): the container must be able to resolve and reach that name. Po
 always keep internal certificates. PKI-supplied certificates are not touched by `--renew-certs`;
 replace the files (or re-run with the options) before they expire and restart the services.
 
-## Releases (GitHub)
+## Releases
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds with `-p:Version=X.Y.Z` from the tag
-(`<Version>` in `Directory.Build.props` stays the local placeholder). Before tagging, move the CHANGELOG's *Unreleased*
-notes under `## X.Y.Z - date`, which become the release notes. Also run the performance regression guard
-(`dotnet run -c Release --project benchmarks/Fors.Benchmarks -- check`, about a minute, needs Docker); it
-fails when a request allocates 20 % more or makes another Postgres statement or Redis call
-([details](performance.md#regression-guard-check)). The workflow:
+Each [GitHub release](https://github.com/thekim1/fors/releases) has the bundle `fors-X.Y.Z.tar.gz` (Compose files, scripts,
+Kubernetes manifests and these guides), `compose.portainer.yaml`, an SPDX SBOM and `SHA256SUMS`. The Compose files point at
+that release's images on GHCR by digest, and the images can be pulled without signing in.
 
-1. runs the full verify workflow (build, tests, UI, audits, SBOM, Compose validation);
-2. pushes `ghcr.io/<owner>/<repo>/gateway`, `adminapi` (with the admin UI), `migrations` and `dataapi`
-   tagged `X.Y.Z` and `latest` (linux/amd64; a pre-release does not move `latest`);
-3. builds the deploy bundle with `deploy/build-release-bundle.sh`, which pins the image defaults in
-   `compose.prod.yaml` and `compose.portainer.yaml` to those digests (the optional `deploy/keycloak` is included as is,
-   and so is `docs/`, the guides the scripts and Compose files name; the build fails when one of them is missing);
-4. boots the bundle with `init-deployment.sh` and `compose.prod.yaml` (data profile included) as a smoke test;
-5. creates the GitHub release with `fors-X.Y.Z.tar.gz`, `compose.portainer.yaml`, the SPDX SBOM
-   and `SHA256SUMS`. A tag with a suffix (`v1.0.0-rc.1`) becomes a pre-release.
+To upgrade a Compose installation, extract the new bundle next to the old one, move `deploy/.env`, `deploy/certs` and
+`deploy/secrets` across, read the [upgrade guide](upgrade-guide.md), and run the same `up -d --wait`.
 
-```bash
-git tag v0.2.0 && git push origin v0.2.0
-```
+`GATEWAY_IMAGE`, `ADMINAPI_IMAGE`, `MIGRATIONS_IMAGE` and `DATAAPI_IMAGE` in `deploy/.env` override the pinned images, for
+example to mirror them into an approved private registry. For a registry that needs a sign-in, log the host in:
+`echo <token> | docker login <registry> -u <user> --password-stdin`.
 
-On the Docker host:
-
-```bash
-curl -fsSLO https://github.com/<owner>/<repo>/releases/download/v0.2.0/fors-0.2.0.tar.gz
-tar -xzf fors-0.2.0.tar.gz && cd fors-0.2.0
-./deploy/init-deployment.sh
-docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait
-```
-
-GHCR packages are private when first pushed. Either make the four packages public (package settings on
-GitHub) or log the host in with a token that has `read:packages`:
-`echo <token> | docker login ghcr.io -u <user> --password-stdin`. `GATEWAY_IMAGE`, `ADMINAPI_IMAGE`,
-`MIGRATIONS_IMAGE` and `DATAAPI_IMAGE` in `deploy/.env` still override the pinned images (for example to
-mirror them into an approved private registry). To upgrade, extract the new bundle next to the old one,
-move `deploy/.env`, `deploy/certs` and `deploy/secrets` across, read the upgrade guide, and run the same
-`up -d --wait`.
-
-## Build and publish
-
-Stop the exact local AppHost before backend builds. Generate from the AppHost, never
-hand-edit the generated YAML:
-
-```powershell
-aspire stop --apphost src\Fors.AppHost\Fors.AppHost.csproj --non-interactive
-aspire publish -o deploy\generated --non-interactive
-Set-Location src\admin-ui
-npm ci
-npm run build
-Set-Location ..\..
-dotnet publish src\Fors.Gateway -c Release /t:PublishContainer
-dotnet publish src\Fors.AdminApi -c Release /t:PublishContainer /p:PublishAdminUi=true
-dotnet publish src\Fors.MigrationService -c Release /t:PublishContainer
-dotnet publish src\Fors.DataApi -c Release /t:PublishContainer   # optional Data API
-```
-
-Locally built images are tagged with `<Version>` from `Directory.Build.props`. Push to the approved private registry and deploy
-by immutable digest, not `latest`. .NET base and Postgres/Redis image digests are pinned (the .NET base digest in `Directory.Build.targets`).
-Scan dependency/image reports and generate/review an SBOM per release (see upgrade guide).
-No production `aspire prepare/deploy` secret-resolution file is required: this procedure
-uses publish placeholders and operator-mounted secret files, not resolved `.env` secrets.
-
-Always compose both files:
-`docker compose -p fors-gateway -f deploy\generated\docker-compose.yaml -f deploy\compose.hardening.yaml config --quiet`.
-Then run the same command with `up -d --wait --wait-timeout 180` instead of `config --quiet`.
-Use host-native paths on Linux; the PowerShell examples are for the Windows build host.
+How a release is made, and how to build the images yourself: [Build and release](releasing.md).
 
 ## Nonsecret deployment inputs
 

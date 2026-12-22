@@ -4,20 +4,6 @@ How another system (a RAG platform, an agent platform, a chat front end) connect
 runs each of its chatbots on a gateway key of the department that owns it, and fills its own settings pages with
 the gateway's values, without the Data API.
 
-> **Status.** Design accepted 2026-11-11. **Phases 1 to 3 are implemented**: integrations, credential and assigned
-> keys, `/v1/fors/context`, the model facts on `/v1/models`, the model output limit (phase 1); acting as an assigned key,
-> run metadata, the cost of streamed answers and the Data API fields (phase 2); the Integration API with usage and
-> budget status (phase 3). After the RAG platform's review: the credential key's residencies bound every key it acts
-> as, the scope `organisation.read`, the contract as an OpenAPI document, and department member groups; in 0.10.2 the organisation name and the
-> Integration API's address in the context, and provisioning from a manifest (on deploy, or from a preset in the admin
-> console); in 0.11.0 the sign-in provider in the context, manifests without an owner, and moving an integration to
-> another team with its credential keys; in 0.12.0 the rename to Fors (`/v1/fors/context`, `x-fors-*` headers, the
-> facts under `fors`; the old names were accepted up to 0.15). Webhooks (phase 4) are not planned yet. Decided by the gateway owner: a chatbot
-> (assistant) is configured with a gateway key of its own, set up in the gateway; gateway keys are reused on the
-> Integration API; settings are entered once; streamed cost is wanted. It replaces the delegation design kept in the
-> RAG platform's repository (`plans/gateway-changes/design.md` §5, draft ADR 020). The gateway still never depends
-> on a particular platform: every part is a generic feature.
-
 ## Goals
 
 - **Cost follows the department.** A platform runs many chatbots: public ones without sign-in, internal ones behind
@@ -28,15 +14,6 @@ the gateway's values, without the Data API.
   read-only facts; nobody types a model name, a price, a team or a secret in two places.
 - **No Data API for integrations**, no new service, and nothing on the request path beyond header and in-memory
   lookups: no Postgres call and no extra Redis round trip ([performance.md](performance.md)).
-
-## Before 0.10.0
-
-| Surface | Credential | A RAG platform uses it for |
-|---|---|---|
-| Gateway `/v1` | `fors-sk-` keys of one team, one per residency level and service | every model call; all of it is one line under that team |
-| Data API `/v1/catalog/*` | a separate `fors-dk-` key, `catalog.read` | departments and teams, providers, models and prices |
-
-The platform also keeps by hand what the gateway does not hand out: a model's output limit and tool support.
 
 ## Overview
 
@@ -65,19 +42,19 @@ never shown, copied or stored anywhere, so there is nothing to paste, leak or ro
 ## Integration and its two kinds of key
 
 A row in `Integrations` (name, description, owner team, active), created by gateway admins under
-*Access → Integrations*. `VirtualKey` gains `IntegrationId` and `IntegrationRole`:
+*Access → Integrations*. A key can belong to one, in one of two roles:
 
 | Role | Created by | What it is |
 |---|---|---|
 | `Credential` | gateway admin, in the integration's owner team | What a platform service authenticates with. Has a secret, an address list, an expiry, rotation. Can also make the platform's own calls (model check, sync), charged to the owner team |
 | `Assigned` | the key's ordinary managers (department and team admins), in their own team: *Used through: Källa* on the key form | A chatbot's key. **Cannot authenticate by itself** (refused with `403 integration_only`); it is only used by reference through that integration. No secret is kept or shown; rotation is refused (409) |
-| – (none) | as today | An ordinary key |
+| – (none) | the key's ordinary managers | An ordinary key |
 
 A department admin thus sets up a chatbot's key alone: name, models, residencies, PII policy, content guard, rate
 limits, and a key budget. It then appears in the platform for that department's editors. Disabling or revoking the
 key stops the chatbot at once; that is the department's own decision and the platform shows why.
 
-As built: the integration and role are set when a key is created and never change (an update that names another is
+The integration and role are set when a key is created and never change (an update that names another is
 400). A credential key's settings, scopes included, are changed by gateway admins only (403 for others); its managers
 may rotate and revoke it, and rotation keeps the integration, role and scopes. Deactivating an integration refuses
 all its keys with `key_disabled` (security event reason `integration_inactive`); an integration is deleted only when
@@ -203,22 +180,21 @@ The rule: a setting has one owner. The other system reads it and shows it; it ne
 | Residency level of the content | platform (classification) | sent as the ceiling on every call; saving checks the key can serve it |
 | Usage and cost | gateway is the record | per chatbot read from the gateway; the platform's own finer split by step joins on the run id |
 
-To make this possible the gateway adds `MaxOutputTokens` to a model (today only `ContextWindow` and `Features`
-exist there) and hands all of it out in discovery.
+The gateway hands all of it out in discovery.
 
 ## Discovery (data plane)
 
 Answered from the in-memory catalogue and key cache, with an `ETag`, so a platform polls with `If-None-Match` and
 usually gets 304. Neither is accounted as a model request.
 
-**`GET /v1/models`** (phase 1) gains, per model, under `fors`: `kind`, `residencies` (alias) or `residency` (model; its
+**`GET /v1/models`** has, per model, under `fors`: `kind`, `residencies` (alias) or `residency` (model; its
 own when it has one, else its provider's), `context_window`, `max_output_tokens`, `features`, and `pricing`
 (`input_per_million_usd`, `cached_input_per_million_usd`, `output_per_million_usd`, or null). For an alias the limits
 are the smallest of the targets the key may use (null when one does not know it), the features those all have, and
-the price the first target's. With `x-fors-on-behalf-of` (phase 2) it lists the assigned key's models, which is the
+the price the first target's. With `x-fors-on-behalf-of` it lists the assigned key's models, which is the
 chatbot's model picker and the check on save.
 
-**`GET /v1/fors/context`** (phase 1) for a credential key (field names in snake_case, like `/v1/models`):
+**`GET /v1/fors/context`** for a credential key (field names in snake_case, like `/v1/models`):
 
 ```json
 {
@@ -252,8 +228,8 @@ chatbot's model picker and the check on save.
   its department has made a key. The scope is per key: give it to the service that syncs the organisation, not to one
   that serves public traffic. An ordinary key gets `integration: null`, no assigned keys, and its own team and
   department.
-- `features` lets a client test for a capability instead of comparing versions (phase 2 adds `act-as-key`,
-  `run-metadata`, `stream-cost`; then `credential-residencies` for the residency bound, `organisation` for the
+- `features` lets a client test for a capability instead of comparing versions (`act-as-key`,
+  `run-metadata`, `stream-cost`, `credential-residencies` for the residency bound, `organisation` for the
   scope and `member-groups` for the departments' member groups). `admin_url` is `Gateway:AdminUrl` (optional), for links to a key or budget.
 - `integration_api_url` (feature `integration-api-url`) is `Gateway:IntegrationApiUrl` (optional): the
   [Integration API](#integration-api-control-plane)'s base address, ending in `/integration/v1`, as the platform's
@@ -317,39 +293,12 @@ by the people responsible for the money.
 - Nothing new is needed to follow cost: an assigned key is a key, so usage per key, team and department, budgets,
   alerts and the CSV export already show each chatbot. The key list gets an *integration* column and filter; the
   integration page lists its keys and their use per department.
-- Data API (phase 2, built): `usage/records` gains `viaKeyId`, `runId` and `step` (appended, also as the last CSV
-  columns); `catalog/keys` gains `integrationId` and `integrationRole`. The admin API's request list
+- Data API: `usage/records` has `viaKeyId`, `runId` and `step` (appended, also as the last CSV
+  columns); `catalog/keys` has `integrationId` and `integrationRole`. The admin API's request list
   (`/api/usage/requests`) has the same three fields. Not built: `catalog/integrations` and a model's
   `maxOutputTokens` on the Data API (a platform reads them from `/v1/fors/context` and `/v1/models`).
 - `DataApi:MinimumGroupSize` counts distinct keys per department. Each chatbot is a key, so a department with five
   chatbots is no longer folded as it would be behind one shared platform key.
-
-## Data model
-
-| Migration | Change |
-|---|---|
-| `Integrations` (phase 1, built) | table `Integrations`; `VirtualKeys`: `IntegrationId uuid NULL` (foreign key, indexed), `IntegrationRole varchar(20) NOT NULL DEFAULT 'None'`, `IntegrationScopes text[] NOT NULL DEFAULT '{}'`; `ModelDeployments.MaxOutputTokens integer NULL` |
-| `UsageRunMetadata` (phase 2, built) | `UsageRecords`: `ViaKeyId uuid NULL`, `RunId varchar(100) NULL`, `Step varchar(100) NULL` (nullable columns: no table rewrite; not kept in monthly totals) |
-
-`app-roles.sql`: the gateway reads `Integrations`, the admin API changes it (phase 1); `fors_data` reads the key
-columns `IntegrationId` and `IntegrationRole` (phase 2). `UsageRecords` is granted whole to every role already.
-No new budget scope, no change to the retention function, no new Redis keys.
-
-## Request path cost
-
-| Addition | Per request |
-|---|---|
-| `x-fors-on-behalf-of` | one header lookup; one frozen-dictionary lookup when present |
-| Rate limit and budget | unchanged: the same counters as any key's request, in the same single round trip |
-| Usage record | three nullable columns more in the batched COPY, off the request path |
-| Stream cost | opt-in: one write after the last event |
-| Discovery | not on the request path; 304 on an unchanged catalogue |
-
-Phase 1 adds only two field checks to authentication and a join on a cold key load: the benchmarks' regression
-`check` (2026-11-11) shows the same Postgres statements (9 on a key and catalogue cache miss, 0 warm) and Redis
-commands (8) per request as the baseline, and no more allocations. Phase 2 (the header lookups, the run metadata
-and the via key on the usage record) shows the same in its `check` run on 2026-11-12: 50.5 KB per warm chat, 0
-Postgres statements and 8 Redis commands, as before.
 
 ## Provisioning from a manifest
 
@@ -436,20 +385,6 @@ gets the default owner (team and department `kalla`), to be moved to the organis
 - **Kubernetes:** set `Provisioning__Manifests` and `Provisioning__SecretsPath` on the migrations Job, with the
   manifest from a ConfigMap and a volume the platform's bootstrap can read.
 
-## What a platform changes (Källa as the example)
-
-| Today | With this |
-|---|---|
-| Organisation and model sync read the Data API with a Data API key | read `/v1/fors/context` and `/v1/models` with a credential key; the Data API key and network path go away |
-| Per-level keys of the pilot team in each service | one credential key per service, with the residencies that service may ever reach (an upper bound); the ceiling header stays on every call |
-| All traffic charged to the pilot team | an assistant, and a knowledge base for its indexing, has a gateway key chosen from the department's assigned keys; every call sends `x-fors-on-behalf-of` and checks the echo |
-| Output limit and tool support typed in per model | read from the gateway |
-| Own cost estimate from mirrored prices | the gateway's cost: `x-fors-cost-usd`, the stream comment, or `usage.read` |
-| Budget per assistant: not possible | the key's budget in the gateway; 402 names the scope and the platform shows the assistant as unavailable |
-
-The platform's own keys for its callers (which app may use which chatbot) stay in the platform. A public user's
-browser never holds a gateway key.
-
 ## Other platforms later
 
 A new platform is another integration and uses the same interfaces: the data plane with `x-fors-on-behalf-of`,
@@ -463,27 +398,3 @@ OpenAPI 3.1 document, [openapi/integrations.json](openapi/integrations.json), an
 gateway can be tested against it. The gateway's own tests hold the real answers to the document
 (`IntegrationContract` in the test kit): a field that is not described, or a described one that is missing, fails
 the build.
-
-## Phases
-
-Each is additive and safe for a rolling update ([zero-downtime-updates.md](zero-downtime-updates.md)).
-
-| Phase | Content | Done when |
-|---|---|---|
-| 1 Consolidate and share (built) | `Integrations`, key roles and scopes, admin UI, `MaxOutputTokens`, `/v1/models` facts, `/v1/fors/context`, ETag | a platform runs with gateway keys only, fills its pickers from the gateway, and the Data API can be switched off |
-| 2 Keys per chatbot (built) | `x-fors-on-behalf-of`, echo, event 1006, run metadata, stream cost | two departments' chatbots show as their own keys in the usage report, and a key budget stops one of them with 402 |
-| 3 Read back (built) | Integration API (`usage.read`) | the platform shows the gateway's cost and budget status per chatbot |
-| 4 Later | webhooks | – |
-
-## Decisions
-
-Recorded as ADR 020, 021 and 022 (provisioning from a manifest) in [adr.md](adr.md).
-
-## Open points
-
-- A platform-wide cap: acted requests count against the assigned key's limits only. Not needed by Källa for now
-  (knowledge bases have their own keys and the worker limits itself). If one is needed (so indexing cannot starve
-  chat), the credential key's concurrency limit can be counted too, in the same script.
-- Whether `pricing` on `/v1/models` should list every eligible target instead of the first (a fallback can cost
-  differently; the actual cost is on the answer either way). Built: the first.
-- `x-fors-stream-cost` with the Anthropic and Responses stream shapes: verify with the SDKs first.

@@ -21,5 +21,5 @@ Caveats:
 - An address restriction narrows where a key works; it does not replace the key or the firewall.
 
 Both checks run in memory (no database or Redis call): well under a microsecond per request, and nothing at all when
-unused (see [performance](performance.md)). Details and troubleshooting: *Client addresses and trusted proxies* in the
-[runbook](runbook.md).
+unused (see [performance](performance.md)). Details and troubleshooting:
+[Client addresses and trusted proxies](runbook.md#client-addresses-and-trusted-proxies).

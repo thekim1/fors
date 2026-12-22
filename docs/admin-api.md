@@ -659,7 +659,7 @@ and invalidate the gateway catalogue.
   residency of the model that answered, its own or its provider's), `x-fors-fallbacks`, `x-fors-cost-usd`,
   `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests`, `x-fors-budget-remaining-usd`,
   `x-fors-rule` (id(s) of the routing rule(s) that applied; see [routing rules](routing-rules.md)), `x-fors-pii` ([personal data](personal-data.md)), `x-fors-guard` ([content guard](content-guard.md)).
-- Error body (OpenAI style): `{ "error": { "message", "type", "code", "request_id", "doc_url" } }` (English `message`;
+- Every error code with its status and what to do about it: [error codes](errors.md). Error body (OpenAI style): `{ "error": { "message", "type", "code", "request_id", "doc_url" } }` (English `message`;
   `doc_url` is null when `Gateway:PublishApiReference` is off and `Gateway:DocsUrl` points at the gateway itself) with codes
   `invalid_api_key`, `key_expired`, `key_revoked`, `key_disabled` (also when the key's team, department or integration is
   deactivated), `address_not_allowed` (403: the key is restricted to other client addresses), `integration_only` (403: a key

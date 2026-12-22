@@ -389,7 +389,7 @@ each deploy form follow the list of changes.
 **The update**
 
 3. **Extract the new bundle** next to the old one and move `deploy/.env`, `deploy/certs` and `deploy/secrets` across
-   ([runbook](runbook.md#releases-github)). There is no need to run `init-deployment.sh`. If you do run it again, give it
+   ([runbook](runbook.md#releases)). There is no need to run `init-deployment.sh`. If you do run it again, give it
    the options of the first run (`--proxy`, the host names, `--rolling`, ...): it writes `deploy/.env` again from them
    (the old one is kept as `.env.bak`) and keeps only the sign-in lines and `UME_SETUP_REOPEN` from the old file.
 4. **Start it:** `docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait`, or with two slots
@@ -988,6 +988,13 @@ batches that were refused with `context_length_exceeded` now pass. No configurat
 - Admin API clients: send `scopeIds: [...]` instead of `scopeId` when creating, updating or reassigning a rule, and
   `{ scope, ruleIds }` to reorder. Responses carry `scopeIds` and `owners` instead of `scopeId`/`scopeName`.
 
+## 0.1.0
+
+Initial demonstrator: .NET 10.0.12, Aspire 13.6, Vue 3, PostgreSQL 17 and Redis 8.6.
+Production deployment now uses chiseled-extra images, immutable base digests, file-mounted
+secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
+See [runbook](runbook.md) for the actual deployment procedure.
+
 ## Upgrade procedure
 
 1. Review release/source changes, package/image advisories, licenses and SBOM; approve exact
@@ -1094,7 +1101,7 @@ of all virtual keys; the gateway does not support transparent dual-pepper rotati
 ## Dependency and supply-chain commands
 
 ```powershell
-dotnet list UmeLlmGateway.slnx package --vulnerable --include-transitive
+dotnet list Fors.slnx package --vulnerable --include-transitive
 Set-Location src\admin-ui
 npm audit --audit-level=low
 Set-Location ..\..\tests\e2e

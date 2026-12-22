@@ -5,19 +5,22 @@ export const GH = 'https://github.com/thekim1/fors'
 
 /**
  * Documentation sidebar, grouped by what the reader came to do: try or install it, call it from an application, set it
- * up, run it, check it, measure it, or look something up. `source` is relative to the repository root; `slug` is the
+ * up, run it, check it, measure it, look something up, or change Fors itself. `source` is relative to the repository root; `slug` is the
  * page's URL under /docs/.
  */
 export const DOCS = [
   { group: 'Get started', items: [
     { slug: '', title: 'Introduction', source: 'docs/introduction.md', lead: 'What the gateway does, what it stores and what it does not.' },
-    { slug: 'local-development', title: 'Local development', source: 'docs/local-development.md', lead: 'Run the full stack on Windows with Aspire, demo data and a fake LLM, and run the tests.' },
     { slug: 'quick-start-docker', title: 'Quick start with Docker', source: 'docs/quick-start-docker.md', lead: 'Run the prebuilt images from a GitHub release with Docker Compose and one setting.' },
     { slug: 'production-setup', title: 'Production setup', source: 'docs/production-setup.md', lead: 'Deploy a release bundle with Docker Compose on a Linux host, behind your own login.' },
     { slug: 'kubernetes', title: 'Kubernetes', source: 'docs/kubernetes.md', lead: 'Kustomize manifests with rolling updates, optional in-cluster Postgres and Redis, optional NetworkPolicies and the restricted Pod Security Standard.' },
+    { slug: 'first-request', title: 'Your first model, key and request', source: 'docs/first-request.md', lead: 'From an empty installation to a first answer: team, provider, model, route, key and one request.' },
     { slug: 'identity-and-roles', title: 'Identity provider and roles', source: 'docs/identity-and-roles.md', lead: 'Sign in with Keycloak, Entra ID or AD FS, and what gateway admins, department admins and viewers may do.' },
+    { slug: 'keycloak', title: 'Keycloak (optional)', source: 'docs/keycloak.md', lead: 'Run a production Keycloak beside the gateway when you have no identity provider of your own to use.' },
   ] },
   { group: 'Build with the API', items: [
+    { slug: 'calling-the-gateway', title: 'Call the gateway', source: 'docs/calling-the-gateway.md', lead: 'Chat, streaming, tools, embeddings and headers with the OpenAI and Anthropic SDKs.' },
+    { slug: 'errors', title: 'Error codes', source: 'docs/errors.md', lead: 'What each error code means, its HTTP status and what to do about it.' },
     { slug: 'attached-files', title: 'Attached files', source: 'docs/attached-files.md', lead: 'Images, PDFs, audio and video inline in the request body, and the per-key policy that limits them.' },
     { slug: 'speech-to-text', title: 'Speech to text', source: 'docs/speech-to-text.md', lead: 'Transcription and translation with Whisper-style models.' },
     { slug: 'image-generation', title: 'Image generation', source: 'docs/image-generation.md', lead: 'Generate and edit pictures with gpt-image-1, DALL·E, FLUX and other OpenAI-compatible models.' },
@@ -26,6 +29,7 @@ export const DOCS = [
   { group: 'Set up the gateway', items: [
     { slug: 'admin-ui', title: 'Admin UI', source: 'docs/admin-ui.md', lead: 'Find your way around the menu and search, then provider status, the usage dashboard and routing rules.' },
     { slug: 'providers-and-models', title: 'Providers and models', source: 'docs/providers-and-models.md', lead: 'Discover models from a provider, the same model from several providers, and suggested Azure prices.' },
+    { slug: 'model-availability', title: 'Model availability', source: 'docs/model-availability.md', lead: 'What happens when a provider retires a model or no longer offers it.' },
     { slug: 'routing-rules', title: 'Routing rules', source: 'docs/routing-rules.md', lead: 'Send requests to the right model based on headers, team, budget use or personal data, with weights and fallbacks.' },
     { slug: 'personal-data', title: 'Personal data (PII)', source: 'docs/personal-data.md', lead: 'Detect personnummer, email addresses, phone numbers and IBANs, then record, redact, block or keep the request on-prem.' },
     { slug: 'content-guard', title: 'Content guard', source: 'docs/content-guard.md', lead: 'Check requests and answers for prompt injection and harmful content with rules and an on-prem guard model.' },
@@ -53,6 +57,10 @@ export const DOCS = [
     { slug: 'architecture', title: 'Architecture', source: 'docs/architecture.md', lead: 'Components, trust boundaries and tradeoffs.' },
     { slug: 'adr', title: 'Design decisions', source: 'docs/adr.md', lead: 'Architecture decision records.' },
     { slug: 'changelog', title: 'Changelog', source: 'CHANGELOG.md', lead: 'Changes per release.' },
+  ] },
+  { group: 'Develop Fors', items: [
+    { slug: 'local-development', title: 'Local development', source: 'docs/local-development.md', lead: 'Run the full stack on Windows with Aspire, demo data and a fake LLM, and run the tests.' },
+    { slug: 'releasing', title: 'Build and release', source: 'docs/releasing.md', lead: 'Make a release, or build the images yourself.' },
   ] },
 ]
 
@@ -92,6 +100,19 @@ var client = new OpenAIClient(
 
 var chat = client.GetChatClient("fors/chat-standard");
 var reply = await chat.CompleteChatAsync("Sammanfatta ärendet");` },
+  { id: 'anthropic', label: 'Anthropic', code: `import os
+from anthropic import Anthropic
+
+client = Anthropic(
+    base_url="https://gateway.example.se",   # without /v1
+    api_key=os.environ["FORS_API_KEY"],
+)
+
+message = client.messages.create(
+    model="fors/chat-advanced",
+    max_tokens=1024,
+    messages=[{"role": "user", "content": "Sammanfatta ärendet"}],
+)` },
   { id: 'curl', label: 'curl', code: `curl https://gateway.example.se/v1/chat/completions \\
   -H "Authorization: Bearer $FORS_API_KEY" \\
   -H "Content-Type: application/json" \\
@@ -125,57 +146,77 @@ export const UI_SHOTS = [
 
 export const DEPLOYS = [
   { icon: 'deployed_code', title: 'Docker Compose', body: 'Hardened production file: read-only, non-root, internal data network. One script creates certificates and secrets.', meta: 'deploy/compose.prod.yaml', href: 'docs/production-setup/' },
+  { icon: 'lan', title: 'Kubernetes', body: 'Kustomize manifests with rolling updates and the restricted Pod Security Standard.', meta: 'deploy/kubernetes', href: 'docs/kubernetes/' },
   { icon: 'web', title: 'Portainer', body: 'No shell access? The same stack, configured only with environment variables. Certificates are generated on first start.', meta: 'compose.portainer.yaml', href: 'docs/runbook/#portainer-and-other-hosts-without-shell-access' },
-  { icon: 'badge', title: 'Your identity provider', body: 'Keycloak, AD FS or Entra ID. Roles, department codes and AD groups are mapped from claims.', meta: 'FORS_OIDC_AUTHORITY', href: 'docs/runbook/#identity-provider-existing-keycloak-ad-fs-entra-id-active-directory' },
+  { icon: 'badge', title: 'Your identity provider', body: 'Keycloak, AD FS or Entra ID. Roles, department codes and AD groups are mapped from claims.', meta: 'FORS_OIDC_AUTHORITY', href: 'docs/identity-and-roles/' },
 ]
 
+/**
+ * Getting started: one tab per way in. Texts are Markdown; links are relative to the repository root, as in the README.
+ * A path with `since` is left out until the CHANGELOG has that release, so nobody is told to download what is not there.
+ */
 export const PATHS = [
-  { id: 'local', title: 'Try it locally', body: 'Windows, Docker and Aspire. Demo data and a fake LLM.', icon: 'laptop_mac',
-    prereqs: ['.NET SDK 10.0.401', 'Aspire 13.6', 'Docker 28+', 'Node 24.15+'],
+  { id: 'docker', title: 'Quick start with Docker', body: 'Prebuilt images, one setting and a setup wizard.', icon: 'deployed_code',
+    guide: ['The whole guide', 'docs/quick-start-docker.md'],
+    prereqs: ['Linux + Docker 28+', 'Compose v2.24+', 'Two hostnames', 'An OIDC provider: Keycloak, Entra ID or AD FS'],
+    steps: [
+      { title: 'Download the Compose file', body: 'It is attached to every release, with that release\'s images pinned by digest.', shell: 'bash', code: `mkdir fors && cd fors
+curl -fsSLO ${GH}/releases/latest/download/compose.portainer.yaml` },
+      { title: 'Set your domain and start', body: 'The gateway is then `llm.<domain>` on port 8443 and the admin console `llm-admin.<domain>` on port 9443. For a test on your own machine, add both names to `/etc/hosts`.', shell: 'bash', code: `echo 'FORS_DOMAIN=example.se' > .env
+docker compose -f compose.portainer.yaml up -d --wait` },
+      { title: 'Connect your login', body: 'Read the setup code, open `https://llm-admin.<domain>:9443/setup` within the hour and follow the wizard. It shows what to register at your provider and tests the sign-in before it saves. There are no local accounts, so you need the provider for this step.', shell: 'bash', code: `docker compose -f compose.portainer.yaml logs adminapi | grep 'Setup code'` },
+      { title: 'Add a provider and a model', body: 'Sign in. The installation is empty: add a department and a team, a provider, a model with **Discover models**, and a route named `fors/chat-standard` to it. [Your first model, key and request](docs/first-request.md) has every step.', shot: 'providers-discover', shotAlt: 'The Discover models dialog listing models from a provider' },
+      { title: 'Create a key and call the gateway', body: 'Under **Keys**, choose **New key** and copy the secret, which is shown once. The certificate comes from the installation\'s own CA, so give curl that CA.', shell: 'bash', code: `docker run --rm -v fors-gateway_fors-certs:/c alpine cat /c/ca.pem > fors-ca.pem
+export FORS_API_KEY='fors-sk-...'
+curl --cacert fors-ca.pem https://llm.example.se:8443/v1/chat/completions \\
+  -H "Authorization: Bearer $FORS_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"fors/chat-standard","messages":[{"role":"user","content":"Hej"}]}'`, note: 'No answer? [If it does not work](docs/first-request.md#if-it-does-not-work) lists the usual causes.' },
+    ] },
+  { id: 'production', title: 'Production', body: 'Your own certificates, secrets on disk, a reverse proxy.', icon: 'dns',
+    guide: ['Production setup', 'docs/production-setup.md'],
+    prereqs: ['Linux + Docker 28+', 'Compose v2.24+', '2 vCPU, 4 GB RAM', 'An OIDC provider', 'Two hostnames'],
+    steps: [
+      { title: 'Download the newest release', body: 'The bundle has Compose files that point at the release\'s images by digest, the scripts and the guides.', shell: 'bash', code: `version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' ${GH}/releases/latest | sed 's#.*/v##')
+curl -fsSLO "${GH}/releases/download/v$version/fors-$version.tar.gz"
+tar -xzf "fors-$version.tar.gz" && cd "fors-$version"` },
+      { title: 'Generate secrets and certificates', body: 'The script asks for the public hostnames and, if you have it at hand, your OIDC authority. It creates an internal CA, certificates, passwords, the key pepper and `deploy/.env`. It is safe to run again.', shell: 'bash', code: `./deploy/init-deployment.sh
+# behind nginx, NPM or F5:  --proxy
+# with your own PKI:        --gateway-cert … --admin-cert …`, note: 'Back up `deploy/secrets/.pepper` and `deploy/certs/data-protection.pfx` separately from database dumps. Losing the pepper invalidates every key.' },
+      { title: 'Start it', body: 'The production file is hardened: read-only, non-root, on an internal data network. It never seeds data and never runs Keycloak or the fake LLM.', shell: 'bash', code: 'docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait' },
+      { title: 'Connect your login', body: 'If you gave the script an authority, sign in at `https://<admin host>:9443`. If you left it empty, read the setup code and open `/setup` on the same address: the wizard takes the provider and tests the sign-in. Roles, department codes and AD groups come from claims ([Identity provider and roles](docs/identity-and-roles.md)).', shell: 'bash', code: `docker compose -f deploy/compose.prod.yaml --env-file deploy/.env logs adminapi | grep 'Setup code'` },
+      { title: 'Go to a first answer', body: 'Add a team, a provider, a model, a route and a key, and send a request: [Your first model, key and request](docs/first-request.md). Then read the [Runbook](docs/runbook.md) for backups, certificates and alerting.', shot: 'providers-discover', shotAlt: 'The Discover models dialog listing models from a provider' },
+    ] },
+  { id: 'local', title: 'Develop Fors', body: 'The source on Windows, with demo data and a fake LLM.', icon: 'laptop_mac',
+    guide: ['Local development', 'docs/local-development.md'],
+    prereqs: ['Windows', '.NET SDK __SDK__', 'Aspire 13.6', 'Docker 28+', 'Node 24.15+'],
     steps: [
       { title: 'Install the admin UI packages', body: 'Clone the repository, then install the UI dependencies once.', shell: 'PowerShell', code: `git clone ${GH}.git
 Set-Location fors\\src\\admin-ui
 npm ci
 Set-Location ..\\..` },
       { title: 'Start the stack', body: 'Aspire starts Postgres, Redis, Keycloak, the fake LLM, the gateway and the admin UI. Demo data is on by default.', shell: 'PowerShell', code: `.\\scripts\\Start-Dev.ps1          # with demo data
-.\\scripts\\Start-Dev.ps1 -Empty   # empty database, only login users`, note: 'Prefer Visual Studio? Open Fors.slnx, set Fors.AppHost as the startup project and press F5.' },
-      { title: 'Sign in and create a key', body: 'Open https://localhost:5173 and sign in as the gateway-admin test user (the password is the dev-user-password secret in the AppHost user secrets). Under Keys, choose New key. The secret is shown once, so copy it now.', shot: 'secret-dialog', shotAlt: 'The “Copy your secret now” dialog after creating a key' },
-      { title: 'Send your first request', body: 'Use the key with any OpenAI-compatible client. The fake LLM answers instantly.', shell: 'bash', code: `curl https://localhost:7212/v1/chat/completions \\
-  -H "Authorization: Bearer $FORS_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model":"fors/chat-standard","messages":[{"role":"user","content":"Hej"}]}'` },
-    ] },
-  { id: 'production', title: 'Deploy to production', body: 'A Linux Docker host with your own login provider.', icon: 'dns',
-    prereqs: ['Linux + Docker 28+', 'Compose v2.24+', '2 vCPU, 4 GB RAM', 'An OIDC client', 'Two hostnames'],
-    steps: [
-      { title: 'Download a release', body: 'Each release bundle has Compose files that point at its images on GHCR, pinned by digest.', shell: 'bash', code: `curl -fsSLO ${GH}/releases/download/vX.Y.Z/fors-X.Y.Z.tar.gz
-tar -xzf fors-X.Y.Z.tar.gz && cd fors-X.Y.Z` },
-      { title: 'Generate secrets and certificates', body: 'The script asks for your OIDC authority and public hostnames, then creates an internal CA, certificates, passwords, the key pepper and deploy/.env. It is safe to re-run.', shell: 'bash', code: `./deploy/init-deployment.sh
-# behind nginx, NPM or F5:  --proxy
-# with your own PKI:        --gateway-cert … --admin-cert …`, note: 'Back up deploy/secrets/.pepper and deploy/certs/data-protection.pfx separately from database dumps. Losing the pepper invalidates every key.' },
-      { title: 'Start it', body: 'The production file is hardened: read-only, non-root, on an internal data network. It never seeds data and never runs Keycloak or the fake LLM.', shell: 'bash', code: 'docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait' },
-      { title: 'Connect your identity provider and providers', body: 'Point FORS_OIDC_AUTHORITY at your Keycloak, AD FS or Entra ID. Roles, department codes and AD groups are mapped from claims. Then add providers under Providers & models and use Discover models.', shot: 'providers-discover', shotAlt: 'The Discover models dialog listing models from a provider' },
+.\\scripts\\Start-Dev.ps1 -Empty   # empty database, only login users`, note: 'Prefer Visual Studio? Open `Fors.slnx`, set `Fors.AppHost` as the startup project and press F5.' },
+      { title: 'Find the password and sign in', body: 'Aspire generated a password for the test users and keeps it in the AppHost\'s user secrets. This copies it to the clipboard. Open `https://localhost:5173` and sign in as `gateway-admin`.', shell: 'PowerShell', code: `$line = dotnet user-secrets list --project src\\Fors.AppHost | Select-String 'dev-user-password = '
+($line.Line -split ' = ', 2)[1] | Set-Clipboard` },
+      { title: 'Create a key', body: 'Under **Keys**, choose **New key**. The secret is shown once, so copy it now.', shot: 'secret-dialog', shotAlt: 'The “Copy your secret now” dialog after creating a key' },
+      { title: 'Send your first request', body: 'Use the key with any OpenAI-compatible client. The fake LLM answers instantly.', shell: 'PowerShell', code: `$env:FORS_API_KEY = 'fors-sk-...'
+$body = '{"model":"fors/chat-standard","messages":[{"role":"user","content":"Hej"}]}'
+Invoke-RestMethod https://localhost:7212/v1/chat/completions -Method Post -ContentType application/json \`
+  -Headers @{ Authorization = "Bearer $env:FORS_API_KEY" } -Body $body | ConvertTo-Json -Depth 5` },
     ] },
 ]
 
-/** Was the admin UI's Getting started page: what an application developer needs once they have a key. */
+/** The codes a new application meets first. docs/errors.md has them all, and the build checks that these are among them. */
 export const ERROR_CODES = [
-  ['invalid_api_key', 'The key is missing or unknown.'],
-  ['key_expired', 'The key has passed its expiry date.'],
-  ['key_revoked', 'The key was revoked, or its rotation grace period ended.'],
-  ['key_disabled', 'The key, its team or its department is disabled.'],
-  ['address_not_allowed', 'The key may not be used from this client address.'],
-  ['model_not_allowed', 'The key may not use this model or alias.'],
-  ['model_not_found', 'No alias or model has this name.'],
-  ['model_ambiguous', 'Several providers have a model with this name; use provider/model or an alias.'],
-  ['budget_exceeded', 'A key, team or department budget has run out.'],
-  ['rate_limited', 'Too many requests or tokens per minute for this key.'],
-  ['pii_blocked', 'Personal data was found and the key\'s PII policy is Block.'],
-  ['attachment_not_allowed', 'The key\'s Attached files setting does not allow this kind of file.'],
-  ['request_too_large', 'The body is larger than the gateway accepts.'],
-  ['no_eligible_provider', 'No provider is allowed for this key, residency and model.'],
-  ['all_providers_failed', 'Every provider and fallback failed or timed out.'],
-  ['invalid_request', 'The request body is not valid for this endpoint.'],
+  ['invalid_api_key', 401, 'The key is missing or unknown.'],
+  ['model_not_found', 404, 'No alias or model has this name.'],
+  ['model_not_allowed', 403, 'The key may not use this model or alias.'],
+  ['rate_limited', 429, 'Too many requests or tokens per minute for this key.'],
+  ['budget_exceeded', 402, 'A key, team or department budget has run out.'],
+  ['pii_blocked', 400, 'Personal data was found and the key\'s PII policy is Block.'],
+  ['no_eligible_provider', 503, 'No provider is available for this key, residency and model.'],
+  ['all_providers_failed', 502, 'Every provider and fallback failed.'],
 ]
 
 export const GLOSSARY = [

@@ -37,11 +37,15 @@ Up to about 50 messages/s, one host with 2 vCPU, 4 GB RAM and 20 GB disk plus us
 ([Sizing](docs/production-setup.md#sizing)):
 
 ```bash
-curl -fsSLO https://github.com/thekim1/fors/releases/download/vX.Y.Z/fors-X.Y.Z.tar.gz
-tar -xzf fors-X.Y.Z.tar.gz && cd fors-X.Y.Z
+version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/thekim1/fors/releases/latest | sed 's#.*/v##')
+curl -fsSLO "https://github.com/thekim1/fors/releases/download/v$version/fors-$version.tar.gz"
+tar -xzf "fors-$version.tar.gz" && cd "fors-$version"
 ./deploy/init-deployment.sh        # asks for the public hostnames and, optionally, the OIDC authority
 docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait
 ```
+
+Then [your first model, key and request](docs/first-request.md), and [call the gateway](docs/calling-the-gateway.md) from an
+application ([error codes](docs/errors.md)).
 
 In the admin UI, search (Ctrl K) finds any page or setting by name or topic, and on a phone **Menu** in the bottom bar opens
 every page ([Admin UI](docs/admin-ui.md#finding-your-way)). Forms save through one save bar and ask before unsaved changes
@@ -87,24 +91,25 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 | Get started | Guides | Operate and reference |
 |---|---|---|
 | [Introduction](docs/introduction.md) | [Routing rules](docs/routing-rules.md) | [Runbook](docs/runbook.md) |
-| [Local development](docs/local-development.md) | [Personal data (PII)](docs/personal-data.md), [Content guard](docs/content-guard.md) | [Upgrade guide](docs/upgrade-guide.md) |
+| [Quick start with Docker](docs/quick-start-docker.md) | [Personal data (PII)](docs/personal-data.md), [Content guard](docs/content-guard.md) | [Upgrade guide](docs/upgrade-guide.md) |
 | [Production setup](docs/production-setup.md) | [Attached files](docs/attached-files.md) | [Data retention and logging](docs/data-retention.md) |
-| [Kubernetes](docs/kubernetes.md) | | [Updates without downtime](docs/zero-downtime-updates.md) |
-| [Keycloak (optional)](docs/keycloak.md) | | [Network and ports](docs/network-and-ports.md) |
-| | [Speech to text](docs/speech-to-text.md) | [Security events](docs/security-events.md) |
-| | [Image generation](docs/image-generation.md) | [Data API](docs/data-access.md) |
+| [Kubernetes](docs/kubernetes.md) | [Model availability](docs/model-availability.md) | [Updates without downtime](docs/zero-downtime-updates.md) |
+| [Your first model, key and request](docs/first-request.md) | [Call the gateway](docs/calling-the-gateway.md) | [Network and ports](docs/network-and-ports.md) |
+| [Keycloak (optional)](docs/keycloak.md) | [Speech to text](docs/speech-to-text.md) | [Security events](docs/security-events.md) |
+| [Local development](docs/local-development.md) | [Image generation](docs/image-generation.md) | [Data API](docs/data-access.md) |
 | | [Live audio](docs/live-audio.md) | [Admin API](docs/admin-api.md) |
 | | [Providers and models](docs/providers-and-models.md) | [Architecture](docs/architecture.md) |
 | | [Admin UI](docs/admin-ui.md) | [ADRs](docs/adr.md) |
 | | [Client addresses](docs/client-addresses.md) | [Security and compliance](docs/security-and-compliance.md) |
 | | [Integrations (RAG and other platforms)](docs/integrations.md) | |
-| | | [Accessibility statement](docs/accessibility-statement.md) |
+| | [Error codes](docs/errors.md) | [Accessibility statement](docs/accessibility-statement.md) |
 
 Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and the
 [platform comparison](docs/reports/platform-comparison.pdf).
 
-Changes per release: [Changelog](CHANGELOG.md). For maintainers (not on the website): [Handover](HANDOVER.md),
-the [Demo script](docs/demo-script.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the
+Changes per release: [Changelog](CHANGELOG.md). Making a release: [Build and release](docs/releasing.md). For maintainers (not on the website): [Handover](HANDOVER.md),
+the [Demo script](docs/demo-script.md), the
+[integrations design history](docs/integrations-design.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the
 [plan for Claude Code and Claude Desktop](docs/claude-apps-gateway.md).
 
 ## Licence

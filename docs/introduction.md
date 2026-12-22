@@ -43,6 +43,11 @@ components and trust boundaries; [performance](performance.md) describes what a 
 
 ## Where to go next
 
-- [Local development](local-development.md) runs the whole stack on a laptop with demo data and a fake LLM.
-- [Production setup](production-setup.md) deploys a release bundle with Docker Compose.
-- [Routing rules](routing-rules.md) keeps personal data on-prem with one rule.
+| You want to | Read |
+|---|---|
+| Install Fors on one Docker host | [Quick start with Docker](quick-start-docker.md) |
+| Install it for production, with your own certificates | [Production setup](production-setup.md) or [Kubernetes](kubernetes.md) |
+| Go from an empty installation to a first answer | [Your first model, key and request](first-request.md) |
+| Call the gateway from an application | [Call the gateway](calling-the-gateway.md) and [Error codes](errors.md) |
+| Keep personal data on-prem | [Routing rules](routing-rules.md) and [Personal data](personal-data.md) |
+| Change Fors itself | [Local development](local-development.md), with demo data and a fake LLM |
