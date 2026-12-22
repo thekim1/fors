@@ -123,7 +123,7 @@ public sealed class MissingCostTests(AdminFixture fixture)
     private async Task<ModelDeployment> ModelAsync(params ModelPrice[] prices)
     {
         var name = "missing-" + Guid.NewGuid().ToString("N");
-        var provider = new ProviderAccount { Name = name, Type = ProviderType.OpenAICompatible, BaseUrl = "https://provider.test/v1", CreatedAt = DateTimeOffset.UtcNow };
+        var provider = new ProviderAccount { Name = name, Type = ProviderType.OpenAICompatible, BaseUrl = "https://provider.test/v1", Capabilities = ProviderCapabilities.ChatCompletions, CreatedAt = DateTimeOffset.UtcNow };
         var model = new ModelDeployment { Name = name, UpstreamModel = name, ProviderAccountId = provider.Id, Prices = [.. prices] };
         provider.Deployments.Add(model);
         using var scope = fixture.Services.CreateScope();
