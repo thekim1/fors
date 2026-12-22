@@ -27,7 +27,7 @@ export function periodRange(period: string, from = '', to = '', now: Date = new 
 
 /**
  * The instants a report asks for: *Last 24 hours* ends now, every other period is whole days, today included. Usage,
- * PII incidents and missing costs all use this, so that the same period gives the same figures.
+ * PII incidents, missing costs and provider stability use this, so that the same period gives the same figures.
  */
 export function periodInstants(period: string, from = '', to = '', now: Date = new Date()): { from: string; to: string } {
   if (period === '24h') return { from: new Date(now.getTime() - 86_400_000).toISOString(), to: now.toISOString() }
