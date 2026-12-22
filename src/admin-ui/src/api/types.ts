@@ -634,45 +634,33 @@ export interface DrainRequest {
   drained: boolean
 }
 
-export interface Price {
+/** What a model costs, in USD. Rates that are left out are 0 (cache writes: null). */
+export interface PriceRates {
   inputPerMillionUsd: number
   cachedInputPerMillionUsd: number
   outputPerMillionUsd: number
   /** Speech-to-text models billed by duration (Whisper). */
-  audioPerMinuteUsd: number
+  audioPerMinuteUsd?: number
   /** Audio tokens of realtime and gpt-4o-transcribe models; 0 bills them as text tokens. */
-  audioInputPerMillionUsd: number
-  audioOutputPerMillionUsd: number
+  audioInputPerMillionUsd?: number
+  audioOutputPerMillionUsd?: number
   /** Image models billed per picture (DALL·E, FLUX). Token-billed image models (gpt-image-1) use the token prices. */
-  perImageUsd: number
+  perImageUsd?: number
   /** Document models billed per converted page (GDM docling). */
-  perPageUsd: number
+  perPageUsd?: number
   /** Image models billed per generated megapixel (GDM FLUX). */
-  perMegapixelUsd: number
+  perMegapixelUsd?: number
   /** Prompt-cache writes (Anthropic); null bills them at the input price. */
-  cacheWriteInputPerMillionUsd: number | null
+  cacheWriteInputPerMillionUsd?: number | null
+}
+
+export interface Price extends Required<PriceRates> {
   effectiveFrom: IsoDateTime
   /** Where the price came from, e.g. `models.dev anthropic/claude-opus-4-5`; null when an admin entered it. */
   source: string | null
 }
 
-export interface NewPrice {
-  inputPerMillionUsd: number
-  cachedInputPerMillionUsd: number
-  outputPerMillionUsd: number
-  /** Optional, defaults to 0. */
-  audioPerMinuteUsd?: number
-  /** Optional, defaults to 0 (audio tokens billed as text tokens). */
-  audioInputPerMillionUsd?: number
-  audioOutputPerMillionUsd?: number
-  /** Optional, defaults to 0. */
-  perImageUsd?: number
-  /** Optional, defaults to 0. */
-  perPageUsd?: number
-  /** Optional, defaults to 0. */
-  perMegapixelUsd?: number
-  /** Optional, defaults to null (cache writes billed at the input price). */
-  cacheWriteInputPerMillionUsd?: number | null
+export interface NewPrice extends PriceRates {
   /** Optional, defaults to now. */
   effectiveFrom?: IsoDateTime | null
 }
@@ -1779,15 +1767,5 @@ export interface DiscoveredModel {
   retiresOn?: string | null
 }
 
-export interface DiscoveredPrice {
-  inputPerMillionUsd: number
-  cachedInputPerMillionUsd: number
-  outputPerMillionUsd: number
-  perImageUsd?: number
-  audioInputPerMillionUsd?: number
-  audioOutputPerMillionUsd?: number
-  cacheWriteInputPerMillionUsd?: number | null
-  audioPerMinuteUsd?: number
-  perPageUsd?: number
-  perMegapixelUsd?: number
-}
+/** A price the provider or a price list suggests. */
+export type DiscoveredPrice = PriceRates

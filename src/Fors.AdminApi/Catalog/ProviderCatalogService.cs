@@ -292,15 +292,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
     }
 
     /// <summary>A price from the request, effective now unless the request says otherwise.</summary>
-    public ModelPrice NewPrice(PriceRequest input) => new()
-    {
-        InputPerMillionUsd = input.InputPerMillionUsd, CachedInputPerMillionUsd = input.CachedInputPerMillionUsd,
-        OutputPerMillionUsd = input.OutputPerMillionUsd, AudioPerMinuteUsd = input.AudioPerMinuteUsd,
-        AudioInputPerMillionUsd = input.AudioInputPerMillionUsd, AudioOutputPerMillionUsd = input.AudioOutputPerMillionUsd,
-        PerImageUsd = input.PerImageUsd, CacheWriteInputPerMillionUsd = input.CacheWriteInputPerMillionUsd,
-        PerPageUsd = input.PerPageUsd, PerMegapixelUsd = input.PerMegapixelUsd,
-        EffectiveFrom = (input.EffectiveFrom ?? ctx.Now).ToUniversalTime(),
-    };
+    public ModelPrice NewPrice(PriceRequest input) => ModelPrice.Of(input.ToRates(), (input.EffectiveFrom ?? ctx.Now).ToUniversalTime());
 
     // ---- routes ------------------------------------------------------------------------------------------
 

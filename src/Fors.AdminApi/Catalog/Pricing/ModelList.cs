@@ -11,7 +11,24 @@ namespace Fors.AdminApi.Catalog.Pricing;
 /// </summary>
 public sealed record ListPrice(
     decimal Input, decimal Output, decimal? CacheRead = null, decimal? CacheWrite = null, decimal? AudioInput = null, decimal? AudioOutput = null,
-    decimal? AudioPerMinute = null, decimal? PerPage = null, decimal? PerMegapixel = null);
+    decimal? AudioPerMinute = null, decimal? PerPage = null, decimal? PerMegapixel = null)
+{
+    /// <summary>
+    /// The price of a model at this list price. What the list does not give is kept from <paramref name="current"/>: a cached
+    /// token that cost the input price keeps doing so, and everything else is not charged when there is no current price.
+    /// </summary>
+    public PriceRates ToRates(PriceRates? current = null) => new(
+        Input,
+        CacheRead ?? (current is null || current.CachedInputPerMillionUsd == current.InputPerMillionUsd ? Input : current.CachedInputPerMillionUsd),
+        Output,
+        AudioInput ?? current?.AudioInputPerMillionUsd ?? 0,
+        AudioOutput ?? current?.AudioOutputPerMillionUsd ?? 0,
+        current?.PerImageUsd ?? 0, // no list has a price per picture
+        CacheWrite ?? current?.CacheWriteInputPerMillionUsd,
+        AudioPerMinute ?? current?.AudioPerMinuteUsd ?? 0,
+        PerPage ?? current?.PerPageUsd ?? 0,
+        PerMegapixel ?? current?.PerMegapixelUsd ?? 0);
+}
 
 /// <summary>
 /// A model in the models.dev list: <c>provider/model</c>, its price (null when the list has none) and what it says about the
@@ -243,33 +260,9 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
     public static ModelPrice? Changed(ModelPrice? current, ListPrice list, decimal tolerance = 0)
     {
         ArgumentNullException.ThrowIfNull(list);
-        var next = new ModelPrice
-        {
-            InputPerMillionUsd = list.Input,
-            OutputPerMillionUsd = list.Output,
-            // Without a cache price, a cached token that cost the input price keeps doing so.
-            CachedInputPerMillionUsd = list.CacheRead
-                ?? (current is null || current.CachedInputPerMillionUsd == current.InputPerMillionUsd ? list.Input : current.CachedInputPerMillionUsd),
-            CacheWriteInputPerMillionUsd = list.CacheWrite ?? current?.CacheWriteInputPerMillionUsd,
-            AudioInputPerMillionUsd = list.AudioInput ?? current?.AudioInputPerMillionUsd ?? 0,
-            AudioOutputPerMillionUsd = list.AudioOutput ?? current?.AudioOutputPerMillionUsd ?? 0,
-            AudioPerMinuteUsd = list.AudioPerMinute ?? current?.AudioPerMinuteUsd ?? 0,
-            PerImageUsd = current?.PerImageUsd ?? 0,
-            PerPageUsd = list.PerPage ?? current?.PerPageUsd ?? 0,
-            PerMegapixelUsd = list.PerMegapixel ?? current?.PerMegapixelUsd ?? 0,
-        };
-        bool Same(decimal a, decimal b) => a == b || (tolerance > 0 && a != 0 && Math.Abs(b - a) / Math.Abs(a) < tolerance);
-        return current is not null &&
-               Same(current.InputPerMillionUsd, next.InputPerMillionUsd) && Same(current.OutputPerMillionUsd, next.OutputPerMillionUsd) &&
-               Same(current.CachedInputPerMillionUsd, next.CachedInputPerMillionUsd) &&
-               (current.CacheWriteInputPerMillionUsd is { } write && next.CacheWriteInputPerMillionUsd is { } nextWrite
-                   ? Same(write, nextWrite)
-                   : current.CacheWriteInputPerMillionUsd == next.CacheWriteInputPerMillionUsd) &&
-               Same(current.AudioInputPerMillionUsd, next.AudioInputPerMillionUsd) && Same(current.AudioOutputPerMillionUsd, next.AudioOutputPerMillionUsd) &&
-               Same(current.AudioPerMinuteUsd, next.AudioPerMinuteUsd) && Same(current.PerPageUsd, next.PerPageUsd) &&
-               Same(current.PerMegapixelUsd, next.PerMegapixelUsd)
-            ? null
-            : next;
+        var rates = current?.Rates();
+        var next = list.ToRates(rates);
+        return rates?.IsCloseTo(next, tolerance) == true ? null : ModelPrice.Of(next);
     }
 
     /// <summary>

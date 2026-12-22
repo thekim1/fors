@@ -1,3 +1,4 @@
+using Fors.Domain.Entities;
 using System.Text.RegularExpressions;
 
 namespace Fors.AdminApi.Catalog.Pricing;
@@ -102,7 +103,7 @@ public static partial class AzurePriceMatcher
     /// the Foundry SKU <paramref name="skuName"/>, and the meters it came from; <c>null</c> unless the list is unambiguous.
     /// Provisioned and batch deployments are billed differently and get no suggestion.
     /// </summary>
-    public static (DiscoveredPrice Price, string[] Meters)? Suggest(IReadOnlyList<AzurePriceMeter> meters, string modelName, string? modelVersion, string? skuName)
+    public static (PriceRates Price, string[] Meters)? Suggest(IReadOnlyList<AzurePriceMeter> meters, string modelName, string? modelVersion, string? skuName)
     {
         ArgumentNullException.ThrowIfNull(meters);
         ArgumentNullException.ThrowIfNull(modelName);
@@ -139,7 +140,7 @@ public static partial class AzurePriceMatcher
             return null;
         }
         decimal Price(AzureMeterRole role, decimal fallback) => byRole.TryGetValue(role, out var p) ? p[0] : fallback;
-        var price = new DiscoveredPrice(input[0], Price(AzureMeterRole.CachedInput, input[0]), Price(AzureMeterRole.Output, 0),
+        var price = new PriceRates(input[0], Price(AzureMeterRole.CachedInput, input[0]), Price(AzureMeterRole.Output, 0),
             Price(AzureMeterRole.AudioInput, 0), Price(AzureMeterRole.AudioOutput, 0));
         return (price, [.. candidates.Select(m => m.MeterName).Order(StringComparer.Ordinal)]);
     }

@@ -1,4 +1,4 @@
-import type { NewPrice } from '@/api/types'
+import type { NewPrice, PriceRates } from '@/api/types'
 import { formatUsd } from '@/utils/format'
 
 /** The unit an audio duration price is typed in. The API stores it per minute. */
@@ -31,27 +31,56 @@ export interface PriceDraft {
 
 export type PriceErrors = Partial<Record<keyof PriceDraft, string>>
 
+/** The fields of a draft that hold a price. */
+export type PriceField = Exclude<keyof PriceDraft, 'audioUnit' | 'from'>
+
+/** The form field of every rate: a rate without one does not compile, so none is lost between the API and a form. */
+const FIELD_OF: Record<keyof PriceRates, PriceField> = {
+  inputPerMillionUsd: 'input',
+  cachedInputPerMillionUsd: 'cached',
+  cacheWriteInputPerMillionUsd: 'cacheWrite',
+  outputPerMillionUsd: 'output',
+  audioPerMinuteUsd: 'audio',
+  audioInputPerMillionUsd: 'audioIn',
+  audioOutputPerMillionUsd: 'audioOut',
+  perImageUsd: 'image',
+  perPageUsd: 'page',
+  perMegapixelUsd: 'megapixel',
+}
+const RATES = Object.keys(FIELD_OF) as (keyof PriceRates)[]
+const FIELDS = Object.values(FIELD_OF)
+/** Token prices must be typed, 0 included; the others may be left empty. */
+const REQUIRED: readonly PriceField[] = ['input', 'cached', 'output']
+
+/** What a rate that is left out means. */
+const unset = (rate: keyof PriceRates): number | null => (rate === 'cacheWriteInputPerMillionUsd' ? null : 0)
+
 export const emptyPriceDraft = (): PriceDraft => ({ input: '', cached: '', cacheWrite: '', output: '', audio: '', audioUnit: 'minute', audioIn: '', audioOut: '', image: '', page: '', megapixel: '', from: '' })
 
-export const isPriceDraftEmpty = (d: PriceDraft): boolean =>
-  !d.input.trim() && !d.cached.trim() && !d.cacheWrite.trim() && !d.output.trim() && !d.audio.trim() && !d.audioIn.trim() && !d.audioOut.trim() && !d.image.trim() && !d.page.trim() && !d.megapixel.trim() && !d.from.trim()
+export const isPriceDraftEmpty = (d: PriceDraft): boolean => FIELDS.every((f) => !d[f].trim()) && !d.from.trim()
+
+/** The draft that shows a price; rates that are not charged are left empty, except the token prices. */
+export function priceToDraft(p: PriceRates | null | undefined): PriceDraft {
+  const draft = emptyPriceDraft()
+  if (!p) return draft
+  for (const rate of RATES) {
+    const field = FIELD_OF[rate]
+    const value = p[rate] ?? unset(rate)
+    if (value !== unset(rate) || REQUIRED.includes(field)) draft[field] = String(value)
+  }
+  return draft
+}
+
+export const samePrice = (a: PriceRates, b: PriceRates): boolean => RATES.every((rate) => (a[rate] ?? unset(rate)) === (b[rate] ?? unset(rate)))
 
 const parse = (value: string): number => Number(value.replace(',', '.'))
 const invalid = (value: string): boolean => value.trim() === '' || !Number.isFinite(parse(value)) || parse(value) < 0
 
 export function validatePrice(d: PriceDraft): PriceErrors {
   const errors: PriceErrors = {}
-  const message = 'Enter a price of 0 or more.'
-  if (invalid(d.input)) errors.input = message
-  if (invalid(d.cached)) errors.cached = message
-  if (invalid(d.output)) errors.output = message
-  if (d.cacheWrite.trim() && invalid(d.cacheWrite)) errors.cacheWrite = message
-  if (d.audio.trim() && invalid(d.audio)) errors.audio = message
-  if (d.audioIn.trim() && invalid(d.audioIn)) errors.audioIn = message
-  if (d.audioOut.trim() && invalid(d.audioOut)) errors.audioOut = message
-  if (d.image.trim() && invalid(d.image)) errors.image = message
-  if (d.page.trim() && invalid(d.page)) errors.page = message
-  if (d.megapixel.trim() && invalid(d.megapixel)) errors.megapixel = message
+  for (const field of FIELDS) {
+    if ((REQUIRED.includes(field) || d[field].trim()) && invalid(d[field])) errors[field] = 'Enter a price of 0 or more.'
+  }
   if (d.from && Number.isNaN(new Date(d.from).getTime())) errors.from = 'Enter a valid date and time.'
   return errors
 }
@@ -72,17 +101,13 @@ export function formatAudioPrice(usdPerMinute: number): string {
 }
 
 export function toNewPrice(d: PriceDraft): NewPrice {
+  const rate = (name: keyof PriceRates): number | null => {
+    const typed = d[FIELD_OF[name]]
+    if (!typed.trim()) return unset(name)
+    return name === 'audioPerMinuteUsd' ? perMinute(parse(typed), d.audioUnit) : parse(typed)
+  }
   return {
-    inputPerMillionUsd: parse(d.input),
-    cachedInputPerMillionUsd: parse(d.cached),
-    outputPerMillionUsd: parse(d.output),
-    audioPerMinuteUsd: d.audio.trim() ? perMinute(parse(d.audio), d.audioUnit) : 0,
-    audioInputPerMillionUsd: d.audioIn.trim() ? parse(d.audioIn) : 0,
-    audioOutputPerMillionUsd: d.audioOut.trim() ? parse(d.audioOut) : 0,
-    perImageUsd: d.image.trim() ? parse(d.image) : 0,
-    perPageUsd: d.page.trim() ? parse(d.page) : 0,
-    perMegapixelUsd: d.megapixel.trim() ? parse(d.megapixel) : 0,
-    cacheWriteInputPerMillionUsd: d.cacheWrite.trim() ? parse(d.cacheWrite) : null,
+    ...(Object.fromEntries(RATES.map((name) => [name, rate(name)])) as unknown as Required<PriceRates>),
     effectiveFrom: d.from ? new Date(d.from).toISOString() : null,
   }
 }

@@ -150,7 +150,7 @@ public sealed class GdmCatalogTests
         models["whisper"].Price!.AudioPerMinute.ShouldBe(0.0031666667m);
         models["flux"].Price!.PerMegapixel.ShouldBe(0.04m);
         models["docling"].Price!.PerPage.ShouldBe(0.01m);
-        GdmPriceConverter.ToDiscoveredPrice(catalog.Find("whisper")!.Price, 10m)!.AudioPerMinuteUsd.ShouldBe(0.0031666667m);
+        GdmPriceConverter.ToListPrice(catalog.Find("whisper")!.Price, 10m)!.ToRates().AudioPerMinuteUsd.ShouldBe(0.0031666667m);
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public sealed class GdmCatalogTests
         models["docling"].AlreadyAdded.ShouldBeTrue();
         models["gemma4-31b-it"].Kind.ShouldBe(ModelKind.Chat);
         models["gemma4-31b-it"].ContextWindow.ShouldBe(262144);
-        models["gemma4-31b-it"].Price.ShouldBe(new DiscoveredPrice(0.375m, 0.375m, 0.75m));
+        models["gemma4-31b-it"].Price.ShouldBe(new PriceRates(0.375m, 0.375m, 0.75m));
         models["vemsa-diarization"].Kind.ShouldBe(ModelKind.Transcription);
         models["vemsa-diarization"].Price!.AudioPerMinuteUsd.ShouldBe(0.0081666667m);
         models["pianissimo-sv-live"].Kind.ShouldBe(ModelKind.Realtime);

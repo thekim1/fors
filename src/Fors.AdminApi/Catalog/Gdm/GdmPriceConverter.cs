@@ -44,13 +44,6 @@ public static class GdmPriceConverter
         return result;
     }
 
-    public static DiscoveredPrice? ToDiscoveredPrice(GdmCatalogPrice price, decimal sekPerUsd) =>
-        ToListPrice(price, sekPerUsd) is { } list
-            ? new DiscoveredPrice(list.Input, list.CacheRead ?? list.Input, list.Output, list.AudioInput ?? 0, list.AudioOutput ?? 0,
-                CacheWriteInputPerMillionUsd: list.CacheWrite, AudioPerMinuteUsd: list.AudioPerMinute ?? 0, PerPageUsd: list.PerPage ?? 0,
-                PerMegapixelUsd: list.PerMegapixel ?? 0)
-            : null;
-
     public static ListPrice? ToListPrice(GdmCatalogPrice price, decimal sekPerUsd)
     {
         ArgumentNullException.ThrowIfNull(price);

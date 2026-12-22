@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { DiscoveredModel, DiscoveredPrice, Model, Provider, SharedNameProblem, UnlistedModel } from '@/api/types'
+import type { DiscoveredModel, Model, Provider, SharedNameProblem, UnlistedModel } from '@/api/types'
 import { useModelsStore } from '@/stores/models'
 import { formatNumber, formatUsd } from '@/utils/format'
 import { KIND_LABEL, MODEL_FEATURES, NO_PRICE, RESIDENCY, featureLabel } from '@/utils/labels'
@@ -20,7 +20,7 @@ import UiDialog from '../ui/UiDialog.vue'
 import AddedModels from './AddedModels.vue'
 import SharedNameDialog from './SharedNameDialog.vue'
 import UnlistedModelsList from './UnlistedModelsList.vue'
-import { emptyPriceDraft, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceDraft, type PriceErrors } from './priceDraft'
+import { isPriceDraftEmpty, priceToDraft, samePrice, toNewPrice, validatePrice, type PriceDraft, type PriceErrors, type PriceField } from './priceDraft'
 
 interface Draft {
   features: string[]
@@ -88,18 +88,6 @@ const sharedWith = (m: DiscoveredModel): string[] =>
   !target.value || m.alreadyAdded
     ? []
     : [...new Set(models.items.filter((x) => x.providerId !== target.value!.id && x.name.toLowerCase() === m.id.toLowerCase()).map((x) => x.providerName))]
-
-const priceToDraft = (p: DiscoveredPrice | null | undefined): PriceDraft => ({
-  ...emptyPriceDraft(),
-  ...(p ? { input: String(p.inputPerMillionUsd), cached: String(p.cachedInputPerMillionUsd), output: String(p.outputPerMillionUsd) } : {}),
-  ...(p?.audioInputPerMillionUsd ? { audioIn: String(p.audioInputPerMillionUsd) } : {}),
-  ...(p?.audioOutputPerMillionUsd ? { audioOut: String(p.audioOutputPerMillionUsd) } : {}),
-  ...(p?.audioPerMinuteUsd ? { audio: String(p.audioPerMinuteUsd), audioUnit: 'minute' as const } : {}),
-  ...(p?.perPageUsd ? { page: String(p.perPageUsd) } : {}),
-  ...(p?.perImageUsd ? { image: String(p.perImageUsd) } : {}),
-  ...(p?.perMegapixelUsd ? { megapixel: String(p.perMegapixelUsd) } : {}),
-  ...(p?.cacheWriteInputPerMillionUsd != null ? { cacheWrite: String(p.cacheWriteInputPerMillionUsd) } : {}),
-})
 
 /** Audio token prices only apply to speech models; others leave them out of the form. */
 const hasAudioTokens = (m: DiscoveredModel): boolean =>
@@ -342,7 +330,7 @@ function setFeature(m: DiscoveredModel, f: string, on: boolean): void {
   const d = draftFor(m)
   d.features = on ? [...d.features, f] : d.features.filter((x) => x !== f)
 }
-function setPrice(m: DiscoveredModel, key: 'input' | 'cached' | 'output' | 'audio' | 'audioIn' | 'audioOut' | 'image' | 'page' | 'megapixel', value: string): void {
+function setPrice(m: DiscoveredModel, key: PriceField, value: string): void {
   draftFor(m).price[key] = value
 }
 const featureChoices = (m: DiscoveredModel): string[] => [...new Set([...MODEL_FEATURES, ...m.features, ...peek(m).features])]
@@ -362,11 +350,6 @@ function resolvePrice(m: DiscoveredModel): ReturnType<typeof toNewPrice> | null 
   priceErrors.value = { ...priceErrors.value, [m.id]: errors }
   return Object.keys(errors).length ? undefined : toNewPrice(price)
 }
-
-const samePrice = (a: ReturnType<typeof toNewPrice>, b: Model['currentPrice']): boolean =>
-  !!b && a.inputPerMillionUsd === b.inputPerMillionUsd && a.cachedInputPerMillionUsd === b.cachedInputPerMillionUsd && a.outputPerMillionUsd === b.outputPerMillionUsd &&
-  a.audioInputPerMillionUsd === b.audioInputPerMillionUsd && a.audioOutputPerMillionUsd === b.audioOutputPerMillionUsd &&
-  a.audioPerMinuteUsd === b.audioPerMinuteUsd && a.perImageUsd === b.perImageUsd && a.perPageUsd === b.perPageUsd && a.perMegapixelUsd === b.perMegapixelUsd
 
 async function saveExisting(m: DiscoveredModel): Promise<void> {
   const current = existing(m)
@@ -390,7 +373,7 @@ async function saveExisting(m: DiscoveredModel): Promise<void> {
       residency: current.residencyOverride,
       requestAuthMode: current.requestAuthMode,
     })
-    if (price && !followsList(m) && !samePrice(price, current.currentPrice)) await models.addPrice(current.id, price)
+    if (price && !followsList(m) && !(current.currentPrice && samePrice(price, current.currentPrice))) await models.addPrice(current.id, price)
     savedId.value = m.id
   } catch (e) {
     rowError.value = { id: m.id, error: e }

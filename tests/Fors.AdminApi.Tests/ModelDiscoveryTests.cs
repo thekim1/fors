@@ -203,7 +203,7 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
 
         // Claude too: the gateway sends it to the resource's Anthropic API.
         models.Select(m => (m.Id, m.BaseModel)).ShouldBe([("claude-sonnet-4-5", "claude-sonnet-4-5"), ("gpt-4.1", "gpt-4.1"), ("gpt-4.1-ptu", "gpt-4.1")]);
-        models[1].Price.ShouldBe(new DiscoveredPrice(2m, 2m, 8m));
+        models[1].Price.ShouldBe(new PriceRates(2m, 2m, 8m));
         models[1].PriceSource.ShouldBe("Azure list price: gpt 4.1 Inp glbl Tokens, gpt 4.1 Outp glbl Tokens");
         models[2].Price.ShouldBeNull();
     }
@@ -246,9 +246,9 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
         global.Features.ShouldBe(["tools"]);
         // The provisioned deployment has no Azure pay-as-you-go price: the list fills it, looked up by its base model.
         var ptu = models.Single(m => m.Id == "gpt-4.1-ptu");
-        (ptu.Price, ptu.PriceSource, ptu.Description).ShouldBe((new DiscoveredPrice(2, 0.5m, 8), "models.dev list price: azure/gpt-4.1", "Smart non-reasoning model"));
+        (ptu.Price, ptu.PriceSource, ptu.Description).ShouldBe((new PriceRates(2, 0.5m, 8), "models.dev list price: azure/gpt-4.1", "Smart non-reasoning model"));
         var claude = models.Single(m => m.Id == "claude-sonnet-4-5");
-        claude.Price.ShouldBe(new DiscoveredPrice(3, 0.3m, 15, CacheWriteInputPerMillionUsd: 3.75m));
+        claude.Price.ShouldBe(new PriceRates(3, 0.3m, 15, CacheWriteInputPerMillionUsd: 3.75m));
         claude.Features.ShouldBe(["thinking"]);
     }
 
@@ -353,7 +353,7 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
 
         // An Anthropic provider at another host still pays Anthropic's prices.
         var opus = models.Single(m => m.Id == "claude-opus-4-5");
-        opus.Price.ShouldBe(new DiscoveredPrice(5, 0.5m, 25, CacheWriteInputPerMillionUsd: 6.25m));
+        opus.Price.ShouldBe(new PriceRates(5, 0.5m, 25, CacheWriteInputPerMillionUsd: 6.25m));
         opus.PriceSource.ShouldBe("models.dev list price: anthropic/claude-opus-4-5");
         opus.Description.ShouldBe("Deep reasoning");
         opus.Features.ShouldBe(["thinking", "tools", "vision"]);
