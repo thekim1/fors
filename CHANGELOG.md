@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fix: *Discover models* scrolls properly.** The list of models scrolled inside a dialog that also scrolled. In a low window the list
+  shrank to a few pixels and the dialog scrolled over empty space, and the dialog changed size while you searched. It now has
+  the same height all the time and one scrolling area, with the title and *Add selected* always in view and, where there is room, the
+  search too. No API change and no migration. **Rolling update: yes.**
 - **Database grants always follow the image.** The `migrations` step applies the database grants at every start, in Compose, Portainer
   and Kubernetes, and nothing has to be run by hand. It read them from the stack or deployment files, though, so a Portainer
   stack that only re-pulls `:latest` images got the new version with the old grants. They are now part of the migrations

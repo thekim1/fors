@@ -370,7 +370,9 @@ radius, colour or icon set.
     sheets; touch targets are at least 44 × 44 px on a phone (the size tokens see to it); summary tiles are two by two. A page's
     primary action spans the header, beside a ⋯ that holds its secondary actions (`MenuButton` with `phoneOnly` items:
     *Test a request* on Routing rules, *Add from manifest* on Integrations); a segmented control scrolls in one row.
-11. **Accessible by construction:** WCAG 2.2 AA in the three themes and at phone width. Fors checks this automatically
+11. **One scrollbar.** A list does not scroll inside something that scrolls. A dialog with a long list is `UiDialog fill`: always the
+    same height, title and buttons in place, and one scrolling area between them.
+12. **Accessible by construction:** WCAG 2.2 AA in the three themes and at phone width. Fors checks this automatically
     (`tests/e2e/specs/accessibility.spec.ts`: axe on every page and on the menus, sheets, filter chips and save bar while
     open, at 1 280 and 390 px; reflow at 320 px; target size; keyboard and focus), and does not plan a manual
     screen-reader pass (see the [accessibility statement](accessibility-statement.md)).

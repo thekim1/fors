@@ -68,7 +68,7 @@ const setEnabled = (m: Model, enabled: boolean) =>
 </script>
 
 <template>
-  <ul class="m-0 flex max-h-[480px] list-none flex-col divide-y divide-border overflow-auto rounded-input border border-border p-0">
+  <ul class="m-0 flex shrink-0 list-none flex-col divide-y divide-border rounded-input border border-border p-0">
     <li v-for="m in added" :key="m.id" class="flex flex-col gap-2 px-4 py-3" :data-test="`added-${m.name}`">
       <div class="flex flex-wrap items-center gap-2">
         <span class="break-all font-mono text-small font-medium">{{ m.name }}</span>
