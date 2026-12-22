@@ -1,0 +1,299 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Options;
+using Fors.Domain;
+using Fors.Domain.Entities;
+using Fors.Domain.Providers;
+using Fors.Domain.Requests;
+using Fors.Domain.Usage;
+using Fors.Gateway.Routing;
+using Fors.Gateway.Usage;
+using Fors.Infrastructure.Providers;
+
+namespace Fors.Gateway.Requests;
+
+/// <summary>
+/// The provider part of the pipeline: calls the selected candidates in order, relays the first answer (complete or streamed)
+/// to the client, and accounts the outcome.
+/// </summary>
+public sealed class ProviderAttempts(
+    RequestStages stages,
+    RequestAccounting accounting,
+    ContentGuardStage guard,
+    DeploymentLoad load,
+    IEnumerable<IProviderAdapter> adapters,
+    UsageWriter usageWriter,
+    IOptionsMonitor<GatewayOptions> options,
+    TimeProvider time,
+    ILogger<GatewayRequestHandler> logger)
+{
+    // Logs under the GatewayRequestHandler category, like the other stages (docs/runbook.md).
+    private readonly ProviderAdapterLookup _adapters = new(adapters);
+
+    /// <summary>
+    /// Calls the candidates in order, falling back while nothing has been sent to the client, and accounts the outcome.
+    /// The last candidate is retried after a passing failure (<see cref="RetryOptions"/>). <c>x-fors-fallbacks</c> and
+    /// the usage record count every extra attempt.
+    /// </summary>
+    internal async Task RunAsync(HttpContext http, RequestState state, CatalogSnapshot snapshot, RequestBody request, SelectedRoute route, CancellationToken ct)
+    {
+        var body = request.Body;
+        var candidates = route.Candidates;
+        var clientWantsStreamUsage = (body["stream_options"] as JsonObject)?["include_usage"] is JsonValue iu && iu.TryGetValue<bool>(out var wants) && wants;
+        ProviderFailure? lastFailure = null;
+        var retry = options.CurrentValue.Retry;
+        var retriesLeft = retry.MaxRetries;
+        var attempt = 0;
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var deployment = candidates[i].ModelDeployment!;
+            var provider = deployment.ProviderAccount!;
+            state.Fallbacks = attempt++;
+            state.Deployment = deployment;
+
+            if (!stages.TryGetCredential(snapshot, provider, out var credential))
+            {
+                lastFailure = ProviderFailure.CredentialUnavailable;
+                stages.RecordAttempt(deployment, lastFailure, followed: i < candidates.Count - 1);
+                continue;
+            }
+
+            // The rewrite mutates the body; only keep a pristine copy when a fallback attempt may still need it. A retry
+            // of the last candidate reuses its body: the rewrite for the same deployment gives the same result.
+            var attemptBody = i == candidates.Count - 1 ? body : (JsonObject)body.DeepClone();
+            RequestRewriter.Apply(attemptBody, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed);
+            if (state.Endpoint == GatewayEndpoint.DocumentConversion && GdmDocumentQuality.IsAdvanced(deployment))
+            {
+                // Billed as docling-advanced, so GDM must convert it that way whatever the client sent.
+                attemptBody[GdmDocumentQuality.Field] = GdmDocumentQuality.Advanced;
+            }
+
+            ProviderResult result;
+            // In flight until the attempt ends (a relayed stream included); feeds least-loaded balancing.
+            using var lease = load.Start(deployment.Id);
+            var sent = time.GetTimestamp();
+            state.AttemptTimestamp = sent;
+            try
+            {
+                result = await _adapters.Resolve(provider.Type)
+                    .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, request.Audio, request.Images,
+                        options.CurrentValue.PromptCaching, request.Documents,
+                        // Only while another provider can take over: a slow answer is better than none.
+                        state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                state.AddUpstreamTime(time.GetTimestamp() - sent);
+                await accounting.AccountAsync(state, deployment, state.Sent, 499, RequestOutcome.ClientCancelled, null, snapshot);
+                return;
+            }
+
+            // Failed attempts count too: time spent waiting on providers is not gateway overhead.
+            // A stream has sent its first event here.
+            var answered = time.GetTimestamp();
+            state.AddUpstreamTime(answered - sent);
+            lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
+            switch (result)
+            {
+                case ProviderFailure failure when failure.CanFallBack:
+                    var last = i == candidates.Count - 1;
+                    var again = last && failure.IsRetryable && retriesLeft > 0;
+                    await stages.RecordFailureAsync(state, deployment, failure, followed: !last || again);
+                    lastFailure = failure;
+                    if (again)
+                    {
+                        var delay = RequestStages.RetryDelay(retry, retry.MaxRetries - retriesLeft);
+                        retriesLeft--;
+                        RequestStages.LogRetrying(logger, state.RequestId, provider.Name, (long)delay.TotalMilliseconds);
+                        await Task.Delay(delay, time, ct);
+                        i--; // the same candidate again
+                    }
+
+                    continue;
+
+                case ProviderFailure failure:
+                    await RelayClientErrorAsync(http, state, deployment, failure, snapshot, ct);
+                    return;
+
+                case ProviderJsonResult json:
+                    using (json)
+                    using (usageWriter.TrackPending())
+                    {
+                        await RelayAnswerAsync(http, state, deployment, json, snapshot, ct);
+                    }
+
+                    return;
+
+                case ProviderStreamResult streamResult:
+                    using (streamResult)
+                    {
+                        state.ProviderFirstEventTimestamp = answered;
+                        await stages.RecordSuccessAsync(state, provider);
+                        await RelayStreamAsync(http, state, deployment, streamResult, snapshot, ct);
+                    }
+
+                    return;
+            }
+        }
+
+        // 10. Every candidate failed.
+        await stages.RejectAllFailedAsync(http, state, attempt, route.ModelName, lastFailure);
+    }
+
+    /// <summary>A request the provider refused (e.g. an invalid parameter): retrying elsewhere would fail the same way.</summary>
+    private async Task RelayClientErrorAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderFailure failure, CatalogSnapshot snapshot, CancellationToken ct)
+    {
+        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        // Only the provider's message, type, code and param are passed on (ProviderErrors).
+        http.Response.StatusCode = failure.StatusCode;
+        http.Response.ContentType = "application/json; charset=utf-8";
+        await http.Response.WriteAsync(ProviderErrors.ClientBody(state.Endpoint, failure.Body, state.RequestId), ct);
+
+        await accounting.AccountAsync(state, deployment, default, failure.StatusCode, RequestOutcome.ProviderError, GatewayErrorCodes.ProviderRejected, snapshot);
+    }
+
+    /// <summary>A complete answer: checked by the content guard, sent with its cost, then accounted.</summary>
+    private async Task RelayAnswerAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderJsonResult json, CatalogSnapshot snapshot, CancellationToken ct)
+    {
+        var usage = RequestEstimates.OrUnreported(json.Usage, GatewayEndpoints.Info(state.Endpoint), state.Sent);
+        await stages.RecordSuccessAsync(state, deployment.ProviderAccount!);
+        if (await guard.GuardAnswerAsync(http, state, snapshot, state.Key!, json.Body, ct) is { } withheld)
+        {
+            // The provider answered (and is paid); the client gets the refusal instead of the answer.
+            RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+            await GatewayErrors.WriteAsync(http, state.Endpoint, withheld, options.CurrentValue.ErrorDocsUrl);
+            await accounting.AccountAsync(state, deployment, usage, withheld.StatusCode, RequestOutcome.Rejected, withheld.Code, snapshot);
+            return;
+        }
+
+        var cost = CostCalculator.Calculate(usage, deployment.PriceAt(time.GetUtcNow()));
+        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        http.Response.Headers[GatewayHeaders.CostUsd] = cost.ToString("0.00000000", CultureInfo.InvariantCulture);
+        if (state.Reservation?.RemainingUsd is { } rem)
+        {
+            RequestStages.SetBudgetRemainingHeaders(http, Math.Max(0, rem - cost));
+        }
+
+        // The answer goes out first (complete, thanks to Content-Length); accounting then runs off the
+        // client's critical path. TrackPending keeps UsageWriter.FlushAsync waiting for it.
+        http.Response.StatusCode = json.StatusCode;
+        http.Response.ContentType = json.ContentType ?? "application/json";
+        http.Response.ContentLength = json.Body.Length;
+        if (json.ResponseHeaders is not null)
+        {
+            foreach (var (name, value) in json.ResponseHeaders)
+            {
+                http.Response.Headers[name] = value;
+            }
+        }
+        await http.Response.Body.WriteAsync(json.Body, CancellationToken.None);
+        await accounting.AccountAsync(state, deployment, usage, json.StatusCode, RequestOutcome.Success, null, snapshot);
+    }
+
+    /// <summary>Passes the provider's events on as they arrive, and accounts what was used when the stream ends, however it ends.</summary>
+    private async Task RelayStreamAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderStreamResult result, CatalogSnapshot snapshot, CancellationToken ct)
+    {
+        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        http.Response.StatusCode = 200;
+        http.Response.ContentType = "text/event-stream; charset=utf-8";
+        http.Response.Headers.CacheControl = "no-cache, no-store";
+        http.Response.Headers["X-Accel-Buffering"] = "no";
+
+        var status = 200;
+        var outcome = RequestOutcome.Success;
+        string? errorCode = null;
+        // Reading the stream is provider time: the gateway only relays events as they arrive.
+        var streaming = time.GetTimestamp();
+        var gaps = new StreamGaps(time);
+        long written = 0;
+        // x-fors-stream-cost: 1 asks for the answer's cost at the end of the stream (docs/integrations.md).
+        var streamCost = http.Request.Headers[GatewayHeaders.StreamCost] == "1";
+        decimal? costUsd = null;
+        try
+        {
+            await http.Response.StartAsync(ct);
+            var writer = http.Response.BodyWriter;
+            await foreach (var evt in result.Events.WithCancellation(ct))
+            {
+                var arrived = time.GetTimestamp();
+                if (state.FirstEventTimestamp != 0)
+                {
+                    gaps.Upstream(arrived - written);
+                }
+
+                // The cost comment goes before the closing [DONE]: OpenAI-style clients stop reading there.
+                if (streamCost && evt.Data == SseEvent.Done)
+                {
+                    costUsd = WriteCostComment(writer, deployment, result, state);
+                }
+
+                // Encoded straight into the response pipe; one flush per event keeps tokens flowing immediately.
+                evt.WriteTo(writer);
+                await writer.FlushAsync(ct);
+                written = time.GetTimestamp();
+                gaps.Write(written - arrived);
+                if (state.FirstEventTimestamp == 0)
+                {
+                    state.FirstEventTimestamp = written;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            status = 499;
+            outcome = RequestOutcome.ClientCancelled;
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException)
+        {
+            // Upstream broke mid-stream (or sent what a translator cannot read); headers are already sent, so no fallback is possible.
+            RequestStages.LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, ex.GetType().Name);
+            status = 502;
+            outcome = RequestOutcome.ProviderError;
+            errorCode = "stream_interrupted";
+        }
+
+        // A stream without [DONE] (Anthropic, Responses) gets the comment after its last event.
+        if (streamCost && costUsd is null && outcome == RequestOutcome.Success)
+        {
+            try
+            {
+                costUsd = WriteCostComment(http.Response.BodyWriter, deployment, result, state);
+                await http.Response.BodyWriter.FlushAsync(ct);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException)
+            {
+                // The client left after the last event; the usage record still has the cost.
+            }
+        }
+
+        if (outcome == RequestOutcome.Success && result.Usage.ProviderFailed)
+        {
+            // The provider's own error event ended the answer; the client has it.
+            RequestStages.LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, "error_event");
+            status = 502;
+            outcome = RequestOutcome.ProviderError;
+            errorCode = "stream_interrupted";
+        }
+
+        state.AddUpstreamTime(time.GetTimestamp() - streaming);
+        stages.RecordStreamGaps(state, deployment, gaps);
+        // The cost in the comment is the one the usage record gets.
+        await accounting.AccountAsync(state, deployment, result.Usage.ToTokenUsage(state.Sent.InputTokens, state.Sent.AudioSeconds), status, outcome, errorCode, snapshot,
+            costUsd);
+    }
+
+    /// <summary>
+    /// Writes the SSE comment <c>: fors-cost-usd=…</c> with the cost of the usage so far, and returns that cost.
+    /// </summary>
+    private decimal WriteCostComment(System.IO.Pipelines.PipeWriter writer, ModelDeployment deployment, ProviderStreamResult result, RequestState state)
+    {
+        var usage = result.Usage.ToTokenUsage(state.Sent.InputTokens, state.Sent.AudioSeconds);
+        var cost = decimal.Round(CostCalculator.Calculate(usage, deployment.PriceAt(time.GetUtcNow())), 6);
+        var line = string.Create(CultureInfo.InvariantCulture, $": fors-cost-usd={cost:0.000000}\n\n");
+        System.Text.EncodingExtensions.GetBytes(System.Text.Encoding.UTF8, line, writer);
+        return cost;
+    }
+}

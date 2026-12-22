@@ -89,7 +89,7 @@ public class GatewayEndpointsTests
         new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = ProviderType.OpenAICompatible, Capabilities = Providers.ProviderTypes.CompatibleDefault }
             .Supports(GatewayEndpoint.Rerank).ShouldBeFalse();
         new ProviderAccount { Name = "p", BaseUrl = "https://ai.gdm.se/api/v1", Type = ProviderType.Gdm }.Supports(GatewayEndpoint.Rerank).ShouldBeTrue();
-        GatewayEndpoints.Info(GatewayEndpoint.Rerank).IgnoresContextWindow.ShouldBeTrue();
+        GatewayEndpoints.Info(GatewayEndpoint.Rerank).Context.ShouldBe(ContextCheck.None);
     }
 
     [Fact]
@@ -151,11 +151,11 @@ public class GatewayEndpointsTests
     [Fact]
     public void Flags_mark_audio_realtime_streaming_and_output()
     {
-        GatewayEndpoints.All.Where(e => e.IsAudio).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.AudioTranscriptions, GatewayEndpoint.AudioTranslations]);
+        GatewayEndpoints.All.Where(e => e.Format == RequestFormat.AudioUpload).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.AudioTranscriptions, GatewayEndpoint.AudioTranslations]);
         GatewayEndpoints.All.Where(e => e.IsRealtime).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.Realtime, GatewayEndpoint.RealtimeTranslations, GatewayEndpoint.RealtimeGdm]);
         GatewayEndpoints.All.Where(e => e.IsImage).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.ImageGenerations, GatewayEndpoint.ImageEdits]);
-        GatewayEndpoints.All.Where(e => e.IsImageUpload).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.ImageEdits]);
-        GatewayEndpoints.All.Where(e => e.IsImage).ShouldAllBe(e => !e.SupportsStreaming && e.HasOutputTokens && !e.IsAudio && !e.IsRealtime);
+        GatewayEndpoints.All.Where(e => e.Format == RequestFormat.ImageUpload).Select(e => e.Endpoint).ShouldBe([GatewayEndpoint.ImageEdits]);
+        GatewayEndpoints.All.Where(e => e.IsImage).ShouldAllBe(e => !e.SupportsStreaming && e.HasOutputTokens && e.Estimate == UsageEstimate.Pictures);
         GatewayEndpoints.Info(GatewayEndpoint.Embeddings).SupportsStreaming.ShouldBeFalse();
         GatewayEndpoints.Info(GatewayEndpoint.Embeddings).HasOutputTokens.ShouldBeFalse();
         GatewayEndpoints.Info(GatewayEndpoint.ChatCompletions).SupportsStreaming.ShouldBeTrue();

@@ -1,6 +1,7 @@
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Routing;
+using Fors.Domain.Usage;
 using Fors.Gateway.Budgets;
 
 namespace Fors.Gateway.Requests;
@@ -31,11 +32,9 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
 
     /// <summary>The request's residency ceiling (<see cref="GatewayHeaders.MaxResidency"/>); null = none.</summary>
     public DataResidency? MaxResidency { get; set; }
-    public long EstimatedInputTokens { get; set; }
-    public decimal EstimatedAudioSeconds { get; set; }
-    public long EstimatedPages { get; set; }
-    public int EstimatedImages { get; set; }
-    public decimal EstimatedMegapixels { get; set; }
+
+    /// <summary>What the request sends and asks for, estimated: charged when the client leaves before the answer (<see cref="RequestEstimates"/>).</summary>
+    public TokenUsage Sent { get; set; }
     public bool Streamed { get; set; }
     public int Fallbacks { get; set; }
     public PiiPolicy? PiiAction { get; set; }
