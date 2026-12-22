@@ -57,6 +57,8 @@ public enum AttentionKind
 /// One thing to fix. <c>Kind</c> says what <c>Id</c> is and which of the other properties are set; the admin UI writes the
 /// text and the link (<c>src/admin-ui/src/utils/attention.ts</c>).
 /// </summary>
+/// <param name="Context">The key's team or the model's provider.</param>
+/// <param name="Failing">Routes and routing rules without a working target.</param>
 public sealed record AttentionItem(
     AttentionKind Kind, AttentionSeverity Severity, Guid Id, string Name, string? Context = null, string? Message = null,
     IReadOnlyList<string>? Models = null, IReadOnlyList<string>? Failing = null, DateOnly? RetiresOn = null, DateTimeOffset? ExpiresAt = null,

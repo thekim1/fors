@@ -14,7 +14,7 @@ const answer = (overrides: Partial<OpsHealth> = {}): OpsHealth => ({
     { name: 'StackExchange.Redis', status: 'Degraded', description: 'Slow to answer' },
   ],
   versions: { adminApi: '0.13.0', gateway: '0.13.0', schema: '20261120' },
-  usageWriter: { queueDepth: 0, capacity: 10_000, inFlightRecords: 0, lastWriteAt: null, consecutiveFailures: 0 },
+  usageWriter: { queueDepth: 0, capacity: 10_000, inFlightRecords: 0, lastWriteAt: null, consecutiveFailures: 0, journaledBatches: 0 },
   providers: [],
   ...overrides,
 })
@@ -56,7 +56,7 @@ describe('OpsView (layout rule 8)', () => {
     const quiet = await mountView(answer())
     expect(quiet.findAllComponents({ name: 'UiBadge' }).map((b) => b.text())).not.toContain('0')
 
-    const failing = await mountView(answer({ usageWriter: { queueDepth: 5, capacity: 10_000, inFlightRecords: 0, lastWriteAt: null, consecutiveFailures: 3 } }))
+    const failing = await mountView(answer({ usageWriter: { queueDepth: 5, capacity: 10_000, inFlightRecords: 0, lastWriteAt: null, consecutiveFailures: 3, journaledBatches: 0 } }))
     expect(failing.findAllComponents({ name: 'UiBadge' }).map((b) => b.text())).toContain('3')
     expect(failing.findAll('[data-test="summary-tile-attention"]').map((a) => a.text())).toContain('3 writes failed in a row')
   })

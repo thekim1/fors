@@ -54,6 +54,8 @@ const discovered = (overrides: Partial<DiscoveredModel>): DiscoveredModel => ({
   baseModel: 'Cohere-rerank-v5-fast',
   publisher: 'Cohere',
   residency: 'Eu',
+  upstreamModel: null,
+  retiresOn: null,
   ...overrides,
 })
 

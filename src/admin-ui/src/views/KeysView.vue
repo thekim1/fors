@@ -81,7 +81,7 @@ const filtered = computed(() => {
     if (filters.expiry === 'none' && !withoutExpiry(k)) return false
     if (filters.used === 'unused' && !isUnused(k)) return false
     if (!query) return true
-    return [k.name, k.prefix, k.teamName, k.departmentName, k.integrationName ?? ''].some((v) => v.toLowerCase().includes(query))
+    return [k.name, k.prefix, k.teamName, k.departmentName, k.integrationName].some((v) => v?.toLowerCase().includes(query))
   })
 })
 

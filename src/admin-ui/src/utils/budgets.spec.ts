@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Budget, BudgetAlert } from '@/api/types'
 import { alertSpentOf, budgetKind, budgetSpentOf, isTokenQuota } from './budgets'
 
-const base = { id: 'b', scope: 'Team', scopeId: 't', scopeName: 'Team', period: 'Monthly', alertThresholds: [80], isActive: true, periodStart: '', periodEnd: '', percentUsed: 0 } as const
+const base = { id: 'b', scope: 'Team', scopeId: 't', scopeName: 'Team', period: 'Monthly', alertThresholds: [80], isActive: true, periodStart: '', periodEnd: '', percentUsed: 0, unit: 'Usd', limitTokens: 0, spentTokens: 0, residency: null } as const
 
 describe('budget amounts', () => {
-  it('shows a cost budget in USD and treats an older server (no unit) as one', () => {
+  it('shows a cost budget in USD', () => {
     const cost: Budget = { ...base, alertThresholds: [80], limitUsd: 100, spentUsd: 12.5 }
     expect(isTokenQuota(cost)).toBe(false)
     expect(budgetSpentOf(cost).limit).toContain('100')

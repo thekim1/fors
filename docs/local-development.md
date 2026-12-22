@@ -117,6 +117,22 @@ Källa), what only Fors's pages share in `src/components/shared`, the page shell
 `src/components/layout`, and pages in `src/views`. Icons are a subset of Material Symbols; after
 adding an icon name run `python src/admin-ui/scripts/subset-icons.py` (it needs the Python package `fonttools[woff]`).
 
+### Admin UI API types
+
+`src/admin-ui/src/api/generated.ts` is written from the admin API's OpenAPI document. After changing a request or response record, run
+
+```powershell
+.\scripts\Update-ApiTypes.ps1
+```
+
+and commit the file. It needs Docker, like the backend tests; one of them (`ApiTypesTests`) fails when the file is out of date.
+
+- A `<param>` comment on the C# record becomes the field's comment, in the file and in the API reference (`/scalar`).
+- `types.ts` gives the types the names the UI uses. Write a type there only when it is narrower than the API declares, or when the
+  document leaves it out: sign-in and setup, list filters and error bodies.
+- `Sent<T, 'field'>` in `types.ts` keeps a field required that the API has a default for. Use it for updates: leaving `isActive` out of
+  one would switch the item on.
+
 ## Build and test
 
 The UI is `https://localhost:5173`. Local Keycloak test users/roles are provisioned by

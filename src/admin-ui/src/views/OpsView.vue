@@ -100,7 +100,7 @@ onMounted(() => {
           />
           <SummaryTile
             title="Version"
-            :value="health.versions.gateway ?? health.versions.adminApi"
+            :value="health.versions.gateway ?? health.versions.adminApi ?? '—'"
             :detail="`Admin API ${health.versions.adminApi} · schema ${health.versions.schema}`"
             :attention="health.versions.gateway ? null : 'Gateway version unavailable'"
           />

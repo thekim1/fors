@@ -23,7 +23,7 @@ function withShares(targets: RouteTarget[]): TierTarget[] {
 export function buildTiers(route: Route, allowed: readonly DataResidency[] | null = null): Tier[] {
   const byPriority = new Map<number, RouteTarget[]>()
   for (const target of route.targets) {
-    if (allowed && !allowed.includes(target.residency)) continue
+    if (allowed && !(target.residency && allowed.includes(target.residency))) continue
     byPriority.set(target.priority, [...(byPriority.get(target.priority) ?? []), target])
   }
   return [...byPriority.entries()]
@@ -48,7 +48,7 @@ export function targetStatus(target: RouteTarget, health: OpsProviderHealth | un
 }
 
 export function routeHasUnhealthyTarget(route: Route, health: Map<string, OpsProviderHealth>): boolean {
-  return route.targets.some((t) => targetStatus(t, health.get(t.providerName))?.ok === false)
+  return route.targets.some((t) => targetStatus(t, health.get(t.providerName ?? ''))?.ok === false)
 }
 
 /** An enabled route whose requests all fail: none of its targets works. */

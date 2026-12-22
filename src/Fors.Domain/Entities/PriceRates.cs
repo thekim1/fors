@@ -5,6 +5,12 @@ namespace Fors.Domain.Entities;
 /// price goes through this record, so a new way of pricing is added here and in <see cref="ModelPrice"/> (what each rate means is
 /// described there), not in every place that handles prices.
 /// </summary>
+/// <param name="AudioInputPerMillionUsd">Audio tokens of realtime and gpt-4o-transcribe models; 0 bills them as text tokens.</param>
+/// <param name="PerImageUsd">Image models billed per picture (DALL·E, FLUX). Token-billed image models (gpt-image-1) use the token prices.</param>
+/// <param name="CacheWriteInputPerMillionUsd">Prompt-cache writes (Anthropic); null bills them at the input price.</param>
+/// <param name="AudioPerMinuteUsd">Speech-to-text models billed by duration (Whisper).</param>
+/// <param name="PerPageUsd">Document models billed per converted page (GDM docling).</param>
+/// <param name="PerMegapixelUsd">Image models billed per generated megapixel (GDM FLUX).</param>
 public record PriceRates(
     decimal InputPerMillionUsd, decimal CachedInputPerMillionUsd, decimal OutputPerMillionUsd,
     decimal AudioInputPerMillionUsd = 0, decimal AudioOutputPerMillionUsd = 0, decimal PerImageUsd = 0,

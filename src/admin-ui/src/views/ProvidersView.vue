@@ -117,7 +117,7 @@ const providerTypeOptions = computed(() =>
   ([...new Set(providers.items.map((p) => p.type))].map((t) => ({ value: t, label: PROVIDER_TYPE_LABEL[t] })).sort((a, b) => a.label.localeCompare(b.label))),
 )
 const residencyOptions = computed(() =>
-  ([...new Set([...providers.items.map((p) => p.residency), ...models.items.map((m) => m.residency)])].map((r) => ({ value: r, label: RESIDENCY[r].label }))),
+  ([...new Set([...providers.items.map((p) => p.residency), ...models.items.flatMap((m) => m.residency ?? [])])].map((r) => ({ value: r, label: RESIDENCY[r].label }))),
 )
 const statusOptions = ([
   { value: 'enabled', label: 'Enabled' },
@@ -164,7 +164,7 @@ const modelStatus = toRef(filters, 'status')
 const modelPrice = toRef(filters, 'price')
 
 const modelProviderOptions = computed(() =>
-  ([...new Map(models.items.map((m) => [m.providerId, m.providerName])).entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))),
+  ([...new Map(models.items.map((m) => [m.providerId, m.providerName ?? m.providerId])).entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))),
 )
 const kindOptions = (Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label })))
 const featureOptions = computed(() => {
@@ -337,7 +337,7 @@ onMounted(load)
         <template #cell-provider="{ row }">
           <span class="flex flex-col">
             <span>{{ row.providerName }}</span>
-            <ResidencyLabel :residency="row.residency" />
+            <ResidencyLabel v-if="row.residency" :residency="row.residency" />
           </span>
         </template>
         <template #cell-kind="{ row }">{{ KIND_LABEL[row.kind] }}</template>
