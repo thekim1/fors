@@ -8,6 +8,7 @@ import { useUiStore } from '@/stores/ui'
 import { inlineOverlay, rule } from '@/test/fixtures'
 import { button, buttonByLabel } from '@/test/helpers'
 import RuleFormDrawer from './RuleFormDrawer.vue'
+import RuleTestDialog from './RuleTestDialog.vue'
 
 const create = vi.fn()
 const update = vi.fn()
@@ -30,6 +31,14 @@ vi.mock('@/stores/teams', () => ({ useTeamsStore: () => ({ items: [{ id: 't1', n
 vi.mock('@/stores/departments', () => ({ useDepartmentsStore: () => ({ items: [{ id: 'd1', name: 'Kommunstyrelsen' }], load: vi.fn() }) }))
 vi.mock('@/stores/keys', () => ({ useKeysStore: () => ({ items: [{ id: 'k1', name: 'CRM', prefix: 'fors-sk-ab' }], load: vi.fn() }) }))
 
+/** The conditions of the four templates, of the demo rules, of the examples in the form and of those in docs/routing-rules.md. */
+const KNOWN_CONDITIONS = [
+  'pii_detected && endpoint == "chat_completions"', 'headers["x-fors-route"] == "local"', 'prompt_tokens > 30000', 'budget_used > 90',
+  'model == "gpt-4"', 'headers["x-fors-tier"] == "premium" && model == "fors/chat-standard"', 'budget_used > 90 && model == "fors/chat-standard"',
+  'headers["x-tier"] == "premium"', 'model.startsWith("claude-")', 'pii_detected', 'prompt_tokens > 20000',
+  'headers["x-fors-tier"] == "premium"', 'team_name == "ml-research" && model.startsWith("claude-")', 'model in ["gpt-4", "gpt-4-turbo"]',
+  'prompt_tokens > 20000 || params["max_tokens"] > 8000', 'headers["x-fors-max-residency"] == "OnPrem"',
+]
 const ok = { valid: true, errors: [], variables: [], available: [] }
 
 function mountForm(existing = null as ReturnType<typeof rule> | null) {
@@ -95,18 +104,56 @@ describe('RuleFormDrawer', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ scope: 'Team', scopeIds: ['t1'], priority: 30 }))
   })
 
-  // Flaky (failed once in ~10 runs, 2026-10-22): the submit can run before the debounced validation result is applied.
-  // Runs locally, skipped in CI (docs/local-development.md, "Known flakes"); fix it and drop the skip.
-  it.skipIf(!!import.meta.env.CI)('does not save while the condition is known to be invalid', async () => {
-    validate.mockResolvedValue({ valid: false, errors: [{ position: 0, length: 3, message: 'Unknown variable.' }], variables: [], available: [] })
+  it('does not save while the condition is known to be invalid', async () => {
+    vi.useFakeTimers() // the check waits for a pause in the typing
+    try {
+      const { wrapper } = mountForm()
+      await flushPromises()
+      await fillBasics(wrapper)
+      await button(wrapper, 'Write as code').trigger('click')
+      validate.mockResolvedValue({ valid: false, errors: [{ position: 0, length: 3, message: 'Unknown variable.' }], variables: [], available: [] })
+      await wrapper.find('textarea').setValue('bad')
+      await vi.runAllTimersAsync()
+      expect(wrapper.text()).toContain('Unknown variable.')
+      await wrapper.find('form').trigger('submit')
+      expect(wrapper.text()).toContain('Fix the condition first.')
+      expect(create).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not save or test a rule with an unfinished condition row', async () => {
     const { wrapper } = mountForm()
     await flushPromises()
     await fillBasics(wrapper)
-    await wrapper.find('textarea').setValue('bad')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Unknown variable.'))
+    await button(wrapper, 'Add condition').trigger('click')
     await wrapper.find('form').trigger('submit')
-    expect(wrapper.text()).toContain('Fix the condition first.')
+    expect(wrapper.text()).toContain('Fill in every condition, or remove it.')
+    await button(wrapper, 'Test').trigger('click')
+    expect(wrapper.text()).not.toContain('Test this rule')
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it.each([...KNOWN_CONDITIONS, "headers['x']=='y'  &&  pii_detected", ''])('saves the condition %j exactly as it was when nothing was edited', async (condition) => {
+    const existing = rule({ condition })
+    update.mockResolvedValue(existing)
+    const { wrapper } = mountForm(existing)
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(existing.id, expect.objectContaining({ condition }))
+  })
+
+  it('tests the rule as it is in the form, without saving it', async () => {
+    const existing = rule({ name: 'Old', condition: 'budget_used > 90', isEnabled: false })
+    const { wrapper } = mountForm(existing)
+    await flushPromises()
+    await wrapper.find('#rule-condition-value-0').setValue('50')
+    await button(wrapper, 'Test').trigger('click')
+    const dialog = wrapper.findComponent(RuleTestDialog)
+    expect(dialog.props()).toMatchObject({ open: true, draftId: existing.id, draft: { name: 'Old', condition: 'budget_used > 50', isEnabled: false } })
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('validates weights and shows each target’s share of the traffic', async () => {
@@ -178,7 +225,7 @@ describe('RuleFormDrawer', () => {
     const { wrapper } = mountForm(existing)
     await flushPromises()
     expect((wrapper.find('#rule-name').element as HTMLInputElement).value).toBe('Old')
-    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('budget_used > 90')
+    expect((wrapper.find('#rule-condition-value-0').element as HTMLInputElement).value).toBe('90')
     update.mockResolvedValue({ ...existing, name: 'New' })
     await wrapper.find('#rule-name').setValue('New')
     await wrapper.find('form').trigger('submit')
@@ -215,6 +262,6 @@ describe('RuleFormDrawer', () => {
     await wrapper.find('#rule-template').setValue(template.id)
     expect((wrapper.find('#rule-name').element as HTMLInputElement).value).toBe('Personal data to a local model')
     expect((wrapper.find('#rule-target-0').element as HTMLInputElement).value).toBe('local')
-    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('pii_detected')
+    expect((wrapper.find('#rule-condition-field-0').element as HTMLSelectElement).value).toBe('pii_detected')
   })
 })

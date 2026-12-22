@@ -406,10 +406,12 @@ and invalidate the gateway catalogue.
 - `POST /api/routing-rules/{id}/reassign` `{ scope, scopeIds?: Guid[], enable = true }` → `RoutingRule`. Attaches the rule to new teams, departments or keys (at least one, all existing) or makes it global and, by default, enables it (then its models must exist).
 - `POST /api/routing-rules/reorder` `{ scope, ruleIds: Guid[] }` → `RoutingRule[]`. Sets priorities 0, 10, 20, … in the given order; every id must belong to that scope (the order is kept per scope, since rules can be shared by several owners).
 - `POST /api/routing-rules/validate` `{ condition }` → `{ valid, errors: [{ position, length, message }], variables: string[], available: [{ name, type }] }` (live validation while typing).
-- `POST /api/routing-rules/test` (dry run) `{ model, endpoint?, headers?, params?, keyId?, teamId?, departmentId?, budgetUsed?, tokensUsed?, piiDetected?, promptTokens?, seed? }`
+- `POST /api/routing-rules/test` (dry run) `{ model, endpoint?, headers?, params?, keyId?, teamId?, departmentId?, budgetUsed?, tokensUsed?, piiDetected?, promptTokens?, seed?, draft?, draftId? }`
   → `{ matched, primaryModel, models: [{ name, exists, type, kind, enabled }], applied: [{ ruleId, name, fromModel, toModel }], chainLimitReached,
   evaluation: [{ ruleId, name, scope, priority, chainStep, model, outcome: "Matched"|"NotMatched"|"Skipped", trace: [{ text, leftValue, result|null }] }],
-  ignoredRules, note }`. Evaluates the **stored, enabled** rules. `keyId` fills in team, department and key name (and the key's rotation lineage);
+  ignoredRules, note }`. Evaluates the **stored, enabled** rules. `draft` (a rule as `POST /api/routing-rules` takes it) is tested together with
+  them as if it were saved, in the place of the rule `draftId` when that is given; nothing is stored, and a draft that could not be saved is
+  refused with the same status and errors as saving it. `keyId` fills in team, department and key name (and the key's rotation lineage);
   usage values that are not supplied are unknown, so conditions using them do not match. `seed` makes weighted choices repeatable.
 - **Deleting a team or department that has rules.** `DELETE /api/teams/{id}` and `DELETE /api/departments/{id}` take an optional query parameter
   `routingRules=delete|deactivate`. The team/department is removed from every rule shared with other owners (audited as `update`; those rules keep

@@ -259,6 +259,91 @@ public sealed class RoutingRuleAdminTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task A_draft_test_answers_as_saving_the_rule_and_testing_it_would_and_stores_nothing()
+    {
+        using var client = await fixture.ClientAsync();
+        var first = await ModelAsync(client, "first");
+        var second = await ModelAsync(client, "second");
+        var org = await fixture.OrganisationAsync(client);
+        string[] own = ["Draft edited", "Draft new"];
+        var edited = Id(await CreateAsync(client, Body(own[0], [first.Name], "prompt_tokens > 100", scope: "Team", scopeId: org.Team, priority: 0)));
+
+        // What the test says about this test's own rules: other tests' global rules share the database.
+        async Task<string> Answer(object? draft, string? draftId, long promptTokens)
+        {
+            using var response = await client.PostAsJsonAsync("/api/routing-rules/test", new { model = "any", teamId = org.Team, promptTokens, seed = 1, draft, draftId }, Ct);
+            var json = await AdminFixture.ReadAsync(response);
+            var evaluation = json["evaluation"]!.AsArray().Where(e => own.Contains(e!["name"]!.GetValue<string>()))
+                .Select(e => $"{e!["name"]} {e["priority"]} {e["chainStep"]} {e["model"]} {e["outcome"]} {e["trace"]!.ToJsonString()}");
+            var applied = json["applied"]!.AsArray().Where(a => own.Contains(a!["name"]!.GetValue<string>())).Select(a => $"{a!["name"]}: {a["fromModel"]} > {a["toModel"]}").ToList();
+            var models = applied.Count > 0 ? json["models"]!.ToJsonString() : "";
+            return string.Join('\n', [.. evaluation, .. applied, models]);
+        }
+
+        async Task Same(string? id, object body, string expected)
+        {
+            var draft = new[] { await Answer(body, id, 50), await Answer(body, id, 5000) };
+            var stored = (await GetAsync(client, edited)).ToJsonString();
+            string saved;
+            if (id is null)
+            {
+                saved = Id(await CreateAsync(client, body));
+            }
+            else
+            {
+                using var response = await client.PutAsJsonAsync($"/api/routing-rules/{id}", body, Ct);
+                saved = Id(await AdminFixture.ReadAsync(response));
+            }
+
+            draft.ShouldBe([await Answer(null, null, 50), await Answer(null, null, 5000)]);
+            draft[1].ShouldContain(expected);
+            if (id is null)
+            {
+                (await GetAsync(client, edited)).ToJsonString().ShouldBe(stored);
+                using var removed = await client.DeleteAsync($"/api/routing-rules/{saved}", Ct);
+                removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
+        }
+
+        // A new rule after and before the stored one, a chained one, and one that is switched off.
+        await Same(null, Body(own[1], [second.Name], " prompt_tokens > 10 ", scope: "Team", scopeId: org.Team, priority: 10), "Draft edited: any > " + first.Name);
+        await Same(null, Body(own[1], [second.Name], "prompt_tokens > 10", scope: "Team", scopeId: org.Team, priority: -10, fallbacks: [first.Name]), "Draft new: any > " + second.Name);
+        await Same(null, Body(own[1], ["renamed"], "model == 'any'", scope: "Team", scopeId: org.Team, priority: -10, chain: true), "Draft edited: renamed > " + first.Name);
+        await Same(null, Body(own[1], [second.Name], scope: "Team", scopeId: org.Team, priority: -10, enabled: false), "Draft edited: any > " + first.Name);
+        // The stored rule, changed: the draft takes its place.
+        await Same(edited, Body(own[0], [second.Name], "prompt_tokens > 1000", scope: "Team", scopeId: org.Team), "Draft edited: any > " + second.Name);
+        using var list = await client.GetAsync($"/api/routing-rules?scopeId={org.Team}", Ct);
+        (await AdminFixture.ReadAsync(list)).AsArray().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_draft_that_could_not_be_saved_is_refused_with_the_same_answer()
+    {
+        using var client = await fixture.ClientAsync();
+        var model = await ModelAsync(client);
+        var org = await fixture.OrganisationAsync(client);
+        await CreateAsync(client, Body("Taken", [model.Name], scope: "Team", scopeId: org.Team));
+        foreach (var body in new[]
+        {
+            Body("Bad", [model.Name], "budget_used >", scope: "Team", scopeId: org.Team),
+            Body("Bad", ["no/such-model"], scope: "Team", scopeId: org.Team),
+            Body("Bad", [model.Name], scope: "Team"),
+            Body("taken", [model.Name], scope: "Team", scopeId: org.Team),
+        })
+        {
+            using var save = await client.PostAsJsonAsync("/api/routing-rules", body, Ct);
+            using var test = await client.PostAsJsonAsync("/api/routing-rules/test", new { model = "any", draft = body }, Ct);
+            save.IsSuccessStatusCode.ShouldBeFalse();
+            test.StatusCode.ShouldBe(save.StatusCode);
+            var (a, b) = (await AdminFixture.ReadAsync(save, save.StatusCode), await AdminFixture.ReadAsync(test, save.StatusCode));
+            (b["detail"]?.ToJsonString(), b["errors"]?.ToJsonString()).ShouldBe((a["detail"]?.ToJsonString(), a["errors"]?.ToJsonString()));
+        }
+
+        using var unknown = await client.PostAsJsonAsync("/api/routing-rules/test", new { model = "any", draft = Body("New", [model.Name]), draftId = Guid.NewGuid() }, Ct);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Dry_run_can_derive_the_team_from_a_key()
     {
         using var client = await fixture.ClientAsync();

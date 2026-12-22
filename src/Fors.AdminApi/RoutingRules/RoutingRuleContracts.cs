@@ -49,6 +49,10 @@ public sealed record RoutingRuleEnabledRequest(bool IsEnabled) : AdminRequest;
 
 public sealed record ConditionCheckRequest([property: StringLength(5000)] string? Condition) : AdminRequest;
 
+/// <summary>
+/// <c>Draft</c>: a rule that is not saved, tested together with the stored ones as if it were; <c>DraftId</c> is the
+/// stored rule it would replace, left out for a new rule. A draft that could not be saved is refused as saving it would be.
+/// </summary>
 public sealed record RoutingRuleTestRequest(
     [property: Required, StringLength(200)] string Model,
     [property: StringLength(50)] string? Endpoint = null,
@@ -61,7 +65,9 @@ public sealed record RoutingRuleTestRequest(
     [property: Range(0, 100)] double? TokensUsed = null,
     bool? PiiDetected = null,
     [property: Range(0, long.MaxValue)] long? PromptTokens = null,
-    int? Seed = null) : AdminRequest;
+    int? Seed = null,
+    RoutingRuleRequest? Draft = null,
+    Guid? DraftId = null) : AdminRequest;
 
 /// <summary>
 /// <c>ScopeIds</c>/<c>Owners</c>: the keys, teams or departments a non-global rule is shared by (an owner's name is null

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Build and test rules without code.** A rule's condition is built from rows of field, comparison and value, all of which
+  must be true, such as *Prompt size* *is over* *20000*. *Write as code* shows the same condition as text and is where a
+  condition the rows cannot show opens, unchanged. *Test* in the rule form tries the rule as it is in the form together with
+  the saved ones, before anything is saved. Also fixed: the key and team lists of *Test a request* could be empty. API:
+  `POST /api/routing-rules/test` takes `draft` and `draftId`. No migration. **Rolling update: yes.**
 - **A shorter key form, and Duplicate.** *New key* asks for team, name, expiry date and models, which can be searched, on
   one screen. Everything else is under *Advanced*: closed, with a line that says what differs from the defaults, and opened
   by an error in it. A new key gets the same settings as before when nothing is changed there. Chosen models that the

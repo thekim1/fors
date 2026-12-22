@@ -201,8 +201,9 @@ scope in the order the gateway checks them, each with its title, short descripti
 rule's owners, condition, weighted targets and fallbacks on the right. A rule can be shared by several keys, teams or
 departments, so the same rule does not have to be set up for each key. Four disabled **template** rules (personal data to a
 local model, header opt-in, large prompts, budget nearly used) show how rules are written; switch one on once its target route
-exists, or start a new rule from it. From there you can create and edit rules (the condition is validated as you type), switch a rule on or off, move it
-earlier or later, change its owners and delete it. **Test a request** runs a sample request against the stored rules and
+exists, or start a new rule from it. From there you can create and edit rules (the condition is built from rows such as
+*Prompt size* *is over* *20000*, or written as code, and **Test** in the form tries the rule before it is saved), switch a rule on or off, move it
+earlier or later, change its owners and delete it. **Test a request** runs a sample request against the saved rules and
 shows which rule applies and why. When you delete a team or department in **Organisation** that has routing rules, the UI asks
 whether to delete the rules or deactivate them until a new team or department is assigned; deactivated rules show up under
 **Needs owner**. Usage shows which rule routed a request.

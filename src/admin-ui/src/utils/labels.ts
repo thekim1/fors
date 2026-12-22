@@ -479,6 +479,26 @@ export const UNSAVED = {
 /** Said wherever a model without a price can be switched on. */
 export const NO_PRICE = 'No price: the cost of its requests is not counted in usage and budgets.'
 
+/** The endpoints a routing rule can name (`endpoint`), as the gateway calls them. */
+export const ENDPOINT_OPTIONS = [
+  { value: 'chat_completions', label: 'Chat completions' },
+  { value: 'embeddings', label: 'Embeddings' },
+  { value: 'responses', label: 'Responses' },
+  { value: 'anthropic_messages', label: 'Anthropic messages' },
+  { value: 'audio_transcriptions', label: 'Audio transcriptions' },
+  { value: 'audio_translations', label: 'Audio translations' },
+  { value: 'image_generations', label: 'Image generations' },
+  { value: 'image_edits', label: 'Image edits' },
+  { value: 'realtime', label: 'Realtime (live audio)' },
+  { value: 'realtime_translations', label: 'Realtime translations (interpreting)' },
+  { value: 'rerank', label: 'Rerank' },
+  { value: 'audio_speech', label: 'Text to speech' },
+  { value: 'document_conversion', label: 'Document conversion' },
+  { value: 'systemone', label: 'Decisions (SystemOne)' },
+  { value: 'forecast', label: 'Forecast' },
+  { value: 'realtime_gdm', label: 'Live transcription (GDM)' },
+]
+
 /** Filter chips and the period picker (layout rule 2). */
 export const FILTERS = {
   period: 'Period',

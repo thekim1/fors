@@ -173,11 +173,21 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
             [.. RoutingSchema.Instance.Variables.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => new VariableView(v.Key, v.Value.ToString()))]);
     }
 
-    /// <summary>Dry run: what would the stored, enabled rules do with this request, and why?</summary>
+    /// <summary>Dry run: what would the stored, enabled rules, and the draft if there is one, do with this request, and why? Nothing is stored.</summary>
     public async Task<RuleTestResult> TestAsync(RoutingRuleTestRequest input, CancellationToken ct)
     {
         var stored = await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct);
-        var (set, buildErrors) = RoutingRuleSet.Build(stored.Select(r => r.ToDefinition()));
+        var definitions = stored.Select(r => r.ToDefinition()).ToList();
+        if (input.Draft is { } draft)
+        {
+            var replaced = input.DraftId is { } id ? stored.SingleOrDefault(r => r.Id == id) ?? throw NotFound.Rule() : null;
+            var rule = replaced ?? new RoutingRule { Name = draft.Name, CreatedAt = ctx.Now, UpdatedAt = ctx.Now };
+            var checkedDraft = await CheckedAsync(rule, draft, isNew: replaced is null, ct);
+            definitions.RemoveAll(d => d.Id == rule.Id);
+            definitions.Add((checkedDraft with { Condition = checkedDraft.Condition.Trim() }).Definition(rule.Id)); // as Write stores it
+        }
+
+        var (set, buildErrors) = RoutingRuleSet.Build(definitions);
         var context = await TestContextAsync(input, ct);
 
         var explain = new List<RuleEvaluation>();
@@ -390,8 +400,12 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         await ctx.Db.RoutingRules.Include(r => r.Targets).SingleOrDefaultAsync(r => r.Id == id, ct)
         ?? throw NotFound.Rule();
 
-    /// <summary>Validates the request (field errors are a validation fault) and writes it onto the rule.</summary>
-    private async Task ApplyRequestAsync(RoutingRule rule, RoutingRuleRequest request, bool isNew, CancellationToken ct)
+    /// <summary>Validates the request and writes it onto the rule.</summary>
+    private async Task ApplyRequestAsync(RoutingRule rule, RoutingRuleRequest request, bool isNew, CancellationToken ct) =>
+        Write(rule, await CheckedAsync(rule, request, isNew, ct));
+
+    /// <summary>The request as <paramref name="rule"/> would be saved with it; field errors are a validation fault. Changes nothing.</summary>
+    private async Task<RuleInput> CheckedAsync(RoutingRule rule, RoutingRuleRequest request, bool isNew, CancellationToken ct)
     {
         var input = RuleInput.From(request);
         // Owners the rule already had keep it valid while it is disabled, even if one of them is gone; new ones must exist.
@@ -403,7 +417,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         }
 
         await EnsureNameFreeAsync(input.Name, input.Scope, input.ScopeIds, rule.Id, ct);
-        Write(rule, input);
+        return input;
     }
 
     /// <summary>Everything that stops a rule from being saved, by field. Missing models only matter for an enabled rule.</summary>

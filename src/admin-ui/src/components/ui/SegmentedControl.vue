@@ -3,6 +3,8 @@ export interface SegmentOption<V> {
   value: V
   label: string
   count?: number
+  /** Cannot be chosen now; say why next to the control. */
+  disabled?: boolean
 }
 
 const props = withDefaults(
@@ -23,11 +25,14 @@ function onKey(event: KeyboardEvent, index: number): void {
   const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
   if (!step) return
   event.preventDefault()
-  const next = props.options[(index + step + props.options.length) % props.options.length]
-  if (next) {
+  const count = props.options.length
+  let to = (index + step + count) % count
+  while (to !== index && props.options[to]?.disabled) to = (to + step + count) % count
+  const next = props.options[to]
+  if (next && to !== index) {
     emit('update:modelValue', next.value)
     const group = (event.currentTarget as HTMLElement).parentElement
-    requestAnimationFrame(() => (group?.querySelectorAll<HTMLElement>('[role=radio]')[(index + step + props.options.length) % props.options.length])?.focus())
+    requestAnimationFrame(() => group?.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus())
   }
 }
 </script>
@@ -40,11 +45,12 @@ function onKey(event: KeyboardEvent, index: number): void {
       type="button"
       :role="mode === 'radio' ? 'radio' : undefined"
       :aria-pressed="mode === 'filter' ? modelValue === option.value : undefined"
+      :aria-disabled="option.disabled || undefined"
       :aria-checked="mode === 'radio' ? modelValue === option.value : undefined"
       :tabindex="mode === 'radio' && modelValue !== option.value ? -1 : undefined"
       class="inline-flex h-[30px] items-center justify-center gap-1.5 whitespace-nowrap rounded-chip px-3 text-small font-medium"
-      :class="[modelValue === option.value ? 'bg-surface text-fg shadow-1' : 'text-fg-2 hover:text-fg', full ? 'flex-1' : '']"
-      @click="emit('update:modelValue', option.value)"
+      :class="[modelValue === option.value ? 'bg-surface text-fg shadow-1' : option.disabled ? 'cursor-not-allowed text-fg-3' : 'text-fg-2 hover:text-fg', full ? 'flex-1' : '']"
+      @click="option.disabled || emit('update:modelValue', option.value)"
       @keydown="onKey($event, index)"
     >
       {{ option.label }}<span v-if="option.count !== undefined" class="tabular text-fg-3">{{ option.count }}</span>

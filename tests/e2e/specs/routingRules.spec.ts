@@ -22,6 +22,7 @@ test('create, validate, test, reorder, disable and delete a rule, and see it app
     await drawer.getByLabel('Title', { exact: true }).fill(name)
 
     // Live validation: a broken condition is explained in the live region, a fixed one is confirmed.
+    await drawer.getByRole('radio', { name: 'Write as code' }).click()
     await drawer.locator('#rule-condition').fill('headers["x-e2e" ==')
     await expect(drawer.getByRole('status').filter({ hasText: /character \d+/ })).toBeVisible()
     await drawer.locator('#rule-condition').fill(condition)
