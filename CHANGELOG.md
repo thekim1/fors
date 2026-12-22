@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Costs missing from before a model had a price can be filled in.** Such requests were recorded as free for good. *Settings >
+  Missing costs* shows them per model for a period and, after a confirmation, fills in the cost at the price that applied then or
+  at the model's first price ([how it works](docs/providers-and-models.md#requests-from-before-a-model-had-a-price)). A cost that
+  was already charged never changes, and budget limits do not count the added cost in the current period. Every run is in the audit
+  log. API: `GET` and `POST /api/usage/missing-costs` (gateway-admin). Migration `FillMissingCosts` (a database function; re-run the
+  role grants). **Rolling update: yes.**
 - **A cost can be checked against what was billed.** Usage records now store the tokens written to the prompt cache, reasoning
   (thinking) tokens, audio input and output tokens and the number of generated images. Fors already charged for them, except that
   reasoning is part of the output, but kept only the totals, so the cost of a Claude request could not be checked afterwards.

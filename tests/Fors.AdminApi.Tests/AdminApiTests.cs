@@ -810,7 +810,8 @@ public sealed class AdminApiTests(AdminFixture fixture)
         using (var scope = fixture.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
-            db.UsageRecords.Add(new UsageRecord { RequestId = requestId, Timestamp = DateTimeOffset.UtcNow, VirtualKeyId = key,
+            // A second ago: the reports end now, and a clock that is set back (WSL does, every 30 seconds) would leave it out.
+            db.UsageRecords.Add(new UsageRecord { RequestId = requestId, Timestamp = DateTimeOffset.UtcNow.AddSeconds(-1), VirtualKeyId = key,
                 TeamId = own.Team, DepartmentId = own.Department, Endpoint = GatewayEndpoint.ChatCompletions,
                 RequestedModel = "test/model", InputTokens = 10, OutputTokens = 20, CostUsd = 1.25m, Outcome = RequestOutcome.Success, StatusCode = 200 });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);

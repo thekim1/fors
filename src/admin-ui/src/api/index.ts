@@ -36,6 +36,8 @@ import type {
   RetentionSettings,
   KeyFilter,
   Model,
+  MissingCosts,
+  MissingCostsFilled,
   ModelAvailabilityStatus,
   ModelPriceSync,
   ReplaceModelRequest,
@@ -248,6 +250,9 @@ export const api = {
     requests: (query: UsageRequestsQuery) => http.get<Paged<UsageRequest>>('/api/usage/requests', { ...query }),
     request: (requestId: string) => http.get<UsageRequest>(`/api/usage/requests/${id(requestId)}`),
     exportCsvUrl: (query: UsageExportQuery) => buildUrl('/api/usage/export.csv', { ...query }),
+    /** Requests recorded without a cost because their model had no price, and what they would cost. */
+    missingCosts: (query: { from: string; to: string }) => http.get<MissingCosts>('/api/usage/missing-costs', { ...query }),
+    fillMissingCosts: (body: { from: string; to: string; modelIds: string[] }) => http.post<MissingCostsFilled>('/api/usage/missing-costs', body),
     piiIncidents: (query: PiiIncidentsQuery) => http.get<PiiIncidentReport>('/api/usage/pii-incidents', { ...query }),
   },
   catalog: {

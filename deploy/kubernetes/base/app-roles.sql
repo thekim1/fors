@@ -50,6 +50,9 @@ GRANT UPDATE ("Acknowledged") ON "AlertEvents" TO fors_admin;
 -- Data retention: old rows are removed only through this function (owner's rights, minimum 90 days); the admin role
 -- has no DELETE on usage, refused-credential, alert or audit rows.
 GRANT EXECUTE ON FUNCTION fors_retention_step(integer) TO fors_admin;
+-- Fills in the cost of requests recorded without one (owner's rights). The admin role has no UPDATE on usage, and the
+-- function never changes a cost that is not 0.
+GRANT EXECUTE ON FUNCTION fors_fill_missing_costs(bigint[], numeric[]) TO fors_admin;
 -- Data API (optional): read-only, and column by column where a table holds secrets, so the role cannot
 -- read key hashes, encrypted key secrets or provider credentials even through a bug. Skipped while the
 -- role does not exist (it is created by init.sql on new installs; see docs/upgrade-guide.md for existing ones).

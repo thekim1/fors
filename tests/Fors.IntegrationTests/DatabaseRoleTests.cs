@@ -47,6 +47,30 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
     }
 
     [Fact]
+    public async Task Admin_role_fills_in_missing_costs_only_through_the_function_which_never_changes_a_charged_cost()
+    {
+        await using var db = new GatewayDbContext(new DbContextOptionsBuilder<GatewayDbContext>().UseNpgsql(Connection("fors_gateway")).Options);
+        var request = "req_" + Guid.NewGuid().ToString("N");
+        await db.CopyUsageRecordsAsync([.. new[] { 0m, 0m, 0m, 0.5m }.Select((cost, i) => new UsageRecord
+        {
+            RequestId = request + i, Timestamp = DateTimeOffset.UtcNow, RequestedModel = "m", StatusCode = 200, CostUsd = cost,
+        })], Ct);
+
+        var admin = Connection("fors_admin");
+        await ShouldBeDeniedAsync(admin, """UPDATE "UsageRecords" SET "CostUsd" = 1""");
+        // The second gets no cost, the third an impossible one, and the fourth was charged for.
+        (await ScalarAsync<long>(admin, $"""
+            SELECT count(*) FROM fors_fill_missing_costs(
+                (SELECT array_agg("Id" ORDER BY "RequestId") FROM "UsageRecords" WHERE "RequestId" LIKE '{request}%'), ARRAY[2, -1, 'NaN', 3]::numeric[])
+            """)).ShouldBe(1);
+        (await ListAsync(admin, $"""SELECT "CostUsd"::float8::text FROM "UsageRecords" WHERE "RequestId" LIKE '{request}%' ORDER BY "RequestId" """))
+            .ShouldBe(["2", "0", "0", "0.5"]);
+
+        await ShouldBeDeniedAsync(Connection("fors_gateway"), "SELECT fors_fill_missing_costs(ARRAY[1]::bigint[], ARRAY[1]::numeric[])");
+        await ShouldBeDeniedAsync(Connection("fors_data"), "SELECT fors_fill_missing_costs(ARRAY[1]::bigint[], ARRAY[1]::numeric[])");
+    }
+
+    [Fact]
     public async Task Gateway_reads_settings_and_key_address_lists()
     {
         var gateway = Connection("fors_gateway");

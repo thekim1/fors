@@ -5,6 +5,7 @@ import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import BrandingSection from '@/components/settings/BrandingSection.vue'
+import MissingCostsSection from '@/components/settings/MissingCostsSection.vue'
 import ModelAvailabilitySection from '@/components/settings/ModelAvailabilitySection.vue'
 import ModelPricesSection from '@/components/settings/ModelPricesSection.vue'
 import RequestLogSection from '@/components/settings/RequestLogSection.vue'
@@ -65,6 +66,7 @@ async function go(id: string): Promise<void> {
         <RetentionSection v-else-if="current.id === 'retention'" @dirty="dirty = $event" />
         <RequestLogSection v-else-if="current.id === 'request-logging'" />
         <ModelPricesSection v-else-if="current.id === 'model-prices'" />
+        <MissingCostsSection v-else-if="current.id === 'missing-costs'" />
         <ModelAvailabilitySection v-else-if="current.id === 'model-availability'" />
         <BrandingSection v-else-if="current.id === 'branding'" @dirty="dirty = $event" />
         <SignInSection v-else-if="current.id === 'sign-in'" />

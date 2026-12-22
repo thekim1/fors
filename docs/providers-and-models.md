@@ -321,6 +321,30 @@ drawer). Turning it on again lets the list price take over at the next update.
 
 List prices are public prices: discounts in your agreement are not in them.
 
+### Requests from before a model had a price
+
+*From 0.16.0*
+
+A request to a model without a price is recorded with no cost, and adding the price does not change earlier requests.
+*Settings › Missing costs* (gateway-admin) fills them in: choose a period (at most a year), look at the requests and the
+missing cost per model, leave out the models that were meant to be free, and confirm. It cannot be undone.
+
+- **Only a missing cost is filled in.** A cost that is not 0 never changes, so a price corrected afterwards does not change
+  what was charged. A price of 0 is a price: requests made while it applied stay free.
+- **Which price:** the one that applied at the time of the request or, before the model's first price, that first price.
+  Planned prices do not count.
+- **Reports, exports, the Data API's totals and the budget pages** show the added cost at once. The Data API's
+  `/v1/usage/records` does not send again a record a consumer has already read.
+- **Budget limits are left alone in the current period**, so no key is stopped for earlier use, and the budget pages can show
+  more than the limit counts. The gateways keep their own running total; only if Redis loses it is it read again from the
+  usage records, with the added cost.
+- **Not included:** live audio sessions (one may have used two models), token counting (free), requests to a model that has
+  been removed, and months that are only kept as [monthly totals](data-retention.md).
+- **Can be too low** for requests from before 0.16.0: they have no cache-write or audio tokens or image counts recorded.
+- **Security:** the admin API's database role still cannot change usage records. It calls the database function
+  `fors_fill_missing_costs`, which only replaces a cost of 0. Each time, the audit log gets the period, the models, the
+  number of requests and the sum.
+
 ### Capabilities, context window and prompt caching
 
 Capabilities are stored on each model (`features`), shown in the Models table, and can be

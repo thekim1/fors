@@ -58,6 +58,7 @@ public static class AdminServices
         services.AddScoped<ModelReplaceService>();
         services.AddScoped<ModelAvailabilityService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<MissingCostService>();
         services.AddScoped<UsageMetricsService>();
         services.AddScoped<PiiIncidentService>();
 
