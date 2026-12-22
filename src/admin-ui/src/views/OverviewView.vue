@@ -123,7 +123,7 @@ const providerRows = computed(() => ops.health?.providers.filter((p) => p.isEnab
           <UiMeter v-if="budgetPercent !== null" :value="budgetPercent" label="Share of department budgets used" thin />
         </SummaryTile>
         <SummaryTile title="Requests, 24 h" :value="formatNumber(last24h?.totalRequests)" :quiet="!last24h?.totalRequests">
-          <router-link v-if="(last24h?.totalErrors ?? 0) > 0" :to="failedLast24h" class="font-medium text-accent-ink underline">
+          <router-link v-if="(last24h?.totalErrors ?? 0) > 0" :to="failedLast24h" class="inline-flex min-h-6 items-center font-medium text-accent-ink underline">
             {{ formatNumber(last24h?.totalErrors) }} errors<span class="sr-only">: show the failed requests</span>
           </router-link>
           <span v-else class="text-fg-3">No errors</span>
@@ -134,7 +134,7 @@ const providerRows = computed(() => ops.health?.providers.filter((p) => p.isEnab
           :quiet="!errorRate"
           :detail="errorRate === null ? 'No traffic in 24 h' : 'Failed requests of all requests'"
         >
-          <router-link v-if="(last24h?.totalErrors ?? 0) > 0" :to="failedLast24h" class="font-medium text-accent-ink underline">Show them</router-link>
+          <router-link v-if="(last24h?.totalErrors ?? 0) > 0" :to="failedLast24h" class="inline-flex min-h-6 items-center font-medium text-accent-ink underline">Show them</router-link>
         </SummaryTile>
         <SummaryTile
           title="Provider first token p95"

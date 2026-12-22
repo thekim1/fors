@@ -9,7 +9,7 @@ import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
 import { useUiStore } from '@/stores/ui'
 import { formatDate, formatDateTime, formatUsd } from '@/utils/format'
-import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, PARAMETER_PROFILE_LABEL, RESIDENCY, featureLabel } from '@/utils/labels'
+import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, NO_PRICE, PARAMETER_PROFILE_LABEL, RESIDENCY, featureLabel } from '@/utils/labels'
 import { sharedNameProblem } from '@/utils/problem'
 import { retirement } from '@/utils/retirement'
 import AsyncState from '../ui/AsyncState.vue'
@@ -77,6 +77,7 @@ const features = ref<string[]>([])
 const retiresOn = ref('')
 const busy = ref(false)
 const priceDraft = ref(emptyPriceDraft())
+const unpriced = computed(() => (props.model ? !props.model.currentPrice : isPriceDraftEmpty(priceDraft.value)))
 const priceErrors = ref<PriceErrors>({})
 const prices = ref<Price[]>([])
 const pricesLoading = ref(false)
@@ -386,6 +387,7 @@ async function priceAdded(): Promise<void> {
       </FieldGroup>
       <TextField id="model-retires-on" v-model="retiresOn" type="date" short label="Retirement date" :error="errors.retiresOn" :hint="retiresOnHint" />
       <CheckField v-model="isEnabled" label="Enabled" description="Turn off to stop routing to this model." />
+      <p v-if="unpriced" class="m-0 -mt-2 text-small text-warn" role="status">{{ NO_PRICE }}</p>
       <CheckField
         v-model="autoUpdatePrice"
         label="Price from the provider's list"

@@ -138,6 +138,17 @@ describe('ModelFormDrawer residency and request address', () => {
     expect(update).toHaveBeenCalledWith('m1', expect.objectContaining({ residency: null, requestAuthMode: null, requestBaseUrl: '' }))
   })
 
+  it('says that the cost of a model without a price is not counted, until it has one', async () => {
+    const notice = 'the cost of its requests is not counted'
+    expect(mountForm(reranker).text()).toContain(notice)
+    expect(mountForm({ ...reranker, currentPrice: { inputPerMillionUsd: 0, cachedInputPerMillionUsd: 0, outputPerMillionUsd: 0, effectiveFrom: '2026-01-01T00:00:00Z' } } as unknown as Model).text()).not.toContain(notice)
+
+    const wrapper = mountForm(null)
+    expect(wrapper.text()).toContain(notice)
+    await wrapper.get('#model-price-input').setValue('0')
+    expect(wrapper.text()).not.toContain(notice)
+  })
+
   it('refuses a request address that is not absolute before sending', async () => {
     const wrapper = mountForm(reranker)
     await wrapper.find('#model-request-url').setValue('providers/cohere/v2')

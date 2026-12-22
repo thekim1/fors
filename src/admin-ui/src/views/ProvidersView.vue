@@ -5,6 +5,7 @@ import type { Model, Provider } from '@/api/types'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useTabQuery } from '@/composables/useTabQuery'
 import { useSortedPage } from '@/composables/useTableView'
+import DiscoverModelsDialog from '@/components/providers/DiscoverModelsDialog.vue'
 import ModelFormDrawer from '@/components/providers/ModelFormDrawer.vue'
 import ProviderFormDrawer from '@/components/providers/ProviderFormDrawer.vue'
 import UnlistedModelsDialog from '@/components/providers/UnlistedModelsDialog.vue'
@@ -13,6 +14,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterChip from '@/components/ui/FilterChip.vue'
+import MenuButton from '@/components/ui/MenuButton.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/ui/ResidencyLabel.vue'
@@ -61,6 +63,9 @@ watch(unlistedOpen, (open) => {
 const editingProvider = computed(() => providers.items.find((p) => p.id === providerId.value) ?? null)
 const editingModel = computed(() => models.items.find((m) => m.id === modelId.value) ?? null)
 const noProviders = computed(() => providers.items.length === 0)
+/** Azure OpenAI cannot list its deployments, so with nothing else there is nothing to discover. */
+const canDiscover = computed(() => providers.items.some((p) => p.type !== 'AzureOpenAI'))
+const discovering = ref(false)
 
 const tabs = computed(() => [
   { value: 'providers' as const, label: `Providers (${providers.items.length})` },
@@ -231,6 +236,7 @@ onMounted(load)
 <template>
   <PageHeader title="Providers & models" description="Providers are the services that run models. Routes send requests to their models.">
     <span v-if="segment === 'models' && noProviders" id="new-model-reason" class="text-small text-fg-3 max-md:basis-full">Add a provider first.</span>
+    <UiButton v-if="segment === 'models' && canDiscover" icon="search" class="max-md:hidden" @click="discovering = true">Discover models</UiButton>
     <UiButton
       variant="primary"
       icon="add"
@@ -238,6 +244,7 @@ onMounted(load)
       :aria-describedby="segment === 'models' && noProviders ? 'new-model-reason' : undefined"
       @click="create"
     >{{ segment === 'providers' ? 'New provider' : 'New model' }}</UiButton>
+    <MenuButton v-if="segment === 'models' && canDiscover" label="More actions" :items="[{ key: 'discover', label: 'Discover models', icon: 'search', phoneOnly: true }]" @select="discovering = true" />
   </PageHeader>
 
   <AsyncState :loading="providers.loading || models.loading" :error="providers.error ?? models.error" :empty="!providers.loaded || !models.loaded" @retry="load">
@@ -389,5 +396,6 @@ onMounted(load)
 
   <ProviderFormDrawer v-model:open="providerDrawer" :provider="editingProvider" />
   <ModelFormDrawer v-model:open="modelDrawer" :model="editingModel" :providers="providers.items" />
+  <DiscoverModelsDialog v-model:open="discovering" :providers="providers.items" @update:open="$event || providers.load()" />
   <UnlistedModelsDialog v-model:open="unlistedOpen" :provider-id="unlistedProvider" @changed="providers.load()" />
 </template>

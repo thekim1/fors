@@ -140,14 +140,15 @@ a provider brought over with a configuration import that does not belong in this
 route or routing rule uses one of the models: the message names the route or rule, so take the models out of it first.
 Each deleted model gets its own entry in the audit log. API: `DELETE /api/providers/{id}?deleteModels=true`.
 
+## Changing a provider's address
+
+The credential is write-only and tied to the address it was entered for: when you change the base URL to another scheme,
+host or port, enter the credential again (or remove it). Another path on the same host keeps it.
+
 ## Discovering models
 
-Instead of typing models in by hand, open a provider (**Providers & models**) and choose
-**Changing a provider's address.** The credential is write-only and tied to the address it was entered for: when you
-change the base URL to another scheme, host or port, enter the credential again (or remove it). Another path on the same
-host keeps it.
-
-**Discover models**. The Admin API calls the provider with its stored credential, so a
+Instead of typing models in by hand, choose **Discover models** on the *Models* tab of **Providers & models** and pick the
+provider, or open the provider and choose it there. The Admin API calls the provider with its stored credential, so a
 successful list also proves the connection and credential work. Pick the models to add and
 the gateway creates them with what the provider reports:
 
@@ -158,6 +159,11 @@ the gateway creates them with what the provider reports:
 | Anthropic | `GET {baseUrl}/models`; an Anthropic provider at a Foundry project endpoint lists the project's Claude deployments | context size and capabilities |
 | Ollama, Ollama Cloud | `GET /api/tags` then `POST /api/show` (a trailing `/v1` is stripped from the base URL) | context size and capabilities (tools, vision, thinking, embedding, ...) |
 | Azure OpenAI | not supported (deployments are not listable via the data plane) | add models manually |
+
+**On or off.** A model with a price, reported, suggested or entered with *Edit*, is added switched on. A model without one is
+added switched off, because the cost of its requests is not counted in usage and budgets. The list says which before you
+add, and you can change it for each model. Afterwards the dialog shows the added models with what is left to do: set a
+price, add the model as the last fallback of a route, and switch it on. Every step can be skipped.
 
 **Models a provider no longer offers.** Discovery also compares the list with the models already added: a model the
 provider no longer lists is shown under *No longer offered*, with the routes, routing rules and keys that use it and

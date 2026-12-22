@@ -14,6 +14,7 @@ const acknowledgeUnlisted = vi.fn()
 const create = vi.fn()
 const update = vi.fn()
 const items: Model[] = []
+const added = { props: ['ids'], template: '<p data-test="next">{{ ids.join() }}</p>' }
 
 vi.mock('@/api', () => ({
   api: {
@@ -59,7 +60,7 @@ const discovered = (overrides: Partial<DiscoveredModel>): DiscoveredModel => ({
 async function mountDialog() {
   const pinia = createPinia()
   setActivePinia(pinia)
-  const wrapper = mount(DiscoverModelsDialog, { props: { open: false, provider }, global: { plugins: [pinia], stubs: { UiDialog: inlineOverlay } } })
+  const wrapper = mount(DiscoverModelsDialog, { props: { open: false, provider }, global: { plugins: [pinia], stubs: { UiDialog: inlineOverlay, AddedModels: added } } })
   await wrapper.setProps({ open: true })
   await flushPromises()
   return wrapper
@@ -163,14 +164,14 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     expect(wrapper.text()).toContain('gpt-old is replaced')
   })
 
-  const added = (overrides: Partial<Model> = {}): Model => ({
+  const saved = (overrides: Partial<Model> = {}): Model => ({
     id: 'm1', providerId: 'p1', providerName: 'ai-foundry', name: 'gpt-4.1', publicName: 'gpt-4.1', upstreamModel: 'gpt-4.1', kind: 'Chat',
     parameterProfile: 'Standard', contextWindow: 8000, maxOutputTokens: 4096, isEnabled: true, features: [], currentPrice: null, description: null,
     baseModel: null, residency: 'Eu', residencyOverride: null, publisher: null, requestBaseUrl: null, requestAuthMode: null, rerankBaseUrl: null, ...overrides,
   }) as unknown as Model
 
   it('keeps the output limit of a saved model, both when it is edited in the list and when it is updated from the provider', async () => {
-    items.push(added())
+    items.push(saved())
     discoverModels.mockResolvedValue({ models: [discovered({ id: 'gpt-4.1', kind: 'Chat', alreadyAdded: true, baseModel: null, publisher: 'OpenAI' })], unlisted: [] })
     const wrapper = await mountDialog()
 
@@ -208,5 +209,97 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     expect(create.mock.calls.filter((c) => c[0].confirmSharedName).map((c) => c[0].name)).toEqual(['gpt-4.1', 'gpt-4o'])
     expect(wrapper.text()).toContain('Added 3 models.')
     expect(wrapper.text()).not.toContain('Use the name anyway')
+  })
+
+  const priced = { inputPerMillionUsd: 2, cachedInputPerMillionUsd: 1, outputPerMillionUsd: 8 } as DiscoveredModel['price']
+  const select = (wrapper: Awaited<ReturnType<typeof mountDialog>>, id: string) => wrapper.find(`input[aria-label="Select ${id}"]`).setValue(true)
+  const row = (wrapper: Awaited<ReturnType<typeof mountDialog>>, id: string) => wrapper.findAll('li').find((li) => li.text().startsWith(id))!
+  const startsOn = (wrapper: Awaited<ReturnType<typeof mountDialog>>, id: string) =>
+    row(wrapper, id).findAll('label').find((l) => l.text().startsWith('Switched on when added'))!.get<HTMLInputElement>('input')
+
+  it('adds a model with a price switched on and one without switched off, says so first, and lets the admin choose', async () => {
+    create.mockImplementation(async (body: { name: string }) => ({ id: `id-${body.name}` }))
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'priced', price: priced }), discovered({ id: 'bare' }), discovered({ id: 'chosen-on' }), discovered({ id: 'chosen-off', price: priced })], unlisted: [] })
+    const wrapper = await mountDialog()
+    for (const id of ['priced', 'bare', 'chosen-on', 'chosen-off']) await select(wrapper, id)
+
+    expect(startsOn(wrapper, 'priced').element.checked).toBe(true)
+    expect(startsOn(wrapper, 'bare').element.checked).toBe(false)
+    expect(row(wrapper, 'bare').text()).toContain('the cost of its requests is not counted')
+    expect(row(wrapper, 'priced').text()).not.toContain('not counted')
+    expect(wrapper.text()).toContain('2 of 4 will be added switched off.')
+    await startsOn(wrapper, 'chosen-on').setValue(true)
+    await startsOn(wrapper, 'chosen-off').setValue(false)
+
+    await button(wrapper, 'Add 4 selected').trigger('click')
+    await flushPromises()
+
+    expect(Object.fromEntries(create.mock.calls.map((c) => [c[0].name, c[0].isEnabled]))).toEqual({ priced: true, bare: false, 'chosen-on': true, 'chosen-off': false })
+    expect(wrapper.get('[data-test=next]').text().split(',').sort()).toEqual(['id-bare', 'id-chosen-off', 'id-chosen-on', 'id-priced'])
+    expect(wrapper.find('input[type=search]').exists()).toBe(false)
+  })
+
+  it('follows a price the admin enters or empties before adding', async () => {
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'bare', kind: 'Chat' }), discovered({ id: 'priced', kind: 'Chat', price: priced })], unlisted: [] })
+    const wrapper = await mountDialog()
+    const inputs = async (id: string, values: string[]) => {
+      await row(wrapper, id).get('button[aria-expanded]').trigger('click')
+      const fields = row(wrapper, id).findAll('input[inputmode=decimal]')
+      for (const [i, value] of values.entries()) await fields[i]!.setValue(value)
+    }
+    await select(wrapper, 'bare')
+    await select(wrapper, 'priced')
+    await inputs('bare', ['2', '1', '8'])
+    await inputs('priced', [])
+    expect(row(wrapper, 'priced').text()).toContain('out per 1M') // opened, not changed
+    await row(wrapper, 'priced').get('button[aria-expanded]').trigger('click')
+    await inputs('priced', ['', '', ''])
+    expect(startsOn(wrapper, 'bare').element.checked).toBe(true)
+    expect(startsOn(wrapper, 'priced').element.checked).toBe(false)
+    expect(row(wrapper, 'bare').text()).toContain('Price entered')
+    expect(row(wrapper, 'priced').text()).toContain('No price')
+    expect(row(wrapper, 'priced').text()).not.toContain('out per 1M')
+
+    await button(wrapper, 'Add 2 selected').trigger('click')
+    await flushPromises()
+    const sent = Object.fromEntries(create.mock.calls.map((c) => [c[0].name, c[0]]))
+    expect(sent.bare).toMatchObject({ isEnabled: true, price: { inputPerMillionUsd: 2, outputPerMillionUsd: 8 } })
+    expect(sent.priced.isEnabled).toBe(false)
+    expect(sent.priced).not.toHaveProperty('price')
+  })
+
+  it('asks for the provider when it is not given one, and drops the answer of a provider the admin has left', async () => {
+    const answers: Record<string, (value: unknown) => void> = {}
+    discoverModels.mockImplementation((id: string) => new Promise((resolve) => (answers[id] = resolve)))
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const providers = [provider, { ...provider, id: 'p2', name: 'openai', type: 'OpenAI' }, { ...provider, id: 'p3', name: 'azure', type: 'AzureOpenAI' }] as Provider[]
+    const wrapper = mount(DiscoverModelsDialog, { props: { open: false, providers }, global: { plugins: [pinia], stubs: { UiDialog: inlineOverlay, AddedModels: added } } })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(discoverModels).not.toHaveBeenCalled()
+    const choice = wrapper.get('#discover-provider')
+    expect(choice.findAll('option').map((o) => o.text())).toEqual(['Choose a provider', 'ai-foundry', 'openai'])
+
+    await choice.setValue('p1')
+    await choice.setValue('p2')
+    answers.p2!({ models: [discovered({ id: 'from-openai' })], unlisted: [] })
+    await flushPromises()
+    answers.p1!({ models: [discovered({ id: 'from-foundry' })], unlisted: [] })
+    await flushPromises()
+    expect(wrapper.text()).toContain('from-openai')
+    expect(wrapper.text()).not.toContain('from-foundry')
+
+    await select(wrapper, 'from-openai')
+    await button(wrapper, 'Add 1 selected').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'p2', name: 'from-openai' }))
+
+    // Opened again, it starts over.
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(wrapper.find('[data-test=next]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Added 1 model')
   })
 })

@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { DiscoveredModel, DiscoveredPrice, Model, Provider, SharedNameProblem, UnlistedModel } from '@/api/types'
 import { useModelsStore } from '@/stores/models'
 import { formatNumber, formatUsd } from '@/utils/format'
-import { KIND_LABEL, MODEL_FEATURES, RESIDENCY, featureLabel } from '@/utils/labels'
+import { KIND_LABEL, MODEL_FEATURES, NO_PRICE, RESIDENCY, featureLabel } from '@/utils/labels'
 import { problemMessage, sharedNameProblem } from '@/utils/problem'
 import { retirement } from '@/utils/retirement'
 import AppIcon from '../ui/AppIcon.vue'
 import FilterSelect from '../ui/FilterSelect.vue'
 import InlineError from '../ui/InlineError.vue'
+import SelectField from '../ui/SelectField.vue'
 import TextField from '../ui/TextField.vue'
 import ToggleChip from '../ui/ToggleChip.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
+import AddedModels from './AddedModels.vue'
 import SharedNameDialog from './SharedNameDialog.vue'
 import UnlistedModelsList from './UnlistedModelsList.vue'
 import { emptyPriceDraft, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceDraft, type PriceErrors } from './priceDraft'
@@ -24,10 +26,19 @@ interface Draft {
   price: PriceDraft
 }
 
-const props = defineProps<{ open: boolean; provider: Provider | null }>()
+const props = defineProps<{
+  open: boolean
+  /** The provider to list; without one the dialog asks, among `providers`. */
+  provider?: Provider | null
+  providers?: Provider[]
+}>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
 
 const ALL = 'all'
+const chosenId = ref('')
+/** Azure OpenAI cannot list its deployments. */
+const listable = computed(() => (props.providers ?? []).filter((p) => p.type !== 'AzureOpenAI'))
+const target = computed(() => props.provider ?? listable.value.find((p) => p.id === chosenId.value) ?? null)
 const models = useModelsStore()
 const loading = ref(false)
 const adding = ref(false)
@@ -37,6 +48,11 @@ const found = ref<DiscoveredModel[] | null>(null)
 const unlisted = ref<UnlistedModel[]>([])
 const selected = ref<Set<string>>(new Set())
 const addedCount = ref<number | null>(null)
+/** The models added since the list was fetched, for the steps after adding. */
+const addedIds = ref<string[]>([])
+const step = ref<'choose' | 'added'>('choose')
+/** Whether a model is added switched on, where the admin chose something else than its default. */
+const switches = ref<Record<string, boolean>>({})
 
 const filter = ref('')
 const kind = ref(ALL)
@@ -60,17 +76,17 @@ const upstreamName = (m: DiscoveredModel): string => m.upstreamModel ?? m.id
 const existing = (m: DiscoveredModel): Model | undefined =>
   models.items.find(
     (x) =>
-      x.providerId === props.provider?.id &&
+      x.providerId === target.value?.id &&
       x.upstreamModel === upstreamName(m) &&
       // GDM's docling and docling-advanced share an upstream model; their billing base model/name tells them apart.
-      (props.provider?.type !== 'Gdm' || (x.baseModel ?? null) === (m.baseModel ?? null) || x.name === m.id),
+      (target.value?.type !== 'Gdm' || (x.baseModel ?? null) === (m.baseModel ?? null) || x.name === m.id),
   )
 
 /** Other providers with a model of the same name: clients then name the provider (provider/model); nothing falls back by itself. */
 const sharedWith = (m: DiscoveredModel): string[] =>
-  !props.provider || m.alreadyAdded
+  !target.value || m.alreadyAdded
     ? []
-    : [...new Set(models.items.filter((x) => x.providerId !== props.provider!.id && x.name.toLowerCase() === m.id.toLowerCase()).map((x) => x.providerName))]
+    : [...new Set(models.items.filter((x) => x.providerId !== target.value!.id && x.name.toLowerCase() === m.id.toLowerCase()).map((x) => x.providerName))]
 
 const priceToDraft = (p: DiscoveredPrice | null | undefined): PriceDraft => ({
   ...emptyPriceDraft(),
@@ -104,6 +120,18 @@ const retiring = (m: DiscoveredModel) => retirement(existing(m) ?? { retiresOn: 
 
 const featuresOf = (m: DiscoveredModel): string[] => drafts.value[m.id]?.features ?? existing(m)?.features ?? m.features
 const priceOf = (m: DiscoveredModel) => existing(m)?.currentPrice ?? m.price
+/** The price in the list, unless the admin has changed the one a new model is added with. */
+const listedPrice = (m: DiscoveredModel) => {
+  const draft = m.alreadyAdded ? undefined : drafts.value[m.id]
+  return draft && JSON.stringify(draft.price) !== JSON.stringify(priceToDraft(m.price)) ? null : priceOf(m)
+}
+
+/** The price the model is added with: what the admin entered, else what the provider or a price list says. */
+const hasPrice = (m: DiscoveredModel): boolean => (drafts.value[m.id] ? !isPriceDraftEmpty(drafts.value[m.id]!.price) : !!m.price)
+/** Without a price the cost is not counted, so such a model waits until someone switches it on. */
+const startsOn = (m: DiscoveredModel): boolean => switches.value[m.id] ?? hasPrice(m)
+const chosen = computed(() => (found.value ?? []).filter((m) => selected.value.has(m.id)))
+const startsOff = computed(() => chosen.value.filter((m) => !startsOn(m)).length)
 
 const kindOptions = [{ value: ALL, label: 'All kinds' }, ...Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))]
 const stateOptions = [
@@ -210,9 +238,12 @@ const selectable = computed(() => visible.value.filter((m) => !m.alreadyAdded))
 /** An added model whose price follows models.dev: its price is not edited here. */
 const followsList = (m: DiscoveredModel): boolean => existing(m)?.priceMode === 'List'
 
-async function discover(): Promise<void> {
-  if (!props.provider) return
-  loading.value = true
+/** Counts the listings, so that an answer for a provider the admin has left is dropped. */
+let listing = 0
+
+function reset(): void {
+  listing += 1
+  loading.value = false
   error.value = null
   found.value = null
   unlisted.value = []
@@ -220,26 +251,38 @@ async function discover(): Promise<void> {
   updatedCount.value = null
   selected.value = new Set()
   drafts.value = {}
+  switches.value = {}
+  addedIds.value = []
+  step.value = 'choose'
+  shared.value = []
   priceErrors.value = {}
   editing.value = null
+}
+
+async function discover(): Promise<void> {
+  reset()
+  if (!target.value) return
+  const mine = listing
+  loading.value = true
   try {
     // Needed to match discovered models with the ones already added, including their saved price and tags.
     // After discovery, which also records what the provider says about the saved models (listed, retirement date).
-    const result = await api.providers.discoverModels(props.provider.id)
+    const result = await api.providers.discoverModels(target.value.id)
     await models.load()
+    if (mine !== listing) return
     found.value = result.models
     unlisted.value = result.unlisted
   } catch (e) {
-    error.value = e
+    if (mine === listing) error.value = e
   } finally {
-    loading.value = false
+    if (mine === listing) loading.value = false
   }
 }
 
 /** After an action on an unlisted model: its new state, without listing the provider again. */
 async function reloadUnlisted(): Promise<void> {
-  if (!props.provider) return
-  const id = props.provider.id
+  if (!target.value) return
+  const id = target.value.id
   unlisted.value = (await api.models.unlisted()).filter((m) => m.providerId === id)
 }
 
@@ -250,10 +293,16 @@ watch(
       filter.value = ''
       kind.value = feature.value = state.value = ALL
       sort.value = 'name'
+      chosenId.value = listable.value.length === 1 ? listable.value[0]!.id : ''
       void discover()
     }
   },
 )
+
+function choose(id: string): void {
+  chosenId.value = id
+  void discover()
+}
 
 function toggle(id: string, on: boolean): void {
   const next = new Set(selected.value)
@@ -348,15 +397,16 @@ async function saveExisting(m: DiscoveredModel): Promise<void> {
 
 /** Adds one model as chosen in the list. */
 async function add(m: DiscoveredModel, confirmSharedName: boolean): Promise<void> {
-  const price = resolvePrice(m) ?? (m.price ? { ...m.price } : null)
-  await models.create({
-    providerId: props.provider!.id,
+  // An emptied draft means no price, also when one was suggested.
+  const price = drafts.value[m.id] ? resolvePrice(m) : m.price
+  const created = await models.create({
+    providerId: target.value!.id,
     name: m.id,
     upstreamModel: upstreamName(m),
     kind: m.kind,
     parameterProfile: m.parameterProfile,
     contextWindow: m.contextWindow,
-    isEnabled: true,
+    isEnabled: startsOn(m),
     features: featuresOf(m),
     ...(m.description ? { description: m.description } : {}),
     ...(m.baseModel ? { baseModel: m.baseModel } : {}),
@@ -368,14 +418,15 @@ async function add(m: DiscoveredModel, confirmSharedName: boolean): Promise<void
     ...(confirmSharedName ? { confirmSharedName: true } : {}),
   })
   addedCount.value = (addedCount.value ?? 0) + 1
+  addedIds.value.push(created.id)
   m.alreadyAdded = true
   selected.value.delete(m.id)
 }
 
 async function addSelected(): Promise<void> {
-  if (!props.provider || !found.value) return
-  const chosen = found.value.filter((x) => selected.value.has(x.id))
-  const bad = chosen.filter((m) => resolvePrice(m) === undefined)[0]
+  if (!target.value || !found.value) return
+  const list = chosen.value
+  const bad = list.filter((m) => resolvePrice(m) === undefined)[0]
   if (bad) {
     editing.value = bad.id
     return
@@ -383,9 +434,10 @@ async function addSelected(): Promise<void> {
   adding.value = true
   error.value = null
   addedCount.value = 0
+  addedIds.value = []
   shared.value = []
   try {
-    for (const m of chosen) {
+    for (const m of list) {
       try {
         await add(m, false)
       } catch (e) {
@@ -400,6 +452,7 @@ async function addSelected(): Promise<void> {
     adding.value = false
     sharedOpen.value = shared.value.length > 0 && !error.value
     await models.load()
+    showAdded()
   }
 }
 
@@ -414,8 +467,19 @@ async function addShared(): Promise<void> {
   } finally {
     await models.load()
     shared.value = left
+    showAdded()
   }
 }
+
+const stepHeading = ref<HTMLElement | null>(null)
+/** The steps after adding: price, route, switch on. After an error the list stays, with what is left to add. */
+function showAdded(): void {
+  if (addedIds.value.length === 0 || error.value) return
+  step.value = 'added'
+  if (!sharedOpen.value) void nextTick(() => stepHeading.value?.focus())
+}
+/** Names another provider has that the admin did not accept: said, so that no chosen model is lost silently. */
+const notAdded = computed(() => (sharedOpen.value ? [] : shared.value.map((s) => s.model.id)))
 </script>
 
 <template>
@@ -423,20 +487,33 @@ async function addShared(): Promise<void> {
     wide
     :open="open"
     title="Discover models"
-    :description="provider ? `Models offered by ${provider.name}. Listing them also tests the connection.` : undefined"
+    :description="target ? `Models offered by ${target.name}. Listing them also tests the connection.` : 'Choose the provider whose models you want to see.'"
     @update:open="emit('update:open', $event)"
   >
+    <SelectField
+      v-if="!provider && step === 'choose'"
+      id="discover-provider"
+      :model-value="chosenId"
+      label="Provider"
+      :options="[{ value: '', label: 'Choose a provider' }, ...listable.map((p) => ({ value: p.id, label: p.name }))]"
+      @update:model-value="choose"
+    />
     <div v-if="loading" class="text-fg-2" role="status">Contacting provider…</div>
     <InlineError v-if="error" :message="problemMessage(error)" />
     <p v-if="addedCount" class="text-ok" role="status">Added {{ addedCount }} {{ addedCount === 1 ? 'model' : 'models' }}.</p>
+    <p v-if="notAdded.length" class="m-0 text-small text-fg-2">Not added, because another provider has the name: {{ notAdded.join(', ') }}.</p>
     <p v-if="updatedCount !== null" class="text-ok" role="status">Updated {{ updatedCount }} {{ updatedCount === 1 ? 'model' : 'models' }} with capabilities from the provider.</p>
 
-    <template v-if="found">
+    <section v-if="step === 'added'" aria-labelledby="added-h" class="flex flex-col gap-3">
+      <h3 id="added-h" ref="stepHeading" tabindex="-1" class="text-heading outline-none">What’s next</h3>
+      <AddedModels :ids="addedIds" />
+    </section>
+    <template v-else-if="found">
       <p class="flex items-center gap-2 text-ok"><AppIcon name="check_circle" />Connection works. {{ found.length }} models found.</p>
       <section v-if="unlisted.length" aria-labelledby="unlisted-h" class="flex flex-col gap-2">
         <h3 id="unlisted-h" class="text-heading">No longer offered</h3>
         <p class="m-0 text-small text-fg-2">
-          {{ provider?.name }} no longer lists {{ unlisted.length === 1 ? 'this model' : 'these models' }}. Requests to a model that is gone fail at the provider,
+          {{ target?.name }} no longer lists {{ unlisted.length === 1 ? 'this model' : 'these models' }}. Requests to a model that is gone fail at the provider,
           and a route tries its next target first. Disable or replace {{ unlisted.length === 1 ? 'it' : 'them' }}, or keep {{ unlisted.length === 1 ? 'it' : 'them' }}
           as {{ unlisted.length === 1 ? 'it is' : 'they are' }} if the provider still serves {{ unlisted.length === 1 ? 'it' : 'them' }}.
         </p>
@@ -487,19 +564,24 @@ async function addShared(): Promise<void> {
                   <span>{{ KIND_LABEL[m.kind] }}</span>
                   <span v-if="m.upstreamModel && m.upstreamModel !== m.id">Sent as <span class="font-mono">{{ m.upstreamModel }}</span></span>
                   <span v-if="m.contextWindow">{{ formatNumber(m.contextWindow) }} tokens</span>
-                  <span v-if="priceOf(m) && (priceOf(m)!.inputPerMillionUsd || priceOf(m)!.outputPerMillionUsd)">{{ formatUsd(priceOf(m)!.inputPerMillionUsd) }} in / {{ formatUsd(priceOf(m)!.outputPerMillionUsd) }} out per 1M</span>
-                  <span v-if="priceOf(m)?.audioPerMinuteUsd">{{ formatUsd(priceOf(m)!.audioPerMinuteUsd) }} per audio min</span>
-                  <span v-if="priceOf(m)?.perPageUsd">{{ formatUsd(priceOf(m)!.perPageUsd) }} per page</span>
-                  <span v-if="priceOf(m)?.perMegapixelUsd">{{ formatUsd(priceOf(m)!.perMegapixelUsd) }} per MP</span>
-                  <span v-if="!priceOf(m)">No price</span>
+                  <span v-if="listedPrice(m) && (listedPrice(m)!.inputPerMillionUsd || listedPrice(m)!.outputPerMillionUsd)">{{ formatUsd(listedPrice(m)!.inputPerMillionUsd) }} in / {{ formatUsd(listedPrice(m)!.outputPerMillionUsd) }} out per 1M</span>
+                  <span v-if="listedPrice(m)?.audioPerMinuteUsd">{{ formatUsd(listedPrice(m)!.audioPerMinuteUsd) }} per audio min</span>
+                  <span v-if="listedPrice(m)?.perPageUsd">{{ formatUsd(listedPrice(m)!.perPageUsd) }} per page</span>
+                  <span v-if="listedPrice(m)?.perMegapixelUsd">{{ formatUsd(listedPrice(m)!.perMegapixelUsd) }} per MP</span>
+                  <span v-if="!listedPrice(m)">{{ !m.alreadyAdded && hasPrice(m) ? 'Price entered' : 'No price' }}</span>
                   <span v-if="m.residency && !m.alreadyAdded">{{ RESIDENCY[m.residency].glyph }} {{ RESIDENCY[m.residency].label }} (from the deployment type)</span>
                   <span v-if="suggestedFrom(m)" :title="suggestedFrom(m)!">{{ suggestedFrom(m)!.split(':')[0] }}<span class="sr-only">: {{ suggestedFrom(m) }}</span></span>
                   <UiBadge v-for="f in featuresOf(m)" :key="f" tone="neutral" :label="featureLabel(f)" />
                   <UiBadge v-if="retiring(m)" :tone="retiring(m)!.tone" :label="retiring(m)!.label" />
                   <UiBadge v-if="m.alreadyAdded" tone="neutral" label="Already added" />
                   <span v-if="sharedWith(m).length">
-                    Also offered by {{ sharedWith(m).join(', ') }}: clients call <span class="font-mono">{{ provider!.name }}/{{ m.id }}</span>
+                    Also offered by {{ sharedWith(m).join(', ') }}: clients call <span class="font-mono">{{ target!.name }}/{{ m.id }}</span>
                   </span>
+                  <label v-if="selected.has(m.id)" class="flex min-h-6 items-center gap-1.5 text-fg-2">
+                    <input type="checkbox" :checked="startsOn(m)" @change="switches[m.id] = ($event.target as HTMLInputElement).checked" />
+                    Switched on when added<span class="sr-only">: {{ m.id }}</span>
+                  </label>
+                  <span v-if="selected.has(m.id) && !hasPrice(m)" class="text-warn">{{ NO_PRICE }}</span>
                   <span v-if="pendingUpdate(m)?.features.length" class="text-accent-ink">New from provider: {{ pendingUpdate(m)!.features.map(featureLabel).join(', ') }}</span>
                   <span v-if="pendingUpdate(m)?.baseModel" class="text-accent-ink">Base model: <span class="font-mono">{{ pendingUpdate(m)!.baseModel }}</span></span>
                   <span v-if="pendingUpdate(m)?.publisher" class="text-accent-ink">Publisher: {{ pendingUpdate(m)!.publisher }}</span>
@@ -540,7 +622,7 @@ async function addShared(): Promise<void> {
                 </div>
                 <p v-if="suggestedFrom(m)" class="text-caption text-fg-3">Suggested from {{ suggestedFrom(m) }}.</p>
                 <p v-if="m.alreadyAdded" class="text-caption text-fg-3">A changed price is added as a new price from now. Earlier requests keep their old price.</p>
-                <p v-else class="text-caption text-fg-3">Leave empty to add the model without a price.</p>
+                <p v-else class="text-caption text-fg-3">Leave empty to add the model without a price. Enter 0 for a free model.</p>
               </fieldset>
               <InlineError v-if="rowError?.id === m.id" :message="problemMessage(rowError.error)" />
               <div v-if="m.alreadyAdded" class="flex items-center justify-end gap-3">
@@ -556,7 +638,12 @@ async function addShared(): Promise<void> {
 
     <SharedNameDialog v-model:open="sharedOpen" :problems="shared.map((s) => s.problem)" :action="addShared" />
 
-    <template #actions>
+    <template v-if="step === 'added'" #actions>
+      <UiButton @click="step = 'choose'">Add more models</UiButton>
+      <UiButton variant="primary" @click="emit('update:open', false)">Done</UiButton>
+    </template>
+    <template v-else #actions>
+      <p v-if="startsOff" class="m-0 mr-auto self-center text-small text-fg-2 max-md:!h-auto" role="status">{{ startsOff }} of {{ chosen.length }} will be added switched off.</p>
       <UiButton @click="emit('update:open', false)">Close</UiButton>
       <UiButton v-if="error && !found" @click="discover">Try again</UiButton>
       <UiButton v-if="found?.length" variant="primary" :loading="adding" :disabled="selected.size === 0" @click="addSelected">
