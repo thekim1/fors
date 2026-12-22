@@ -336,6 +336,33 @@ public sealed class IntegrationTests(IntegrationFixture fixture)
     }
 
     [Fact]
+    public async Task Redis_pauses_say_why_and_keep_an_operators_decision()
+    {
+        // The gateway's connection, with the rights of the Redis ACL.
+        var circuits = fixture.GatewayServices.GetRequiredService<ICircuitBreakerStore>();
+        var (credential, credit, forced, failing) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await circuits.PauseAsync(credential, CircuitReason.CredentialRejected, TimeSpan.FromSeconds(1), Cancellation);
+        await circuits.PauseAsync(credit, CircuitReason.OutOfCredit, TimeSpan.FromMinutes(1), Cancellation);
+        await circuits.SetStateAsync(forced, CircuitState.Open, TimeSpan.FromMinutes(1), Cancellation);
+        await circuits.PauseAsync(forced, CircuitReason.CredentialRejected, TimeSpan.FromMinutes(1), Cancellation);
+        for (var i = 0; i < 5; i++)
+        {
+            await circuits.RecordFailureAsync(failing, Cancellation);
+            await circuits.RecordFailureAsync(credit, Cancellation);
+        }
+
+        var open = await circuits.GetOpenAsync([credential, credit, forced, failing], Cancellation);
+        open.ShouldBe(new Dictionary<Guid, CircuitReason>
+        {
+            [credential] = CircuitReason.CredentialRejected, [credit] = CircuitReason.OutOfCredit, [forced] = CircuitReason.Operator, [failing] = CircuitReason.Failures,
+        }, ignoreOrder: true);
+        (await circuits.GetStatusAsync([credential, credit], [], Cancellation)).OpenProviders.ShouldBe([credential, credit], ignoreOrder: true);
+
+        await Task.Delay(TimeSpan.FromSeconds(1.2), Cancellation);
+        (await circuits.GetOpenAsync([credential], Cancellation)).ShouldBeEmpty(); // runs out by itself
+    }
+
+    [Fact]
     public async Task Redis_admin_sessions_round_trip_expire_and_are_removed()
     {
         var sessions = fixture.GatewayServices.GetRequiredService<IAdminSessionStore>();

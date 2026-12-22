@@ -82,7 +82,7 @@ public sealed class RealtimeConnector(ProviderHttpClient http) : IRealtimeConnec
             var status = (int)socket.HttpStatusCode;
             socket.Dispose();
             return status is 0 or 101
-                ? (null, new ProviderFailure(502, FailureKind.Transient, $"connection_error:{(ex as WebSocketException)?.WebSocketErrorCode.ToString() ?? "http"}"))
+                ? (null, new ProviderFailure(502, ProviderFailureCause.ConnectionFailed, $"connection_error:{(ex as WebSocketException)?.WebSocketErrorCode.ToString() ?? "http"}"))
                 : (null, ProviderFailure.FromStatus(status));
         }
     }

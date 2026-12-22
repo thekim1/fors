@@ -23,6 +23,7 @@ public sealed class GatewayMetrics
     private readonly Histogram<double> _streamMaxWrite;
     private readonly Counter<long> _streamStalls;
     private readonly Counter<double> _costUsd;
+    private readonly Counter<long> _failedAttempts;
     private readonly Histogram<long>? _genAiTokens;
     private readonly Histogram<double>? _genAiClientDuration;
     private readonly Histogram<double>? _genAiServerDuration;
@@ -44,6 +45,7 @@ public sealed class GatewayMetrics
         _costUsd = _meter.CreateCounter<double>("fors.gateway.cost.usd", unit: "USD", description: "Cost in USD, the currency prices and budgets are in");
 
         _fallbacks = _meter.CreateCounter<long>("fors.gateway.fallbacks", description: "Fallback attempts");
+        _failedAttempts = _meter.CreateCounter<long>("fors.gateway.failed_attempts", description: "Failed attempts at providers by cause, also when a fallback answered");
         _ruleRouted = _meter.CreateCounter<long>("fors.gateway.routing.rule_routed", description: "Requests routed by a routing rule (no per-rule label: rule names are unbounded)");
         _latency = _meter.CreateHistogram<double>("fors.gateway.request.duration", unit: "ms", description: "End-to-end latency");
         _overhead = _meter.CreateHistogram<double>("fors.gateway.overhead", unit: "ms", description: "The gateway's own time: end-to-end latency minus time spent waiting on providers");
@@ -85,6 +87,9 @@ public sealed class GatewayMetrics
             _streamStalls.Add(stalls, tags);
         }
     }
+
+    public void FailedAttempt(string provider, ProviderFailureCause cause) =>
+        _failedAttempts.Add(1, new TagList { { "provider", provider }, { "cause", cause.ToString() } });
 
     public void SessionOpened(GatewayEndpoint endpoint) => _openSessions.Add(1, new TagList { { "endpoint", endpoint.ToString() } });
 

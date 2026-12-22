@@ -45,7 +45,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         if (failure is not null)
         {
             return translate && failure.Body is not null
-                ? new ProviderFailure(failure.StatusCode, failure.Kind, failure.Reason, AnthropicTranslator.ToOpenAIError(failure.Body), "application/json", failure.RetryAfter)
+                ? failure.WithBody(AnthropicTranslator.ToOpenAIError(failure.Body), "application/json")
                 : failure;
         }
 

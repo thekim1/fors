@@ -10,6 +10,22 @@ public enum CircuitState
     Open = 1,
 }
 
+/// <summary>Why a provider's circuit is open.</summary>
+public enum CircuitReason
+{
+    /// <summary>Too many failures in a short time.</summary>
+    Failures = 0,
+
+    /// <summary>An operator opened it.</summary>
+    Operator = 1,
+
+    /// <summary>The provider rejected the stored credential.</summary>
+    CredentialRejected = 2,
+
+    /// <summary>The provider's account is out of credit.</summary>
+    OutOfCredit = 3,
+}
+
 /// <summary>Providers whose circuit is open and model deployments on cooldown, from one lookup.</summary>
 public sealed record CircuitStatus(IReadOnlySet<Guid> OpenProviders, IReadOnlySet<Guid> CoolingDeployments)
 {
@@ -26,7 +42,8 @@ public sealed record CircuitStatus(IReadOnlySet<Guid> OpenProviders, IReadOnlySe
 /// </summary>
 public interface ICircuitBreakerStore
 {
-    Task<IReadOnlySet<Guid>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken);
+    /// <summary>The providers whose circuit is open, and why.</summary>
+    Task<IReadOnlyDictionary<Guid, CircuitReason>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken);
 
     /// <summary>Open circuits of <paramref name="providerIds"/> and cooldowns of <paramref name="deploymentIds"/> in one round trip.</summary>
     Task<CircuitStatus> GetStatusAsync(IReadOnlyCollection<Guid> providerIds, IReadOnlyCollection<Guid> deploymentIds, CancellationToken cancellationToken);
@@ -35,6 +52,12 @@ public interface ICircuitBreakerStore
 
     /// <summary>Takes the deployment out of rotation for <paramref name="duration"/>; an existing longer cooldown is kept.</summary>
     Task CoolDownAsync(Guid deploymentId, TimeSpan duration, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Opens the circuit for <paramref name="duration"/> at once, for a <paramref name="reason"/> that further attempts cannot
+    /// change. An operator's decision is kept. Not waited for: the request goes on to its next provider meanwhile.
+    /// </summary>
+    Task PauseAsync(Guid providerId, CircuitReason reason, TimeSpan duration, CancellationToken cancellationToken);
 
     Task RecordSuccessAsync(Guid providerId, CancellationToken cancellationToken);
     Task SetStateAsync(Guid providerId, CircuitState state, TimeSpan? openFor, CancellationToken cancellationToken);
@@ -51,27 +74,44 @@ public sealed class CircuitBreakerOptions
     /// <summary>The longest cooldown a provider's <c>Retry-After</c> can put a deployment on; zero ignores <c>Retry-After</c>.</summary>
     [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:00", "01:00:00")]
     public TimeSpan MaxRetryAfter { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How long a provider goes last after it rejected the credential or said the account is out of credit; then one request
+    /// tries it again. Zero does not pause: every request tries the provider first and falls back.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:00", "01:00:00")]
+    public TimeSpan AccountPauseDuration { get; set; } = TimeSpan.FromMinutes(5);
 }
 
 public sealed class InMemoryCircuitBreakerStore(TimeProvider time, Microsoft.Extensions.Options.IOptions<CircuitBreakerOptions> options) : ICircuitBreakerStore
 {
-    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _openUntil = new();
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset Until, CircuitReason Reason)> _openUntil = new();
     private readonly ConcurrentDictionary<Guid, List<DateTimeOffset>> _failures = new();
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _coolUntil = new();
 
-    public Task<IReadOnlySet<Guid>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<Guid, CircuitReason>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken)
     {
-        var now = time.GetUtcNow();
-        IReadOnlySet<Guid> open = providerIds.Where(id => _openUntil.TryGetValue(id, out var until) && until > now).ToHashSet();
-        return Task.FromResult(open);
+        var open = new Dictionary<Guid, CircuitReason>();
+        foreach (var id in providerIds)
+        {
+            if (Open(id) is { } reason)
+            {
+                open[id] = reason;
+            }
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<Guid, CircuitReason>>(open);
     }
 
-    public async Task<CircuitStatus> GetStatusAsync(IReadOnlyCollection<Guid> providerIds, IReadOnlyCollection<Guid> deploymentIds, CancellationToken cancellationToken)
+    private CircuitReason? Open(Guid providerId) =>
+        _openUntil.TryGetValue(providerId, out var open) && open.Until > time.GetUtcNow() ? open.Reason : null;
+
+    public Task<CircuitStatus> GetStatusAsync(IReadOnlyCollection<Guid> providerIds, IReadOnlyCollection<Guid> deploymentIds, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
-        var open = await GetOpenAsync(providerIds, cancellationToken);
+        var open = providerIds.Where(id => Open(id) is not null).ToHashSet();
         var cooling = deploymentIds.Where(id => _coolUntil.TryGetValue(id, out var until) && until > now).ToHashSet();
-        return open.Count == 0 && cooling.Count == 0 ? CircuitStatus.None : new CircuitStatus(open, cooling);
+        return Task.FromResult(open.Count == 0 && cooling.Count == 0 ? CircuitStatus.None : new CircuitStatus(open, cooling));
     }
 
     public Task CoolDownAsync(Guid deploymentId, TimeSpan duration, CancellationToken cancellationToken)
@@ -92,9 +132,23 @@ public sealed class InMemoryCircuitBreakerStore(TimeProvider time, Microsoft.Ext
             list.Add(now);
             if (list.Count >= o.FailureThreshold)
             {
-                _openUntil[providerId] = now + o.BreakDuration;
+                if (Open(providerId) is null or CircuitReason.Failures)
+                {
+                    _openUntil[providerId] = (now + o.BreakDuration, CircuitReason.Failures);
+                }
+
                 list.Clear();
             }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task PauseAsync(Guid providerId, CircuitReason reason, TimeSpan duration, CancellationToken cancellationToken)
+    {
+        if (Open(providerId) != CircuitReason.Operator)
+        {
+            _openUntil[providerId] = (time.GetUtcNow() + duration, reason);
         }
 
         return Task.CompletedTask;
@@ -117,7 +171,7 @@ public sealed class InMemoryCircuitBreakerStore(TimeProvider time, Microsoft.Ext
     {
         if (state == CircuitState.Open)
         {
-            _openUntil[providerId] = time.GetUtcNow() + (openFor ?? options.Value.BreakDuration);
+            _openUntil[providerId] = (time.GetUtcNow() + (openFor ?? options.Value.BreakDuration), CircuitReason.Operator);
         }
         else
         {
@@ -131,14 +185,27 @@ public sealed class InMemoryCircuitBreakerStore(TimeProvider time, Microsoft.Ext
 
 public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOptions<CircuitBreakerOptions> options) : ICircuitBreakerStore
 {
+    // The value of an open circuit's key says why it is open; earlier versions only look at whether the key exists.
+    private const string Automatic = "auto";
+    private const string Forced = "forced";
+    private const string Credential = "credential";
+    private const string Credit = "credit";
+
+    // A circuit already open for another reason stays open longer than this would keep it, so it is left alone.
     private const string FailureScript = """
         local n = redis.call('INCR', KEYS[1])
         if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
         if n >= tonumber(ARGV[2]) then
-          redis.call('SET', KEYS[2], 'auto', 'EX', ARGV[3])
+          local open = redis.call('GET', KEYS[2])
+          if not open or open == 'auto' then redis.call('SET', KEYS[2], 'auto', 'EX', ARGV[3]) end
           redis.call('DEL', KEYS[1])
           return 1
         end
+        return 0
+        """;
+
+    private const string PauseScript = """
+        if redis.call('GET', KEYS[1]) ~= 'forced' then redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) end
         return 0
         """;
 
@@ -153,16 +220,31 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
     private static RedisKey OpenKey(Guid id) => RedisKeys.CircuitOpen(id);
     private static RedisKey FailKey(Guid id) => RedisKeys.CircuitFailures(id);
 
-    public async Task<IReadOnlySet<Guid>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<Guid, CircuitReason>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken)
     {
+        var open = new Dictionary<Guid, CircuitReason>();
         if (providerIds.Count == 0)
         {
-            return new HashSet<Guid>();
+            return open;
         }
 
         var ids = providerIds.ToArray();
         var values = await redis.GetDatabase().StringGetAsync([.. ids.Select(OpenKey)]);
-        return ids.Where((_, i) => values[i].HasValue).ToHashSet();
+        for (var i = 0; i < ids.Length; i++)
+        {
+            if (values[i].HasValue)
+            {
+                open[ids[i]] = (string?)values[i] switch
+                {
+                    Forced => CircuitReason.Operator,
+                    Credential => CircuitReason.CredentialRejected,
+                    Credit => CircuitReason.OutOfCredit,
+                    _ => CircuitReason.Failures,
+                };
+            }
+        }
+
+        return open;
     }
 
     public async Task<CircuitStatus> GetStatusAsync(IReadOnlyCollection<Guid> providerIds, IReadOnlyCollection<Guid> deploymentIds, CancellationToken cancellationToken)
@@ -222,6 +304,19 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
             [(long)o.SamplingWindow.TotalSeconds, o.FailureThreshold, (long)o.BreakDuration.TotalSeconds]);
     }
 
+    public Task PauseAsync(Guid providerId, CircuitReason reason, TimeSpan duration, CancellationToken cancellationToken) =>
+        redis.GetDatabase().ScriptEvaluateAsync(
+            PauseScript,
+            [OpenKey(providerId)],
+            [reason switch
+            {
+                CircuitReason.CredentialRejected => Credential,
+                CircuitReason.OutOfCredit => Credit,
+                CircuitReason.Operator => Forced,
+                _ => Automatic,
+            }, Math.Max(1, (long)duration.TotalMilliseconds)],
+            CommandFlags.FireAndForget);
+
     /// <summary>Fire-and-forget: called on every successful provider call, before the response starts.</summary>
     public Task RecordSuccessAsync(Guid providerId, CancellationToken cancellationToken) =>
         redis.GetDatabase().DeleteKeysAsync([FailKey(providerId)], CommandFlags.FireAndForget);
@@ -231,7 +326,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
         var db = redis.GetDatabase();
         if (state == CircuitState.Open)
         {
-            await db.StringSetAsync(OpenKey(providerId), "forced", openFor ?? options.Value.BreakDuration);
+            await db.StringSetAsync(OpenKey(providerId), Forced, openFor ?? options.Value.BreakDuration);
         }
         else
         {

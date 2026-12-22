@@ -3,7 +3,7 @@
 Request data is removed automatically so the database does not keep growing. Under **Settings > Data retention** a
 gateway admin sets two periods (90–3 650 days, both 365 by default):
 
-- **Usage data:** usage records, refused-key records and old budget alerts. Whole months go, and each month's totals
+- **Usage data:** usage records, refused-key records, failed attempts at providers and old budget alerts. Whole months go, and each month's totals
   per key, model and provider are saved first, so costs, budgets (yearly ones too), the usage summary, the CSV export and the
   Data API monthly figures stay complete (tokens, audio seconds, document pages, generated megapixels and cost). The request list, PII incidents and Data API feeds no longer show removed months.
 - **Audit log:** a separate period, or kept for ever.

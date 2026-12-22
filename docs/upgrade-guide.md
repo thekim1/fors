@@ -19,6 +19,13 @@ See [runbook](runbook.md) for the actual deployment procedure.
   installations only: yours keeps the name it shows, which you change under *Settings > Branding*. **From 0.12.0, 0.12.1 or 0.11, upgrade to 0.15.1 first** and follow its notes: the upgrade
   script `deploy/upgrade/upgrade-to-0.12.sh`, the role rename and the Portainer stack's copy of the old volumes are only
   in the 0.12.0 to 0.15.1 bundles. Then upgrade to this release.
+- **Failed attempts at providers are recorded.** The migration `FailedAttempts` adds that table and a nullable column on
+  `ProviderAccounts`, and replaces `fors_retention_step` with a version that knows the table; earlier versions ignore both.
+  `app-roles.sql` grants the gateway role `INSERT` on the table: re-run the role-grant job after the migration, as in every upgrade.
+  Without the grant requests are served as usual, but the gateway logs "Failed to write … rows of failed provider attempts".
+- **Provider error rates can rise after the upgrade** without anything being worse: failures a fallback saved now count.
+- **A provider that rejects its credential or is out of credit goes last for 5 minutes** instead of being tried first by every
+  request. `CircuitBreaker__AccountPauseDuration=00:00:00` on the gateway restores the old order.
 - **Refused from now on**, accepted since the rename in 0.12.0 as old names:
   - gateway keys `ume-sk-…` and Data API keys `ume-dk-…` (answered with 401): replace them with new keys first;
   - the request headers `x-ume-*` (ignored, and the answer has only the `x-fors-*` headers);

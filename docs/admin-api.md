@@ -541,7 +541,8 @@ and invalidate the gateway catalogue.
 
 | `kind` | `id` | Severity | Also set |
 |---|---|---|---|
-| `CircuitOpen` | provider | Critical | |
+| `CredentialRejected`, `OutOfCredit` | provider | Critical | Until a new credential is saved or the provider answers again; a day after the last failure at most |
+| `CircuitOpen` | provider whose circuit is open for another reason | Critical | |
 | `ModelsUnlisted` | provider | Critical when a route or rule fails because of it, else Warning | `models`; `failing`: those routes and rules |
 | `RouteFails`, `RuleFails` | route, rule | Critical | Not repeated when `ModelsUnlisted` names it |
 | `BudgetAlert` | alert, not acknowledged | Critical at 100 % in the current period, else Warning | `alert`: as in `GET /api/alerts` |
@@ -554,10 +555,12 @@ and invalidate the gateway catalogue.
 
 ## Operations (gateway-admin)
 - `GET /api/ops/health` → `{ checkedAt, components: [{ name, status: "Healthy"|"Degraded"|"Unhealthy", description }], versions: { adminApi, gateway: string|null, schema }, usageWriter: { queueDepth, capacity, inFlightRecords, lastWriteAt: string|null, consecutiveFailures, journaledBatches }|null, providers: [{ id, name, type, residency, isEnabled, isDrained, circuitState, requests24h, errorRate24h, providerErrorRate24h, fallbackRate24h, p50FirstTokenMs, p95FirstTokenMs, status, statusReason, recentRequests, recentProviderErrors }] }` (providers sorted by name; `p50FirstTokenMs`/`p95FirstTokenMs` are the provider's time to first token on streamed answers over 24 h, see `/api/ops/providers/stats`; `null` when it streamed none)
-  - `errorRate24h`: share of the last 24 h's requests that did not succeed (client errors and cancellations included). `providerErrorRate24h`: only *provider errors*, i.e. outcome `ProviderError` with status ≥ 500 and an error code other than `internal_error` (upstream 5xx, timeouts, broken streams).
+  - `requests24h` and `recentRequests`: requests sent to the provider, those that failed there and a fallback then answered included (except rate limits); those also count in the error rates.
+  - `errorRate24h`: share of the last 24 h's requests that did not succeed (client errors and cancellations included). `providerErrorRate24h`: only *provider errors*, i.e. outcome `ProviderError` with status ≥ 500 and an error code other than `internal_error` (upstream 5xx, timeouts, broken streams), and failed attempts another attempt followed, except rate limits (`RateLimited`).
   - `status`: `"Healthy"|"Degraded"|"Unhealthy"|"CircuitOpen"|"NoRecentTraffic"|"Disabled"`, computed on every call: `Disabled` if the provider is disabled, else `CircuitOpen` if its circuit is open, else from the last hour (`recentRequests`, `recentProviderErrors`): no requests → `NoRecentTraffic`; fewer than 10 → `Healthy` (too few to judge); otherwise provider error rate ≥ 50 % → `Unhealthy`, ≥ 5 % → `Degraded`, else `Healthy`. `statusReason` is an English sentence for the UI, e.g. `"4 of 40 requests failed at the provider in the last hour (10 %)."`.
-- `GET /api/ops/providers/stats?from=&to=&bucket=hour|day` → `{ from, to, bucket: "Hour"|"Day", timeZone, providers: [{ providerId, name, exists, requests, providerErrors, availability, fallbackRate, p50FirstTokenMs, p95FirstTokenMs }], buckets: [{ providerId, start, requests, providerErrors, errorRate, fallbacks, p50FirstTokenMs, p95FirstTokenMs }] }`
+- `GET /api/ops/providers/stats?from=&to=&bucket=hour|day` → `{ from, to, bucket: "Hour"|"Day", timeZone, providers: [{ providerId, name, exists, requests, providerErrors, availability, fallbackRate, p50FirstTokenMs, p95FirstTokenMs, causes: [{ cause, count }] }], buckets: [{ providerId, start, requests, providerErrors, errorRate, fallbacks, p50FirstTokenMs, p95FirstTokenMs }] }`
   - `bucket` (case-insensitive) defaults to `hour`; `to` defaults to now and `from` to 24 hours (hour) or 30 days (day) before `to`. `from` is moved back to the start of its bucket and returned. Hour buckets are UTC hours (Stockholm's offset is whole hours, so they are also local hours) and allow at most 7 days; day buckets are Europe/Stockholm days and allow at most 90. Otherwise 400 (`"Timvis indelning tillåter högst 7 dygn. Välj day för längre perioder."`, `"Välj ett tidsintervall på högst 90 dygn."`, `"Tidsintervallets slut måste ligga efter dess början."`, `"Indelningen måste vara hour eller day."`).
+  - `causes`: every failed attempt at the provider by cause (`CredentialRejected`, `OutOfCredit`, `AccessDenied`, `ModelNotFound`, `RateLimited`, `Timeout`, `ConnectionFailed`, `ServerError`, `InvalidAnswer`, `Misconfigured`), most frequent first. Recorded from 0.16.0; streams that broke off are in `providerErrors` only.
   - `buckets` holds only buckets with traffic (no row means no requests). `providers` is the whole period, most stable first: `availability` (1 − provider error rate) descending, then `p95FirstTokenMs` ascending, then requests. A provider deleted since has `exists: false` and the name recorded with its requests. Provider errors are counted as for `/api/ops/health`; the percentiles are of `providerFirstTokenMs` (streamed answers only: from sending the request to the provider that answered until its first event, so neither the answer's length nor failed fallback attempts count; `null` when the provider streamed nothing); `fallbacks`/`fallbackRate` count requests this provider answered after an earlier candidate failed.
 - Gateway status/version/queue are fetched live over `Gateway:OperationsUrl` (HTTPS; defaults to
   `Gateway:BaseUrl`) within five seconds. An unavailable, malformed or unauthenticated probe
@@ -677,9 +680,9 @@ and invalidate the gateway catalogue.
   model's `publicName`; model names are unique per provider (409 otherwise).
 - Fallback and circuit breaker: only to what an admin set up (a route's targets, a routing rule's targets and fallbacks;
   never to another provider's model of the same name). The next one is tried after a transient failure (408, 409, 429, 5xx, timeout,
-  connection error, invalid JSON) or a provider configuration failure (upstream 401/403/404, `https_required`,
+  connection error, invalid JSON) or a provider configuration failure (upstream 401/402/403/404, an account without credit, `https_required`,
   `credential_unavailable`, `endpoint_not_supported`). Only transient failures count toward the provider's circuit
-  breaker. Other client errors (e.g. 400) are returned to the client, see below.
+  breaker; a rejected credential or an account without credit opens it at once for `CircuitBreaker:AccountPauseDuration`. Other client errors (e.g. 400) are returned to the client, see below.
 - `GET /v1/models` lists only aliases and models the key may use and that some endpoint of their kind can reach, by the
   same rule as routing: model and provider enabled and not drained, a provider capability for that endpoint, and the
   key's provider and residency allow-lists, within the request's `x-fors-max-residency` when it sends one (an alias's

@@ -16,23 +16,80 @@ public sealed class ProviderStabilityTests(AdminFixture fixture)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData(false, CircuitState.Closed, 100, 100, ProviderStatus.Disabled)]
-    [InlineData(true, CircuitState.Open, 100, 0, ProviderStatus.CircuitOpen)]
-    [InlineData(true, CircuitState.Closed, 0, 0, ProviderStatus.NoRecentTraffic)]
-    [InlineData(true, CircuitState.Closed, 9, 9, ProviderStatus.Healthy)] // too few to judge
-    [InlineData(true, CircuitState.Closed, 10, 0, ProviderStatus.Healthy)]
-    [InlineData(true, CircuitState.Closed, 100, 4, ProviderStatus.Healthy)]
-    [InlineData(true, CircuitState.Closed, 100, 5, ProviderStatus.Degraded)]
-    [InlineData(true, CircuitState.Closed, 100, 49, ProviderStatus.Degraded)]
-    [InlineData(true, CircuitState.Closed, 10, 5, ProviderStatus.Unhealthy)]
-    public void Status_follows_recent_provider_errors(bool enabled, CircuitState circuit, long requests, long errors, ProviderStatus expected) =>
-        ProviderStabilityService.Classify(enabled, circuit, requests, errors).Status.ShouldBe(expected);
+    [InlineData(false, null, 100, 100, ProviderStatus.Disabled)]
+    [InlineData(true, CircuitReason.Failures, 100, 0, ProviderStatus.CircuitOpen)]
+    [InlineData(true, null, 0, 0, ProviderStatus.NoRecentTraffic)]
+    [InlineData(true, null, 9, 9, ProviderStatus.Healthy)] // too few to judge
+    [InlineData(true, null, 10, 0, ProviderStatus.Healthy)]
+    [InlineData(true, null, 100, 4, ProviderStatus.Healthy)]
+    [InlineData(true, null, 100, 5, ProviderStatus.Degraded)]
+    [InlineData(true, null, 100, 49, ProviderStatus.Degraded)]
+    [InlineData(true, null, 10, 5, ProviderStatus.Unhealthy)]
+    public void Status_follows_recent_provider_errors(bool enabled, CircuitReason? open, long requests, long errors, ProviderStatus expected) =>
+        ProviderStabilityService.Classify(enabled, open, requests, errors).Status.ShouldBe(expected);
+
+    [Theory]
+    [InlineData(CircuitReason.CredentialRejected, "Save a new credential")]
+    [InlineData(CircuitReason.OutOfCredit, "Add credit")]
+    [InlineData(CircuitReason.Operator, "until the circuit closes")]
+    public void Reason_of_a_paused_provider_says_what_to_do(CircuitReason why, string text)
+    {
+        var (status, reason) = ProviderStabilityService.Classify(true, why, 0, 0);
+        status.ShouldBe(ProviderStatus.CircuitOpen);
+        reason.ShouldContain(text);
+    }
+
+    [Fact]
+    public async Task Failures_a_fallback_saved_count_once_at_the_provider_that_failed()
+    {
+        using var client = await fixture.ClientAsync();
+        var saved = await ProviderAsync(client); // every request fails here and is answered elsewhere: no usage record names it
+        var mixed = await ProviderAsync(client);
+        var now = DateTimeOffset.UtcNow;
+        await SaveAsync([.. Records(mixed, now.AddMinutes(-10), 15, RequestOutcome.Success, 200, fallbacks: 1), .. Records(mixed, now.AddMinutes(-10), 1, RequestOutcome.ProviderError, 502, "all_providers_failed")],
+            Failed(saved, now.AddMinutes(-10), ProviderFailureCause.CredentialRejected, 401, count: 12, followed: 12),
+            Failed(mixed, now.AddMinutes(-10), ProviderFailureCause.Timeout, 504, count: 3, followed: 2), // the third is the usage record's
+            Failed(mixed, now.AddMinutes(-10), ProviderFailureCause.RateLimited, 429, count: 40, followed: 40), // a quota, not a health problem
+            Failed(mixed, now.AddHours(-3), ProviderFailureCause.ServerError, 503, count: 2, followed: 2),
+            Failed(mixed, now.AddDays(-3), ProviderFailureCause.ServerError, 503, count: 50, followed: 50));
+
+        using var health = await client.GetAsync("/api/ops/health", Ct);
+        var providers = (await AdminFixture.ReadAsync(health))["providers"]!.AsArray();
+        var s = providers.Single(p => p!["id"]!.GetValue<Guid>() == saved)!;
+        s["status"]!.GetValue<string>().ShouldBe("Unhealthy");
+        s["statusReason"]!.GetValue<string>().ShouldBe("12 of 12 requests failed at the provider in the last hour (100 %).");
+        (s["requests24h"]!.GetValue<long>(), s["errorRate24h"]!.GetValue<double>(), s["fallbackRate24h"]!.GetValue<double>()).ShouldBe((12, 1, 0));
+        var m = providers.Single(p => p!["id"]!.GetValue<Guid>() == mixed)!;
+        (m["recentRequests"]!.GetValue<long>(), m["recentProviderErrors"]!.GetValue<long>()).ShouldBe((18, 3));
+        (m["requests24h"]!.GetValue<long>(), m["providerErrorRate24h"]!.GetValue<double>()).ShouldBe((20, 5 / 20d));
+        m["fallbackRate24h"]!.GetValue<double>().ShouldBe(15 / 16d); // of the requests it answered or was the last to fail
+
+        using var stats = await client.GetAsync("/api/ops/providers/stats", Ct);
+        var body = await AdminFixture.ReadAsync(stats);
+        var rank = body["providers"]!.AsArray().Single(p => p!["providerId"]!.GetValue<Guid>() == mixed)!;
+        (rank["requests"]!.GetValue<long>(), rank["providerErrors"]!.GetValue<long>(), rank["availability"]!.GetValue<double>()).ShouldBe((20, 5, 0.75));
+        rank["causes"]!.AsArray().Select(c => $"{c!["cause"]} {c["count"]}").ShouldBe(["RateLimited 40", "Timeout 3", "ServerError 2"]);
+        var buckets = body["buckets"]!.AsArray();
+        buckets.Where(b => b!["providerId"]!.GetValue<Guid>() == mixed).Sum(b => b!["requests"]!.GetValue<long>()).ShouldBe(20);
+        buckets.Where(b => b!["providerId"]!.GetValue<Guid>() == mixed).Sum(b => b!["providerErrors"]!.GetValue<long>()).ShouldBe(5);
+        var only = buckets.Single(b => b!["providerId"]!.GetValue<Guid>() == saved)!;
+        (only["errorRate"]!.GetValue<double>(), only["p95FirstTokenMs"]).ShouldBe((1, null));
+
+        // In Stockholm days the same attempts add up to the same.
+        using var daily = await client.GetAsync("/api/ops/providers/stats?bucket=day", Ct);
+        (await AdminFixture.ReadAsync(daily))["buckets"]!.AsArray().Where(b => b!["providerId"]!.GetValue<Guid>() == mixed).Sum(b => b!["requests"]!.GetValue<long>()).ShouldBe(70);
+    }
+
+    private static FailedAttempt Failed(Guid provider, DateTimeOffset at, ProviderFailureCause cause, int status, int count, int followed) => new()
+    {
+        FirstSeen = at, LastSeen = at, ProviderAccountId = provider, ProviderName = "stability-test", Cause = cause, StatusCode = status, Count = count, FollowedCount = followed,
+    };
 
     [Fact]
     public void Reason_says_how_many_requests_failed()
     {
-        ProviderStabilityService.Classify(true, CircuitState.Closed, 40, 7).Reason.ShouldBe("7 of 40 requests failed at the provider in the last hour (17.5 %).");
-        ProviderStabilityService.Classify(true, CircuitState.Closed, 1, 1).Reason.ShouldStartWith("1 of 1 request failed at the provider in the last hour; fewer than 10");
+        ProviderStabilityService.Classify(true, null, 40, 7).Reason.ShouldBe("7 of 40 requests failed at the provider in the last hour (17.5 %).");
+        ProviderStabilityService.Classify(true, null, 1, 1).Reason.ShouldStartWith("1 of 1 request failed at the provider in the last hour; fewer than 10");
     }
 
     [Fact]
@@ -185,11 +242,12 @@ public sealed class ProviderStabilityTests(AdminFixture fixture)
             FallbackCount = fallbacks, Streamed = firstTokenMs is not null, ProviderFirstTokenMs = firstTokenMs,
         });
 
-    private async Task SaveAsync(List<UsageRecord> records)
+    private async Task SaveAsync(List<UsageRecord> records, params FailedAttempt[] failed)
     {
         await using var scope = fixture.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
         db.UsageRecords.AddRange(records);
+        db.FailedAttempts.AddRange(failed);
         await db.SaveChangesAsync(Ct);
     }
 }

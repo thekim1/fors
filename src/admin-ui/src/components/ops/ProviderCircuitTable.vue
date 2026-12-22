@@ -50,8 +50,8 @@ const columns: Column[] = [
     </template>
   </DataTable>
   <p class="mt-2 text-small text-fg-3">
-    Status counts only failures the provider is responsible for (5xx, timeouts, broken streams) in the last hour, from 10 requests: 5% or more is
-    Degraded, 50% or more Down. <em>All failed</em> also counts client errors and cancellations. First token is how quickly the provider that answered started streaming, without fallbacks, gateway time or the length of the answer.
+    Status counts only failures the provider is responsible for (5xx, timeouts, broken streams, a rejected credential) in the last hour, also when a fallback then answered.
+    From 10 requests, 5% or more is Degraded and 50% or more Down. <em>All failed</em> also counts client errors and cancellations. First token is how quickly the provider that answered started streaming, without fallbacks, gateway time or the length of the answer.
     A dash means the provider had no traffic in the last 24 hours.
   </p>
 </template>

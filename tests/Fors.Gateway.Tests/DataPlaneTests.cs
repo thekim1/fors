@@ -28,16 +28,36 @@ public sealed class DataPlaneTests(GatewayFixture fixture)
     [InlineData(401, FailureKind.ProviderConfig)]
     [InlineData(403, FailureKind.ProviderConfig)]
     [InlineData(404, FailureKind.ProviderConfig)]
+    [InlineData(402, FailureKind.ProviderConfig)]
     [InlineData(400, FailureKind.ClientError)]
     [InlineData(422, FailureKind.ClientError)]
     public void Upstream_status_decides_fallback_and_circuit(int status, FailureKind kind)
     {
         var failure = ProviderFailure.FromStatus(status);
         failure.Kind.ShouldBe(kind);
-        failure.Reason.ShouldBe($"http_{status}");
+        failure.Reason.ShouldBe(status == 402 ? "out_of_credit" : $"http_{status}");
+        failure.PausesProvider.ShouldBe(status is 401 or 402);
         failure.CanFallBack.ShouldBe(kind != FailureKind.ClientError);
         failure.CountsAgainstCircuit.ShouldBe(kind == FailureKind.Transient);
     }
+
+    [Theory]
+    [InlineData(400, """{"error":{"code":"invalid_api_key"}}""", ProviderFailureCause.CredentialRejected)]
+    [InlineData(403, """{"type":"error","error":{"type":"authentication_error","message":"x"}}""", ProviderFailureCause.CredentialRejected)]
+    [InlineData(400, """{"error":{"code":"billing_hard_limit_reached"}}""", ProviderFailureCause.OutOfCredit)]
+    [InlineData(429, """{"code":"insufficient_quota"}""", ProviderFailureCause.OutOfCredit)] // fields at the top
+    [InlineData(400, """{"error":{"message":"You have reached your specified API usage limits. You will regain access on 2027-01-01."}}""", ProviderFailureCause.OutOfCredit)]
+    [InlineData(401, """{"error":{"code":"PermissionDenied","message":"x"}}""", ProviderFailureCause.AccessDenied)]
+    [InlineData(400, """{"error":{"message":"'Your credit balance is too low' is not valid"}}""", ProviderFailureCause.RequestRejected)]
+    [InlineData(503, """{"error":{"code":"insufficient_quota"}}""", ProviderFailureCause.ServerError)] // a server error stays one
+    [InlineData(429, "<html>Too many requests</html>", ProviderFailureCause.RateLimited)]
+    [InlineData(429, """[{"error":{"code":429}}]""", ProviderFailureCause.RateLimited)]
+    [InlineData(400, """{"error":"insufficient_quota"}""", ProviderFailureCause.RequestRejected)]
+    [InlineData(400, """{"error":{"code":"\ud800"}}""", ProviderFailureCause.RequestRejected)]
+    [InlineData(408, null, ProviderFailureCause.Timeout)]
+    [InlineData(401, "", ProviderFailureCause.CredentialRejected)]
+    public void Error_code_decides_where_the_status_does_not(int status, string? body, ProviderFailureCause cause) =>
+        ProviderFailure.FromStatus(status, body).Cause.ShouldBe(cause);
 
     [Fact]
     public void Only_passing_failures_are_retried_on_the_same_deployment()
@@ -45,7 +65,7 @@ public sealed class DataPlaneTests(GatewayFixture fixture)
         ProviderFailure.FromStatus(502).IsRetryable.ShouldBeTrue();
         ProviderFailure.FromStatus(503).IsRetryable.ShouldBeTrue();
         ProviderFailure.FromStatus(504).IsRetryable.ShouldBeTrue();
-        new ProviderFailure(502, FailureKind.Transient, "connection_error:ConnectionError").IsRetryable.ShouldBeTrue();
+        new ProviderFailure(502, ProviderFailureCause.ConnectionFailed, "connection_error:ConnectionError").IsRetryable.ShouldBeTrue();
 
         ProviderFailure.Timeout.IsRetryable.ShouldBeFalse(); // already waited the whole timeout
         ProviderFailure.FromStatus(503, retryAfter: TimeSpan.FromSeconds(5)).IsRetryable.ShouldBeFalse(); // cooldown instead

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **A provider whose account does not work is skipped, and you are told.** When a provider rejects the stored credential or is
+  out of credit, requests fall back and the provider goes last for 5 minutes instead of costing every request a wasted call.
+  *Needs attention* shows *Credential rejected* or *Out of credit* until a new credential is saved or the provider answers again.
+  An empty account that a provider reports as an invalid request (Anthropic's "credit balance is too low", or a 402) now falls back;
+  it used to be returned to the client. New setting `CircuitBreaker:AccountPauseDuration`.
+- **Provider stability counts the failures a fallback saved, and says why.** A provider that failed every request looked healthy
+  as long as another one answered. Failed attempts are now counted by cause (never the provider's error text), and provider status,
+  availability and error rates include them, so **error rates can rise after the upgrade**. A rate limit that a fallback absorbed
+  is listed but is not an error. New metric
+  `fors.gateway.failed_attempts`. Successful requests do no extra work. API: `GET /api/ops/providers/stats` has `causes`, and
+  `requests` and `providerErrors` include these attempts, there and in `GET /api/ops/health`. Migration `FailedAttempts` (a new
+  table, a nullable column and the retention function); re-run the role grants. **Rolling update: yes.**
 - **Try Fors with one file and Docker.** `compose.trial.yaml`, attached to every release from this one, starts the gateway,
   the admin console, a login with test users, demo data and a fake LLM on your own computer
   ([Try it on your computer](docs/try-it.md)). No domain, login provider or LLM key is needed. It is only for trying Fors:

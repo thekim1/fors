@@ -21,6 +21,7 @@ public sealed record VersionsDto(string? AdminApi, string? Gateway, string Schem
 
 /// <summary>
 /// A provider's status (from the last hour, see <see cref="ProviderStabilityService.Classify"/>) and its last 24 hours.
+/// <c>Requests24h</c> and <c>RecentRequests</c> are the requests sent to the provider, those a fallback then answered included.
 /// <c>ErrorRate24h</c> counts every request that did not succeed; <c>ProviderErrorRate24h</c> only the provider's own failures.
 /// <c>P50FirstTokenMs</c>/<c>P95FirstTokenMs</c> are the provider's time to first token on streamed answers, without
 /// fallbacks or gateway time (see <see cref="ProviderStabilityService"/>); null when it streamed no answers.
@@ -34,9 +35,17 @@ public sealed record ProviderHealthDto(
 public sealed record ProviderStabilityDto(
     DateTimeOffset From, DateTimeOffset To, StatsBucket Bucket, string TimeZone, IReadOnlyList<ProviderRankDto> Providers, IReadOnlyList<ProviderBucketDto> Buckets);
 
-/// <summary>A provider over the whole period; <c>Availability</c> is 1 minus its provider error rate.</summary>
+/// <summary>
+/// A provider over the whole period. <c>Requests</c> are those sent to it and <c>ProviderErrors</c> those it failed, whether or not
+/// a fallback then answered; <c>Availability</c> is 1 minus its provider error rate. <c>Causes</c>: why, most frequent first
+/// (recorded from 0.16.0). <c>FallbackRate</c> is the share of the requests it answered that another provider had failed first.
+/// </summary>
 public sealed record ProviderRankDto(
-    Guid ProviderId, string Name, bool Exists, long Requests, long ProviderErrors, double Availability, double FallbackRate, int? P50FirstTokenMs, int? P95FirstTokenMs);
+    Guid ProviderId, string Name, bool Exists, long Requests, long ProviderErrors, double Availability, double FallbackRate, int? P50FirstTokenMs, int? P95FirstTokenMs,
+    IReadOnlyList<ProviderCauseDto> Causes);
+
+/// <summary>How many attempts at a provider failed with one cause.</summary>
+public sealed record ProviderCauseDto(ProviderFailureCause Cause, long Count);
 
 /// <summary>One provider in one bucket that had traffic (buckets without traffic are left out).</summary>
 public sealed record ProviderBucketDto(

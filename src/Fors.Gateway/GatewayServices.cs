@@ -40,6 +40,8 @@ public static class GatewayServices
         services.AddHostedService(sp => sp.GetRequiredService<UsageWriter>());
         services.AddSingleton<AuthFailureRecorder>();
         services.AddHostedService(sp => sp.GetRequiredService<AuthFailureRecorder>());
+        services.AddSingleton<FailedAttemptRecorder>();
+        services.AddHostedService(sp => sp.GetRequiredService<FailedAttemptRecorder>());
 
         // The request pipeline: shared stages and accounting, and one entry point per kind of client request.
         services.AddSingleton<RequestAccounting>();

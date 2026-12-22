@@ -28,6 +28,9 @@ public sealed class AttentionService(
     /// <summary>From this many days before a model retires it is a warning, not a notice.</summary>
     public const int RetirementWarningDays = 30;
 
+    /// <summary>How long a rejected credential or an empty account is shown when nothing has used the provider since.</summary>
+    public const int AccountDays = 1;
+
     public async Task<AttentionItem[]> ListAsync(CancellationToken ct)
     {
         List<AttentionItem> items = [.. await AlertsAsync(ct), .. await KeysAsync(ct)];
@@ -82,11 +85,51 @@ public sealed class AttentionService(
 
     private async Task<IEnumerable<AttentionItem>> CircuitsAsync(CancellationToken ct)
     {
-        var providers = await ctx.Db.ProviderAccounts.AsNoTracking().Where(p => p.IsEnabled).Select(p => new { p.Id, p.Name }).ToListAsync(ct);
+        var providers = await ctx.Db.ProviderAccounts.AsNoTracking().Where(p => p.IsEnabled)
+            .Select(p => new { p.Id, p.Name, p.IsDrained, p.CredentialChangedAt }).ToListAsync(ct);
         var open = await circuits.GetOpenAsync(providers.Select(p => p.Id).ToArray(), ct);
-        return providers.Where(p => open.Contains(p.Id))
-            .Select(p => new AttentionItem(AttentionKind.CircuitOpen, AttentionSeverity.Critical, p.Id, p.Name));
+        var unusable = await UnusableAccountsAsync(ct);
+        List<AttentionItem> items = [];
+        foreach (var p in providers)
+        {
+            // The pause ends after a few minutes without anything being fixed, so what failed last counts too.
+            AttentionKind? kind = open.TryGetValue(p.Id, out var reason)
+                ? reason switch
+                {
+                    CircuitReason.CredentialRejected => AttentionKind.CredentialRejected,
+                    CircuitReason.OutOfCredit => AttentionKind.OutOfCredit,
+                    _ => AttentionKind.CircuitOpen,
+                }
+                : !p.IsDrained && unusable.TryGetValue(p.Id, out var last) && !(p.CredentialChangedAt > last.At) && !await AnsweredSinceAsync(p.Id, last.At, ct)
+                    ? last.Cause == ProviderFailureCause.OutOfCredit ? AttentionKind.OutOfCredit : AttentionKind.CredentialRejected
+                    : null;
+            if (kind is { } found)
+            {
+                items.Add(new AttentionItem(found, AttentionSeverity.Critical, p.Id, p.Name));
+            }
+        }
+
+        return items;
     }
+
+    /// <summary>Per provider, the last time in <see cref="AccountDays"/> that it rejected the credential or was out of credit.</summary>
+    private async Task<Dictionary<Guid, (DateTimeOffset At, ProviderFailureCause Cause)>> UnusableAccountsAsync(CancellationToken ct)
+    {
+        var since = ctx.Now.AddDays(-AccountDays);
+        var rows = await ctx.Db.FailedAttempts.AsNoTracking()
+            .Where(f => f.LastSeen >= since && (f.Cause == ProviderFailureCause.CredentialRejected || f.Cause == ProviderFailureCause.OutOfCredit))
+            .GroupBy(f => new { f.ProviderAccountId, f.Cause })
+            .Select(g => new { g.Key.ProviderAccountId, g.Key.Cause, At = g.Max(f => f.LastSeen) }).ToListAsync(ct);
+        return rows.GroupBy(r => r.ProviderAccountId).ToDictionary(g => g.Key, g =>
+        {
+            var last = g.MaxBy(r => r.At)!;
+            return (last.At, last.Cause);
+        });
+    }
+
+    /// <summary>Asked only about a provider whose last such failure is recent, so it reads the few usage records after it.</summary>
+    private Task<bool> AnsweredSinceAsync(Guid provider, DateTimeOffset at, CancellationToken ct) =>
+        ctx.Db.UsageRecords.AsNoTracking().AnyAsync(u => u.Timestamp > at && u.ProviderAccountId == provider && u.Outcome == RequestOutcome.Success, ct);
 
     private static AttentionItem Unlisted(IGrouping<(Guid Id, string Name), UnlistedModelDto> provider) => new(
         AttentionKind.ModelsUnlisted, provider.Any(m => m.Severity == UnlistedSeverity.Critical) ? AttentionSeverity.Critical : AttentionSeverity.Warning,

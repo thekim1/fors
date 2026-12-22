@@ -61,7 +61,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
         }
         catch (HttpRequestException ex)
         {
-            return (null, new ProviderFailure(502, FailureKind.Transient, $"connection_error:{ex.HttpRequestError}"));
+            return (null, new ProviderFailure(502, ProviderFailureCause.ConnectionFailed, $"connection_error:{ex.HttpRequestError}"));
         }
 
         if (response.IsSuccessStatusCode)
@@ -174,6 +174,6 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     {
         ArgumentNullException.ThrowIfNull(ex);
         var error = new JsonObject { ["error"] = new JsonObject { ["message"] = ex.Message, ["type"] = "invalid_request_error", ["code"] = "unsupported_content" } };
-        return new ProviderFailure(400, FailureKind.ClientError, "unsupported_content", error.ToJsonString(), "application/json");
+        return new ProviderFailure(400, ProviderFailureCause.RequestRejected, "unsupported_content", error.ToJsonString(), "application/json");
     }
 }

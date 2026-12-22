@@ -20,6 +20,9 @@ public sealed class ProviderAccount
     /// <summary>Credential encrypted with ASP.NET Data Protection. Never returned by any API.</summary>
     public string? EncryptedCredential { get; set; }
 
+    /// <summary>When a credential was last saved: a rejection from before then says nothing about the present one.</summary>
+    public DateTimeOffset? CredentialChangedAt { get; set; }
+
     public DataResidency Residency { get; set; }
     /// <summary>
     /// The endpoints an OpenAI-compatible server offers, as the admin chose them. Other types serve what their API offers

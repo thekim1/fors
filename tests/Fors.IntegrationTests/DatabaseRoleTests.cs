@@ -72,6 +72,20 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
     }
 
     [Fact]
+    public async Task Gateway_role_can_write_failed_attempts_and_only_retention_removes_them()
+    {
+        await using var db = new GatewayDbContext(new DbContextOptionsBuilder<GatewayDbContext>().UseNpgsql(Connection("fors_gateway")).Options);
+        db.FailedAttempts.Add(new FailedAttempt
+        {
+            FirstSeen = DateTimeOffset.UtcNow, LastSeen = DateTimeOffset.UtcNow, ProviderAccountId = Guid.NewGuid(), ProviderName = "p", StatusCode = 401, Count = 1,
+        });
+        await db.SaveChangesAsync(Ct);
+        await ShouldBeDeniedAsync(Connection("fors_gateway"), """DELETE FROM "FailedAttempts" """);
+        await ShouldBeDeniedAsync(Connection("fors_admin"), """DELETE FROM "FailedAttempts" """);
+        await ShouldBeDeniedAsync(Connection("fors_data"), """SELECT count(*) FROM "FailedAttempts" """);
+    }
+
+    [Fact]
     public async Task Data_api_reads_monthly_totals_and_the_retention_boundary_only()
     {
         var data = Connection("fors_data");
@@ -92,7 +106,7 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
         string[] setup = ["SetupSessions", "SetupTests"];
 
         (await PrivilegesAsync("fors_gateway", "SELECT")).ShouldBe([.. all.Except(notForGateway)], ignoreOrder: true);
-        (await PrivilegesAsync("fors_gateway", "INSERT")).ShouldBe(["AlertEvents", "AuthFailures", "UsageRecords"], ignoreOrder: true);
+        (await PrivilegesAsync("fors_gateway", "INSERT")).ShouldBe(["AlertEvents", "AuthFailures", "FailedAttempts", "UsageRecords"], ignoreOrder: true);
         (await PrivilegesAsync("fors_gateway", "UPDATE")).ShouldBeEmpty();
         (await PrivilegesAsync("fors_gateway", "DELETE")).ShouldBeEmpty();
 

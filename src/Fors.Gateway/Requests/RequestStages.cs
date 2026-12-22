@@ -43,6 +43,7 @@ public sealed partial class RequestStages(
     IOptions<CircuitBreakerOptions> circuitOptions,
     CredentialProtector credentials,
     GatewayMetrics metrics,
+    FailedAttemptRecorder failedAttempts,
     RequestAccounting accounting,
     IOptionsMonitor<GatewayOptions> options,
     ILoggerFactory loggers,
@@ -454,22 +455,34 @@ public sealed partial class RequestStages(
     }
 
     /// <summary>
-    /// Logs a failed attempt the next candidate will take over. A transient failure with <c>Retry-After</c> puts the
+    /// Logs and counts a failed attempt; <paramref name="followed"/>: another attempt comes after it. A rejected credential or an
+    /// empty account pauses the provider for <see cref="Infrastructure.Stores.CircuitBreakerOptions.AccountPauseDuration"/>, so
+    /// the next requests start with a provider that can answer. A transient failure with <c>Retry-After</c> puts the
     /// deployment on cooldown for that long (capped by <see cref="Infrastructure.Stores.CircuitBreakerOptions.MaxRetryAfter"/>): the provider
     /// said when to come back, so it is a quota rather than a health problem and does not count against the provider's
     /// circuit; other transient failures do. The circuit store being unavailable does not fail the request.
     /// </summary>
-    internal async Task RecordFailureAsync(RequestState state, ModelDeployment deployment, ProviderFailure failure)
+    internal async Task RecordFailureAsync(RequestState state, ModelDeployment deployment, ProviderFailure failure, bool followed)
     {
         var provider = deployment.ProviderAccount!;
         LogProviderFailed(logger, state.RequestId, provider.Name, failure.StatusCode, failure.Reason);
-        if (!failure.CountsAgainstCircuit)
-        {
-            return;
-        }
-
+        RecordAttempt(deployment, failure, followed);
         try
         {
+            var pause = circuitOptions.Value.AccountPauseDuration;
+            if (failure.PausesProvider && pause > TimeSpan.Zero)
+            {
+                LogProviderPaused(logger, state.RequestId, provider.Name, failure.Cause, (long)pause.TotalSeconds);
+                await circuits.PauseAsync(provider.Id, failure.Cause == ProviderFailureCause.OutOfCredit ? CircuitReason.OutOfCredit : CircuitReason.CredentialRejected,
+                    pause, CancellationToken.None);
+                return;
+            }
+
+            if (!failure.CountsAgainstCircuit)
+            {
+                return;
+            }
+
             var maxCooldown = circuitOptions.Value.MaxRetryAfter;
             if (failure.RetryAfter is { } retryAfter && maxCooldown > TimeSpan.Zero)
             {
@@ -484,6 +497,18 @@ public sealed partial class RequestStages(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogCircuitStoreFailed(logger, ex.GetType().Name, state.RequestId);
+        }
+    }
+
+    /// <summary>
+    /// Counts a failed attempt in memory (<see cref="FailedAttemptRecorder"/>). A provider type that does not serve the
+    /// endpoint is not a failure of the provider.
+    /// </summary>
+    internal void RecordAttempt(ModelDeployment deployment, ProviderFailure failure, bool followed)
+    {
+        if (failure.Kind != FailureKind.Unsupported)
+        {
+            failedAttempts.Record(deployment, failure.Cause, failure.StatusCode, followed);
         }
     }
 
@@ -640,6 +665,9 @@ public sealed partial class RequestStages(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId}: provider {Provider} asked to retry {UpstreamModel} after {CooldownMs} ms; it goes last until then")]
     private static partial void LogDeploymentCooldown(ILogger logger, string requestId, string provider, string upstreamModel, long cooldownMs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId}: provider {Provider} is paused ({Cause}); it goes last for {PauseSeconds} s, then one request tries it again")]
+    private static partial void LogProviderPaused(ILogger logger, string requestId, string provider, ProviderFailureCause cause, long pauseSeconds);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId}: circuit breaker store unavailable ({ExceptionType}); provider health not recorded")]
     private static partial void LogCircuitStoreFailed(ILogger logger, string exceptionType, string requestId);

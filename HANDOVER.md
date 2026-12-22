@@ -103,11 +103,14 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
   - Key rotation lineage and budget spend queries in `GatewayQueries` (Infrastructure), shared by gateway and admin API.
   - Data retention (ADR 016): usage before `GatewaySettings.UsageRetainedFrom` exists only in `UsageMonthlyTotals`. New code that sums
     usage must read totals before that boundary and records from it on (`GatewayQueries.CostsIn`, `UsageQueries.Facts`, the Data API
-    aggregate SQL). Only the database function `fors_retention_step` deletes usage, refused-key, alert or audit rows; change it in a new
+    aggregate SQL). Only the database function `fors_retention_step` deletes usage, refused-key, failed-attempt, alert or audit rows; change it in a new
     migration (`CREATE OR REPLACE`), never by granting `DELETE` to an app role.
   - Gateway-wide settings live in the single `GatewaySettings` row; the gateway reads it with the catalogue (trusted proxies), so a
     change the gateway must see publishes `InvalidationKind.Config`.
-  - Provider failures carry a `FailureKind`: only `Transient` counts toward the circuit breaker; `ClientError` is answered without fallback.
+  - Provider failures carry a `ProviderFailureCause`, which decides the `FailureKind`: only `Transient` counts toward the circuit breaker;
+    `ClientError` is answered without fallback; `CredentialRejected` and `OutOfCredit` pause the provider. A provider's error text may quote
+    the request: never store or log it, and never let words a client can influence pause a provider (`ProviderFailureCauses`).
+  - A usage record names only the last provider tried. Failures before it are in `FailedAttempts` (`FollowedCount`); provider statistics add the two.
   - Every accepted gateway request is accounted exactly once (`RequestAccounting.AccountAsync`); new failure paths must go through it.
     The HTTP, live-session and model-list entry points share their stages through `RequestStages`, not copies.
   - Admin API code is grouped by feature (`src/Fors.AdminApi/<Feature>/`, namespace per folder; see *Code layout*). Endpoints stay
