@@ -4,7 +4,8 @@
 .DESCRIPTION
   Actions minutes are limited (docs/local-development.md, "CI and Actions minutes"). This runs what CI runs:
   a Release build of the solution (warnings and unnecessary usings are errors), the tests without the Flaky ones, the
-  .NET and npm vulnerability audits, and the admin UI's lint, typecheck, tests and build.
+  .NET and npm vulnerability audits, and the admin UI's lint, typecheck, tests and build. It also regenerates the deployment
+  files that hold copies of others (the Portainer stack, the Kubernetes base) and fails when one was out of date.
   -Quick   skips the backend tests (they need Docker and take a few minutes).
   -NoUi    skips the admin UI and e2e checks.
   Warns when the local .NET SDK is not the one CI uses: a different SDK reports different unnecessary usings.
@@ -27,6 +28,27 @@ $ciSdk = (Select-String -Path '.github/workflows/verify.yml' -Pattern 'dotnet-ve
 $localSdk = (dotnet --version).Trim()
 if ($localSdk -ne $ciSdk) {
     Write-Warning "Local .NET SDK $localSdk, CI uses $ciSdk. Install $ciSdk, or CI may flag usings this build accepts."
+}
+
+# First, because it takes a second: CI fails when a copy was not regenerated (for example after a change of app-roles.sql).
+if (Get-Command sh -ErrorAction SilentlyContinue) {
+    Invoke-Step 'Generated deployment files' {
+        $hashes = { @('deploy/compose.portainer.yaml') + @(Get-ChildItem 'deploy/kubernetes' -Recurse -File | ForEach-Object { $_.FullName }) |
+            Get-FileHash | ForEach-Object { "$($_.Hash) $($_.Path)" } }
+        $before = & $hashes
+        sh deploy/build-portainer-stack.sh | Out-Null
+        if ($LASTEXITCODE -eq 0) { sh deploy/kubernetes/sync-config.sh | Out-Null }
+        if ($LASTEXITCODE -eq 0) {
+            $changed = @(Compare-Object $before (& $hashes) | ForEach-Object { ($_.InputObject -split ' ', 2)[1] } | Sort-Object -Unique)
+            if ($changed.Count -gt 0) {
+                Write-Output '  These were out of date and have been regenerated. Commit them and run this again:'
+                $changed | ForEach-Object { Write-Output "  $_" }
+                $global:LASTEXITCODE = 1
+            }
+        }
+    }
+} else {
+    Write-Warning 'No sh here: the generated deployment files are not checked (deploy/build-portainer-stack.sh, deploy/kubernetes/sync-config.sh).'
 }
 
 Invoke-Step 'Build (Release, like CI)' { dotnet build Fors.slnx -c Release --no-incremental --nologo -v:q }
