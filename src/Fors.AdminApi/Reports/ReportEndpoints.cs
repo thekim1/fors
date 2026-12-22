@@ -30,6 +30,13 @@ public static class ReportEndpoints
         reports.MapGet("/usage/export.csv", async (DateTimeOffset? from, DateTimeOffset? to, Guid? departmentId, Guid? teamId, Guid? keyId, string? model, string? provider, ReportService service, CancellationToken ct) =>
             TypedResults.File(await service.ExportCsvAsync(from, to, new UsageFilter(departmentId, teamId, keyId, model, provider), ct), "text/csv; charset=utf-8", "anvandning.csv"))
             .WithName("ExportUsageCsv").WithSummary("Cost per cost centre, department, team and key (semicolon-separated, Swedish decimals)");
+        var missing = api.MapGroup("/usage/missing-costs").RequireAuthorization(AdminPolicies.Admin).WithTags("Reports");
+        missing.MapGet("", async (DateTimeOffset? from, DateTimeOffset? to, MissingCostService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.PreviewAsync(from, to, ct)))
+            .WithName("PreviewMissingCosts").WithSummary("Requests recorded without a cost because their model had no price, with what they would cost, per model; changes nothing");
+        missing.MapPost("", async (MissingCostsRequest input, MissingCostService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.FillAsync(input, ct)))
+            .WithName("FillMissingCosts").WithSummary("Fills in those costs for the chosen models; a cost that is not 0 is never changed. Call again while more is true");
         api.MapGet("/audit", async (int? page, int? pageSize, string? entityType, string? actor, ReportService service, CancellationToken ct) =>
             TypedResults.Ok(await service.AuditAsync(page, pageSize, entityType, actor, ct)))
             .RequireAuthorization(AdminPolicies.Admin).WithTags("Reports").WithName("ListAudit");

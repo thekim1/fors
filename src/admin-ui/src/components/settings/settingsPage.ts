@@ -44,6 +44,12 @@ export const SETTINGS_GROUPS = [
         keywords: ['models.dev', 'price list', 'cost'],
       },
       {
+        id: 'missing-costs',
+        label: 'Missing costs',
+        description: 'Fill in the cost of requests made before their model had a price.',
+        keywords: ['recalculate', 'price', 'cost', 'unpriced', 'zero'],
+      },
+      {
         id: 'model-availability',
         label: 'Model availability',
         description: 'The nightly check for models a provider no longer offers.',

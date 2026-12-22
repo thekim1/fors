@@ -25,6 +25,8 @@ See [runbook](runbook.md) for the actual deployment procedure.
   Without the grant requests are served as usual, but the gateway logs "Failed to write … rows of failed provider attempts".
 - **Usage records store more of what was billed.** The migration `UsageQuantities` adds five columns with a default of 0 to
   `UsageRecords`, without rewriting the table; earlier versions ignore them. Records from before the upgrade keep 0.
+- **Missing costs can be filled in** under *Settings > Missing costs*. The migration `FillMissingCosts` adds the database function it
+  uses, and `app-roles.sql` lets the admin role call it: until the role grants are re-run, the page finds the costs but cannot fill them in.
 - **Provider error rates can rise after the upgrade** without anything being worse: failures a fallback saved now count.
 - **A provider that rejects its credential or is out of credit goes last for 5 minutes** instead of being tried first by every
   request. `CircuitBreaker__AccountPauseDuration=00:00:00` on the gateway restores the old order.

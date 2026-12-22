@@ -1060,6 +1060,30 @@ export interface RequestLogSettings {
   updatedAt: IsoDateTime | null
 }
 
+/** `GET /api/usage/missing-costs`: from is never before the oldest kept usage record. */
+export interface MissingCosts {
+  from: IsoDateTime
+  to: IsoDateTime
+  models: MissingCostModel[]
+}
+
+export interface MissingCostModel {
+  modelId: string
+  model: string
+  providerName: string
+  requests: number
+  /** Of these, how many came before the model had any price (they get its first one). */
+  beforeFirstPrice: number
+  costUsd: number
+}
+
+export interface MissingCostsFilled {
+  requests: number
+  costUsd: number
+  /** The call stopped at its limit: the same call again goes on. */
+  more: boolean
+}
+
 export interface RetentionSettings {
   usageRetentionDays: number
   /** null = audit entries are kept for ever. */

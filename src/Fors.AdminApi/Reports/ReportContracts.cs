@@ -27,6 +27,17 @@ public sealed record UsageSummaryDto(
 public sealed record AuditEntryDto(long Id, DateTimeOffset Timestamp, string Actor, string Action, string EntityType, string? EntityId, string? Details,
     string? ActorName, string? ActorRoles, string? ActorDepartments, string? SourceAddress, string? SessionId, string? RequestId, string? UserAgent);
 
+/// <summary>Free requests per model that would have cost something, from <c>From</c> (never before the oldest kept usage record) to <c>To</c>.</summary>
+public sealed record MissingCostsDto(DateTimeOffset From, DateTimeOffset To, IReadOnlyList<MissingCostModelDto> Models);
+
+/// <summary><c>BeforeFirstPrice</c>: how many of the requests came before the model had any price, and get its first one.</summary>
+public sealed record MissingCostModelDto(Guid ModelId, string Model, string ProviderName, long Requests, long BeforeFirstPrice, decimal CostUsd);
+
+public sealed record MissingCostsRequest(DateTimeOffset? From, DateTimeOffset? To, IReadOnlyList<Guid>? ModelIds);
+
+/// <summary><c>More</c>: the call stopped at its limit; the same call again goes on.</summary>
+public sealed record MissingCostsFilledDto(long Requests, decimal CostUsd, bool More);
+
 /// <summary>A request in which PII was detected (any policy except <c>Off</c>: <c>Allow</c> counts as "detected and forwarded").</summary>
 public sealed record PiiIncidentDto(
     string RequestId, DateTimeOffset Timestamp, Guid KeyId, string KeyPrefix, string KeyName, Guid TeamId, string TeamName, Guid DepartmentId,
