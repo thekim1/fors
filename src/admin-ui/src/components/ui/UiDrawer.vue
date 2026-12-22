@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { UNSAVED } from '@/utils/labels'
+import { COMMON, UNSAVED } from '@/utils/labels'
 import AppIcon from './AppIcon.vue'
 import ModalDialog from './ModalDialog.vue'
 
 /**
  * `unsaved` is the form's count of unsaved changes (useDirty): closing by ×, Esc, the backdrop or the footer's `close`
- * (its Cancel) asks first while there are any (layout rule 7). Saving closes with `update:open` directly.
+ * (its Cancel) asks first while there are any (layout rule 7). Saving closes with `update:open` directly. `mono`: the subtitle is an id
+ * or a technical name.
  */
-const props = withDefaults(defineProps<{ open: boolean; title: string; subtitle?: string; wide?: boolean; description?: string; unsaved?: number }>(), { unsaved: 0 })
+const props = withDefaults(defineProps<{ open: boolean; title: string; subtitle?: string; wide?: boolean; description?: string; unsaved?: number; mono?: boolean }>(), { unsaved: 0 })
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
 
 function close(): void {
@@ -28,10 +29,10 @@ function close(): void {
       <div class="flex min-w-0 flex-col items-start gap-2">
         <slot name="badge" />
         <h2 :id="titleId" class="text-title-2 outline-none">{{ title }}</h2>
-        <span v-if="subtitle" class="font-mono text-small text-fg-3">{{ subtitle }}</span>
+        <span v-if="subtitle" class="text-small text-fg-3" :class="{ 'font-mono': mono }">{{ subtitle }}</span>
         <p :id="descriptionId" class="sr-only">{{ description ?? title }}</p>
       </div>
-      <button type="button" aria-label="Close" class="grid h-ctl w-ctl flex-none place-items-center rounded-control text-fg-2 hover:bg-hover" @click="close">
+      <button type="button" :aria-label="COMMON.close" class="grid h-ctl w-ctl flex-none place-items-center rounded-control text-fg-2 hover:bg-hover" @click="close">
         <AppIcon name="close" />
       </button>
     </header>

@@ -2,6 +2,7 @@
   "$comment": "The UI kit Fors and Källa share (docs/admin-ui.md, \"The UI kit\"). Källa copies these files with scripts/ui-kit-sync.mjs. `provided`: modules each application has under the same name; the kit reads its texts and toasts from them. Checked by src/components/ui/uiKit.spec.ts.",
   "version": "1.0.0",
   "files": [
+    "scripts/ui-kit-sync.mjs",
     "tailwind.config.cjs",
     "src/styles/icons.css",
     "src/styles/main.css",

@@ -461,7 +461,18 @@ export function featureLabel(feature: string): string {
 /** Words more than one shared component uses. */
 export const COMMON = {
   cancel: 'Cancel',
+  clearFilters: 'Clear filters',
   close: 'Close',
+  empty: 'Nothing to show yet.',
+  loading: 'Loading',
+  next: 'Next',
+  previous: 'Previous',
+  retry: 'Try again',
+} as const
+
+export const PAGINATION = {
+  page: (page: number, count: number) => `Page ${page} of ${count}`,
+  range: (first: string, last: string, total: string) => `${first}–${last} of ${total}`,
 } as const
 
 /** The shell's own names. */

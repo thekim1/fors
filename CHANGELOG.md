@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The UI kit can be taken over by another application with one command.** `scripts/ui-kit-sync.mjs` in `src/admin-ui`
+  copies the kit from a Fors checkout, follows later versions, refuses to overwrite a copy that was edited, and fails in CI
+  when one was ([The UI kit](docs/admin-ui.md#the-ui-kit)). Källa's improvements to its copies are now in the kit. Nothing
+  changes for admins except that a drawer's subtitle is in the normal font when it is a name. No API change and no
+  migration. **Rolling update: yes.**
 - **Usage: every filter changes every figure.** Key, model and provider now also limit the summary on *Requests and costs*,
   and *Export CSV* follows all the filters in the bar (it used to follow only the period). The totals are four tiles, and
   the outcome is chosen at the request list it belongs to. Also fixed: on the dashboard, *Outcome: All errors* gave an

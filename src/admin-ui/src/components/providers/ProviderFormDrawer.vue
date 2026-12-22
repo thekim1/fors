@@ -284,7 +284,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <UiDrawer :unsaved="unsaved" wide :open="open" :title="provider ? 'Edit provider' : 'New provider'" :subtitle="provider?.name" @update:open="emit('update:open', $event)">
+  <UiDrawer :unsaved="unsaved" wide :open="open" :title="provider ? 'Edit provider' : 'New provider'" mono :subtitle="provider?.name" @update:open="emit('update:open', $event)">
     <template v-if="provider" #badge>
       <span class="flex flex-wrap gap-1.5">
         <UiBadge :tone="provider.isEnabled ? 'ok' : 'neutral'" :label="provider.isEnabled ? 'Enabled' : 'Disabled'" />
