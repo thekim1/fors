@@ -600,7 +600,8 @@ and invalidate the gateway catalogue.
   environments), and not untouched templates (every installation has them); rules are matched by name, created or updated, never deleted by import, and each is validated like one saved through the API (an invalid rule fails the whole import).
   Documents without `routingRules` (older exports) still import. Changing the kind of a model that a route uses → 409
   "Modelltypen kan inte ändras när modellen används i en rutt." (same as `PUT /api/models/{id}`).
-  References use stable names; database IDs in model configuration are ignored on import.
+  References use stable names; database IDs in model configuration are ignored on import. A model's name is unique per
+  provider, so several providers' models may share one; a provider, route, rule or model of one provider given twice → 400.
   Import is transactional, rejects plaintext credentials, preserves existing encrypted credentials when
   a reference is omitted, and never overwrites price history. Environment references must already exist
   in the Admin API process. Export never contains secret values or encrypted credentials.

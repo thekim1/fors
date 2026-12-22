@@ -89,6 +89,31 @@ public sealed class AccountingTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public async Task Speech_the_client_gave_up_waiting_for_is_charged_by_the_estimated_duration()
+    {
+        var adapter = new WaitingAdapter();
+        await using var gateway = fixture.Derive(services => services.Insert(0, ServiceDescriptor.Singleton<IProviderAdapter>(adapter)));
+        var key = await fixture.CreateKeyAsync();
+        using var client = gateway.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/audio/speech")
+        {
+            Content = new StringContent($$"""{"model":"tts/tts","voice":"axel","input":"{{new string('a', 3000)}}"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Secret);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var sending = client.SendAsync(request, cancel.Token);
+        await adapter.Called.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        await cancel.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => sending);
+
+        var usage = await UsageAsync(gateway, key.Id);
+        usage.Outcome.ShouldBe(RequestOutcome.ClientCancelled);
+        usage.AudioSeconds.ShouldBeInRange(300, 310); // 3 000 characters at 10 a second, and the rest of the body
+        usage.CostUsd.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
     public async Task Alerts_are_raised_once_per_budget_period_and_threshold_across_batches()
     {
         var key = await fixture.CreateKeyAsync();
@@ -329,6 +354,23 @@ public sealed class AccountingTests(GatewayFixture fixture)
 
         public Task<ProviderResult> SendAsync(ProviderCall call, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Simulated adapter bug");
+    }
+
+    /// <summary>A provider that has not answered when the client leaves.</summary>
+    private sealed class WaitingAdapter : IProviderAdapter
+    {
+        private readonly TaskCompletionSource _called = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Called => _called.Task;
+
+        public bool CanHandle(ProviderType type) => true;
+
+        public async Task<ProviderResult> SendAsync(ProviderCall call, CancellationToken cancellationToken)
+        {
+            _called.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("Not reached");
+        }
     }
 
     /// <summary>Reserves normally; reconciling never answers (until the caller gives up).</summary>

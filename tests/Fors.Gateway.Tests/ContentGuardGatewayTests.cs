@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json.Nodes;
 using Fors.Domain;
+using Fors.TestKit;
 
 namespace Fors.Gateway.Tests;
 
@@ -48,6 +51,26 @@ public sealed class ContentGuardGatewayTests(GatewayFixture fixture)
         var usage = await fixture.UsageAsync(response);
         usage.GuardFlags.ShouldBe("answer:blocked_pattern");
         usage.CostUsd.ShouldBeGreaterThan(0); // the provider answered
+    }
+
+    [Fact]
+    public async Task A_withheld_answer_does_not_link_to_an_api_reference_that_is_not_published()
+    {
+        await using var gateway = fixture.Derive(_ => { }, host => host.UseSetting("Gateway:PublishApiReference", "false"));
+        using var client = gateway.CreateHttpsClient();
+        var key = await fixture.CreateKeyAsync(k => k.ContentGuardPolicy = ContentGuardPolicy.Block);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        {
+            Content = new StringContent("""{"model":"onprem/ok","messages":[{"role":"user","content":"An ordinary question"}]}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Secret);
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        var error = await ErrorAsync(response);
+        error["code"]!.GetValue<string>().ShouldBe("content_blocked");
+        error["doc_url"].ShouldBeNull();
     }
 
     [Fact]

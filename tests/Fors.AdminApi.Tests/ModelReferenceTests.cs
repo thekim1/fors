@@ -12,7 +12,7 @@ namespace Fors.AdminApi.Tests;
 /// Rules and keys name models and providers in text (docs/providers-and-models.md, <i>The same model from several
 /// providers</i>). No change of a name may leave them pointing at nothing, or at something else than before.
 /// The database is shared: assertions look only at the test's rows, and everything a test made is removed after it, because
-/// a configuration document cannot hold two models of one name and other tests export and import the whole database.
+/// other tests export and import the whole database.
 /// </summary>
 public sealed class ModelReferenceTests(AdminFixture fixture) : IAsyncLifetime
 {
@@ -297,6 +297,51 @@ public sealed class ModelReferenceTests(AdminFixture fixture) : IAsyncLifetime
         await SendAsync(HttpMethod.Post, "/api/ops/config/import", Document(true), HttpStatusCode.OK);
 
         (await RuleStateAsync(rule)).Targets.ShouldBe([$"{Name("a")}/{Name("m")}*1"]);
+    }
+
+    [Fact]
+    public async Task An_export_with_one_name_at_two_providers_can_be_imported()
+    {
+        var first = await ProviderAsync(Name("a"));
+        var second = await ProviderAsync(Name("b"));
+        var models = new[] { await ModelAsync(first, Name("m")), await ModelAsync(second, Name("m"), confirm: true) };
+        await RouteAsync(Name("r"), models);
+        var document = await SendAsync(HttpMethod.Get, "/api/ops/config/export", null, HttpStatusCode.OK);
+        JsonArray Mine(string list, Func<JsonNode, string> name) =>
+            [.. document[list]!.AsArray().Where(x => name(x!).EndsWith(_id, StringComparison.Ordinal)).Select(x => x!.DeepClone())];
+        var own = new JsonObject
+        {
+            ["providers"] = Mine("providers", p => p["configuration"]!["name"]!.GetValue<string>()),
+            ["models"] = Mine("models", m => m["providerName"]!.GetValue<string>()),
+            ["routes"] = Mine("routes", r => r["name"]!.GetValue<string>()),
+        };
+        own["models"]!.AsArray().Count.ShouldBe(2);
+
+        // Into an environment that has none of it: no client there uses the plain name, so nothing is asked.
+        await DbAsync(async db =>
+        {
+            await db.RouteAliases.Where(r => _routes.Contains(r.Id)).ExecuteDeleteAsync(Ct);
+            return await db.ModelDeployments.Where(m => models.Contains(m.Id)).ExecuteDeleteAsync(Ct);
+        });
+        var created = await SendAsync(HttpMethod.Post, "/api/ops/config/import", own, HttpStatusCode.OK);
+        created["created"]!.GetValue<int>().ShouldBe(3); // two models and the route
+
+        var targets = await DbAsync(async db =>
+        {
+            var route = await db.RouteAliases.AsNoTracking().Include(r => r.Targets).SingleAsync(r => r.Name == Name("r"), Ct);
+            _routes.Add(route.Id);
+            var ids = route.Targets.OrderBy(t => t.Priority).Select(t => t.ModelDeploymentId).ToList();
+            var providers = await db.ModelDeployments.AsNoTracking().Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.ProviderAccountId, Ct);
+            return ids.ConvertAll(id => providers[id]);
+        });
+        targets.ShouldBe([first, second]);
+
+        // Again, over what is there now.
+        (await SendAsync(HttpMethod.Post, "/api/ops/config/import", own, HttpStatusCode.OK))["created"]!.GetValue<int>().ShouldBe(0);
+
+        // The same model of one provider twice is still a duplicate.
+        own["models"]!.AsArray().Add(own["models"]![0]!.DeepClone());
+        await SendAsync(HttpMethod.Post, "/api/ops/config/import", own, HttpStatusCode.BadRequest);
     }
 
     // ---- replace -------------------------------------------------------------------------------------------

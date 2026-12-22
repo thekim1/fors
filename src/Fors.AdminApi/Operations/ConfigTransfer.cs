@@ -91,7 +91,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             throw new ApiFaultException(400, "Do not import secrets. Use credentialEnvironment with a FORS_PROVIDER_ environment variable.");
         }
         if (input.Providers.Select(p => p.Configuration.Name).Distinct(StringComparer.Ordinal).Count() != input.Providers.Length ||
-            input.Models.Select(m => m.Configuration.Name).Distinct(StringComparer.Ordinal).Count() != input.Models.Length ||
+            input.Models.Select(m => (m.ProviderName, m.Configuration.Name)).Distinct().Count() != input.Models.Length || // unique per provider
             input.Routes.Select(r => r.Name).Distinct(StringComparer.Ordinal).Count() != input.Routes.Length ||
             (input.RoutingRules ?? []).Select(r => r.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != (input.RoutingRules ?? []).Length)
         {

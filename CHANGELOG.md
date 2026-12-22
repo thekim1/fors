@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fix: an exported configuration imports again when two providers have a model with the same name.** The import answered 400 *The
+  configuration has duplicates*, although a model's name only has to be unique per provider. No migration. **Rolling update: yes.**
+- **Fix: text to speech that the client gives up waiting for is charged by its estimated length.** It was recorded with 0 seconds and no
+  cost, so it did not count against the budget either. No migration. **Rolling update: yes.**
+- **Fix: an answer withheld by the content guard no longer links to an API reference that is not published**
+  (`Gateway:PublishApiReference=false`), like the gateway's other errors. No migration. **Rolling update: yes.**
+
 ## 0.16.0 - 2026-12-22
 
 **Know when a provider stops working**: failed attempts are recorded with their cause, an account that rejects its key or is out of
