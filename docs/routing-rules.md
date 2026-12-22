@@ -42,6 +42,14 @@ credit left (402, OpenAI's `insufficient_quota`, Anthropic's "credit balance is 
 The request falls back, and for 5 minutes the provider goes last for every gateway instance, so requests stop paying a wasted round
 trip to it. After that one request tries it again; saving a new credential ends the pause at once. The time is
 `CircuitBreaker:AccountPauseDuration` (default 5 minutes, at most 1 hour; `00:00:00` tries the provider first every time).
+*From 0.16.0*, a **stream** is opened towards the client only when the provider's first event has arrived. If that event is an
+error (providers answer 200 first and may then report that they are overloaded), if the stream is empty or if the connection
+breaks before it, the attempt counts like the same error as an HTTP status: the next provider is tried, or the client gets a plain HTTP
+error instead of a stream. An error later in the stream is passed on, and the request is recorded as a provider error (`stream_interrupted`).
+`Gateway:StreamStartTimeout` (default `00:00:00`, off; at most 10 minutes) also gives up a provider that has not sent its first
+event in that time, counted from the request, and tries the next one. The last candidate has no such limit, so the setting never fails a request
+that would have been answered. Set it well above the longest wait you see (reasoning models can think for minutes before the first
+event), since the provider may still bill the abandoned attempt.
 A failure that says when to come back (`Retry-After` or `retry-after-ms`, as Azure OpenAI and OpenAI send with a 429) puts that
 one model deployment on **cooldown** for that long instead, shared by all gateway instances: it goes last, like an open circuit,
 so requests stop paying a wasted round trip to a deployment that is out of quota. A cooldown is a quota, not a health problem,
@@ -175,7 +183,7 @@ A request with the header `x-fors-session` (any id of the conversation, at most 
 weight), whatever the balancing mode, so a vLLM or Ollama server's prompt (prefix) cache is reused across the turns of a
 conversation. Sessions are spread over the targets by weight; when a target goes away only its sessions move.
 Duplicates are removed. The existing failover behaviour is unchanged: transient and provider-configuration failures
-move to the next candidate, and nothing is retried once streaming has started.
+move to the next candidate, and nothing is retried once the client has been sent the first event of a stream.
 
 ### Chaining
 

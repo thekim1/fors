@@ -75,6 +75,14 @@ public sealed class GatewayOptions
     public PromptCacheMode PromptCaching { get; set; } = PromptCacheMode.Static;
 
     /// <summary>
+    /// How long a provider may take to send the first event of a stream, from the request, before the next candidate is tried.
+    /// Zero (default) waits as long as the client does. The last candidate has no limit, so the setting never fails a request
+    /// that would have been answered. The provider may still bill the abandoned attempt.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:00", "00:10:00")]
+    public TimeSpan StreamStartTimeout { get; set; }
+
+    /// <summary>
     /// Also record the OpenTelemetry GenAI semantic-convention metrics (<c>gen_ai.client.token.usage</c>,
     /// <c>gen_ai.client.operation.duration</c>, <c>gen_ai.server.request.duration</c>,
     /// <c>gen_ai.server.time_to_first_token</c>) for standard GenAI dashboards. Off by default: they cost four histogram

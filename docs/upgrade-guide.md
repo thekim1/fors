@@ -26,6 +26,9 @@ See [runbook](runbook.md) for the actual deployment procedure.
 - **Provider error rates can rise after the upgrade** without anything being worse: failures a fallback saved now count.
 - **A provider that rejects its credential or is out of credit goes last for 5 minutes** instead of being tried first by every
   request. `CircuitBreaker__AccountPauseDuration=00:00:00` on the gateway restores the old order.
+- **The response headers of a stream arrive with its first event**, no longer as soon as the provider accepts the request, so that
+  a stream that begins with an error can fall back. The first token is not later than before. A client or proxy with a time limit for
+  the headers alone now also waits for the model to start answering.
 - **Refused from now on**, accepted since the rename in 0.12.0 as old names:
   - gateway keys `ume-sk-…` and Data API keys `ume-dk-…` (answered with 401): replace them with new keys first;
   - the request headers `x-ume-*` (ignored, and the answer has only the `x-fors-*` headers);

@@ -376,7 +376,9 @@ public sealed class GatewayRequestHandler(
             {
                 result = await _adapters.Resolve(provider.Type)
                     .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, audio, images,
-                        options.CurrentValue.PromptCaching, documents), ct);
+                        options.CurrentValue.PromptCaching, documents,
+                        // Only while another provider can take over: a slow answer is better than none.
+                        state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -386,8 +388,10 @@ public sealed class GatewayRequestHandler(
             }
 
             // Failed attempts count too: time spent waiting on providers is not gateway overhead.
-            state.AddUpstreamTime(time.GetTimestamp() - sent);
-            lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent));
+            // A stream has sent its first event here.
+            var answered = time.GetTimestamp();
+            state.AddUpstreamTime(answered - sent);
+            lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
             switch (result)
             {
                 case ProviderFailure failure when failure.CanFallBack:
@@ -465,6 +469,7 @@ public sealed class GatewayRequestHandler(
                 case ProviderStreamResult streamResult:
                     using (streamResult)
                     {
+                        state.ProviderFirstEventTimestamp = answered;
                         await stages.RecordSuccessAsync(state, provider);
                         await StreamAsync(http, state, deployment, state.Fallbacks, streamResult, snapshot, ct);
                     }
@@ -506,10 +511,6 @@ public sealed class GatewayRequestHandler(
                 if (state.FirstEventTimestamp != 0)
                 {
                     gaps.Upstream(arrived - written);
-                }
-                else
-                {
-                    state.ProviderFirstEventTimestamp = arrived;
                 }
 
                 // The cost comment goes before the closing [DONE]: OpenAI-style clients stop reading there.
@@ -555,6 +556,15 @@ public sealed class GatewayRequestHandler(
             {
                 // The client left after the last event; the usage record still has the cost.
             }
+        }
+
+        if (outcome == RequestOutcome.Success && result.Usage.ProviderFailed)
+        {
+            // The provider's own error event ended the answer; the client has it.
+            RequestStages.LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, "error_event");
+            status = 502;
+            outcome = RequestOutcome.ProviderError;
+            errorCode = "stream_interrupted";
         }
 
         state.AddUpstreamTime(time.GetTimestamp() - streaming);

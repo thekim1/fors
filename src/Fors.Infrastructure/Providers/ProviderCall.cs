@@ -9,7 +9,8 @@ namespace Fors.Infrastructure.Providers;
 /// <summary>
 /// One upstream call attempt. <see cref="Body"/> is already rewritten for the target deployment. For the audio
 /// endpoints it holds the form's text fields and <see cref="Audio"/> the uploaded file; for image edits the text fields
-/// and <see cref="Images"/> the uploaded pictures.
+/// and <see cref="Images"/> the uploaded pictures. <see cref="StreamStartTimeout"/> is how long a stream may take to send its
+/// first event; zero for no limit of its own.
 /// </summary>
 public sealed record ProviderCall(
     ProviderAccount Provider,
@@ -22,7 +23,8 @@ public sealed record ProviderCall(
     AudioUpload? Audio = null,
     ImageUploads? Images = null,
     PromptCacheMode PromptCaching = PromptCacheMode.Off,
-    DocumentUploads? Documents = null);
+    DocumentUploads? Documents = null,
+    TimeSpan StreamStartTimeout = default);
 
 /// <summary>
 /// Prompt-cache markers the gateway adds when it translates an OpenAI-format request for Anthropic (a client using
