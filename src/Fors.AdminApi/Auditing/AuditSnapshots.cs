@@ -73,18 +73,19 @@ public sealed record ModelAudit(
     Guid Id, Guid ProviderId, string Name, string UpstreamModel, ModelKind Kind, ParameterProfile ParameterProfile, int? ContextWindow,
     bool IsEnabled, IReadOnlyList<string> Features, bool AutoUpdatePrice, string? Description, string? BaseModel,
     DataResidency? Residency = null, string? Publisher = null, string? RequestBaseUrl = null, ProviderAuthMode? RequestAuthMode = null,
-    int? MaxOutputTokens = null)
+    int? MaxOutputTokens = null, DateOnly? RetiresOnOverride = null)
 {
     public static ModelAudit Of(ModelDeployment m) => new(
         m.Id, m.ProviderAccountId, m.Name, m.UpstreamModel, m.Kind, m.ParameterProfile, m.ContextWindow, m.IsEnabled, [.. m.Features],
-        m.AutoUpdatePrice, m.Description, m.BaseModel, m.Residency, m.Publisher, m.RequestBaseUrl, m.RequestAuthMode, m.MaxOutputTokens);
+        m.AutoUpdatePrice, m.Description, m.BaseModel, m.Residency, m.Publisher, m.RequestBaseUrl, m.RequestAuthMode, m.MaxOutputTokens, m.RetiresOnOverride);
 }
 
-/// <summary>Whether the provider lists a model (docs/model-availability.md).</summary>
-public sealed record ModelAvailabilityAudit(Guid Id, string Name, string UpstreamModel, bool Listed, DateTimeOffset? UnlistedSince, bool Acknowledged)
+/// <summary>Whether the provider lists a model, and the retirement date it publishes (docs/model-availability.md).</summary>
+public sealed record ModelAvailabilityAudit(Guid Id, string Name, string UpstreamModel, bool Listed, DateTimeOffset? UnlistedSince, bool Acknowledged,
+    DateOnly? ProviderRetiresOn = null)
 {
     public static ModelAvailabilityAudit Of(ModelDeployment m) =>
-        new(m.Id, m.Name, m.UpstreamModel, m.UpstreamMissingSince is null, m.UpstreamMissingSince, m.UpstreamMissingAcknowledged);
+        new(m.Id, m.Name, m.UpstreamModel, m.UpstreamMissingSince is null, m.UpstreamMissingSince, m.UpstreamMissingAcknowledged, m.UpstreamRetiresOn);
 }
 
 public sealed record RouteAudit(Guid Id, string Name, string? Description, ModelKind Kind, bool IsEnabled, IReadOnlyList<RouteTargetAudit> Targets)

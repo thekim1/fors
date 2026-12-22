@@ -108,6 +108,10 @@ public sealed record ModelRequest(
     // The most output tokens one answer can have, handed out on /v1/models. Null or omitted = not known (like ContextWindow,
     // a PUT replaces it); at most the context window.
     [property: Range(1, int.MaxValue)] int? MaxOutputTokens = null,
+    // The retirement date an admin sets (yyyy-MM-dd), which wins over the provider's. Omitted = unchanged; empty removes it.
+    string? RetiresOn = null,
+    // For a new model only: the retirement date discovery found, which the nightly check then keeps up to date.
+    DateOnly? ProviderRetiresOn = null,
     // The admin knows that another provider has a model of this name, so clients must name the provider from now on
     // (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConfirmSharedName = false) : AdminRequest, IValidatableObject
@@ -117,6 +121,11 @@ public sealed record ModelRequest(
         if (MaxOutputTokens is { } output && ContextWindow is { } window && output > window)
         {
             yield return new ValidationResult("The output limit cannot be larger than the context window.", [nameof(MaxOutputTokens)]);
+        }
+
+        if (!string.IsNullOrWhiteSpace(RetiresOn) && ParseDate(RetiresOn) is null)
+        {
+            yield return new ValidationResult("Enter a date as YYYY-MM-DD.", [nameof(RetiresOn)]);
         }
 
         if (string.IsNullOrWhiteSpace(RequestBaseUrl))
@@ -134,6 +143,11 @@ public sealed record ModelRequest(
             yield return new ValidationResult("The query string must not contain keys or tokens. The provider's credential is sent.", [nameof(RequestBaseUrl)]);
         }
     }
+
+    internal const string DateFormat = "yyyy-MM-dd";
+
+    internal static DateOnly? ParseDate(string text) =>
+        DateOnly.TryParseExact(text.Trim(), DateFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date) ? date : null;
 }
 
 /// <summary>Limits of route aliases, shared by the API and the configuration document.</summary>
@@ -193,7 +207,8 @@ public sealed record ModelDto(
     ParameterProfile ParameterProfile, int? ContextWindow, bool IsEnabled, string[] Features, PriceDto? CurrentPrice, string PublicName,
     string? Description, bool AutoUpdatePrice, PriceMode PriceMode, string? PriceListKey, string? BaseModel,
     DataResidency? ResidencyOverride = null, string? Publisher = null, string? RequestBaseUrl = null, ProviderAuthMode? RequestAuthMode = null,
-    string? RerankBaseUrl = null, int? MaxOutputTokens = null, DateTimeOffset? UnlistedSince = null, bool UnlistedAcknowledged = false)
+    string? RerankBaseUrl = null, int? MaxOutputTokens = null, DateTimeOffset? UnlistedSince = null, bool UnlistedAcknowledged = false,
+    DateOnly? RetiresOn = null, DateOnly? RetiresOnOverride = null, DateOnly? ProviderRetiresOn = null)
 {
     /// <summary>
     /// The model; <c>publicName</c> is what clients call it: its name, or provider/name when another provider has the same name.
@@ -205,7 +220,8 @@ public sealed record ModelDto(
     /// else its provider's. <c>publisher</c>, <c>requestBaseUrl</c> and <c>requestAuthMode</c> are stored as set;
     /// <c>rerankBaseUrl</c> is where a rerank model of an Azure AI Foundry provider is called (the gateway appends
     /// <c>/rerank</c>), null when it has no address (it is then not routed) or is not such a model. <c>unlistedSince</c>: since
-    /// when the provider no longer lists the model, null while it does (docs/model-availability.md).
+    /// when the provider no longer lists the model, null while it does. <c>retiresOn</c>: the retirement date, <c>retiresOnOverride</c> set by an admin, else
+    /// <c>providerRetiresOn</c> (docs/model-availability.md).
     /// </summary>
     public static ModelDto Of(ModelDeployment m, DateTimeOffset now, string publicName, ModelList list, bool updatesOn) => new(
         m.Id, m.ProviderAccountId, m.ProviderAccount?.Name, m.ProviderAccount is { } provider ? m.EffectiveResidency(provider) : m.Residency,
@@ -214,7 +230,7 @@ public sealed record ModelDto(
         m.Description, m.AutoUpdatePrice, list.Mode(m, updatesOn),
         list.Find(m)?.Key, m.BaseModel, m.Residency, m.Publisher, m.RequestBaseUrl, m.RequestAuthMode,
         m.ProviderAccount is { } owner && FoundryEndpoint.IsRerank(owner, m) ? FoundryEndpoint.RerankBaseUrl(owner, m) : null, m.MaxOutputTokens,
-        m.UpstreamMissingSince, m.UpstreamMissingAcknowledged);
+        m.UpstreamMissingSince, m.UpstreamMissingAcknowledged, m.RetiresOn, m.RetiresOnOverride, m.UpstreamRetiresOn);
 }
 
 public sealed record RouteDto(Guid Id, string Name, string? Description, ModelKind Kind, bool IsEnabled, RouteTargetDto[] Targets)

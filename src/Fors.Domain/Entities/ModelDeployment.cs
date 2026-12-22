@@ -89,6 +89,18 @@ public sealed class ModelDeployment
     /// <summary>Unlisted and not acknowledged: the model is expected to fail upstream.</summary>
     public bool IsUnlisted => UpstreamMissingSince is not null && !UpstreamMissingAcknowledged;
 
+    /// <summary>
+    /// The day the provider says it retires the model (docs/model-availability.md); null = none published. Set by
+    /// <i>Discover models</i> and the nightly check, never read by the gateway.
+    /// </summary>
+    public DateOnly? UpstreamRetiresOn { get; set; }
+
+    /// <summary>The retirement date an admin set, which wins over the provider's; the check never changes it. Null = the provider's.</summary>
+    public DateOnly? RetiresOnOverride { get; set; }
+
+    /// <summary>The retirement date in effect. It informs admins only: nothing is disabled when it passes.</summary>
+    public DateOnly? RetiresOn => RetiresOnOverride ?? UpstreamRetiresOn;
+
     public ModelPrice? PriceAt(DateTimeOffset when) =>
         Prices.Where(p => p.EffectiveFrom <= when).MaxBy(p => p.EffectiveFrom);
 }

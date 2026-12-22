@@ -123,6 +123,8 @@ One pull request each, in this order. Each starts as a draft and contains its te
 - Additive migration: nullable retirement date and its source on the model. Read from Anthropic, OpenAI and GDM by
   Discover and the nightly check; an admin can set or override it, and the check never overwrites an admin's date.
 - Shown in the models list and drawer, with a *Retiring* filter.
+- Decided while building: two columns, the provider's date and the admin's, instead of one date and its source. The check
+  cannot overwrite the admin's date, and removing it brings the provider's back. *Discover models* shows the date too.
 
 **Accepted when**
 - [ ] A date that the provider moves or removes is updated or cleared; an admin's date stays.

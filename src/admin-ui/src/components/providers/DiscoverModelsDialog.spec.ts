@@ -93,6 +93,22 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     expect(chat).not.toHaveProperty('residency') // a regional deployment: the provider's
   })
 
+  it('says when a model retires, and adds it with the date the provider publishes', async () => {
+    items.push({ id: 'm9', providerId: 'p1', upstreamModel: 'own', name: 'own', baseModel: null, features: [], currentPrice: null, contextWindow: 1, description: 'x', publisher: 'x', isEnabled: true, retiresOn: '2098-01-02' } as unknown as Model)
+    const saved = discovered({ id: 'own', alreadyAdded: true, retiresOn: '2098-05-20', baseModel: null })
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'old', retiresOn: '2098-05-20' }), discovered({ id: 'new' }), saved], unlisted: [] })
+    const wrapper = await mountDialog()
+    expect(wrapper.findAll('li').map((li) => li.text().match(/Retires \S+ \S+ \S+?(?=\D|$)/)?.[0])).toEqual([undefined, 'Retires 20 May 2098', 'Retires 2 Jan 2098']) // new, old, own (the admin's date)
+
+    await wrapper.find('input[aria-label="Select old"]').setValue(true)
+    await wrapper.find('input[aria-label="Select new"]').setValue(true)
+    await button(wrapper, 'Add 2 selected').trigger('click')
+    await flushPromises()
+
+    const added = Object.fromEntries(create.mock.calls.map((c) => [c[0].name, c[0].providerRetiresOn]))
+    expect(added).toEqual({ old: '2098-05-20', new: undefined })
+  })
+
   it('updates a saved model from the provider without losing the residency and authentication the admin set', async () => {
     items.push({
       id: 'm1', providerId: 'p1', providerName: 'ai-foundry', name: 'Cohere-rerank-v5-fast', upstreamModel: 'Cohere-rerank-v5-fast', kind: 'Rerank',

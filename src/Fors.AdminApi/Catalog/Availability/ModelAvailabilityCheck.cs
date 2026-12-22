@@ -1,7 +1,9 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Common;
+using Fors.Domain;
 using Fors.Infrastructure.Security;
 using Fors.Infrastructure.Stores;
 
@@ -9,12 +11,12 @@ namespace Fors.AdminApi.Catalog.Availability;
 
 /// <summary>
 /// The nightly check of docs/model-availability.md: reads every listable provider's model list, records it as
-/// <i>Discover models</i> does, and disables unlisted models for providers that turned that on. Several admin API
+/// <i>Discover models</i> does (retirement dates too), and disables unlisted models for providers that turned that on. Several admin API
 /// instances may run it; a database advisory lock lets one of them do a run.
 /// </summary>
 public sealed partial class ModelAvailabilityCheck(
     IServiceScopeFactory scopes, IHttpClientFactory clients, CredentialProtector protector, IHostEnvironment environment,
-    IOptions<AdminOptions> options, TimeProvider time, ILogger<ModelAvailabilityCheck> logger)
+    GdmCatalogService gdmCatalog, IOptions<AdminOptions> options, TimeProvider time, ILogger<ModelAvailabilityCheck> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
@@ -155,8 +157,10 @@ public sealed partial class ModelAvailabilityCheck(
             {
                 ModelListing? listing = null;
                 string? error = null;
+                GdmCatalog? gdm = null;
                 try
                 {
+                    gdm = provider.Type == ProviderType.Gdm ? await gdmCatalog.GetAsync(ct) : null; // its last known catalogue when it cannot be read
                     listing = await ModelDiscovery.ListAsync(provider, http, protector, requireHttps: environment.IsProduction(), ct);
                 }
                 catch (ApiFaultException fault)
@@ -169,7 +173,7 @@ public sealed partial class ModelAvailabilityCheck(
                     error = $"The model list could not be read ({ex.GetType().Name}).";
                 }
 
-                unlisted += ModelAvailabilityService.Record(ctx.Db, provider, listing, error, ModelAvailabilityService.SystemActor, time.GetUtcNow());
+                unlisted += ModelAvailabilityService.Record(ctx.Db, provider, listing, error, ModelAvailabilityService.SystemActor, time.GetUtcNow(), gdm);
                 if (listing is { IsConclusive: true })
                 {
                     checkedCount++;

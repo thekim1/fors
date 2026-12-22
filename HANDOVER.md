@@ -47,7 +47,7 @@ converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate
 Defined in [docs/model-availability.md](docs/model-availability.md): change that page first, then the code
 (`src/Fors.AdminApi/Catalog/Availability/`: `ModelListing` decides what counts as listed, `Impact` the severity,
 `ModelAvailabilityService` the state changes and actions, `ModelAvailabilityCheck` the nightly run) and the tests
-(`ModelAvailabilityTests`). The gateway does not read the flags; a removed model's upstream 404 is already a
+(`ModelAvailabilityTests`; retirement dates in `ModelRetirementTests`). The gateway does not read the flags; a removed model's upstream 404 is already a
 `ProviderConfig` failure that falls back to the route's next target. Not yet done: a notification outside the console
 (the budget `AlertNotifier`) and an e2e test of the review dialog.
 

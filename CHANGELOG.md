@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **See when a model retires.** *Discover models* and the nightly check now read the retirement dates that Anthropic,
+  OpenAI and GDM publish. *Providers & models* shows them, as a warning from 60 days before, and the status filter
+  *Retiring* lists these models. An admin can set a date of their own in the model, for example for a Foundry deployment;
+  it wins over the provider's, and the check never changes it. Nothing is disabled on the date. API: `Model` has
+  `retiresOn`, `retiresOnOverride` and `providerRetiresOn`, `DiscoveredModel` has `retiresOn`, and models are created and
+  changed with `retiresOn`. Migration `ModelRetirementDates` adds two nullable columns to `ModelDeployments`, which
+  earlier versions ignore. **Rolling update: yes.**
 - **Replace any model, and see it first.** *Replace model…* is on every model's ⋯ menu, no longer only on models a
   provider stopped offering. Choosing the new model lists the routes, routing rules and keys it touches before anything is
   saved, and the result lists the same. Keys limited to the old model are named instead of counted, and *Also let these

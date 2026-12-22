@@ -230,6 +230,36 @@ describe('ModelFormDrawer output limit', () => {
   })
 })
 
+describe('ModelFormDrawer retirement date', () => {
+  beforeEach(() => {
+    update.mockReset()
+    update.mockResolvedValue(reranker)
+  })
+
+  it('says what the provider publishes, and sends nothing of its own until the admin does', async () => {
+    const wrapper = mountForm({ ...reranker, retiresOn: '2031-05-20', retiresOnOverride: null, providerRetiresOn: '2031-05-20' })
+    expect((wrapper.find('#model-retires-on').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.text()).toContain('ai-foundry says 20 May 2031, checked every night.')
+
+    await submit(wrapper)
+    expect(update).toHaveBeenCalledWith('m1', expect.objectContaining({ retiresOn: '' }))
+  })
+
+  it('uses the admin’s date, still says the provider’s, and an emptied field goes back to it', async () => {
+    const wrapper = mountForm({ ...reranker, retiresOn: '2031-03-01', retiresOnOverride: '2031-03-01', providerRetiresOn: '2031-05-20' })
+    expect((wrapper.find('#model-retires-on').element as HTMLInputElement).value).toBe('2031-03-01')
+    expect(wrapper.text()).toContain('Your date is used. ai-foundry says 20 May 2031')
+
+    await wrapper.find('#model-retires-on').setValue('2031-04-01')
+    await submit(wrapper)
+    expect(update).toHaveBeenLastCalledWith('m1', expect.objectContaining({ retiresOn: '2031-04-01' }))
+
+    await wrapper.find('#model-retires-on').setValue('')
+    await submit(wrapper)
+    expect(update).toHaveBeenLastCalledWith('m1', expect.objectContaining({ retiresOn: '' }))
+  })
+})
+
 describe('ModelFormDrawer asks before a change that something depends on', () => {
   const button = (wrapper: ReturnType<typeof mountForm>, text: string) => wrapper.findAll('button').find((b) => b.text() === text)
   const used = impact({

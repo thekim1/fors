@@ -128,6 +128,7 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.BaseModel).HasMaxLength(200);
             e.Ignore(x => x.ModelName);
             e.Ignore(x => x.IsUnlisted);
+            e.Ignore(x => x.RetiresOn);
             e.Property(x => x.Description).HasMaxLength(1000);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.ParameterProfile).HasConversion<string>().HasMaxLength(30);

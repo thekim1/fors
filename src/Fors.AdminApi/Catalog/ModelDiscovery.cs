@@ -34,10 +34,12 @@ public sealed record DiscoveredModel(
     DataResidency? Residency = null,
     // What the provider expects when it differs from Id (GDM bills quality=advanced as docling-advanced, but the
     // request still goes to docling with the quality field). Null means Id.
-    string? UpstreamModel = null);
+    string? UpstreamModel = null,
+    // The day the provider retires the model, when it publishes one (docs/model-availability.md, Retirement dates).
+    DateOnly? RetiresOn = null);
 
-/// <summary>What discovery found, and the listing it read.</summary>
-public sealed record Discovery(DiscoveredModel[] Models, ModelListing Listing);
+/// <summary>What discovery found, the listing it read and, for a GDM provider, the public catalogue.</summary>
+public sealed record Discovery(DiscoveredModel[] Models, ModelListing Listing, GdmCatalog? Gdm);
 
 /// <summary>
 /// Lists the models an upstream provider exposes, using the provider's stored credential. Doubles as a
@@ -175,7 +177,7 @@ public static partial class ModelDiscovery
             }
         }
 
-        return new Discovery([.. discovered.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)], listing);
+        return new Discovery([.. discovered.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)], listing, gdmModels);
     }
 
     /// <summary>Whether the provider's model list can be read at all (Azure OpenAI cannot list its deployments).</summary>
@@ -520,7 +522,8 @@ public static partial class ModelDiscovery
             context is > 0 and <= int.MaxValue ? (int)context : null,
             Features(item),
             Price(item),
-            existing.Contains(id));
+            existing.Contains(id),
+            RetiresOn: ModelListing.RetiresOn(item));
     }
 
     /// <summary>
@@ -554,6 +557,7 @@ public static partial class ModelDiscovery
             Features = features.Length > 0 ? features : mapped.Features,
             BaseModel = advanced ? GdmModelKinds.AdvancedDocument : null,
             UpstreamModel = advanced ? "docling" : null,
+            RetiresOn = ModelListing.Day(listed?.RetiresAt),
         };
     }
 

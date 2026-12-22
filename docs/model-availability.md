@@ -68,6 +68,32 @@ unflagged by itself, but a model that was disabled stays disabled: the admin tur
 The audit entries are written by the admin who ran *Discover models*, or by `system:model-check` for the nightly check,
 with the entity type `Model`.
 
+## Retirement dates
+
+Some providers publish the day a model goes away before they stop listing it. A model has two dates, both a day without a
+time:
+
+- `UpstreamRetiresOn`, the **provider's**: read by *Discover models* and the nightly check, and only by them.
+- `RetiresOnOverride`, an **admin's**: set in the model's drawer. It wins, and no check changes it. Removing it brings
+  the provider's back. The configuration document carries only this one.
+
+| Provider | Read from |
+|---|---|
+| Anthropic | `retires_at` in the listing, the day in UTC |
+| OpenAI, and any other provider whose listing has it | `shutdown_date` in the listing |
+| GDM AI | `retiresAt` in its public catalogue (`Admin:GdmCatalogUrl`) |
+| Azure OpenAI, Azure AI Foundry, Ollama | nothing published there: an admin sets the date |
+
+On a conclusive listing, a **listed** model gets the date of its entry, and loses it when the entry has none (any more).
+An alias has the date of its own entry or, when only dated snapshots are listed, of the newest one. The date stays as it
+is when nothing is known: a failed check, an unlisted model, a GDM catalogue that could not be read or does not have the
+model. Changing the model's upstream model removes the provider's date, since it was another model's. A changed date is
+audited like the other state changes.
+
+A date is **information only**. Nothing is disabled when it passes, and it does not count as unlisted: providers move
+dates, and Anthropic says that a passed `retires_at` alone does not mean the model is retired. The console says *Retires
+27 Dec 2026* or *Retirement date passed 27 Dec 2026*, as a warning from 60 days before while the model is enabled.
+
 ## What an unlisted model affects
 
 For each unlisted model the admin API reports where it is used and how serious that is:
@@ -117,7 +143,8 @@ model `update` by `system:model-check`, and the gateways reload.
 - Runs 5 minutes after the admin API starts and then every 24 hours; *Check now* in Settings starts a run at once.
 - Several admin API instances may run; a database advisory lock lets one of them do a run.
 - Lists every enabled provider that can be listed and has at least one model, one at a time, with the provider's stored
-  credential, exactly as *Discover models* does but without prices or details. One provider failing does not stop the
+  credential, exactly as *Discover models* does but without prices or details. For GDM it also reads the public catalogue, for the
+  retirement dates. One provider failing does not stop the
   others.
 - Settings → *Model availability* shows the last run of the instance that answered, and per provider the time
   of its last conclusive listing and the last failure.
@@ -135,4 +162,5 @@ model `update` by `system:model-check`, and the gateways reload.
 
 `UnlistedModel = { id, name, publicName, providerId, providerName, upstreamModel, kind, isEnabled, unlistedSince,
 acknowledged, severity, routes: Use[], routingRules: Use[], keys, requests7d }`, `Use = { id, name, isEnabled,
-hasWorkingTarget }`. Details are in [admin-api.md](admin-api.md).
+hasWorkingTarget }`. `Model` has `retiresOn` (in effect), `retiresOnOverride` (the admin's) and `providerRetiresOn`.
+Details are in [admin-api.md](admin-api.md).

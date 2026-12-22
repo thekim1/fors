@@ -6,6 +6,7 @@ import { useModelsStore } from '@/stores/models'
 import { formatNumber, formatUsd } from '@/utils/format'
 import { KIND_LABEL, MODEL_FEATURES, RESIDENCY, featureLabel } from '@/utils/labels'
 import { problemMessage, sharedNameProblem } from '@/utils/problem'
+import { retirement } from '@/utils/retirement'
 import AppIcon from '../ui/AppIcon.vue'
 import FilterSelect from '../ui/FilterSelect.vue'
 import InlineError from '../ui/InlineError.vue'
@@ -97,6 +98,9 @@ const hasMegapixelPrice = (m: DiscoveredModel): boolean => m.kind === 'Image' ||
 
 /** A suggested price is shown until the model is added with a price of its own. */
 const suggestedFrom = (m: DiscoveredModel): string | null => (existing(m)?.currentPrice ? null : m.priceSource)
+
+/** What the provider says; an added model's own date and state count when it has them. */
+const retiring = (m: DiscoveredModel) => retirement(existing(m) ?? { retiresOn: m.retiresOn, isEnabled: true })
 
 const featuresOf = (m: DiscoveredModel): string[] => drafts.value[m.id]?.features ?? existing(m)?.features ?? m.features
 const priceOf = (m: DiscoveredModel) => existing(m)?.currentPrice ?? m.price
@@ -220,7 +224,9 @@ async function discover(): Promise<void> {
   editing.value = null
   try {
     // Needed to match discovered models with the ones already added, including their saved price and tags.
-    const [result] = await Promise.all([api.providers.discoverModels(props.provider.id), models.load()])
+    // After discovery, which also records what the provider says about the saved models (listed, retirement date).
+    const result = await api.providers.discoverModels(props.provider.id)
+    await models.load()
     found.value = result.models
     unlisted.value = result.unlisted
   } catch (e) {
@@ -357,6 +363,7 @@ async function add(m: DiscoveredModel, confirmSharedName: boolean): Promise<void
     ...(m.publisher ? { publisher: m.publisher } : {}),
     // Suggested from the deployment type; the admin can change it in the model.
     ...(m.residency ? { residency: m.residency } : {}),
+    ...(m.retiresOn ? { providerRetiresOn: m.retiresOn } : {}),
     ...(price ? { price } : {}),
     ...(confirmSharedName ? { confirmSharedName: true } : {}),
   })
@@ -488,6 +495,7 @@ async function addShared(): Promise<void> {
                   <span v-if="m.residency && !m.alreadyAdded">{{ RESIDENCY[m.residency].glyph }} {{ RESIDENCY[m.residency].label }} (from the deployment type)</span>
                   <span v-if="suggestedFrom(m)" :title="suggestedFrom(m)!">{{ suggestedFrom(m)!.split(':')[0] }}<span class="sr-only">: {{ suggestedFrom(m) }}</span></span>
                   <UiBadge v-for="f in featuresOf(m)" :key="f" tone="neutral" :label="featureLabel(f)" />
+                  <UiBadge v-if="retiring(m)" :tone="retiring(m)!.tone" :label="retiring(m)!.label" />
                   <UiBadge v-if="m.alreadyAdded" tone="neutral" label="Already added" />
                   <span v-if="sharedWith(m).length">
                     Also offered by {{ sharedWith(m).join(', ') }}: clients call <span class="font-mono">{{ provider!.name }}/{{ m.id }}</span>
