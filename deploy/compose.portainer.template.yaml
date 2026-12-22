@@ -42,6 +42,7 @@
 #   FORS_SOURCE_ADDRESS        client address kept for refused keys: Truncated (default), Full or None
 #   FORS_ALERT_WEBHOOK_URL     receives alerts about budgets and provider accounts (docs/runbook.md, "Alerting"; none when
 #                             empty)
+#   FORS_ALERT_WEBHOOK_FORMAT  Teams or Slack for a message in a channel, or Json (default) (docs/alerts.md)
 #   (behind a reverse proxy, list it under Settings > Trusted proxies in the admin UI; FORS_FORWARDED_HEADERS is gone)
 #   COMPOSE_PROFILES=data     also start the read-only Data API (DATAAPI_IMAGE, FORS_DATA_PORT 10443, FORS_DATA_HOST,
 #                             FORS_DATA_AUTHORITY defaults to FORS_OIDC_AUTHORITY; see docs/data-access.md). It does not
@@ -207,6 +208,7 @@ services:
       Gateway__Security__SourceAddress: ${FORS_SOURCE_ADDRESS:-Truncated}
       # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). Empty = none.
       Gateway__AlertWebhookUrl: ${FORS_ALERT_WEBHOOK_URL:-}
+      Gateway__AlertWebhookFormat: ${FORS_ALERT_WEBHOOK_FORMAT:-Json}
       # Integrations (docs/integrations.md): the admin console's address, for links in /v1/fors/context. Empty = none.
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       Gateway__IntegrationApiUrl: ${FORS_INTEGRATION_API_URL:-}

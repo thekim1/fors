@@ -30,6 +30,15 @@ public sealed record NetworkSettingsRequest(
     }
 }
 
+/// <summary>
+/// The gateway's alert webhook. <c>Configured</c> is null when the gateway does not say (unreachable, or before 0.16.0);
+/// <c>Format</c>: Json, Teams or Slack. Never the address.
+/// </summary>
+public sealed record AlertSettingsDto(bool? Configured, string? Format);
+
+/// <summary>Whether the receiver accepted the test alert, and its status code (null: it did not answer).</summary>
+public sealed record AlertTestDto(bool Delivered, int? StatusCode);
+
 public sealed record RetentionSettingsRequest(
     [property: Range(RetentionPolicy.MinimumDays, RetentionPolicy.MaximumDays)] int UsageRetentionDays,
     [property: Range(RetentionPolicy.MinimumDays, RetentionPolicy.MaximumDays)] int? AuditRetentionDays) : AdminRequest;

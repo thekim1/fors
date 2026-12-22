@@ -352,9 +352,11 @@ FORS_INTEGRATION_MANIFESTS_DIR=$manifests
 FORS_INTEGRATION_SECRETS_DIR=$integration_secrets
 # The Integration API's address as integrations reach it, handed out on /v1/fors/context (empty leaves it out), e.g.
 # FORS_INTEGRATION_API_URL=https://adminapi:8443/integration/v1
-# Alerts about budgets and provider accounts, posted as JSON (docs/runbook.md, "Alerting"). When the address holds a token,
+# Alerts about budgets and provider accounts (docs/alerts.md). When the address holds a token,
 # put it in the file $secrets/gateway/Gateway__AlertWebhookUrl instead.
 # FORS_ALERT_WEBHOOK_URL=https://alerts.example.se/fors
+# Teams or Slack for a message in a channel (docs/alerts.md), or Json (default) for a service of your own.
+# FORS_ALERT_WEBHOOK_FORMAT=Teams
 # Pin images by digest once pushed to your registry, for example:
 # GATEWAY_IMAGE=registry.example.se/fors/gateway@sha256:...
 # ADMINAPI_IMAGE=registry.example.se/fors/adminapi@sha256:...

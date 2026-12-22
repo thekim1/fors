@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import SettingsView from './SettingsView.vue'
 
 // The sections load their own data; here only the page around them is under test. A click makes one unsaved.
-const names = ['TrustedProxiesSection', 'RetentionSection', 'RequestLogSection', 'ModelPricesSection', 'MissingCostsSection', 'ModelAvailabilitySection', 'BrandingSection', 'SignInSection', 'VersionSection']
+const names = ['TrustedProxiesSection', 'RetentionSection', 'RequestLogSection', 'ModelPricesSection', 'MissingCostsSection', 'ModelAvailabilitySection', 'AlertsSection', 'BrandingSection', 'SignInSection', 'VersionSection']
 const stubs = Object.fromEntries(names.map((name) => [
   name,
   defineComponent({ name, emits: ['dirty'], setup: (_, { emit }) => () => h('button', { 'data-section': name, onClick: () => emit('dirty', true) }) }),
@@ -35,9 +35,9 @@ describe('SettingsView', () => {
     for (const path of ['/settings', '/settings/no-such-section']) {
       const { wrapper, shown } = await open(path)
       const nav = wrapper.get('[data-test=settings-sections]')
-      expect(nav.findAll('h2').map((x) => x.text())).toEqual(['Network', 'Data', 'Models', 'This console'])
+      expect(nav.findAll('h2').map((x) => x.text())).toEqual(['Network', 'Data', 'Models', 'Monitoring', 'This console'])
       expect(nav.findAll('section').map((s) => s.findAll('a').map((a) => a.text()))).toEqual([
-        ['Trusted proxies'], ['Data retention', 'Request logging'], ['Model prices', 'Missing costs', 'Model availability'], ['Branding', 'Sign-in', 'Version'],
+        ['Trusted proxies'], ['Data retention', 'Request logging'], ['Model prices', 'Missing costs', 'Model availability'], ['Alerts'], ['Branding', 'Sign-in', 'Version'],
       ])
       expect(nav.findAll('[aria-current=page]').map((a) => a.text())).toEqual(['Trusted proxies'])
       expect(shown()).toEqual(['TrustedProxiesSection'])

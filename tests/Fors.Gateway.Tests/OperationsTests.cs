@@ -32,6 +32,28 @@ public sealed class OperationsTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public async Task A_test_alert_needs_its_own_signature()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var pepper = fixture.Services.GetRequiredService<IOptions<GatewaySecurityOptions>>().Value.KeyPepper;
+        foreach (var (signature, status) in new[]
+        {
+            (OperationsSignature.Sign(pepper, now), HttpStatusCode.Unauthorized), // the one for reading the status
+            (OperationsSignature.Sign(pepper, now, "POST", OperationsSignature.AlertTestPath), HttpStatusCode.OK),
+        })
+        {
+            using var request = Signed(now, signature);
+            (request.Method, request.RequestUri) = (HttpMethod.Post, new Uri(OperationsSignature.AlertTestPath, UriKind.Relative));
+            using var response = await fixture.Client.SendAsync(request, TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(status);
+            if (status == HttpStatusCode.OK)
+            {
+                (await response.Content.ReadFromJsonAsync<AlertTestResult>(TestContext.Current.CancellationToken)).ShouldBe(new(false, false, null)); // no webhook here
+            }
+        }
+    }
+
+    [Fact]
     public async Task Operations_reports_actual_version_and_live_writer_snapshot()
     {
         var writer = fixture.Services.GetRequiredService<UsageWriter>();
@@ -42,6 +64,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
         var status = await response.Content.ReadFromJsonAsync<GatewayOperationsStatus>(TestContext.Current.CancellationToken);
         status.ShouldNotBeNull().Version.ShouldBe(typeof(Program).Assembly.GetName().Version!.ToString());
         status.Status.ShouldBe("Healthy");
+        status.Alerts.ShouldBe(new AlertWebhookStatus(false, "Json"));
         status.UsageWriter.Capacity.ShouldBe(10_000);
         status.UsageWriter.QueueDepth.ShouldBeGreaterThanOrEqualTo(0);
         status.UsageWriter.ConsecutiveFailures.ShouldBe(0);

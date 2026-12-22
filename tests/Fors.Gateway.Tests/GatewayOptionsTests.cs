@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
+using Fors.Gateway.Budgets;
 
 namespace Fors.Gateway.Tests;
 
@@ -49,6 +50,26 @@ public sealed class GatewayOptionsTests
         results.Any(r => r.MemberNames.Contains(nameof(GatewayOptions.AlertWebhookUrl))).ShouldBe(!valid);
         (options.AlertWebhookUrl is null).ShouldBe(string.IsNullOrEmpty(url));
     }
+
+    [Theory]
+    [InlineData(null, AlertWebhookFormat.Json, true)]
+    [InlineData("teams", AlertWebhookFormat.Teams, true)]
+    [InlineData("Slack", AlertWebhookFormat.Slack, true)]
+    [InlineData("7", (AlertWebhookFormat)7, false)]
+    public void The_alert_format_is_one_of_three(string? format, AlertWebhookFormat expected, bool valid)
+    {
+        var options = Bind(format);
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(options, new ValidationContext(options), results, validateAllProperties: true);
+        results.Any(r => r.MemberNames.Contains(nameof(GatewayOptions.AlertWebhookFormat))).ShouldBe(!valid);
+        options.AlertWebhookFormat.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void An_unknown_alert_format_stops_the_gateway_at_startup() => Should.Throw<InvalidOperationException>(() => Bind("Discord"));
+
+    private static GatewayOptions Bind(string? format) => new ConfigurationBuilder()
+        .AddInMemoryCollection([new(nameof(GatewayOptions.AlertWebhookFormat), format)]).Build().Get<GatewayOptions>() ?? new GatewayOptions();
 
     [Theory]
     [InlineData(null, true)]

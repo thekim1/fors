@@ -308,6 +308,7 @@ export const CAPABILITY_LABEL: Record<ProviderCapability, string> = {
 
 /** The website's guides the admin UI links to (site/content.mjs: /docs/<slug>/). */
 export const DOCS = {
+  alerts: 'https://thekim1.github.io/fors/docs/alerts/',
   integrations: 'https://thekim1.github.io/fors/docs/integrations/',
   dataAccess: 'https://thekim1.github.io/fors/docs/data-access/',
 } as const

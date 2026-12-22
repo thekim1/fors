@@ -39,6 +39,19 @@ public sealed class GatewayOperationsTests
     }
 
     [Fact]
+    public async Task A_test_alert_is_asked_for_with_a_signature_of_its_own()
+    {
+        using var handler = new ProbeHandler(request =>
+        {
+            (request.Method, request.RequestUri!.AbsolutePath).ShouldBe((HttpMethod.Post, OperationsSignature.AlertTestPath));
+            OperationsSignature.Verify(Pepper, request.Headers.GetValues(OperationsSignature.TimestampHeader).Single(),
+                request.Headers.GetValues(OperationsSignature.SignatureHeader).Single(), DateTimeOffset.UtcNow, "POST", OperationsSignature.AlertTestPath).ShouldBeTrue();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new AlertTestResult(true, true, 202)) };
+        });
+        (await Client(handler).TestAlertAsync(TestContext.Current.CancellationToken)).ShouldBe(new AlertTestResult(true, true, 202));
+    }
+
+    [Fact]
     public async Task Http_address_is_rejected_without_sending_signature()
     {
         using var handler = new ProbeHandler(_ => throw new InvalidOperationException("Must not send"));

@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SelectField from '@/components/ui/SelectField.vue'
+import AlertsSection from '@/components/settings/AlertsSection.vue'
 import BrandingSection from '@/components/settings/BrandingSection.vue'
 import MissingCostsSection from '@/components/settings/MissingCostsSection.vue'
 import ModelAvailabilitySection from '@/components/settings/ModelAvailabilitySection.vue'
@@ -68,6 +69,7 @@ async function go(id: string): Promise<void> {
         <ModelPricesSection v-else-if="current.id === 'model-prices'" />
         <MissingCostsSection v-else-if="current.id === 'missing-costs'" />
         <ModelAvailabilitySection v-else-if="current.id === 'model-availability'" />
+        <AlertsSection v-else-if="current.id === 'alerts'" />
         <BrandingSection v-else-if="current.id === 'branding'" @dirty="dirty = $event" />
         <SignInSection v-else-if="current.id === 'sign-in'" />
         <VersionSection v-else />

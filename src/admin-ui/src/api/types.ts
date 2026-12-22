@@ -1052,6 +1052,20 @@ export interface VersionInfo {
   checkFailed: boolean
 }
 
+/** `GET /api/settings/alerts`: the gateway's alert webhook, never its address. */
+export interface AlertSettings {
+  /** null: the gateway could not be asked. */
+  configured: boolean | null
+  format: 'Json' | 'Teams' | 'Slack' | null
+}
+
+/** `POST /api/settings/alerts/test`. */
+export interface AlertTest {
+  delivered: boolean
+  /** The receiver's status code; null when it did not answer. */
+  statusCode: number | null
+}
+
 export interface RequestLogSettings {
   /** Logging every request is on right now. */
   active: boolean

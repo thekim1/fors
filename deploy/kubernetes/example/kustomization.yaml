@@ -55,6 +55,8 @@ configMapGenerator:
       # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). An address that holds a token belongs in
       # the secret fors-gateway-secrets, under the same name.
       # - Gateway__AlertWebhookUrl=https://alerts.example.se/fors
+      # Teams or Slack for a message in a channel (docs/alerts.md); Json when unset.
+      # - Gateway__AlertWebhookFormat=Teams
       # - Gateway__AdminUrl=https://llm-admin.example.se
       # - Gateway__IntegrationApiUrl=https://adminapi:8443/integration/v1
       # The admin console's provider for /v1/fors/context; unset hands out the one saved in the setup wizard. Set it
