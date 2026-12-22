@@ -22,9 +22,9 @@ function remove(): void {
 
 <template>
   <span
-    class="inline-flex h-ctl items-center rounded-full text-small max-md:h-11 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-(--focus) has-[input:focus-visible]:outline-solid"
+    class="inline-flex h-ctl items-center rounded-full text-small has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-(--focus) has-[input:focus-visible]:outline-solid"
     :class="set ? 'bg-accent-soft text-accent-ink shadow-inset-selected' : 'bg-surface text-fg shadow-inset-input'"
-    :data-test="`chip-${label}`"
+    data-control :data-test="`chip-${label}`"
   >
     <label :for="id" class="cursor-pointer pl-3 font-medium">{{ label }}:</label>
     <input

@@ -39,7 +39,7 @@ function search(): void {
     <header class="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
       <h2 :id="titleId" class="text-title-3">Menu</h2>
       <p :id="descriptionId" class="sr-only">All pages and your account.</p>
-      <button type="button" aria-label="Close menu" class="grid size-10 place-items-center rounded-control text-fg-2 hover:bg-hover" @click="emit('update:open', false)">
+      <button type="button" aria-label="Close menu" class="grid h-ctl w-ctl place-items-center rounded-control text-fg-2 hover:bg-hover" @click="emit('update:open', false)">
         <AppIcon name="close" />
       </button>
     </header>

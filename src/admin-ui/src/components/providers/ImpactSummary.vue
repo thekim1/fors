@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Impact, ImpactUse } from '@/api/types'
 import { formatNumber } from '@/utils/format'
 import { plural } from '@/utils/labels'
-import UseLink from '../ui/UseLink.vue'
+import UseLink from '../shared/UseLink.vue'
 
 /** What uses a model or a provider's models: routes, routing rules, keys and recent requests, each with a link. */
 const props = defineProps<{

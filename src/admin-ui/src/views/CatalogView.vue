@@ -11,7 +11,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterChip from '@/components/ui/FilterChip.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import ResidencyLabel from '@/components/ui/ResidencyLabel.vue'
+import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
@@ -82,7 +82,7 @@ const price = (value: number | null): string => (value === null ? '—' : format
           <input id="catalog-search" v-model="filters.q" type="search" autocomplete="off" placeholder="Search by name or description" class="field-input w-full !pl-10" />
         </div>
         <FilterChip v-model="filters.kind" label="Kind" :options="kindOptions" any="All kinds" />
-        <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
+        <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
       </form>
 
       <section aria-labelledby="catalog-routes" class="flex flex-col gap-3">

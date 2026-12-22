@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Impact } from '@/api/types'
-import { problemMessage } from '@/utils/problem'
+import { inUseProblem, problemMessage } from '@/utils/problem'
+import InUseLinks from '../shared/InUseLinks.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
 import InlineError from '../ui/InlineError.vue'
 import ImpactSummary from './ImpactSummary.vue'
@@ -56,5 +57,6 @@ const intro = computed(() => {
       <ImpactSummary v-else-if="impact && hasImpact(impact)" :impact="impact" :show-stops="stops" />
       <p v-else class="m-0">No route, routing rule or key uses it, and it had no requests in the last 7 days.</p>
     </div>
+    <template #problem="{ error: refused }"><InUseLinks :problem="inUseProblem(refused)" /></template>
   </ConfirmDialog>
 </template>

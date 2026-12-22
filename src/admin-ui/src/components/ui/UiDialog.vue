@@ -35,6 +35,6 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
       <div v-if="description || $slots.description" :id="descriptionId" class="text-fg-2"><slot name="description">{{ description }}</slot></div>
     </div>
     <slot />
-    <div v-if="$slots.actions" class="flex flex-wrap justify-end gap-2 max-md:flex-col-reverse max-md:[&>*]:h-ctl-xl max-md:[&>*]:w-full"><slot name="actions" /></div>
+    <div v-if="$slots.actions" class="flex flex-wrap justify-end gap-2 max-md:flex-col-reverse max-md:[&>*]:w-full"><slot name="actions" /></div>
   </ModalDialog>
 </template>

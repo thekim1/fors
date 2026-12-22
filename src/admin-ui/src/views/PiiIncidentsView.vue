@@ -136,7 +136,7 @@ onMounted(() => {
     <FilterChip v-model="filters.key" label="Key" :options="keyOptions" any="All keys" />
     <FilterChip v-model="filters.category" label="Category" :options="categoryOptions" any="All categories" />
     <FilterChip v-model="filters.action" label="Action" :options="actionOptions" any="All actions" />
-    <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
+    <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
     <p class="ml-auto text-small text-fg-2 max-md:basis-full" aria-live="polite" data-test="filter-count">
       <template v-if="report">{{ formatNumber(report.totalIncidents) }} {{ report.totalIncidents === 1 ? 'request' : 'requests' }} with PII</template>
     </p>

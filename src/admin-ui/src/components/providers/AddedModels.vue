@@ -81,12 +81,12 @@ const setEnabled = (m: Model, enabled: boolean) =>
       </p>
       <p v-if="!m.currentPrice" class="m-0 text-small text-warn">{{ NO_PRICE }}</p>
       <div class="flex flex-wrap items-center gap-2">
-        <UiButton v-if="!m.currentPrice" size="sm" @click="pricing = m">Set price<span class="sr-only"> for {{ m.name }}</span></UiButton>
+        <UiButton v-if="!m.currentPrice" @click="pricing = m">Set price<span class="sr-only"> for {{ m.name }}</span></UiButton>
         <template v-if="routeOptions(m).length > 1">
           <FilterSelect :model-value="routeChoice[m.id] ?? ''" label="Route" :options="routeOptions(m)" @update:model-value="routeChoice[m.id] = $event" />
-          <UiButton size="sm" :disabled="!routeChoice[m.id]" :loading="busy === m.id" @click="addToRoute(m)">Add as last fallback<span class="sr-only">: {{ m.name }}</span></UiButton>
+          <UiButton :disabled="!routeChoice[m.id]" :loading="busy === m.id" @click="addToRoute(m)">Add as last fallback<span class="sr-only">: {{ m.name }}</span></UiButton>
         </template>
-        <UiButton size="sm" class="ml-auto" :loading="busy === m.id" @click="setEnabled(m, !m.isEnabled)">{{ m.isEnabled ? 'Switch off' : 'Switch on' }}<span class="sr-only"> {{ m.name }}</span></UiButton>
+        <UiButton class="ml-auto" :loading="busy === m.id" @click="setEnabled(m, !m.isEnabled)">{{ m.isEnabled ? 'Switch off' : 'Switch on' }}<span class="sr-only"> {{ m.name }}</span></UiButton>
       </div>
       <InlineError v-if="failed?.id === m.id" :message="problemMessage(failed.error)" />
     </li>

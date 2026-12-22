@@ -60,7 +60,9 @@ module.exports = {
     boxShadow: { none: 'none', 1: v('shadow-1'), 2: v('shadow-2'), 'inset-strong': `inset 0 0 0 1px ${v('border-strong')}`, 'inset-input': `inset 0 0 0 1px ${v('border-input')}`, 'inset-error': `inset 0 0 0 2px ${v('danger')}`, 'inset-selected': `inset 0 0 0 2px ${v('accent')}` },
     backdropBlur: { material: '28px' },
     extend: {
-      height: { 'ctl-sm': '32px', ctl: '36px', 'ctl-lg': '44px', 'ctl-xl': '50px', badge: '22px', topbar: '60px', row: '60px' },
+      height: { 'ctl-sm': v('ctl-sm'), ctl: v('ctl'), 'ctl-lg': '44px', badge: '22px', topbar: '60px', row: '60px' },
+      minHeight: { ctl: v('ctl'), 'ctl-lg': '44px' },
+      width: { 'ctl-sm': v('ctl-sm'), ctl: v('ctl'), 'ctl-lg': '44px' },
       maxWidth: { content: '1320px', drawer: '480px', 'drawer-form': '520px' },
       zIndex: { topbar: '10', drawer: '40', dialog: '50', toast: '60' },
       transitionTimingFunction: { emphasized: 'cubic-bezier(0.2, 0, 0, 1)' },

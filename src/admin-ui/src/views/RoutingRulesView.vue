@@ -191,7 +191,7 @@ onMounted(load)
         <SegmentedControl v-model="filter" :options="filterOptions" label="Filter rules by scope" />
         <p v-if="orphaned.length > 0 && filter !== 'orphaned'" class="flex flex-wrap items-center gap-2 text-small text-warn">
           {{ orphaned.length }} {{ orphaned.length === 1 ? 'rule needs' : 'rules need' }} a new owner and {{ orphaned.length === 1 ? 'is' : 'are' }} switched off.
-          <UiButton size="sm" @click="filter = 'orphaned'">Show</UiButton>
+          <UiButton @click="filter = 'orphaned'">Show</UiButton>
         </p>
       </div>
 

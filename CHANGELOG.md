@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Buttons, fields and filters in one size.** Controls that stand together are now equally high on every page: 36 px, and
+  44 px on a phone, where some were too small to tap. The chart switch on *Usage* is the same control as elsewhere, and a
+  grouped ⋯ menu on a phone is read as a list by a screen reader. The parts shared with Källa are now a listed UI kit
+  (`src/admin-ui/ui-kit.json`) that a test keeps free of anything only Fors has. No API change and no migration.
+  **Rolling update: yes.**
 - **Build and test rules without code.** A rule's condition is built from rows of field, comparison and value, all of which
   must be true, such as *Prompt size* *is over* *20000*. *Write as code* shows the same condition as text and is where a
   condition the rows cannot show opens, unchanged. *Test* in the rule form tries the rule as it is in the form together with

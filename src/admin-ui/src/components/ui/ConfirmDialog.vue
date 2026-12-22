@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { Tone } from '@/utils/labels'
+import { COMMON, type Tone } from '@/utils/labels'
 import UiButton from './UiButton.vue'
 import UiDialog from './UiDialog.vue'
 import InlineError from './InlineError.vue'
-import InUseLinks from './InUseLinks.vue'
 import TextField from './TextField.vue'
-import { inUseProblem, problemMessage } from '@/utils/problem'
+import { problemMessage } from '@/utils/problem'
 
 const props = withDefaults(
   defineProps<{
@@ -28,7 +27,7 @@ const props = withDefaults(
     /** The content says why it cannot be done: there is no button to do it. */
     blocked?: boolean
   }>(),
-  { cancelLabel: 'Cancel', danger: false },
+  { cancelLabel: COMMON.cancel, danger: false },
 )
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'confirm'): void }>()
 
@@ -75,9 +74,9 @@ async function confirm(): Promise<void> {
     <TextField
       v-if="confirmName !== undefined" v-model="typed" :label="confirmNameLabel ?? confirmName" autocomplete="off" data-test="confirm-name"
     />
-    <InlineError v-if="error" :message="problemMessage(error)"><InUseLinks :problem="inUseProblem(error)" /></InlineError>
+    <InlineError v-if="error" :message="problemMessage(error)"><slot name="problem" :error="error" /></InlineError>
     <template #actions>
-      <UiButton :data-autofocus="confirmName === undefined ? '' : undefined" @click="emit('update:open', false)">{{ blocked ? 'Close' : cancelLabel }}</UiButton>
+      <UiButton :data-autofocus="confirmName === undefined ? '' : undefined" @click="emit('update:open', false)">{{ blocked ? COMMON.close : cancelLabel }}</UiButton>
       <UiButton v-if="!blocked" :variant="danger ? 'danger-solid' : 'primary'" :loading="busy" :disabled="!nameMatches" data-test="confirm" @click="confirm">{{ confirmLabel }}</UiButton>
     </template>
   </UiDialog>

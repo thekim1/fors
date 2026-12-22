@@ -9,6 +9,7 @@ import RouteFormDrawer from '@/components/routing/RouteFormDrawer.vue'
 import RouteList from '@/components/routing/RouteList.vue'
 import { buildTiers, routeHasNoWorkingTarget } from '@/components/routing/tiers'
 import AsyncState from '@/components/ui/AsyncState.vue'
+import InUseLinks from '@/components/shared/InUseLinks.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
@@ -20,6 +21,7 @@ import { useModelsStore } from '@/stores/models'
 import { useRoutesStore } from '@/stores/routes'
 import { useUiStore } from '@/stores/ui'
 import { KIND_LABEL, MENU } from '@/utils/labels'
+import { inUseProblem } from '@/utils/problem'
 
 const routes = useRoutesStore()
 const models = useModelsStore()
@@ -131,6 +133,7 @@ onMounted(load)
 
   <RouteFormDrawer v-model:open="drawer" :route="editing" @saved="select($event.id)" />
   <ConfirmDialog v-model:open="deleting" title="Delete route?" confirm-label="Delete route" danger :action="remove">
+    <template #problem="{ error }"><InUseLinks :problem="inUseProblem(error)" /></template>
     Clients that call <span class="font-mono">{{ selected?.name }}</span> get an error until you create it again.
   </ConfirmDialog>
 </template>

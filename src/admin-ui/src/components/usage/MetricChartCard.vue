@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, useId } from 'vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import SegmentedControl, { type SegmentOption } from '@/components/ui/SegmentedControl.vue'
 import TimeSeriesChart, { type ChartSeries } from './TimeSeriesChart.vue'
 
 const props = withDefaults(
@@ -27,11 +27,11 @@ const props = withDefaults(
 const view = ref<'bar' | 'line' | 'table'>(props.kind)
 const headingId = `metric-${useId()}`
 const hasData = () => props.series.some((s) => s.values.some((v) => v !== null && v !== 0))
-const views = [
+const views: SegmentOption<'bar' | 'line' | 'table'>[] = [
   { value: 'bar', icon: 'bar_chart', label: 'Bar chart' },
   { value: 'line', icon: 'show_chart', label: 'Line chart' },
   { value: 'table', icon: 'table', label: 'Table' },
-] as const
+]
 </script>
 
 <template>
@@ -46,21 +46,7 @@ const views = [
         </p>
         <p class="min-h-[18px] text-small text-fg-3"><slot name="context">{{ context }}</slot></p>
       </div>
-      <div role="group" :aria-label="`${title} view`" class="flex shrink-0 gap-0.5 rounded-control bg-sunken p-[3px]">
-        <button
-          v-for="v in views"
-          :key="v.value"
-          type="button"
-          class="inline-flex size-7 items-center justify-center rounded-chip"
-          :class="view === v.value ? 'bg-surface text-fg shadow-1' : 'text-fg-3 hover:text-fg'"
-          :aria-pressed="view === v.value"
-          :aria-label="v.label"
-          :title="v.label"
-          @click="view = v.value"
-        >
-          <AppIcon :name="v.icon" :size="18" />
-        </button>
-      </div>
+      <SegmentedControl v-model="view" :options="views" :label="`${title} view`" class="shrink-0" />
     </div>
     <ul v-if="series.length > 1" class="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-small text-fg-2" :aria-label="`${title} legend`">
       <li v-for="s in series" :key="s.id" class="inline-flex min-w-0 items-center gap-1.5">

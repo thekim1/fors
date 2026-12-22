@@ -97,7 +97,7 @@ watch(() => props.keyId, load, { immediate: true })
     <form v-if="editable && freePeriods.length > 0" class="mt-4 flex flex-wrap items-end gap-2" novalidate @submit.prevent="add">
       <SelectField v-model="period" label="Period" :options="periodOptions" class="w-36" />
       <TextField v-model="limit" label="Limit (USD)" inputmode="decimal" :error="limitError" class="w-36" />
-      <UiButton type="submit" size="sm" icon="add" :loading="busy">Add budget</UiButton>
+      <UiButton type="submit" icon="add" :loading="busy">Add budget</UiButton>
     </form>
     <p v-if="error" class="mt-2 text-small text-danger" role="alert">{{ error }}</p>
   </div>

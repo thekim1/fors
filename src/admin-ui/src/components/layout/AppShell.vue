@@ -144,7 +144,7 @@ async function signOut(): Promise<void> {
         </div>
         <button
           type="button"
-          class="ml-auto flex h-ctl items-center gap-2 rounded-control bg-surface px-3 text-small text-fg-3 shadow-1 hover:text-fg max-md:size-10 max-md:justify-center max-md:px-0 md:ml-0 md:w-80"
+          class="ml-auto flex h-ctl items-center gap-2 rounded-control bg-surface px-3 text-small text-fg-3 shadow-1 hover:text-fg max-md:w-ctl max-md:justify-center max-md:px-0 md:ml-0 md:w-80"
           @click="paletteOpen = true"
         >
           <AppIcon name="search" />

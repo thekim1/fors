@@ -73,7 +73,7 @@ onMounted(load)
   <form ref="filterRow" class="mb-4 flex flex-wrap items-center gap-2" role="search" aria-label="Filter the audit log" data-test="filters" @submit.prevent>
     <FilterChip v-model="filters.type" label="Type" :options="entityOptions" any="All types" />
     <FilterTextChip v-model="filters.actor" label="Who" any="Anyone" hint="A name, e-mail or sign-in subject" />
-    <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
+    <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
   </form>
 
   <AsyncState :loading="ops.auditLoading" :error="ops.auditError" @retry="load">
@@ -97,7 +97,7 @@ onMounted(load)
       </template>
       <template #cell-details="{ row }">
         <details v-if="row.details || context(row).length">
-          <summary class="cursor-pointer text-accent-ink">Show<span class="sr-only"> details for entry {{ row.id }}</span></summary>
+          <summary class="cursor-pointer py-1 text-accent-ink max-md:py-3">Show<span class="sr-only"> details for entry {{ row.id }}</span></summary>
           <dl v-if="context(row).length" class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-small">
             <template v-for="item in context(row)" :key="item.label">
               <dt class="text-fg-3">{{ item.label }}</dt>

@@ -11,7 +11,7 @@ import InlineError from '../ui/InlineError.vue'
 import SelectField from '../ui/SelectField.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
-import UseLink from '../ui/UseLink.vue'
+import UseLink from '../shared/UseLink.vue'
 
 /**
  * Puts another model in a model's place (docs/providers-and-models.md, "Replacing a model"). Choosing the new model shows

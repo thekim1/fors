@@ -278,6 +278,30 @@ export async function undersizedControls(page: Page, minimum = 24) {
 }
 
 /**
+ * Rows where controls of different heights stand beside each other (docs/admin-ui.md, "The UI kit"). Controls count as
+ * beside each other when they share a close ancestor and their middles are on one line. Text areas grow, and are left out.
+ */
+export async function mixedRows(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const root = [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop() ?? document.querySelector('main')!
+    const controls = [...root.querySelectorAll<HTMLElement>('.btn, .field-input:not(textarea), [data-control]')]
+      .map(element => ({ element, rect: element.getBoundingClientRect() }))
+      .filter(c => c.rect.width > 1 && c.rect.height > 1 && getComputedStyle(c.element).visibility !== 'hidden')
+    const near = (element: HTMLElement) => { const up: Element[] = []; for (let e = element.parentElement; e && up.length < 4; e = e.parentElement) up.push(e); return up }
+    const name = (c: typeof controls[number]) => `${(c.element.getAttribute('aria-label') ?? c.element.id ?? '') || (c.element.textContent ?? '').trim().slice(0, 24)} ${Math.round(c.rect.height * 10) / 10}`
+    const rows: string[] = []
+    controls.forEach((a, i) => controls.slice(i + 1).forEach(b => {
+      const middle = (r: DOMRect) => r.top + r.height / 2
+      if (Math.abs(a.rect.height - b.rect.height) <= 0.5 || Math.abs(middle(a.rect) - middle(b.rect)) > 10) return
+      if (a.element.contains(b.element) || b.element.contains(a.element)) return
+      const other = near(b.element)
+      if (near(a.element).some(e => other.includes(e))) rows.push(`${name(a)} | ${name(b)}`)
+    }))
+    return rows
+  })
+}
+
+/**
  * Opens a ⋯ menu ("More actions for …") and chooses an item. `within` narrows the search for the menu button (a table
  * row, say); the open menu is teleported to the body, so the item is looked up on the page.
  */
