@@ -1,4 +1,4 @@
-using Fors.AdminApi.Catalog;
+using Fors.Domain.Entities;
 using Fors.AdminApi.Catalog.Pricing;
 namespace Fors.AdminApi.Tests;
 
@@ -60,16 +60,16 @@ public sealed class AzurePriceMatcherTests
     {
         var (price, _) = AzurePriceMatcher.Suggest(Meters, model, version, sku).ShouldNotBeNull();
 
-        price.ShouldBe(new DiscoveredPrice((decimal)input, (decimal)cached, (decimal)output));
+        price.ShouldBe(new PriceRates((decimal)input, (decimal)cached, (decimal)output));
     }
 
     [Fact]
     public void Audio_tokens_get_their_own_prices_and_image_meters_are_ignored()
     {
         AzurePriceMatcher.Suggest(Meters, "gpt-4o-mini-transcribe", "2025-03-20", "GlobalStandard")!.Value.Price
-            .ShouldBe(new DiscoveredPrice(1.25m, 1.25m, 5m, AudioInputPerMillionUsd: 3m));
+            .ShouldBe(new PriceRates(1.25m, 1.25m, 5m, AudioInputPerMillionUsd: 3m));
         AzurePriceMatcher.Suggest(Meters, "gpt-realtime-2.1", "2026-05-01", "GlobalStandard")!.Value.Price
-            .ShouldBe(new DiscoveredPrice(4m, 0.4m, 24m, AudioInputPerMillionUsd: 32m, AudioOutputPerMillionUsd: 64m));
+            .ShouldBe(new PriceRates(4m, 0.4m, 24m, AudioInputPerMillionUsd: 32m, AudioOutputPerMillionUsd: 64m));
     }
 
     [Fact]

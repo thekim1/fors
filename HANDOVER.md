@@ -120,6 +120,8 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
   - Gateway refusals are a `GatewayError` from the catalogue in `GatewayErrors.cs` (status, code, English message); add new ones there, not inline.
   - A new gateway endpoint is one entry in `GatewayEndpoints` (Domain) plus its OpenAPI summary in `GatewayRoutes`; uploads go through
     `MultipartFormReader` with their own `MultipartRules`; provider adapters read complete answers with `ReadCompleteAsync`.
+  - A price is copied and compared as `PriceRates` (Domain; `priceDraft.ts` in the admin UI), never field by field. A new way of pricing goes in
+    `PriceRates`, `ModelPrice` and `CostCalculator`; tests fail while a copy lacks it. The Data API's `/prices` projection is written out: add it there too.
   - Every cost, budget, spend counter and reservation is in USD; there is no other currency (SEK was removed in 0.8.1; its last columns and
     the `ExchangeRates` table were dropped by `DropSekLeftovers`).
   - Web hosts use the ServiceDefaults helpers (`AddForsWebDefaults`/`UseForsWebDefaults`, `UseForsSecurityHeaders`, `ExitIfHealthProbeAsync`); CSV cells go through `CsvCell` (Domain).

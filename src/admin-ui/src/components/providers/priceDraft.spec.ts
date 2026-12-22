@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPriceDraft, formatAudioPrice, isPriceDraftEmpty, toNewPrice, validatePrice } from './priceDraft'
+import type { PriceRates } from '@/api/types'
+import { emptyPriceDraft, formatAudioPrice, isPriceDraftEmpty, priceToDraft, samePrice, toNewPrice, validatePrice } from './priceDraft'
 
 describe('priceDraft per-image price', () => {
   const base = { ...emptyPriceDraft(), input: '0', cached: '0', output: '0' }
@@ -58,5 +59,36 @@ describe('priceDraft per-image price', () => {
     expect(validatePrice({ ...base, image: '-1' }).image).toBeTruthy()
     expect(validatePrice({ ...base, image: 'abc' }).image).toBeTruthy()
     expect(validatePrice({ ...base, image: '0.04' }).image).toBeUndefined()
+  })
+})
+
+describe('every rate of a price', () => {
+  const all: Required<PriceRates> = {
+    inputPerMillionUsd: 1,
+    cachedInputPerMillionUsd: 2,
+    outputPerMillionUsd: 3,
+    audioPerMinuteUsd: 4,
+    audioInputPerMillionUsd: 5,
+    audioOutputPerMillionUsd: 6,
+    perImageUsd: 7,
+    perPageUsd: 8,
+    perMegapixelUsd: 9,
+    cacheWriteInputPerMillionUsd: 10,
+  }
+
+  it('survives the way to the form and back', () => {
+    expect(toNewPrice(priceToDraft(all))).toEqual({ ...all, effectiveFrom: null })
+  })
+
+  it('counts when two prices are compared', () => {
+    expect(samePrice(all, { ...all })).toBe(true)
+    for (const rate of Object.keys(all) as (keyof PriceRates)[]) expect(samePrice(all, { ...all, [rate]: 99 }), rate).toBe(false)
+  })
+
+  it('is empty in the form when it is not charged, except the token prices', () => {
+    const tokens = { inputPerMillionUsd: 0, cachedInputPerMillionUsd: 0, outputPerMillionUsd: 0 }
+    expect(priceToDraft(tokens)).toEqual({ ...emptyPriceDraft(), input: '0', cached: '0', output: '0' })
+    expect(samePrice(tokens, toNewPrice(priceToDraft(tokens)))).toBe(true)
+    expect(priceToDraft(null)).toEqual(emptyPriceDraft())
   })
 })

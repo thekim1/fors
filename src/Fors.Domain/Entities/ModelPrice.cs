@@ -42,4 +42,29 @@ public sealed class ModelPrice
 
     /// <summary>Where the price came from, e.g. <c>models.dev anthropic/claude-opus-4-5</c>; null when an admin entered it.</summary>
     public string? Source { get; set; }
+
+    /// <summary>The price without its date and source.</summary>
+    public PriceRates Rates() => new(
+        InputPerMillionUsd, CachedInputPerMillionUsd, OutputPerMillionUsd, AudioInputPerMillionUsd, AudioOutputPerMillionUsd, PerImageUsd,
+        CacheWriteInputPerMillionUsd, AudioPerMinuteUsd, PerPageUsd, PerMegapixelUsd);
+
+    /// <summary>A new price with <paramref name="rates"/>.</summary>
+    public static ModelPrice Of(PriceRates rates, DateTimeOffset effectiveFrom = default)
+    {
+        ArgumentNullException.ThrowIfNull(rates);
+        return new()
+        {
+            EffectiveFrom = effectiveFrom,
+            InputPerMillionUsd = rates.InputPerMillionUsd,
+            CachedInputPerMillionUsd = rates.CachedInputPerMillionUsd,
+            OutputPerMillionUsd = rates.OutputPerMillionUsd,
+            CacheWriteInputPerMillionUsd = rates.CacheWriteInputPerMillionUsd,
+            AudioPerMinuteUsd = rates.AudioPerMinuteUsd,
+            AudioInputPerMillionUsd = rates.AudioInputPerMillionUsd,
+            AudioOutputPerMillionUsd = rates.AudioOutputPerMillionUsd,
+            PerImageUsd = rates.PerImageUsd,
+            PerPageUsd = rates.PerPageUsd,
+            PerMegapixelUsd = rates.PerMegapixelUsd,
+        };
+    }
 }

@@ -12,12 +12,6 @@ using Fors.Infrastructure.Security;
 
 namespace Fors.AdminApi.Catalog;
 
-public sealed record DiscoveredPrice(
-    decimal InputPerMillionUsd, decimal CachedInputPerMillionUsd, decimal OutputPerMillionUsd,
-    decimal AudioInputPerMillionUsd = 0, decimal AudioOutputPerMillionUsd = 0, decimal PerImageUsd = 0,
-    decimal? CacheWriteInputPerMillionUsd = null, decimal AudioPerMinuteUsd = 0, decimal PerPageUsd = 0,
-    decimal PerMegapixelUsd = 0);
-
 public sealed record DiscoveredModel(
     string Id,
     string DisplayName,
@@ -25,7 +19,7 @@ public sealed record DiscoveredModel(
     ParameterProfile ParameterProfile,
     int? ContextWindow,
     string[] Features,
-    DiscoveredPrice? Price,
+    PriceRates? Price,
     bool AlreadyAdded,
     string? PriceSource = null,
     string? Description = null,
@@ -539,7 +533,7 @@ public static partial class ModelDiscovery
         }
 
         var listed = catalog?.Find(mapped.Id);
-        var price = listed is not null && rate is not null ? GdmPriceConverter.ToDiscoveredPrice(listed.Price, rate.SekPerUsd) : null;
+        var price = listed is not null && rate is not null ? GdmPriceConverter.ToListPrice(listed.Price, rate.SekPerUsd)?.ToRates() : null;
         var priceSource = listed is null ? null
             : rate is null && riksbank ? "GDM public list price is in SEK, and Riksbanken's rate is not available yet; enter the price or try again later"
             : rate is null ? "GDM public list price is in SEK; set Admin:GdmSekPerUsd or turn on Riksbanken's rate for the provider to use it"
@@ -597,11 +591,7 @@ public static partial class ModelDiscovery
     /// <summary>What the provider did not report, from the models.dev list.</summary>
     private static DiscoveredModel Enrich(DiscoveredModel m, ListModel listed) => m with
     {
-        Price = m.Price ?? (listed.Price is { } p
-            ? new DiscoveredPrice(p.Input, p.CacheRead ?? p.Input, p.Output, p.AudioInput ?? 0, p.AudioOutput ?? 0,
-                CacheWriteInputPerMillionUsd: p.CacheWrite, AudioPerMinuteUsd: p.AudioPerMinute ?? 0, PerPageUsd: p.PerPage ?? 0,
-                PerMegapixelUsd: p.PerMegapixel ?? 0)
-            : null),
+        Price = m.Price ?? listed.Price?.ToRates(),
         PriceSource = m.Price is null && listed.Price is not null ? $"models.dev list price: {listed.Key}" : m.PriceSource,
         Features = m.Features.Length > 0 ? m.Features : listed.Features,
         ContextWindow = m.ContextWindow ?? listed.ContextWindow,
@@ -609,7 +599,7 @@ public static partial class ModelDiscovery
     };
 
     /// <summary>OpenRouter-style pricing is USD per token as strings; convert to USD per million tokens.</summary>
-    private static DiscoveredPrice? Price(JsonObject item)
+    private static PriceRates? Price(JsonObject item)
     {
         if (item["pricing"] is not JsonObject pricing)
         {
@@ -623,6 +613,6 @@ public static partial class ModelDiscovery
         var output = PerMillion("completion");
         return input is null || output is null
             ? null
-            : new DiscoveredPrice(input.Value, PerMillion("input_cache_read") ?? input.Value, output.Value);
+            : new PriceRates(input.Value, PerMillion("input_cache_read") ?? input.Value, output.Value);
     }
 }

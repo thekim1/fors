@@ -77,7 +77,18 @@ public sealed record PriceRequest(
     // Document models billed per converted page (GDM docling). Omitted = 0.
     [property: Range(typeof(decimal), "0", "1000000")] decimal PerPageUsd = 0,
     // Image models billed per megapixel (GDM FLUX). Omitted = 0.
-    [property: Range(typeof(decimal), "0", "1000000")] decimal PerMegapixelUsd = 0) : AdminRequest;
+    [property: Range(typeof(decimal), "0", "1000000")] decimal PerMegapixelUsd = 0) : AdminRequest
+{
+    public PriceRates ToRates() => new(
+        InputPerMillionUsd, CachedInputPerMillionUsd, OutputPerMillionUsd, AudioInputPerMillionUsd, AudioOutputPerMillionUsd, PerImageUsd,
+        CacheWriteInputPerMillionUsd, AudioPerMinuteUsd, PerPageUsd, PerMegapixelUsd);
+
+    /// <summary>The request that adds <paramref name="price"/> again (the configuration export).</summary>
+    public static PriceRequest Of(ModelPrice price) => new(
+        price.InputPerMillionUsd, price.CachedInputPerMillionUsd, price.OutputPerMillionUsd, price.EffectiveFrom, price.AudioPerMinuteUsd,
+        price.AudioInputPerMillionUsd, price.AudioOutputPerMillionUsd, price.PerImageUsd, price.CacheWriteInputPerMillionUsd,
+        price.PerPageUsd, price.PerMegapixelUsd);
+}
 
 public sealed record ModelRequest(
     Guid ProviderId,
@@ -191,15 +202,15 @@ public sealed record ProviderDto(
         p.Deployments.Count(d => d.IsUnlisted));
 }
 
-public sealed record PriceDto(
-    decimal InputPerMillionUsd, decimal CachedInputPerMillionUsd, decimal OutputPerMillionUsd, decimal AudioPerMinuteUsd,
-    decimal AudioInputPerMillionUsd, decimal AudioOutputPerMillionUsd, DateTimeOffset EffectiveFrom, decimal PerImageUsd = 0,
-    decimal? CacheWriteInputPerMillionUsd = null, string? Source = null, decimal PerPageUsd = 0, decimal PerMegapixelUsd = 0)
+/// <summary>The price; <c>source</c> is where it came from (e.g. <c>models.dev anthropic/claude-opus-4-5</c>), null when an admin entered it.</summary>
+public sealed record PriceDto : PriceRates
 {
-    /// <summary>The price; <c>source</c> is where it came from (e.g. <c>models.dev anthropic/claude-opus-4-5</c>), null when an admin entered it.</summary>
-    public static PriceDto Of(ModelPrice p) => new(
-        p.InputPerMillionUsd, p.CachedInputPerMillionUsd, p.OutputPerMillionUsd, p.AudioPerMinuteUsd, p.AudioInputPerMillionUsd,
-        p.AudioOutputPerMillionUsd, p.EffectiveFrom, p.PerImageUsd, p.CacheWriteInputPerMillionUsd, p.Source, p.PerPageUsd, p.PerMegapixelUsd);
+    private PriceDto(PriceRates rates, DateTimeOffset effectiveFrom, string? source) : base(rates) => (EffectiveFrom, Source) = (effectiveFrom, source);
+
+    public DateTimeOffset EffectiveFrom { get; }
+    public string? Source { get; }
+
+    public static PriceDto Of(ModelPrice p) => new(p.Rates(), p.EffectiveFrom, p.Source);
 }
 
 public sealed record ModelDto(
