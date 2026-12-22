@@ -170,7 +170,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           dotnet publish src/Fors.AdminApi -c Release -o /tmp/fors-release /p:PublishAdminUi=true
-          dnx Microsoft.Sbom.DotNetTool@4.1.13 -y -- generate -b /tmp/fors-release -bc src -pn Fors -pv "$(dotnet msbuild src/Fors.AdminApi -getProperty:Version)" -ps "Umea kommun" -nsb https://www.umea.se/llm-gateway -V Warning
+          dnx Microsoft.Sbom.DotNetTool@4.1.13 -y -- generate -b /tmp/fors-release -bc src -pn Fors -pv "$(dotnet msbuild src/Fors.AdminApi -getProperty:Version)" -ps "Fors" -nsb https://github.com/thekim1/fors -V Warning
       - name: Upload release SBOM only
         if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4

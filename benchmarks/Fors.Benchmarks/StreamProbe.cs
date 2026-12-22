@@ -223,7 +223,7 @@ public static class StreamProbe
     /// </summary>
     internal static class Document
     {
-        public const string System = "Du är en hjälpsam assistent för Umeå kommuns handläggare. Svara på svenska, sakligt och med hänvisning till dokumentet.";
+        public const string System = "Du är en hjälpsam assistent för Ålby kommuns handläggare. Svara på svenska, sakligt och med hänvisning till dokumentet.";
         private const int Pages = 10;
         private const int WordsPerPage = 500;
 

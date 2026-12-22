@@ -7,6 +7,10 @@
   ([Try it on your computer](docs/try-it.md)). No domain, login provider or LLM key is needed. It is only for trying Fors:
   its passwords are public, so it listens on `127.0.0.1` alone. The release also has a `fake-llm` image, which only the
   trial uses. Existing installations are not affected. No API change and no migration. **Rolling update: yes.**
+- **A new installation names no organisation.** The menu and the sign-in page showed *Umeå kommun* until someone changed it;
+  now they show no name until you set one under *Settings > Branding*. An existing installation keeps the name it shows.
+  The examples in the guides no longer use the name either, and the release's SBOM names Fors as the supplier. Migration
+  `NoDefaultOrganisationName` changes only a column default. No API change. **Rolling update: yes.**
 - **Documentation: from an empty Docker host to a first answer.** *Getting started* on the website begins with the Docker
   quick start, and every way in ends with a request. New pages: [Your first model, key and request](docs/first-request.md),
   [Call the gateway](docs/calling-the-gateway.md) (streaming, tools, embeddings and headers with the OpenAI and Anthropic

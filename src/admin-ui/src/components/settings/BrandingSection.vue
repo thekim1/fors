@@ -129,7 +129,7 @@ onMounted(load)
           :id="ids.organisationName"
           v-model="name"
           label="Organisation name"
-          :placeholder="'Umeå kommun'"
+          placeholder="Example kommun"
           :error="errors.organisationName"
           :hint="`Shown under “Fors”. At most ${MAX_NAME} characters; leave empty to show no name.`"
         />

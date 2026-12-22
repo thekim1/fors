@@ -1,7 +1,7 @@
 # Fors
 
-An LLM gateway for Swedish municipalities and other organisations. Until 0.11 it was called the Umeå kommun LLM
-gateway (`ume-llm-gateway`); upgrading from it: [upgrade guide](docs/upgrade-guide.md#0120-the-rename-to-fors), straight to 0.15.1.
+An LLM gateway for Swedish municipalities and other organisations. Until 0.11 it was called
+`ume-llm-gateway`; upgrading from it: [upgrade guide](docs/upgrade-guide.md#0120-the-rename-to-fors), straight to 0.15.1.
 
 **Website and documentation: <https://thekim1.github.io/fors/>**
 
@@ -56,7 +56,7 @@ GitHub; set `Admin__CheckForReleases=false` without internet access). Model pric
 OpenRouter follow the [models.dev](https://models.dev) list, updated daily, which also fills in empty descriptions,
 capabilities and context windows; turn it off per model or provider to set your own prices
 ([List prices](docs/providers-and-models.md#list-prices); `Admin__PriceListUrl=` turns it off).
-*Settings > Branding* sets the logo and organisation name shown in the menu and on the sign-in page (default *Umeå kommun*
+*Settings > Branding* sets the logo and organisation name shown in the menu and on the sign-in page (by default no name
 and the built-in icon; [Branding](docs/admin-ui.md#branding)).
 Upgrades: [Upgrade guide](docs/upgrade-guide.md).
 
@@ -115,6 +115,6 @@ the [Demo script](docs/demo-script.md), the
 ## Licence
 
 Copyright © 2026 Kim Vallén and Nichlas Löfdahl. Licensed under the Apache License, Version 2.0 (Apache-2.0), see
-[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Fors is built by two private developers for Swedish municipalities; the
-examples use Umeå kommun, where we work by day. Releases up to and including 0.11.0 were published under the European
+[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Fors is built by two private developers for Swedish municipalities.
+Releases up to and including 0.11.0 were published under the European
 Union Public Licence v. 1.2 (EUPL-1.2) and stay available under it. Third-party components keep their own licences.

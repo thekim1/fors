@@ -9,8 +9,8 @@ public sealed class Branding
 {
     public const int SingletonId = 1;
 
-    /// <summary>The organisation name until a gateway admin sets another.</summary>
-    public const string DefaultOrganisationName = "Umeå kommun";
+    /// <summary>The organisation name until a gateway admin sets one: none.</summary>
+    public const string DefaultOrganisationName = "";
 
     public const int MaxOrganisationNameLength = 80;
 

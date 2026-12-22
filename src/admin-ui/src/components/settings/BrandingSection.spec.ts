@@ -23,7 +23,7 @@ vi.mock('@/api', () => ({
 }))
 
 const value = (overrides: Partial<Branding> = {}): Branding => ({
-  organisationName: 'Umeå kommun',
+  organisationName: 'Ålby kommun',
   logoUrl: null,
   updatedAt: null,
   ...overrides,
@@ -50,7 +50,7 @@ beforeEach(() => {
 describe('BrandingSection', () => {
   it('shows the current name and the built-in icon without a logo', async () => {
     const wrapper = await mountCard(value())
-    expect((wrapper.find('#branding-name').element as HTMLInputElement).value).toBe('Umeå kommun')
+    expect((wrapper.find('#branding-name').element as HTMLInputElement).value).toBe('Ålby kommun')
     expect(wrapper.text()).toContain('The built-in icon')
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.text()).toContain('Upload logo…')

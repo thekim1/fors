@@ -97,7 +97,7 @@ municipalities; confirm the applicable reporting authority/instructions before l
 
 ## Draft record of processing (Article 30 input)
 
-- **Controller:** the relevant body of the organisation that runs the gateway (for example a committee of Umeå kommun); contact and DPO: operator to complete.
+- **Controller:** the relevant body of the organisation that runs the gateway (for example a committee of a municipality); contact and DPO: operator to complete.
 - **Purpose:** authorized AI API access, allocation/budget control and security administration.
 - **Data subjects:** administrators, key owners and people described in client content.
 - **Categories:** transient client content; persistent organization/user identifiers,
