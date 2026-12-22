@@ -16,6 +16,8 @@
 - **The gateway's request handler is split into smaller parts** (reading the request, usage estimates, provider calls), and what an
   endpoint is, is described by three enums instead of seven flags. No change for clients or administrators, no migration.
   **Rolling update: yes.**
+- **Admin UI tooling without the postcss-selector-parser advisory** (GHSA-67xj-gfww-g738). Only the linter used it; the published admin
+  UI does not contain it. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
