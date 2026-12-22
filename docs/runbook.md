@@ -77,7 +77,8 @@ setup wizard, where it is stored encrypted instead).
   To upgrade, read the [upgrade guide](upgrade-guide.md) for the new version, then **Update the stack** with **Re-pull image
   and redeploy** switched on; *Settings > Version* in the admin UI says when a new release is out. Without the re-pull,
   Portainer keeps the `:latest` it pulled before. To roll back or hold a version, set the variables to that version's tag.
-  Keep all four on the same tag: the migrations image must match the services.
+  Keep all four on the same tag: the migrations image must match the services. It updates the database schema and the
+  grants by itself before the services start. A release that changes the stack file says so in the upgrade guide.
 - `compose.portainer.yaml` is generated: edit `compose.portainer.template.yaml`,
   `portainer/bootstrap.sh` or the postgres/redis config files, then run `deploy/build-portainer-stack.sh`
   (CI fails if the generated file is stale).
@@ -344,7 +345,7 @@ Data Protection uses a stable encryption certificate with private key, optionall
 password from file. Keep it separately backed up and tightly controlled. Demo
 certificates are not production PKI. Database initialization creates three roles only
 on an empty volume; the migration job applies schema and exact table/column permissions
-(`deploy/postgres/app-roles.sql`, revoked and granted again on every run): the gateway role reads only
+at every start (`deploy/postgres/app-roles.sql`, part of the migrations image; revoked and granted again on every run): the gateway role reads only
 what it routes and accounts with (not the audit log or Data API keys) and cannot add Data Protection
 keys (the admin API creates and rotates them); the admin role cannot change `UsageRetainedFrom`, which
 only the retention function moves.

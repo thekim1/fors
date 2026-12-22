@@ -6,6 +6,10 @@
   shrank to a few pixels and the dialog scrolled over empty space, and the dialog changed size while you searched. It now has
   the same height all the time and one scrolling area, with the title and *Add selected* always in view and, where there is room, the
   search too. No API change and no migration. **Rolling update: yes.**
+- **Database grants always follow the image.** The `migrations` step applies the database grants at every start, in Compose, Portainer
+  and Kubernetes, and nothing has to be run by hand. It read them from the stack or deployment files, though, so a Portainer
+  stack that only re-pulls `:latest` images got the new version with the old grants. They are now part of the migrations
+  image. A mounted `app-roles.sql` from another version is ignored, with a warning in the log. No migration. **Rolling update: yes.**
 - **The alert webhook also tells when a provider's account stops working.** A rejected credential or an empty account was only
   shown in the admin console and in metrics, and is easy to miss while a fallback answers. The gateway now posts it to the
   webhook that already gets budget alerts: once per provider and cause in 24 hours, and again if a new credential fails too
@@ -17,8 +21,8 @@
   Missing costs* shows them per model for a period and, after a confirmation, fills in the cost at the price that applied then or
   at the model's first price ([how it works](docs/providers-and-models.md#requests-from-before-a-model-had-a-price)). A cost that
   was already charged never changes, and budget limits do not count the added cost in the current period. Every run is in the audit
-  log. API: `GET` and `POST /api/usage/missing-costs` (gateway-admin). Migration `FillMissingCosts` (a database function; re-run the
-  role grants). **Rolling update: yes.**
+  log. API: `GET` and `POST /api/usage/missing-costs` (gateway-admin). Migration `FillMissingCosts` (a database
+  function). **Rolling update: yes.**
 - **A cost can be checked against what was billed.** Usage records now store the tokens written to the prompt cache, reasoning
   (thinking) tokens, audio input and output tokens and the number of generated images. Fors already charged for them, except that
   reasoning is part of the output, but kept only the totals, so the cost of a Claude request could not be checked afterwards.
@@ -45,7 +49,7 @@
   is listed but is not an error. New metric
   `fors.gateway.failed_attempts`. Successful requests do no extra work. API: `GET /api/ops/providers/stats` has `causes`, and
   `requests` and `providerErrors` include these attempts, there and in `GET /api/ops/health`. Migration `FailedAttempts` (a new
-  table, a nullable column and the retention function); re-run the role grants. **Rolling update: yes.**
+  table, a nullable column and the retention function). **Rolling update: yes.**
 - **Try Fors with one file and Docker.** `compose.trial.yaml`, attached to every release from this one, starts the gateway,
   the admin console, a login with test users, demo data and a fake LLM on your own computer
   ([Try it on your computer](docs/try-it.md)). No domain, login provider or LLM key is needed. It is only for trying Fors:
