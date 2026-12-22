@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, watch } from 'vue'
+import { computed, nextTick, reactive, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 /** The address' days: `YYYY-MM-DD`. */
@@ -7,6 +7,14 @@ export const IS_DAY = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 export const IS_ID = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 /** One of these values. */
 export const ONE_OF = (values: readonly string[]) => (v: string) => values.includes(v)
+
+/** What `useQueryFilters` returns, for the filter bar (FilterBar). */
+export interface QueryFilters {
+  filters: Record<string, string>
+  defaults: Record<string, string>
+  active: Readonly<Ref<readonly string[]>>
+  clear: (row?: HTMLElement | null) => void
+}
 
 /**
  * A page's filters kept in the address (layout rules in docs/admin-ui.md, rule 2): `?period=30d&rating=down`, so a filtered view can
@@ -66,11 +74,11 @@ export function useQueryFilters<K extends string>(defaults: Record<K, string>, v
   const active = computed(() => keys.filter((k) => filters[k] !== defaults[k]))
   /**
    * Clear filters: every key back to its default. The button goes with the last set filter, so focus moves to the first
-   * chip of `row` (the filter row), never to the body (WCAG 2.4.3).
+   * chip of `row` (the filter bar; on a phone its *Filters* button), never to the body (WCAG 2.4.3).
    */
   function clear(row?: HTMLElement | null): void {
     for (const k of keys) filters[k] = defaults[k]
-    if (row) void nextTick(() => row.querySelector<HTMLElement>('[data-test=chip-select], [data-test=chip-input]')?.focus())
+    if (row) void nextTick(() => row.querySelector<HTMLElement>('[data-test=chip-select], [data-test=chip-input], [data-test=filters-open]')?.focus())
   }
-  return { filters, active, clear }
+  return { filters, active, clear, defaults: { ...defaults } as Record<K, string> }
 }

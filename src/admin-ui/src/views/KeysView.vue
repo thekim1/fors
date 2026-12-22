@@ -5,13 +5,12 @@ import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useSortedPage } from '@/composables/useTableView'
 import { useKeysStore } from '@/stores/keys'
 import { useUiStore } from '@/stores/ui'
-import { FILTERS, INTEGRATION_ROLE, KEY_STATUS, modelsLabel, plural } from '@/utils/labels'
+import { INTEGRATION_ROLE, KEY_STATUS, modelsLabel, matches, plural } from '@/utils/labels'
 import { formatDate, formatDateTime, formatRelative } from '@/utils/format'
 import { EXPIRING_SOON_DAYS, UNUSED_DAYS, endsAt, expiresSoon, isUnused } from '@/utils/keyExpiry'
 import KeyDetailDrawer from '@/components/keys/KeyDetailDrawer.vue'
 import KeyFormDrawer from '@/components/keys/KeyFormDrawer.vue'
 import RotateKeyDialog from '@/components/keys/RotateKeyDialog.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
@@ -19,7 +18,7 @@ import KeyStatusBadge from '@/components/shared/KeyStatusBadge.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import SecretDialog from '@/components/ui/SecretDialog.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
@@ -28,11 +27,12 @@ const ui = useUiStore()
 
 // Layout rule 2: the search and the chips, kept in the address (?q=chat&status=Revoked, ?expiry=soon, ?used=unused); the
 // counts are in the chips' options (Q2 of the layout audit).
-const { filters, active, clear } = useQueryFilters(
+const query = useQueryFilters(
   { q: '', status: '', expiry: '', used: '' },
   { status: ONE_OF(KEY_STATUSES), expiry: ONE_OF(['soon', 'none']), used: ONE_OF(['unused']) },
 )
-const filterRow = ref<HTMLElement | null>(null)
+const { filters, active } = query
+const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const selectedId = ref<string | null>(null)
 const detailOpen = ref(false)
 const formOpen = ref(false)
@@ -103,10 +103,15 @@ const summary = computed(() => {
   return `${plural(keys.items.length, 'key')}, ${active} active.`
 })
 
+const chips = computed<BarFilter[]>(() => [
+  { key: 'status', label: 'Status', any: `All (${keys.items.length})`, options: statusOptions.value },
+  { key: 'expiry', label: 'Expires', any: 'Any time', options: expiryOptions.value },
+  { key: 'used', label: 'Used', any: 'Any time', options: usedOptions.value },
+])
 const filtering = computed(() => active.value.length > 0)
 
 function clearFilters(): void {
-  clear(filterRow.value)
+  bar.value?.clear()
 }
 
 function openDetail(key: VirtualKey): void {
@@ -187,17 +192,10 @@ onBeforeUnmount(() => {
     <UiButton variant="primary" icon="add" @click="openCreate">New key</UiButton>
   </PageHeader>
 
-  <form ref="filterRow" class="mb-4 flex flex-wrap items-center gap-2" role="search" aria-label="Filter keys" data-test="filters" @submit.prevent>
-    <div class="relative min-w-[240px] max-w-sm flex-1">
-      <label for="key-search" class="sr-only">Search keys</label>
-      <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-      <input id="key-search" v-model="filters.q" type="search" autocomplete="off" placeholder="Search by name, prefix, team or integration" class="field-input w-full !pl-10" />
-    </div>
-    <FilterChip v-model="filters.status" label="Status" :options="statusOptions" :any="`All (${keys.items.length})`" />
-    <FilterChip v-model="filters.expiry" label="Expires" :options="expiryOptions" any="Any time" />
-    <FilterChip v-model="filters.used" label="Used" :options="usedOptions" any="Any time" />
-    <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
-  </form>
+  <FilterBar
+    ref="bar" class="mb-4" label="Filter keys" :query="query" :filters="chips" :count="matches(sorted.length, keys.items.length, 'key')"
+    :search="{ id: 'key-search', label: 'Search keys', placeholder: 'Search by name, prefix, team or integration' }"
+  />
 
   <AsyncState :loading="keys.loading" :error="keys.error" :empty="keys.items.length === 0" empty-text="No keys yet. Create one to give an application access." @retry="keys.load()">
     <DataTable

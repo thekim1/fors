@@ -105,10 +105,9 @@ describe('PiiIncidentsView', () => {
 
   it('sends the chosen filters and starts again on page one', async () => {
     piiIncidents.mockResolvedValue(report([incident()]))
-    const { wrapper } = await mountView()
+    const { wrapper } = await mountView(`/pii?key=${K1}`)
     expect(piiIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 50 }))
 
-    await chip(wrapper, 'Key').setValue(K1)
     await chip(wrapper, 'Category').setValue('Personnummer')
     await chip(wrapper, 'Action').setValue('Block')
     await flushPromises()

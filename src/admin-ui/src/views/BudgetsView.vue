@@ -19,7 +19,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -39,7 +39,9 @@ const keys = useKeysStore()
 const ui = useUiStore()
 
 // Layout rule 2: which owners' budgets, a chip kept in the address (?scope=Team), counts in its options (Q2 of the audit).
-const { filters, clear: clearFilters } = useQueryFilters({ scope: '' }, { scope: ONE_OF(BUDGET_SCOPES) })
+const query = useQueryFilters({ scope: '' }, { scope: ONE_OF(BUDGET_SCOPES) })
+const { filters } = query
+const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const ackError = ref<unknown>(null)
 const ackBusy = ref<string | null>(null)
 
@@ -66,6 +68,7 @@ const { errors, formError, clear, validate, applyServerError } = useFormErrors({
 
 const openAlerts = computed(() => budgets.alerts.filter((a) => !a.acknowledged))
 const filtered = computed(() => (filters.scope ? budgets.items.filter((b) => b.scope === filters.scope) : budgets.items))
+const chips = computed<BarFilter[]>(() => [{ key: 'scope', label: 'Owner', any: `All (${budgets.items.length})`, options: filterOptions.value }])
 const filterOptions = computed(() => [
   ...BUDGET_SCOPES.map((s) => ({ value: s as string, label: `${SCOPE_LABEL[s]} (${budgets.items.filter((b) => b.scope === s).length})` })),
 ])
@@ -248,9 +251,7 @@ async function remove(): Promise<void> {
   <section aria-labelledby="budgets-h">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 id="budgets-h" class="text-heading">Budgets</h2>
-      <form role="search" aria-label="Filter budgets" @submit.prevent>
-        <FilterChip v-model="filters.scope" label="Owner" :options="filterOptions" :any="`All (${budgets.items.length})`" />
-      </form>
+      <FilterBar ref="bar" label="Filter budgets" :query="query" :filters="chips" />
     </div>
     <AsyncState :loading="budgets.loading" :error="budgets.error" :empty="!budgets.loaded" @retry="load">
       <DataTable
@@ -262,7 +263,7 @@ async function remove(): Promise<void> {
         clearable
         empty-text="No budgets match this filter."
         @row-click="openForm"
-        @clear="clearFilters()"
+        @clear="bar?.clear()"
       >
         <template #cell-owner="{ row }">
           <span class="font-medium" lang="sv">{{ row.scopeName }}</span>

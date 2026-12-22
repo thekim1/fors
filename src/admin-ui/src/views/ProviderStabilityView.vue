@@ -8,7 +8,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import PeriodPicker from '@/components/ui/PeriodPicker.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import ProviderLineChart, { type LineSeries } from '@/components/ops/ProviderLineChart.vue'
@@ -23,8 +23,8 @@ const PERIODS: readonly Period[] = ['24h', '7d', '30d']
 const PERIOD_TEXT: Record<Period, string> = { '24h': 'last 24 hours, per hour', '7d': 'last 7 days, per hour', '30d': 'last 30 days, per day' }
 
 // Layout rule 2: the period is a chip kept in the address (?period=7d), the last 24 hours by default.
-const { filters } = useQueryFilters({ period: '24h' }, { period: ONE_OF(PERIODS) })
-const period = computed(() => filters.period as Period)
+const query = useQueryFilters({ period: '24h' }, { period: ONE_OF(PERIODS) })
+const period = computed(() => query.filters.period as Period)
 const data = ref<ProviderStability | null>(null)
 const loading = ref(false)
 const error = ref<unknown>(null)
@@ -112,11 +112,7 @@ const rankLabel = (p: ProviderRank) => (p.exists ? p.name : `${p.name} (deleted)
     <UiButton icon="refresh" :loading="loading" @click="load">Refresh</UiButton>
   </PageHeader>
 
-  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <form class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter provider statistics" @submit.prevent>
-      <PeriodPicker v-model:period="filters.period" id-prefix="stability" :presets="PERIODS" default-period="24h" />
-    </form>
-  </div>
+  <FilterBar class="mb-6" label="Filter provider statistics" :query="query" :period="{ idPrefix: 'stability', presets: PERIODS }" />
 
   <AsyncState :loading="loading" :error="error" :empty="!data" empty-text="No statistics yet." @retry="load">
     <div v-if="data" class="flex flex-col gap-6">

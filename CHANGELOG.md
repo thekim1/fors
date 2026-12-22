@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The same filters everywhere, in one line.** Every page with filters now has the same bar: search, period, the filters
+  used most, *Add filter* for the others, *Clear filters* and how many match, such as *3 of 104 keys*. A filter is as wide
+  as what is chosen, not as its longest choice, and a set filter always shows. On a phone the filters are in a sheet behind
+  *Filters (2)* instead of filling the first screen. Links to filtered pages work as before. No API change and no
+  migration. **Rolling update: yes.**
 - **Buttons, fields and filters in one size.** Controls that stand together are now equally high on every page: 36 px, and
   44 px on a phone, where some were too small to tap. The chart switch on *Usage* is the same control as elsewhere, and a
   grouped ⋯ menu on a phone is read as a list by a screen reader. The parts shared with Källa are now a listed UI kit

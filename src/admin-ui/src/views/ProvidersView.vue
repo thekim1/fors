@@ -11,9 +11,8 @@ import ProviderFormDrawer from '@/components/providers/ProviderFormDrawer.vue'
 import UnlistedModelsDialog from '@/components/providers/UnlistedModelsDialog.vue'
 import { formatAudioPrice } from '@/components/providers/priceDraft'
 import AsyncState from '@/components/ui/AsyncState.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -24,7 +23,7 @@ import UiTabs from '@/components/ui/UiTabs.vue'
 import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
 import { formatDate, formatNumber, formatUsd } from '@/utils/format'
-import { FILTERS, KIND_LABEL, MODEL_FEATURES, PRICE_MODE_LABEL, PROVIDER_TYPE_LABEL, RESIDENCY, featureLabel, plural } from '@/utils/labels'
+import { KIND_LABEL, MODEL_FEATURES, PRICE_MODE_LABEL, PROVIDER_TYPE_LABEL, RESIDENCY, featureLabel, matches, plural } from '@/utils/labels'
 import { retirement } from '@/utils/retirement'
 
 const providers = useProvidersStore()
@@ -92,11 +91,12 @@ const modelColumns: Column[] = [
 // Layout rule 2: the search and chips, kept in the address (?tab=models&kind=Chat&q=gpt). Search and status are shared by
 // the two tabs; the others belong to one of them and are dropped when the other tab opens.
 const PRICE_FILTERS = ['priced', 'unpriced', 'List', 'Manual', 'Unlisted']
-const { filters, active, clear } = useQueryFilters(
+const query = useQueryFilters(
   { q: '', status: '', type: '', residency: '', provider: '', kind: '', capability: '', price: '' },
   { status: ONE_OF(['enabled', 'disabled', 'drained', 'retiring']), price: ONE_OF(PRICE_FILTERS) },
 )
-const filterRow = ref<HTMLElement | null>(null)
+const { filters, active } = query
+const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const OWN: Record<'providers' | 'models', string[]> = { providers: ['type', 'residency'], models: ['provider', 'kind', 'capability', 'price'] }
 // After the address shows the new tab: a change made before would be written over the tab's own change of the address.
 watch(() => route.query.tab, () => {
@@ -149,7 +149,11 @@ const providerView = useSortedPage(
 )
 const providerPage = providerView.page
 const providersFiltering = computed(() => active.value.length > 0)
-const clearProviderFilters = () => clear(filterRow.value)
+const providerChips = computed<BarFilter[]>(() => [
+  { key: 'type', label: 'Type', any: 'All types', options: providerTypeOptions.value },
+  { key: 'residency', label: 'Residency', any: 'All residencies', options: residencyOptions.value },
+  { key: 'status', label: 'Status', any: 'All statuses', options: statusOptions },
+])
 
 // Models: search, filters, sorting
 const modelSearch = toRef(filters, 'q')
@@ -211,7 +215,13 @@ const modelView = useSortedPage(
 )
 const modelPage = modelView.page
 const modelsFiltering = computed(() => active.value.length > 0)
-const clearModelFilters = () => clear(filterRow.value)
+const modelChips = computed<BarFilter[]>(() => [
+  { key: 'provider', label: 'Provider', any: 'All providers', options: modelProviderOptions.value },
+  { key: 'kind', label: 'Kind', any: 'All kinds', options: kindOptions },
+  { key: 'status', label: 'Status', any: 'All statuses', options: modelStatusOptions },
+  { key: 'capability', label: 'Capability', any: 'Any capability', options: featureOptions.value, more: true },
+  { key: 'price', label: 'Price', any: 'Any price', options: priceOptions, more: true },
+])
 
 async function load(): Promise<void> {
   await Promise.all([providers.load(), models.load()])
@@ -256,30 +266,16 @@ onMounted(load)
         <span>{{ plural(unlistedTotal, 'model') }} {{ unlistedTotal === 1 ? 'is' : 'are' }} no longer offered by {{ unlistedTotal === 1 ? 'its provider' : 'their providers' }}.</span>
         <UiButton size="sm" @click="reviewUnlisted(null)">Review</UiButton>
       </div>
-      <form v-if="segment === 'providers'" ref="filterRow" class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter providers" data-test="filters" @submit.prevent>
-        <div class="relative min-w-[240px] max-w-sm flex-1">
-          <label for="provider-search" class="sr-only">Search providers</label>
-          <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-          <input id="provider-search" v-model="providerSearch" type="search" autocomplete="off" placeholder="Search by name, type or URL" class="field-input w-full !pl-10" />
-        </div>
-        <FilterChip v-model="providerType" label="Type" :options="providerTypeOptions" any="All types" />
-        <FilterChip v-model="providerResidency" label="Residency" :options="residencyOptions" any="All residencies" />
-        <FilterChip v-model="providerStatus" label="Status" :options="statusOptions" any="All statuses" />
-        <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearProviderFilters">{{ FILTERS.clear }}</UiButton>
-      </form>
-      <form v-else ref="filterRow" class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter models" data-test="filters" @submit.prevent>
-        <div class="relative min-w-[240px] max-w-sm flex-1">
-          <label for="model-search" class="sr-only">Search models</label>
-          <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-          <input id="model-search" v-model="modelSearch" type="search" autocomplete="off" placeholder="Search by model, upstream name, provider or capability" class="field-input w-full !pl-10" />
-        </div>
-        <FilterChip v-model="modelProvider" label="Provider" :options="modelProviderOptions" any="All providers" />
-        <FilterChip v-model="modelKind" label="Kind" :options="kindOptions" any="All kinds" />
-        <FilterChip v-model="modelFeature" label="Capability" :options="featureOptions" any="Any capability" />
-        <FilterChip v-model="modelPrice" label="Price" :options="priceOptions" any="Any price" />
-        <FilterChip v-model="modelStatus" label="Status" :options="modelStatusOptions" any="All statuses" />
-        <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearModelFilters">{{ FILTERS.clear }}</UiButton>
-      </form>
+      <FilterBar
+        v-if="segment === 'providers'" key="providers" ref="bar" label="Filter providers" :query="query" :filters="providerChips"
+        :count="matches(filteredProviders.length, providers.items.length, 'provider')"
+        :search="{ id: 'provider-search', label: 'Search providers', placeholder: 'Search by name, type or URL' }"
+      />
+      <FilterBar
+        v-else key="models" ref="bar" label="Filter models" :query="query" :filters="modelChips"
+        :count="matches(filteredModels.length, models.items.length, 'model')"
+        :search="{ id: 'model-search', label: 'Search models', placeholder: 'Search by name, provider or capability' }"
+      />
 
       <DataTable
         v-if="segment === 'providers'"
@@ -294,7 +290,7 @@ onMounted(load)
         :empty-text="providersFiltering ? 'No providers match your filters.' : 'No providers yet. Add one to start serving models.'"
         @row-click="openProvider"
         @sort="providerView.toggleSort"
-        @clear="clearProviderFilters"
+        @clear="bar?.clear()"
       >
         <template #cell-name="{ row }">
           <span class="flex flex-col">
@@ -327,7 +323,7 @@ onMounted(load)
         :empty-text="modelsFiltering ? 'No models match your filters.' : 'No models yet. Add one so routes have something to send requests to.'"
         @row-click="openModel"
         @sort="modelView.toggleSort"
-        @clear="clearModelFilters"
+        @clear="bar?.clear()"
       >
         <template #cell-name="{ row }">
           <span class="flex flex-col">

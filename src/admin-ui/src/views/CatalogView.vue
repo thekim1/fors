@@ -3,17 +3,16 @@ import { computed, onMounted, ref } from 'vue'
 import { MODEL_KINDS, type ModelKind } from '@/api/types'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useCatalogStore } from '@/stores/catalog'
-import { CAPABILITY_LABEL, CAPABILITY_SHORT, FILTERS, KIND_LABEL, featureLabel } from '@/utils/labels'
+import { CAPABILITY_LABEL, CAPABILITY_SHORT, KIND_LABEL, featureLabel } from '@/utils/labels'
 import { formatUsdCost } from '@/utils/format'
 import CodeBlock from '@/components/keys/CodeBlock.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
-import UiButton from '@/components/ui/UiButton.vue'
 
 const catalog = useCatalogStore()
 onMounted(() => {
@@ -27,8 +26,9 @@ const allRoutes = computed(() => catalog.catalog?.routes ?? [])
 const allModels = computed(() => catalog.catalog?.models ?? [])
 
 // Layout audit step 10 (rules 2 and 10): a search and a Kind chip over both tables, kept in the address (?q=&kind=).
-const filterRow = ref<HTMLFormElement | null>(null)
-const { filters, active, clear } = useQueryFilters({ q: '', kind: '' }, { kind: ONE_OF(MODEL_KINDS) })
+const query = useQueryFilters({ q: '', kind: '' }, { kind: ONE_OF(MODEL_KINDS) })
+const { filters, active } = query
+const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const matches = (row: { name: string; description?: string | null; kind: ModelKind }): boolean => {
   if (filters.kind && row.kind !== filters.kind) return false
   const q = filters.q.trim().toLowerCase()
@@ -37,13 +37,14 @@ const matches = (row: { name: string; description?: string | null; kind: ModelKi
 const routes = computed(() => allRoutes.value.filter(matches))
 const models = computed(() => allModels.value.filter(matches))
 /** Only the kinds the catalogue has, each with its count of aliases and models. */
+const chips = computed<BarFilter[]>(() => [{ key: 'kind', label: 'Kind', any: 'All kinds', options: kindOptions.value }])
 const kindOptions = computed(() =>
   MODEL_KINDS.filter((k) => allRoutes.value.some((r) => r.kind === k) || allModels.value.some((m) => m.kind === k)).map((k) => ({
     value: k,
     label: `${KIND_LABEL[k]} (${allRoutes.value.filter((r) => r.kind === k).length + allModels.value.filter((m) => m.kind === k).length})`,
   })),
 )
-const clearFilters = () => clear(filterRow.value)
+const clearFilters = () => bar.value?.clear()
 
 const routeColumns: Column[] = [
   { key: 'name', label: 'Alias' },
@@ -75,15 +76,7 @@ const price = (value: number | null): string => (value === null ? '—' : format
           <a class="text-accent-ink underline" :href="guideUrl" target="_blank" rel="noopener">Getting started guide<AppIcon name="open_in_new" :size="16" class="ml-1 align-text-bottom" /><span class="sr-only"> (opens in a new tab)</span></a>
         </p>
       </section>
-      <form ref="filterRow" class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the catalogue" data-test="filters" @submit.prevent>
-        <div class="relative min-w-[240px] max-w-sm flex-1">
-          <label for="catalog-search" class="sr-only">Search aliases and models</label>
-          <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-          <input id="catalog-search" v-model="filters.q" type="search" autocomplete="off" placeholder="Search by name or description" class="field-input w-full !pl-10" />
-        </div>
-        <FilterChip v-model="filters.kind" label="Kind" :options="kindOptions" any="All kinds" />
-        <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
-      </form>
+      <FilterBar ref="bar" label="Filter the catalogue" :query="query" :filters="chips" :search="{ id: 'catalog-search', label: 'Search aliases and models', placeholder: 'Search by name or description' }" />
 
       <section aria-labelledby="catalog-routes" class="flex flex-col gap-3">
         <h2 id="catalog-routes" class="text-heading">Model aliases</h2>

@@ -434,6 +434,11 @@ export function plural(count: number, singular: string, pluralForm = `${singular
   return `${count} ${count === 1 ? singular : pluralForm}`
 }
 
+/** The filter bar's count: "3 of 12 keys" while something is left out, nothing otherwise (the page says the total itself). */
+export function matches(shown: number, total: number, singular: string): string {
+  return shown === total ? '' : `${shown} of ${plural(total, singular)}`
+}
+
 /** `allowedModels: []` means every model; `allowedResidencies: []` means any residency. */
 export function modelsLabel(models: readonly string[]): string {
   return models.length === 0 ? 'All models' : models.join(', ')
@@ -510,6 +515,10 @@ export const FILTERS = {
   to: 'To',
   remove: (filter: string) => `Remove the ${filter.toLowerCase()} filter`,
   clear: 'Clear filters',
+  add: 'Add filter',
+  /** The phone's sheet of filters: its button, with how many are set, and its title. */
+  open: (n: number) => (n ? `Filters (${n})` : 'Filters'),
+  title: 'Filters',
 } as const
 
 /** The ⋯ menu of a header or a row (layout rule 1); its name says whose actions they are. */

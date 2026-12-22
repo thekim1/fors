@@ -92,9 +92,9 @@ One pull request each, in this order. Each is finished, tested and merged on its
 - `FilterBar` and `SearchField`; content-wide chips; *Add filter*; the phone sheet. All nine rows use it.
 
 **Accepted when**
-- [ ] G2 holds on every page with filters (browser test), and G3 (test).
-- [ ] An address with any filter shows that filter as a set chip, also one that is not a main filter.
-- [ ] With only the keyboard: add, change and remove a filter; focus never falls to the page body.
+- [x] G2 holds on every page with filters (browser test), and G3 (test).
+- [x] An address with any filter shows that filter as a set chip, also one that is not a main filter.
+- [x] With only the keyboard: add, change and remove a filter; focus never falls to the page body.
 
 ### UK3. Usage (G4)
 - `GET /api/usage/summary` and `/export.csv` take `keyId`, `model` and `provider` (the export also `departmentId` and

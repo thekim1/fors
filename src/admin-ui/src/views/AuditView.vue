@@ -9,10 +9,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import Pagination from '@/components/ui/Pagination.vue'
-import FilterChip from '@/components/ui/FilterChip.vue'
-import FilterTextChip from '@/components/ui/FilterTextChip.vue'
-import UiButton from '@/components/ui/UiButton.vue'
-import { FILTERS } from '@/utils/labels'
+import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
 
 const PAGE_SIZE = 50
 const ENTITY_TYPES = ['Department', 'Team', 'VirtualKey', 'DataApiKey', 'Provider', 'Model', 'Route', 'RoutingRule', 'Budget', 'Settings', 'Config', 'Usage']
@@ -29,8 +26,13 @@ const columns: Column[] = [
 const ops = useOpsStore()
 const page = ref(1)
 // Layout rule 2: Type and Who are chips kept in the address (?type=Team&actor=anna), as Källa's audit log has them.
-const { filters, active, clear } = useQueryFilters({ type: '', actor: '' }, { type: ONE_OF(ENTITY_TYPES) })
-const filterRow = ref<HTMLElement | null>(null)
+const query = useQueryFilters({ type: '', actor: '' }, { type: ONE_OF(ENTITY_TYPES) })
+const { filters, active } = query
+const bar = ref<InstanceType<typeof FilterBar> | null>(null)
+const chips: BarFilter[] = [
+  { key: 'type', label: 'Type', any: 'All types', options: entityOptions },
+  { key: 'actor', label: 'Who', any: 'Anyone', hint: 'A name, e-mail or sign-in subject' },
+]
 
 const load = () =>
   ops.loadAudit({ page: page.value, pageSize: PAGE_SIZE, entityType: filters.type || undefined, actor: filters.actor.trim() || undefined })
@@ -70,11 +72,7 @@ onMounted(load)
 <template>
   <PageHeader title="Audit log" description="Who changed what, and when. Metadata only." />
 
-  <form ref="filterRow" class="mb-4 flex flex-wrap items-center gap-2" role="search" aria-label="Filter the audit log" data-test="filters" @submit.prevent>
-    <FilterChip v-model="filters.type" label="Type" :options="entityOptions" any="All types" />
-    <FilterTextChip v-model="filters.actor" label="Who" any="Anyone" hint="A name, e-mail or sign-in subject" />
-    <UiButton v-if="active.length" variant="quiet" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
-  </form>
+  <FilterBar ref="bar" class="mb-4" label="Filter the audit log" :query="query" :filters="chips" />
 
   <AsyncState :loading="ops.auditLoading" :error="ops.auditError" @retry="load">
     <DataTable
@@ -84,7 +82,7 @@ onMounted(load)
       caption="Audit log entries"
       :clearable="active.length > 0"
       empty-text="No audit entries match."
-      @clear="clear(filterRow)"
+      @clear="bar?.clear()"
     >
       <template #cell-timestamp="{ row }"><span class="tabular">{{ formatDateTime(row.timestamp, true) }}</span></template>
       <template #cell-actor="{ row }">
