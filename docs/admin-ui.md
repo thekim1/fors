@@ -155,12 +155,16 @@ last 24 hours or 7 days (per hour) or 30 days (per day, Swedish time), plus a ra
 ## Usage dashboard
 
 **Monitor > Usage** opens on a **Dashboard** tab with a quick overview of how the gateway is used and how it performs. The
-earlier summary, request list and request lookup are on the **Requests and costs** tab (`/usage?tab=requests`). The
-two tabs share one row of filter chips above them, kept in the address: a period (the last 24 hours, 7 days (the
-default), 30 or 90 days, this month or custom dates; the dashboard shows up to two days per hour, otherwise per day in
-Swedish time) and department, team, key, model, provider (gateway-admin) and outcome; the dashboard also filters by
-endpoint, which the request list does not have. They apply at once. Department admins and viewers see only their own departments. Nine cards, each with a bar, line and table
-view:
+summary, request list and request lookup are on the **Requests and costs** tab (`/usage?tab=requests`).
+
+One filter bar stands above both tabs, kept in the address: a period (the last 24 hours, 7 days (the default), 30 or 90
+days, this month or custom dates; the dashboard shows up to two days per hour, otherwise per day in Swedish time),
+department, team and model, and under *Add filter* key and provider (gateway-admin). **Every filter in the bar changes
+every figure under it, and *Export CSV* too.** The dashboard can also be filtered by outcome and endpoint. On *Requests and
+costs* the outcome is chosen at the request list, because it changes only that list: the totals above it (requests, cost,
+tokens and errors) always count every request. Department admins and viewers see only their own departments.
+
+The dashboard has nine cards, each with a bar, line and table view:
 
 | Card | Shows |
 |---|---|
@@ -184,12 +188,11 @@ requests in the period, so long periods on a busy gateway take a few seconds (se
 
 ### Finding failed requests
 
-The **Requests and costs** tab filters the request list by model, provider (gateway-admin, plus *No provider (refused)* for
-requests the gateway refused before calling one) and **outcome**: *All errors* lists every request that did not succeed,
-or pick one outcome (provider error, over budget, rate limited, PII blocked, rejected, cancelled). The error code is shown
+On the **Requests and costs** tab, choose an **outcome** at the request list: *All errors* lists every request that did not
+succeed, or pick one outcome (provider error, over budget, rate limited, PII blocked, rejected, cancelled). The error code is shown
 under each outcome. In the summary table each **Errors** count is a link that lists that row's failed requests (its
-department, team, key, model, provider or day); *Show the failed requests* under the summary lists all of them. Model,
-provider and outcome only filter the request list, not the summary. On **Overview**, the error count and error rate of
+department, team, key, model, provider or day); *Show failed requests* on the *Errors* tile lists all of them. The provider
+filter also has *No provider (refused)*, for requests the gateway refused before calling one. On **Overview**, the error count and error rate of
 the last 24 hours link to the failed requests of yesterday and today. The address keeps the filters, so other pages
 link to the list with them: `/usage?tab=requests&outcome=errors&period=custom&from=yyyy-mm-dd&to=yyyy-mm-dd` (also
 `departmentId`, `teamId`, `keyId`, `model`, `provider`, and `group` for the summary's grouping).

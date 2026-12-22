@@ -100,11 +100,13 @@ One pull request each, in this order. Each is finished, tested and merged on its
 - `GET /api/usage/summary` and `/export.csv` take `keyId`, `model` and `provider` (the export also `departmentId` and
   `teamId`). Without them they answer as today.
 - The page as designed above.
+- Found on the way: the dashboard's *All errors* answered 400, its *No provider* matched nothing, and a slow answer could
+  replace a newer one. Fixed here, because G4 does not hold without it.
 
 **Accepted when**
-- [ ] API test: the summary and the export with a filter equal the sum of the records that match it, monthly totals included.
-- [ ] A department admin gets no other department's figures through the new parameters.
-- [ ] The footnote about filters that do not apply is gone, because none is left.
+- [x] API test: the summary and the export with a filter equal the sum of the records that match it, monthly totals included.
+- [x] A department admin gets no other department's figures through the new parameters.
+- [x] The footnote about filters that do not apply is gone, because none is left.
 
 ### UK4. Källa takes the kit (G6)
 - `scripts/ui-kit-sync.mjs`, a kit file: `update <fors checkout>` copies the listed files and writes the lock, and refuses to

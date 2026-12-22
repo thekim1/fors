@@ -79,6 +79,7 @@ import type {
   UsageSummary,
   UsageSummaryQuery,
   UsageMetrics,
+  UsageExportQuery,
   UsageMetricsQuery,
   VersionInfo,
   VirtualKey,
@@ -246,7 +247,7 @@ export const api = {
     metrics: (query: UsageMetricsQuery) => http.get<UsageMetrics>('/api/usage/metrics', { ...query }),
     requests: (query: UsageRequestsQuery) => http.get<Paged<UsageRequest>>('/api/usage/requests', { ...query }),
     request: (requestId: string) => http.get<UsageRequest>(`/api/usage/requests/${id(requestId)}`),
-    exportCsvUrl: (from?: string, to?: string) => buildUrl('/api/usage/export.csv', { from, to }),
+    exportCsvUrl: (query: UsageExportQuery) => buildUrl('/api/usage/export.csv', { ...query }),
     piiIncidents: (query: PiiIncidentsQuery) => http.get<PiiIncidentReport>('/api/usage/pii-incidents', { ...query }),
   },
   catalog: {

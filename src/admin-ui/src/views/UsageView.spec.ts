@@ -12,7 +12,7 @@ vi.mock('@/api', () => ({
     usage: {
       summary: (...a: unknown[]) => summary(...a),
       requests: (...a: unknown[]) => requests(...a),
-      exportCsvUrl: () => '/api/usage/export.csv',
+      exportCsvUrl: (query: object) => `/export?${new URLSearchParams(Object.entries(query))}`,
       request: () => Promise.reject(new Error('not found')),
     },
     departments: { list: () => Promise.resolve([]) },
@@ -43,21 +43,43 @@ describe('UsageView requests and costs', () => {
     const { wrapper } = await mountView(requestsLink({ from: '2026-11-24', to: '2026-11-25', outcome: 'errors' }))
     expect(requests).toHaveBeenLastCalledWith(expect.objectContaining({ errors: true, page: 1 }))
     expect(new Date(requests.mock.lastCall![0].from).getDate()).toBe(24)
-    expect(wrapper.get('[data-test="chip-Outcome"]').classes()).toContain('bg-accent-soft')
-    expect(wrapper.get('[data-test=filter-count]').text()).toBe('3 requests')
+    expect(wrapper.get<HTMLSelectElement>('[data-test=outcome] select').element.value).toBe('errors')
+    expect(wrapper.get('[data-test=request-count]').text()).toBe('3 requests')
   })
 
   it('keeps a changed filter in the address and loads again, and Clear filters empties it', async () => {
     const { wrapper, router } = await mountView('/usage?tab=requests&outcome=Success')
-    await wrapper.get('[data-test="chip-Outcome"] select').setValue('ProviderError')
+    await wrapper.get('[data-test=outcome] select').setValue('ProviderError')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ tab: 'requests', outcome: 'ProviderError' })
     expect(requests).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'ProviderError' }))
+
+    expect(summary.mock.lastCall![0]).not.toHaveProperty('outcome') // the summary keeps the total
 
     await wrapper.get('[data-test=clear-filters]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ tab: 'requests' })
     expect(requests.mock.lastCall![0]).not.toHaveProperty('outcome')
+  })
+
+  it('gives every filter in the bar to the summary, the request list and the export', async () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+    const scope = { departmentId: id(1), teamId: id(2), keyId: id(3), model: 'chat', provider: 'eu' }
+    const { wrapper } = await mountView(`/usage?tab=requests&outcome=errors&${new URLSearchParams(scope)}`)
+    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining(scope))
+    expect(requests).toHaveBeenLastCalledWith(expect.objectContaining(scope))
+    const link = new URL(wrapper.get('header a').attributes('href')!, 'https://x')
+    expect(Object.fromEntries(link.searchParams)).toEqual({ ...scope, from: expect.any(String), to: expect.any(String) }) // not the list's outcome
+    expect(wrapper.text()).not.toContain('only filter')
+  })
+
+  it('shows the totals as tiles, and lists the failed requests from the one with errors', async () => {
+    summary.mockResolvedValue({ ...emptySummary, totalRequests: 9, totalErrors: 2, totalInputTokens: 30, totalOutputTokens: 12 })
+    const { wrapper, router } = await mountView('/usage?tab=requests')
+    expect(wrapper.findAll('[data-test=usage-totals] [data-test=summary-tile-value]').map((v) => v.text().replace(/\s/g, ' '))).toEqual(['9', expect.stringContaining('0'), '42', '2'])
+    await wrapper.get('[data-test=usage-totals] button').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'requests', outcome: 'errors' })
   })
 
   it('has one filter row for both tabs: the dashboard gets the filters, and the request list drops the endpoint', async () => {

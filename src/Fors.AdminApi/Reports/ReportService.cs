@@ -33,14 +33,7 @@ public sealed class ReportService(AdminContext ctx)
     {
         var (skip, take) = ReportQuery.Pagination(q.Page, q.PageSize);
         var (start, end) = ReportQuery.Range(q.From, q.To, ctx.Now);
-        var query = ctx.Usage().Where(u => u.Timestamp >= start && u.Timestamp < end);
-        if (q.KeyId is { } key) { query = query.Where(u => u.VirtualKeyId == key); }
-        if (q.TeamId is { } team) { query = query.Where(u => u.TeamId == team); }
-        if (q.DepartmentId is { } department) { query = query.Where(u => u.DepartmentId == department); }
-        if (!string.IsNullOrWhiteSpace(q.Model)) { var name = q.Model.Trim(); query = query.Where(u => u.RequestedModel == name); }
-        // "-" is how the summary groups requests no provider handled (refused by the gateway first).
-        if (q.Provider?.Trim() is "-") { query = query.Where(u => u.ProviderName == null); }
-        else if (!string.IsNullOrWhiteSpace(q.Provider)) { var name = q.Provider.Trim(); query = query.Where(u => u.ProviderName == name); }
+        var query = new UsageFilter(q.DepartmentId, q.TeamId, q.KeyId, q.Model, q.Provider).Apply(ctx.Usage()).Where(u => u.Timestamp >= start && u.Timestamp < end);
         if (q.Outcome is { } result) { query = query.Where(u => u.Outcome == result); }
         if (q.Errors == true) { query = query.Where(u => u.Outcome != RequestOutcome.Success); }
         var total = await query.CountAsync(ct);
@@ -56,7 +49,7 @@ public sealed class ReportService(AdminContext ctx)
         return UsageDto(row);
     }
 
-    public async Task<UsageSummaryDto> SummaryAsync(DateTimeOffset? from, DateTimeOffset? to, string? groupBy, Guid? departmentId, Guid? teamId, CancellationToken ct)
+    public async Task<UsageSummaryDto> SummaryAsync(DateTimeOffset? from, DateTimeOffset? to, string? groupBy, UsageFilter filter, CancellationToken ct)
     {
         var grouping = groupBy is null ? UsageGrouping.Department
             : EnumQuery.TryParse<UsageGrouping>(groupBy, out var parsed) ? parsed
@@ -64,18 +57,16 @@ public sealed class ReportService(AdminContext ctx)
         var (start, end) = ReportQuery.Range(from, to, ctx.Now);
         var retained = await UsageQueries.RetainedAsync(ctx, start, end, ct);
         var rows = grouping == UsageGrouping.Day
-            ? await SummaryByDayAsync(retained, end, departmentId, teamId, ct)
-            : await SummaryByOwnerAsync(grouping, retained, end, departmentId, teamId, ct);
+            ? await SummaryByDayAsync(retained, end, filter, ct)
+            : await SummaryByOwnerAsync(grouping, retained, end, filter, ct);
         return new UsageSummaryDto(start, end, rows.Sum(r => r.CostUsd), rows.Sum(r => r.Requests),
             rows.Sum(r => r.InputTokens), rows.Sum(r => r.OutputTokens), rows.Sum(r => r.Errors), rows, retained.TotalsUntil is null ? null : retained.RecordsFrom);
     }
 
     /// <summary>By day from records; a month that only has totals is one row labelled yyyy-MM.</summary>
-    private async Task<List<UsageSummaryRow>> SummaryByDayAsync(RetainedRange retained, DateTimeOffset end, Guid? departmentId, Guid? teamId, CancellationToken ct)
+    private async Task<List<UsageSummaryRow>> SummaryByDayAsync(RetainedRange retained, DateTimeOffset end, UsageFilter filter, CancellationToken ct)
     {
-        var query = ctx.Usage().Where(u => u.Timestamp >= retained.RecordsFrom && u.Timestamp < end);
-        if (teamId is { } team) { query = query.Where(u => u.TeamId == team); }
-        if (departmentId is { } department) { query = query.Where(u => u.DepartmentId == department); }
+        var query = filter.Apply(ctx.Usage()).Where(u => u.Timestamp >= retained.RecordsFrom && u.Timestamp < end);
 #pragma warning disable CA1305 // translated to SQL (a text cast in the database), no .NET culture is involved
         var rows = await query.GroupBy(u => u.Timestamp.Date.ToString()).Select(g => new UsageSummaryRow(g.Key, g.Key,
 #pragma warning restore CA1305
@@ -83,9 +74,7 @@ public sealed class ReportService(AdminContext ctx)
             g.Sum(u => u.CostUsd), g.LongCount(u => u.Outcome != RequestOutcome.Success), g.Sum(u => (long)u.FallbackCount))).ToListAsync(ct);
         if (retained.TotalsUntil is { } until)
         {
-            var totals = ctx.UsageTotals().Where(t => t.MonthStart >= retained.FirstMonth && t.MonthStart < until);
-            if (teamId is { } t1) { totals = totals.Where(t => t.TeamId == t1); }
-            if (departmentId is { } d1) { totals = totals.Where(t => t.DepartmentId == d1); }
+            var totals = filter.Apply(ctx.UsageTotals()).Where(t => t.MonthStart >= retained.FirstMonth && t.MonthStart < until);
             var months = await totals.GroupBy(t => t.MonthStart).Select(g => new
             {
                 g.Key, Requests = g.Sum(t => t.Requests), Input = g.Sum(t => t.InputTokens), Output = g.Sum(t => t.OutputTokens),
@@ -100,20 +89,16 @@ public sealed class ReportService(AdminContext ctx)
         return rows;
     }
 
-    private async Task<List<UsageSummaryRow>> SummaryByOwnerAsync(UsageGrouping grouping, RetainedRange retained, DateTimeOffset end, Guid? departmentId, Guid? teamId,
-        CancellationToken ct)
+    private async Task<List<UsageSummaryRow>> SummaryByOwnerAsync(UsageGrouping grouping, RetainedRange retained, DateTimeOffset end, UsageFilter filter, CancellationToken ct)
     {
-        var facts = UsageQueries.Facts(ctx, retained, end);
-        if (teamId is { } team) { facts = facts.Where(f => f.TeamId == team); }
-        if (departmentId is { } department) { facts = facts.Where(f => f.DepartmentId == department); }
-        var names = UsageQueries.FactsWithNames(facts, ctx.Db);
+        var names = UsageQueries.FactsWithNames(UsageQueries.Facts(ctx, retained, end, filter), ctx.Db);
         var groups = grouping switch
         {
             UsageGrouping.Department => names.GroupBy(u => new { Key = u.Fact.DepartmentId.ToString(), Label = u.DepartmentName }),
             UsageGrouping.Team => names.GroupBy(u => new { Key = u.Fact.TeamId.ToString(), Label = u.TeamName }),
             UsageGrouping.Key => names.GroupBy(u => new { Key = u.Fact.VirtualKeyId.ToString(), Label = u.KeyName }),
             UsageGrouping.Model => names.GroupBy(u => new { Key = u.Fact.RequestedModel, Label = u.Fact.RequestedModel }),
-            UsageGrouping.Provider => names.GroupBy(u => new { Key = u.Fact.ProviderName ?? "-", Label = u.Fact.ProviderName ?? "-" }),
+            UsageGrouping.Provider => names.GroupBy(u => new { Key = u.Fact.ProviderName ?? UsageQueries.NoProvider, Label = u.Fact.ProviderName ?? UsageQueries.NoProvider }),
             _ => throw new ArgumentOutOfRangeException(nameof(grouping), grouping, "Unknown grouping."),
         };
         return await groups.Select(g => new UsageSummaryRow(g.Key.Key, g.Key.Label,
@@ -122,10 +107,10 @@ public sealed class ReportService(AdminContext ctx)
     }
 
     /// <summary>Cost per cost centre, department, team and key as UTF-8 CSV with a BOM (semicolon-separated, Swedish decimals); audited.</summary>
-    public async Task<byte[]> ExportCsvAsync(DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
+    public async Task<byte[]> ExportCsvAsync(DateTimeOffset? from, DateTimeOffset? to, UsageFilter filter, CancellationToken ct)
     {
         var (start, end) = ReportQuery.Range(from, to, ctx.Now);
-        var query = UsageQueries.FactsWithNames(UsageQueries.Facts(ctx, await UsageQueries.RetainedAsync(ctx, start, end, ct), end), ctx.Db);
+        var query = UsageQueries.FactsWithNames(UsageQueries.Facts(ctx, await UsageQueries.RetainedAsync(ctx, start, end, ct), end, filter), ctx.Db);
         var rows = await query.GroupBy(u => new { u.CostCenterCode, u.DepartmentName, u.TeamName, u.KeyName })
             .Select(g => new { g.Key.CostCenterCode, g.Key.DepartmentName, g.Key.TeamName, g.Key.KeyName,
                 Requests = g.Sum(u => u.Fact.Requests), Tokens = g.Sum(u => u.Fact.InputTokens + u.Fact.OutputTokens), Cost = g.Sum(u => u.Fact.CostUsd) }).ToListAsync(ct);
@@ -135,7 +120,7 @@ public sealed class ReportService(AdminContext ctx)
             csv.AppendJoin(CsvDelimiter, [Csv(r.CostCenterCode), Csv(r.DepartmentName), Csv(r.TeamName), Csv(r.KeyName),
                 r.Requests.ToString(CultureInfo.InvariantCulture), r.Tokens.ToString(CultureInfo.InvariantCulture), Csv(r.Cost.ToString(CultureInfo.GetCultureInfo("sv-SE")))]).Append("\r\n");
         }
-        await ctx.AuditAsync(AuditActions.Export, AuditEntities.Usage, "usage.csv", new { from = start, to = end, rows = rows.Count }, ct);
+        await ctx.AuditAsync(AuditActions.Export, AuditEntities.Usage, "usage.csv", new { from = start, to = end, filter, rows = rows.Count }, ct);
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv.ToString())];
     }
 

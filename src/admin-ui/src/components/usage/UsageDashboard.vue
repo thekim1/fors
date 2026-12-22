@@ -67,7 +67,7 @@ function load(): void {
     ...(f.keyId && { keyId: f.keyId }),
     ...(f.model && { model: f.model }),
     ...(f.provider && { provider: f.provider }),
-    ...(f.outcome && { outcome: f.outcome as RequestOutcome }),
+    ...(f.outcome === 'errors' ? { errors: true } : f.outcome ? { outcome: f.outcome as RequestOutcome } : {}),
     ...(f.endpoint && { endpoint: f.endpoint as GatewayEndpointName }),
   }
   void usage.loadMetrics(query)

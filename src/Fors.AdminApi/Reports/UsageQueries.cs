@@ -35,6 +35,36 @@ public sealed class UsageFact
 }
 
 /// <summary>
+/// What a usage report is limited to, inside the user's departments. A provider of <c>-</c> means requests no provider
+/// handled (refused by the gateway first), which is how the summary names them.
+/// </summary>
+public sealed record UsageFilter(Guid? DepartmentId = null, Guid? TeamId = null, Guid? KeyId = null, string? Model = null, string? Provider = null)
+{
+    public string? Model { get; } = string.IsNullOrWhiteSpace(Model) ? null : Model.Trim();
+    public string? Provider { get; } = string.IsNullOrWhiteSpace(Provider) ? null : Provider.Trim();
+
+    public IQueryable<UsageRecord> Apply(IQueryable<UsageRecord> query)
+    {
+        if (DepartmentId is { } department) { query = query.Where(u => u.DepartmentId == department); }
+        if (TeamId is { } team) { query = query.Where(u => u.TeamId == team); }
+        if (KeyId is { } key) { query = query.Where(u => u.VirtualKeyId == key); }
+        if (Model is { } model) { query = query.Where(u => u.RequestedModel == model); }
+        if (Provider is { } provider) { query = provider == UsageQueries.NoProvider ? query.Where(u => u.ProviderName == null) : query.Where(u => u.ProviderName == provider); }
+        return query;
+    }
+
+    public IQueryable<UsageMonthlyTotal> Apply(IQueryable<UsageMonthlyTotal> query)
+    {
+        if (DepartmentId is { } department) { query = query.Where(t => t.DepartmentId == department); }
+        if (TeamId is { } team) { query = query.Where(t => t.TeamId == team); }
+        if (KeyId is { } key) { query = query.Where(t => t.VirtualKeyId == key); }
+        if (Model is { } model) { query = query.Where(t => t.RequestedModel == model); }
+        if (Provider is { } provider) { query = provider == UsageQueries.NoProvider ? query.Where(t => t.ProviderName == null) : query.Where(t => t.ProviderName == provider); }
+        return query;
+    }
+}
+
+/// <summary>
 /// Where a report period's usage comes from after data retention: records from <c>RecordsFrom</c>, and, when the period
 /// reaches back before the oldest kept record, the monthly totals of months from <c>FirstMonth</c> (the month the period
 /// starts in) up to <c>TotalsUntil</c>.
@@ -44,6 +74,9 @@ internal readonly record struct RetainedRange(DateTimeOffset RecordsFrom, DateTi
 /// <summary>Usage queries shared by the reports, in the user's departments (<see cref="AdminContext.Usage"/>).</summary>
 internal static class UsageQueries
 {
+    /// <summary>The name of "no provider" in the summary and in a provider filter.</summary>
+    public const string NoProvider = "-";
+
     public static IQueryable<UsageRow> WithNames(IQueryable<UsageRecord> query, GatewayDbContext db) =>
         from u in query
         join key in db.VirtualKeys on u.VirtualKeyId equals key.Id
@@ -63,9 +96,9 @@ internal static class UsageQueries
     }
 
     /// <summary>Records and, before the oldest kept record, monthly totals, in the user's departments (see <see cref="RetainedRange"/>).</summary>
-    public static IQueryable<UsageFact> Facts(AdminContext ctx, RetainedRange range, DateTimeOffset end)
+    public static IQueryable<UsageFact> Facts(AdminContext ctx, RetainedRange range, DateTimeOffset end, UsageFilter filter)
     {
-        var records = ctx.Usage().AsNoTracking().Where(u => u.Timestamp >= range.RecordsFrom && u.Timestamp < end).Select(u => new UsageFact
+        var records = filter.Apply(ctx.Usage().AsNoTracking()).Where(u => u.Timestamp >= range.RecordsFrom && u.Timestamp < end).Select(u => new UsageFact
         {
             DepartmentId = u.DepartmentId, TeamId = u.TeamId, VirtualKeyId = u.VirtualKeyId, RequestedModel = u.RequestedModel, ProviderName = u.ProviderName,
             Requests = 1, InputTokens = u.InputTokens, OutputTokens = u.OutputTokens, CostUsd = u.CostUsd,
@@ -76,7 +109,7 @@ internal static class UsageQueries
             return records;
         }
 
-        return records.Concat(ctx.UsageTotals().Where(t => t.MonthStart >= range.FirstMonth && t.MonthStart < until).Select(t => new UsageFact
+        return records.Concat(filter.Apply(ctx.UsageTotals()).Where(t => t.MonthStart >= range.FirstMonth && t.MonthStart < until).Select(t => new UsageFact
         {
             DepartmentId = t.DepartmentId, TeamId = t.TeamId, VirtualKeyId = t.VirtualKeyId, RequestedModel = t.RequestedModel, ProviderName = t.ProviderName,
             Requests = t.Requests, InputTokens = t.InputTokens, OutputTokens = t.OutputTokens, CostUsd = t.CostUsd,

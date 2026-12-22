@@ -81,6 +81,9 @@ public sealed class UsageMetricsTests(AdminFixture fixture)
 
         // Filters.
         (await GetAsync(viewer, $"{window}&model=m-b"))["totals"]!["requests"]!.GetValue<long>().ShouldBe(2);
+        var errors = (await GetAsync(viewer, $"{window}&errors=true"))["totals"]!; // everything that did not succeed
+        (errors["requests"]!.GetValue<long>(), errors["successes"]!.GetValue<long>()).ShouldBe((3, 0));
+        (await GetAsync(viewer, $"{window}&provider=-"))["totals"]!["requests"]!.GetValue<long>().ShouldBe(1); // refused before any provider
         (await GetAsync(viewer, $"{window}&outcome=Success"))["totals"]!["requests"]!.GetValue<long>().ShouldBe(3);
         var sessions = await GetAsync(viewer, $"{window}&endpoint=Realtime");
         sessions["totals"]!["requests"]!.GetValue<long>().ShouldBe(1);
