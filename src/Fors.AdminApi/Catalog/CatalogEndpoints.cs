@@ -82,9 +82,9 @@ public static class CatalogEndpoints
         models.MapPost("/{id:guid}/acknowledge-unlisted", async (Guid id, AcknowledgeUnlistedRequest input, ModelAvailabilityService availability, CancellationToken ct) =>
             TypedResults.Ok(await availability.AcknowledgeAsync(id, input.Acknowledged, ct)))
             .WithName("AcknowledgeUnlistedModel").WithSummary("Keeps a model its provider no longer lists as it is and drops the warning (409 when the provider lists it)");
-        models.MapPost("/{id:guid}/replace", async (Guid id, ReplaceModelRequest input, ModelAvailabilityService availability, CancellationToken ct) =>
-            TypedResults.Ok(await availability.ReplaceAsync(id, input.ReplacementId, ct)))
-            .WithName("ReplaceModel").WithSummary("Moves the model's route targets and routing rule targets and fallbacks to another model of the same kind, and disables it");
+        models.MapPost("/{id:guid}/replace", async (Guid id, ReplaceModelRequest input, ModelReplaceService replace, CancellationToken ct) =>
+            TypedResults.Ok(await replace.ReplaceAsync(id, input, ct)))
+            .WithName("ReplaceModel").WithSummary("Moves the model's route targets and routing rule targets and fallbacks to another model of the same kind, and disables it; dryRun only says what would change");
         models.MapPost("/{id:guid}/enabled", async (Guid id, ModelEnabledRequest input, ProviderCatalogService catalog, CancellationToken ct) =>
             TypedResults.Ok(await catalog.SetModelEnabledAsync(id, input.Enabled, ct)))
             .WithName("SetModelEnabled").WithSummary("Turns a model on or off");

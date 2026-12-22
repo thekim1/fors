@@ -5,7 +5,7 @@ import { useDirty } from '@/composables/useDirty'
 import type { DataResidency, Provider, ProviderAuthMode, ProviderCapability, ProviderType } from '@/api/types'
 import { DATA_RESIDENCIES, PROVIDER_AUTH_MODES, PROVIDER_CAPABILITIES, PROVIDER_TYPES } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
-import { useImpact } from '@/composables/useImpact'
+import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
 import { useUiStore } from '@/stores/ui'
@@ -111,7 +111,7 @@ const dirty = computed(() => {
 })
 
 /** What uses the provider's models, read before a change that can break something; the dialog opens when it is known. */
-const { impact, error: impactError, load: loadImpact } = useImpact(() => api.providers.impact(props.provider!.id))
+const { data: impact, error: impactError, load: loadImpact } = useLatest(() => api.providers.impact(props.provider!.id))
 const asking = ref<ImpactChange | null>(null)
 let discoverAfter = false
 async function ask(change: ImpactChange): Promise<void> {

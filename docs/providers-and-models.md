@@ -241,6 +241,25 @@ listed, cached-input and audio-token price. Provisioned and batch deployments, C
 and models the list names differently get no suggestion. A suggested price shows *Azure list price* and the meters it
 came from; it is a list price, so check it against your agreement before you add the model. The list is cached for 12 hours.
 
+### Replacing a model
+
+*Replace model…* on a model's ⋯ menu puts another model of the same kind in its place, for example before it is retired.
+Choosing the new model first shows what changes, with links; nothing is saved until you confirm. Then, in one change:
+
+- every route target, and every routing rule target and fallback, that uses the old model uses the new one. A route that
+  already has the new model just loses the old one; rule targets that become the same model are joined, with their weights
+  added; a rule that names a *route* with the old model's name is left alone;
+- the old model is disabled. Clients that call it by name get an error and must change.
+
+**Keys** are not changed unless you say so. The list shows the keys that can use the old model but not the new one:
+
+- keys whose *allowed models* name the old one and not the new one. *Also let these keys use …* adds the new model to them (off by
+  default; the old name stays in the list);
+- keys whose allowed *providers* or *data residency* leave the new model out. Those limits are the key owner's policy and
+  are never changed here: open the key to change it.
+
+Each changed route, rule, key and the model get their own entry in the audit log.
+
 ### List prices
 
 Model prices and details from models.dev. Prices for Anthropic (including Claude on

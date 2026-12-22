@@ -353,10 +353,14 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   providerName, upstreamModel, kind, isEnabled, unlistedSince, acknowledged, severity: Critical|Warning|Notice, routes: Use[],
   routingRules: Use[], keys, requests7d }`, `Use = { id, name, isEnabled, hasWorkingTarget }`;
   `POST /api/models/{id}/acknowledge-unlisted` `{ acknowledged }` → `UnlistedModel` (409 while the provider lists it; audited
-  as `acknowledge`); `POST /api/models/{id}/replace` `{ replacementId }` → `{ routes: string[], routingRules: string[] }`
-  (moves every route target and routing rule target and fallback to the replacement, a working model of the same kind, 400
-  otherwise, and disables the model, in one transaction, each change audited); `POST /api/models/{id}/enabled`
+  as `acknowledge`); `POST /api/models/{id}/enabled`
   `{ enabled }` → `Model`. A listing that adds or removes the flag is audited as `availability` on the model.
+- `POST /api/models/{id}/replace` `{ replacementId, updateKeys?: false, dryRun?: false }` → `{ routes: { id, name }[],
+  routingRules: { id, name }[], keys: { id, name, team, limit: "Model"|"Provider"|"Residency", updated }[] }`
+  ([Replacing a model](providers-and-models.md#replacing-a-model)): moves every route target and routing rule target and
+  fallback to the replacement, a working model of the same kind (400 otherwise), and disables the model, in one
+  transaction, each change audited. `keys` can use the old model but not the new one, for the reason in `limit`;
+  `updateKeys` adds the new model to those with `limit: "Model"` (`updated`). `dryRun` answers the same and changes nothing.
 - `GET /api/models/{id}/impact` · `GET /api/providers/{id}/impact` (all the provider's models) → `Impact = { routes: ImpactUse[],
   routingRules: ImpactUse[], keys: { id, name, team, onlyThese }[], keyCount, requests7d }`, `ImpactUse = { id, name,
   isEnabled, works, stops, direct }`: `works` = has a working target now, `stops` = has none without the models, `direct` =

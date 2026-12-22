@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Replace any model, and see it first.** *Replace model…* is on every model's ⋯ menu, no longer only on models a
+  provider stopped offering. Choosing the new model lists the routes, routing rules and keys it touches before anything is
+  saved, and the result lists the same. Keys limited to the old model are named instead of counted, and *Also let these
+  keys use …* (off by default) adds the new model to them; keys whose provider or data residency limits leave the new
+  model out are listed and never changed. API: `POST /api/models/{id}/replace` takes `updateKeys` and `dryRun`, and
+  answers `routes` and `routingRules` as `{ id, name }`, and `keys`. No migration. **Rolling update: yes.**
 - **See what a change affects before you make it.** The model drawer has a *Used by* section with the routes, routing
   rules, keys and requests of the last 7 days that use the model, each with a link. Disabling, renaming or deleting a
   model or provider, and draining a provider, first shows the same list and says which routes and rules stop working;

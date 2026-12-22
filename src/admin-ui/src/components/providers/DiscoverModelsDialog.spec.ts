@@ -121,7 +121,7 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     discoverModels.mockResolvedValue({ models: [discovered({ id: 'gpt-new', kind: 'Chat', alreadyAdded: true })], unlisted: [gone] })
     unlistedList.mockResolvedValue([{ ...gone, isEnabled: false }])
     setEnabled.mockResolvedValue({})
-    replace.mockResolvedValue({ routes: ['chat-default'], routingRules: [] })
+    replace.mockResolvedValue({ routes: [{ id: 'r1', name: 'chat-default' }], routingRules: [], keys: [] })
     const wrapper = await mountDialog()
 
     expect(wrapper.text()).toContain('No longer offered')
@@ -140,11 +140,11 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     const select = wrapper.find(`select#${label.attributes('for')}`)
     expect(select.findAll('option').map((o) => o.text())).toEqual(['Choose a model', 'gpt-new (ai-foundry)'])
     await select.setValue('gpt-new')
-    await wrapper.findAll('button').filter((b) => b.text() === 'Replace').at(-1)!.trigger('click')
     await flushPromises()
-    expect(replace).toHaveBeenCalledWith('gpt-old', 'gpt-new')
-    expect(wrapper.text()).toContain('Replaced in route chat-default')
-
+    await button(wrapper, 'Replace model').trigger('click')
+    await flushPromises()
+    expect(replace).toHaveBeenLastCalledWith('gpt-old', { replacementId: 'gpt-new', updateKeys: false })
+    expect(wrapper.text()).toContain('gpt-old is replaced')
   })
 
   const added = (overrides: Partial<Model> = {}): Model => ({

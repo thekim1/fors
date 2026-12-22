@@ -759,10 +759,28 @@ export interface DiscoveryResult {
   unlisted: UnlistedModel[]
 }
 
-/** The names of the routes and routing rules a replacement changed. */
+export interface ReplaceModelRequest {
+  replacementId: string
+  /** Also add the new model to the keys whose allowed models name the old one only. */
+  updateKeys?: boolean
+  /** Change nothing, only answer what would change. */
+  dryRun?: boolean
+}
+
+/** A key that can use the old model but not the new one, and the limit that decides it. */
+export interface ReplacedKey {
+  id: string
+  name: string
+  team: string
+  limit: 'Model' | 'Provider' | 'Residency'
+  /** The new model is (or would be) added to it. */
+  updated: boolean
+}
+
 export interface ReplaceModelResult {
-  routes: string[]
-  routingRules: string[]
+  routes: { id: string; name: string }[]
+  routingRules: { id: string; name: string }[]
+  keys: ReplacedKey[]
 }
 
 /** The nightly model availability check; the run figures are the answering admin API instance's. */

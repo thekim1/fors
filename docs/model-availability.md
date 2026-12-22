@@ -94,12 +94,8 @@ Severity:
 All of these are on the model in *Discover models* (section *No longer offered*) and from the Overview card.
 
 - **Disable**: the gateway stops sending requests to it at once and uses the route's other targets.
-- **Replace with another model**: pick a model of the same kind, already added to Fors (add it from the same dialog
-  first if needed), that is a working target. In one transaction, every route target on the old model moves to the new one
-  (a route that already has the new model just loses the old one), every routing rule target and fallback naming the old
-  model names the new one (targets that become the same model are joined and their weights added; a rule that names a
-  route with the old model's name is left alone), and the old model is disabled. Each changed route, rule and the model get their own audit
-  entry. Keys' allowed models are not changed: keys are their owners'; the dialog says how many keys name the old model.
+- **Replace with another model**: as for any model, with a preview of the routes, rules and keys it touches
+  ([Replacing a model](providers-and-models.md#replacing-a-model)). Add the new model from the same dialog first if needed.
 - **Acknowledge**: keeps the model as it is and drops the warning, for a provider that serves a model without listing it.
   It lasts until the model is listed again. It can be taken back.
 - **Delete**: as before, refused while a route or routing rule uses the model.
@@ -133,7 +129,7 @@ model `update` by `system:model-check`, and the gateways reload.
 - `GET /api/models/unlisted` → `UnlistedModel[]` for every provider, most severe first.
 - `POST /api/models/{id}/acknowledge-unlisted` `{ acknowledged: boolean }` → `UnlistedModel` (409 when the model is
   listed).
-- `POST /api/models/{id}/replace` `{ replacementId }` → `{ routes: string[], routingRules: string[] }`, the names changed.
+- `POST /api/models/{id}/replace`: see [Admin API](admin-api.md).
 - `POST /api/models/{id}/enabled` `{ enabled: boolean }` → `Model`.
 - `GET /api/settings/model-availability`, `POST /api/settings/model-availability/run`.
 

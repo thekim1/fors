@@ -31,7 +31,10 @@ const VERB: Record<ImpactChange, string> = { disable: 'Disable', drain: 'Drain',
 const blocked = computed(() => !!props.impact && inTheWay(props.impact, props.change, props.of))
 const stops = computed(() => props.change === 'disable' || props.change === 'drain')
 const intro = computed(() => {
-  if (blocked.value) return `Change these routes and routing rules first, then ${props.change} the ${props.of}.`
+  if (blocked.value) {
+    const other = props.of === 'model' && props.change === 'delete' ? ', or use Replace model to move them all to another model' : ''
+    return `Change these routes and routing rules first, then ${props.change} the ${props.of}${other}.`
+  }
   if (props.change === 'delete') return 'It is removed for good. Usage already recorded is kept.'
   if (props.change === 'rename')
     return props.of === 'model'

@@ -54,6 +54,7 @@ public static class AdminServices
         services.AddScoped<RoutingRuleService>();
         services.AddScoped<ModelReferenceService>();
         services.AddScoped<ImpactService>();
+        services.AddScoped<ModelReplaceService>();
         services.AddScoped<ModelAvailabilityService>();
         services.AddScoped<ReportService>();
         services.AddScoped<UsageMetricsService>();

@@ -7,9 +7,9 @@ import { formatDate, formatNumber } from '@/utils/format'
 import { KIND_LABEL, plural, type Tone } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 import InlineError from '../ui/InlineError.vue'
-import SelectField from '../ui/SelectField.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
+import ReplaceModelDialog from './ReplaceModelDialog.vue'
 
 /**
  * Models their provider no longer lists, with what they affect and what an admin can do about them
@@ -28,15 +28,7 @@ const models = useModelsStore()
 const busy = ref<string | null>(null)
 const rowError = ref<{ id: string; error: unknown } | null>(null)
 const done = ref<{ id: string; text: string } | null>(null)
-const replacing = ref<string | null>(null)
-const replacement = ref('')
-
-/** Models of the same kind the gateway can use: enabled and offered by their provider. The server checks the provider too. */
-const candidates = (m: UnlistedModel) =>
-  models.items
-    .filter((x) => x.id !== m.id && x.kind === m.kind && x.isEnabled && (!x.unlistedSince || x.unlistedAcknowledged))
-    .map((x) => ({ value: x.id, label: `${x.publicName} (${x.providerName})` }))
-    .sort((a, b) => a.label.localeCompare(b.label))
+const replacing = ref<UnlistedModel | null>(null)
 
 const usesText = (uses: UnlistedModelUse[]): string =>
   uses.map((u) => `${u.name}${!u.isEnabled ? ' (disabled)' : !u.hasWorkingTarget ? ' (no working target)' : ''}`).join(', ')
@@ -48,7 +40,6 @@ async function act(m: UnlistedModel, action: () => Promise<string>): Promise<voi
   try {
     const text = await action()
     done.value = { id: m.id, text }
-    replacing.value = null
     await models.load()
     emit('changed')
   } catch (e) {
@@ -70,20 +61,10 @@ const acknowledge = (m: UnlistedModel, on: boolean) =>
     return on ? `${m.publicName} is kept as it is.` : `${m.publicName} is flagged again.`
   })
 
-function startReplace(m: UnlistedModel): void {
-  replacing.value = replacing.value === m.id ? null : m.id
-  replacement.value = ''
-  rowError.value = null
+async function replaced(): Promise<void> {
+  await models.load()
+  emit('changed')
 }
-
-const replace = (m: UnlistedModel) =>
-  act(m, async () => {
-    const result = await api.models.replace(m.id, replacement.value)
-    const changed = [...result.routes.map((r) => `route ${r}`), ...result.routingRules.map((r) => `rule ${r}`)]
-    return changed.length
-      ? `Replaced in ${changed.join(', ')}; ${m.publicName} is disabled.`
-      : `${m.publicName} is disabled; no route or rule used it.`
-  })
 </script>
 
 <template>
@@ -108,11 +89,11 @@ const replace = (m: UnlistedModel) =>
           </span>
         </span>
         <span class="flex flex-wrap gap-2">
-          <UiButton v-if="m.isEnabled" size="sm" :loading="busy === m.id && replacing !== m.id" @click="disable(m)">
+          <UiButton v-if="m.isEnabled" size="sm" :loading="busy === m.id" @click="disable(m)">
             Disable<span class="sr-only"> {{ m.publicName }}</span>
           </UiButton>
-          <UiButton size="sm" :aria-expanded="replacing === m.id" @click="startReplace(m)">
-            Replace<span class="sr-only"> {{ m.publicName }}</span>
+          <UiButton size="sm" @click="replacing = m">
+            Replace…<span class="sr-only"> {{ m.publicName }}</span>
           </UiButton>
           <UiButton size="sm" variant="quiet" :disabled="busy === m.id" @click="acknowledge(m, !m.acknowledged)">
             {{ m.acknowledged ? 'Flag again' : 'Keep as it is' }}<span class="sr-only"> {{ m.publicName }}</span>
@@ -120,27 +101,9 @@ const replace = (m: UnlistedModel) =>
         </span>
       </div>
 
-      <div v-if="replacing === m.id" class="flex flex-col gap-3 rounded-input bg-surface-2 p-3">
-        <p class="m-0 text-small text-fg-2">
-          Every route and routing rule that uses {{ m.publicName }} will use the model you choose instead, and {{ m.publicName }} is disabled.
-          <template v-if="m.keys">Keys that name {{ m.publicName }} in their allowed models are not changed.</template>
-          Add the new model first if it is not in the list.
-        </p>
-        <SelectField
-          v-model="replacement"
-          :label="`Replace ${m.publicName} with`"
-          :options="candidates(m)"
-          placeholder="Choose a model"
-          :hint="candidates(m).length ? undefined : `No other enabled ${KIND_LABEL[m.kind].toLowerCase()} model is available.`"
-        />
-        <div class="flex justify-end gap-2">
-          <UiButton size="sm" variant="quiet" @click="replacing = null">Cancel</UiButton>
-          <UiButton size="sm" variant="primary" :disabled="!replacement" :loading="busy === m.id" @click="replace(m)">Replace</UiButton>
-        </div>
-      </div>
-
       <InlineError v-if="rowError?.id === m.id" :message="problemMessage(rowError.error)" />
       <p v-if="done?.id === m.id" class="m-0 text-small text-ok" role="status">{{ done.text }}</p>
     </li>
   </ul>
+  <ReplaceModelDialog v-if="replacing" open :model="replacing" @update:open="replacing = null" @replaced="replaced" />
 </template>
