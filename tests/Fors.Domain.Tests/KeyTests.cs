@@ -187,16 +187,30 @@ public class KeyStatusAndRotationTests
         credential.AssignedKeys.ShouldBe([chatbot]);
     }
 
-    [Fact]
-    public void Rotate_with_grace_keeps_old_key_working_for_24_hours()
+    [Theory]
+    [InlineData(KeyRotationMode.Grace24Hours, 24)]
+    [InlineData(KeyRotationMode.Grace7Days, 7 * 24)]
+    public void Rotate_with_grace_keeps_the_old_key_working_exactly_that_long(KeyRotationMode mode, int hours)
     {
         var old = NewKey();
-        KeyRotation.Rotate(old, Hasher.Generate(), KeyRotationMode.Grace24Hours, Now, null);
+        KeyRotation.Rotate(old, Hasher.Generate(), mode, Now, null);
 
         old.GetStatus(Now).ShouldBe(KeyStatus.InGracePeriod);
-        old.IsUsable(Now.AddHours(23).AddMinutes(59)).ShouldBeTrue();
-        old.GetStatus(Now.AddHours(24)).ShouldBe(KeyStatus.Revoked);
-        old.IsUsable(Now.AddHours(24)).ShouldBeFalse();
+        old.IsUsable(Now.AddHours(hours).AddMinutes(-1)).ShouldBeTrue();
+        old.GetStatus(Now.AddHours(hours)).ShouldBe(KeyStatus.Revoked);
+        old.IsUsable(Now.AddHours(hours)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_grace_period_does_not_outlive_the_old_keys_own_expiry()
+    {
+        var old = NewKey();
+        old.ExpiresAt = Now.AddDays(2);
+        var replacement = KeyRotation.Rotate(old, Hasher.Generate(), KeyRotationMode.Grace7Days, Now, null);
+
+        old.IsUsable(Now.AddDays(1)).ShouldBeTrue();
+        old.GetStatus(Now.AddDays(2)).ShouldBe(KeyStatus.Expired);
+        replacement.ExpiresAt.ShouldBe(Now.AddDays(2)); // copied, unless the admin API is told another date
     }
 
     [Fact]

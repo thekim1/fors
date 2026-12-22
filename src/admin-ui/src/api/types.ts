@@ -76,7 +76,7 @@ export type BudgetPeriod = (typeof BUDGET_PERIODS)[number]
 /** Usd: a cost budget; Tokens: a quota of input plus output tokens (for zero-cost on-prem models). */
 export type BudgetUnit = 'Usd' | 'Tokens'
 
-export const KEY_ROTATION_MODES = ['RevokeImmediately', 'Grace24Hours'] as const
+export const KEY_ROTATION_MODES = ['RevokeImmediately', 'Grace24Hours', 'Grace7Days'] as const
 export type KeyRotationMode = (typeof KEY_ROTATION_MODES)[number]
 
 export const KEY_STATUSES = ['Active', 'InGracePeriod', 'Expired', 'Revoked', 'Disabled'] as const
@@ -526,6 +526,9 @@ export interface UpdateKeyRequest {
 
 export interface RotateKeyRequest {
   mode: KeyRotationMode
+  /** When the new key expires; omitted = when the old one does, unless neverExpires. */
+  expiresAt?: IsoDateTime
+  neverExpires?: boolean
 }
 
 export interface RotateKeyResponse {

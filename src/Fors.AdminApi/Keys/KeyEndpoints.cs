@@ -23,7 +23,7 @@ public static class KeyEndpoints
             TypedResults.Ok(await service.UpdateAsync(id, input, ct)))
             .WithName("UpdateKey");
         keys.MapPost("/{id:guid}/rotate", async (Guid id, RotateRequest input, KeyService service, CancellationToken ct) =>
-            TypedResults.Ok(await service.RotateAsync(id, input.Mode, ct)))
+            TypedResults.Ok(await service.RotateAsync(id, input, ct)))
             .WithName("RotateKey").WithSummary("Replaces a key; the response holds the new secret, shown this once");
         // Only gateway-admin. The secret is masked in the UI by default.
         keys.MapPost("/{id:guid}/reveal", async (Guid id, RevealRequest input, KeyService service, CancellationToken ct) =>

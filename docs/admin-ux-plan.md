@@ -134,6 +134,7 @@ One pull request each, in this order. Each starts as a draft and contains its te
 ### WP5. Keys: expiry and rotation (U6 to U8, G4)
 
 - *Expires* column, sorting, and filters for expiring within 14 days, expired and unused for 90 days, kept in the address.
+- Expired keys are found with the *Status* filter that was already there; the new filters are *Expires* and *Used*.
 - Rotation defaults to 24 hours of overlap, adds 7 days, and asks for the new key's expiry when the old key has one. The
   API default stays `RevokeImmediately`, so scripts behave as before.
 

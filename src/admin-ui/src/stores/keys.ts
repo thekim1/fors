@@ -5,7 +5,7 @@ import type {
   CreateKeyRequest,
   CreateKeyResponse,
   KeyFilter,
-  KeyRotationMode,
+  RotateKeyRequest,
   RotateKeyResponse,
   UpdateKeyRequest,
   VirtualKey,
@@ -67,8 +67,8 @@ export const useKeysStore = defineStore('keys', () => {
     return key
   }
 
-  async function rotate(id: string, mode: KeyRotationMode = 'RevokeImmediately'): Promise<RotateKeyResponse> {
-    const result = await api.keys.rotate(id, mode)
+  async function rotate(id: string, request: RotateKeyRequest): Promise<RotateKeyResponse> {
+    const result = await api.keys.rotate(id, request)
     upsert(result.previousKey)
     upsert(result.key)
     return result
