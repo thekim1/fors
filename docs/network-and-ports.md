@@ -131,7 +131,7 @@ Allow only what the deployment uses. All are TCP.
 | The same hosts | 443 WSS, or the port in the base URL | Live audio sessions (`/v1/realtime`), opened by the gateway to the provider | Only with realtime models | Same |
 | Azure AI Foundry: `<resource>.services.ai.azure.com` as well as the entered `<resource>.openai.azure.com` or `<resource>.cognitiveservices.azure.com` | 443 | Claude on Foundry (`…/anthropic/v1`) and Foundry rerankers (`…/providers/<publisher>/v2`) go to the resource's `services.ai.azure.com` host, whatever host the admin entered | Foundry providers | `src/Fors.Domain/Providers/FoundryEndpoint.cs` |
 | Content guard model | Its provider's host and port | The guard model is an ordinary provider (usually on-prem) | Only with the content guard | Admin UI ([content guard](content-guard.md)) |
-| Budget alert webhook | The URL's host and port | Budget alerts, one POST each, 5 s timeout | Only if set | `Gateway:AlertWebhookUrl` (`Gateway__AlertWebhookUrl`) |
+| Alert webhook | The URL's host and port | Alerts about budgets and provider accounts, one POST each, 5 s timeout | Only if set | `FORS_ALERT_WEBHOOK_URL` → `Gateway__AlertWebhookUrl` |
 | OpenTelemetry Collector | The endpoint's port (example 4317, OTLP/gRPC, TLS) | Logs, traces, metrics, security events | Only if set | `FORS_OTEL_ENDPOINT` → `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | Redis, Postgres | 6379, 5432 | See *Internal only* | Always | Connection strings in the secret files |
 

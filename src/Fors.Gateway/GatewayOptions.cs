@@ -147,7 +147,11 @@ public sealed class GatewayOptions
     [RegularExpression("^$|^https://\\S+$", ErrorMessage = "Gateway:OidcAuthority must be empty or an absolute https URL.")]
     public string? OidcAuthority { get; set; }
 
-    /// <summary>Optional webhook that receives budget threshold alerts (metadata only).</summary>
+    /// <summary>
+    /// Optional webhook that receives budget threshold alerts and alerts about provider accounts that do not work (metadata
+    /// only). The address of a chat service's webhook holds its secret: never log it.
+    /// </summary>
+    [RegularExpression("^[hH][tT][tT][pP][sS]?://.+$", ErrorMessage = "Gateway:AlertWebhookUrl must be empty or an absolute http(s) URL.")]
     public Uri? AlertWebhookUrl { get; set; }
 
     /// <summary>Security events and authentication failure recording (docs/data-access.md).</summary>

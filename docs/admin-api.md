@@ -489,7 +489,12 @@ and invalidate the gateway catalogue.
 - Budget alerts are stored with the usage batch that crossed the threshold. With `Gateway:AlertWebhookUrl` set, the gateway
   also POSTs each alert once (metadata only, 5 s timeout, no retries) from its own queue of 1 000; when that queue is
   full the alert is stored but not sent (a warning is logged). Body: `{ type: "budget_threshold", scope, scopeId,
-  thresholdPercent, spentUsd, limitUsd, periodStart }`.
+  thresholdPercent, spentUsd, limitUsd, unit, spentTokens, limitTokens, periodStart }`.
+- The same webhook gets `{ type: "provider_account", cause: "credential_rejected" | "out_of_credit", providerId, provider,
+  occurredAt }` when a request fails because the provider rejected the stored credential or the account is out of credit, even when
+  a fallback answered. Once per provider and cause in 24 hours for all gateway instances together, and again at the next failure
+  after a new credential is saved or the circuit is closed. If the webhook does not answer 2xx, a failure 15 minutes later or more
+  tries again. Never the provider's error text.
 
 ## Usage (metadata only – never prompt/response content)
 - `GET /api/usage/summary?from=&to=&groupBy=department|team|key|model|provider|day&departmentId=&teamId=&keyId=&model=&provider=`

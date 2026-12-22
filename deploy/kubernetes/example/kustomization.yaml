@@ -52,6 +52,9 @@ configMapGenerator:
       # - OTEL_EXPORTER_OTLP_ENDPOINT=https://otel-collector.observability:4317
       # The base keeps a tenth of the traces that start here (docs/runbook.md, "Alerting"); 1.0 keeps all.
       # - OTEL_TRACES_SAMPLER_ARG=0.1
+      # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). An address that holds a token belongs in
+      # the secret fors-gateway-secrets, under the same name.
+      # - Gateway__AlertWebhookUrl=https://alerts.example.se/fors
       # - Gateway__AdminUrl=https://llm-admin.example.se
       # - Gateway__IntegrationApiUrl=https://adminapi:8443/integration/v1
       # The admin console's provider for /v1/fors/context; unset hands out the one saved in the setup wizard. Set it

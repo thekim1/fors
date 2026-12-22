@@ -85,6 +85,8 @@ services:
       Kestrel__Endpoints__Https__Certificate__Path: /run/certs/gateway.crt
       Kestrel__Endpoints__Https__Certificate__KeyPath: /run/certs/gateway.key
       Gateway__Security__SourceAddress: ${FORS_SOURCE_ADDRESS:-Truncated}
+      # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). Empty = none.
+      Gateway__AlertWebhookUrl: ${FORS_ALERT_WEBHOOK_URL:-}
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       Gateway__IntegrationApiUrl: ${FORS_INTEGRATION_API_URL:-}
       # The admin console's sign-in provider, handed to integrations on /v1/fors/context (docs/integrations.md).

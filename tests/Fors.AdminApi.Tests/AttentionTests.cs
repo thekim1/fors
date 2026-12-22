@@ -130,9 +130,14 @@ public sealed class AttentionTests(AdminFixture fixture) : IAsyncLifetime
         (await AboutAsync(_provider)).ShouldBe([$"{cause} Critical"]);
 
         await circuits.PauseAsync(_provider, reason, TimeSpan.FromMinutes(5), Ct);
+        (await circuits.ClaimAccountAlertAsync(_provider, reason, TimeSpan.FromHours(24), Ct)).ShouldBeTrue();
         await SaveProviderAsync(credential: null); // another change says nothing about the credential
         (await AboutAsync(_provider)).ShouldBe([$"{cause} Critical"]);
+        (await circuits.ClaimAccountAlertAsync(_provider, reason, TimeSpan.FromHours(24), Ct)).ShouldBeFalse();
         await SaveProviderAsync("a-new-credential");
+        (await circuits.ClaimAccountAlertAsync(_provider, reason, TimeSpan.FromHours(24), Ct)).ShouldBeTrue(); // the webhook hears if this one fails too
+        await SaveProviderAsync("another-credential"); // the same without a pause
+        (await circuits.ClaimAccountAlertAsync(_provider, reason, TimeSpan.FromHours(24), Ct)).ShouldBeTrue();
         (await AboutAsync(_provider)).ShouldBeEmpty();
         (await circuits.GetOpenAsync([_provider], Ct)).ShouldBeEmpty(); // the next request tries it
     }
