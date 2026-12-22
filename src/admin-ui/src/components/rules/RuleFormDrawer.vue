@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDirty } from '@/composables/useDirty'
-import type { RoutingRule, RoutingScope } from '@/api/types'
+import type { RoutingRule, RoutingRuleRequest, RoutingScope } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useModelOptions } from '@/composables/useModelOptions'
 import { useRuleOwners } from '@/composables/useRuleOwners'
@@ -22,6 +22,7 @@ import UiDrawer from '../ui/UiDrawer.vue'
 import UiSwitch from '../ui/UiSwitch.vue'
 import ConditionEditor, { type ConditionStatus } from './ConditionEditor.vue'
 import OwnerPicker from './OwnerPicker.vue'
+import RuleTestDialog from './RuleTestDialog.vue'
 
 interface TargetDraft {
   uid: number
@@ -60,6 +61,11 @@ const conditionStatus = ref<ConditionStatus>('idle')
 const targets = ref<TargetDraft[]>([])
 const fallbacks = ref<FallbackDraft[]>([])
 const busy = ref(false)
+/** The form as it was when Test was chosen. */
+const draft = ref<RoutingRuleRequest | null>(null)
+const testing = ref(false)
+/** Each opening starts the condition editor afresh: as rows when it can. */
+const openings = ref(0)
 let nextUid = 1
 
 const SCOPE_ORDER: RoutingScope[] = ['Global', 'Department', 'Team', 'VirtualKey']
@@ -122,6 +128,8 @@ watch(
   (open) => {
     if (!open) return
     clear()
+    openings.value += 1
+    testing.value = false
     const rule = props.rule
     templateId.value = ''
     name.value = rule?.name ?? ''
@@ -161,8 +169,8 @@ function nextPriority(): number {
   return sameScope.length === 0 ? 0 : Math.max(...sameScope.map((r) => r.priority)) + 10
 }
 
-async function submit(): Promise<void> {
-  if (busy.value) return
+/** The rule as the form has it, or null (with the problems shown) when it is not complete. */
+function readForm(): RoutingRuleRequest | null {
   const ok = validate({
     name: isBlank(name.value) && 'Give the rule a title.',
     scopeIds:
@@ -171,21 +179,32 @@ async function submit(): Promise<void> {
     targets: targetsProblem(),
     fallbacks: fallbacks.value.some((f) => isBlank(f.model)) && 'Fill in or remove the empty fallback.',
   })
-  if (!ok) return
+  if (!ok) return null
+  return {
+    name: name.value.trim(),
+    description: description.value.trim() || null,
+    scope: scope.value,
+    scopeIds: scope.value === 'Global' ? [] : [...scopeIds.value],
+    isEnabled: enableLocked.value ? false : isEnabled.value,
+    priority: props.rule && props.rule.scope === scope.value ? props.rule.priority : nextPriority(),
+    condition: condition.value.trim(),
+    chain: chain.value,
+    targets: targets.value.map((t) => ({ model: t.model.trim(), weight: parseInteger(t.weight) ?? 1 })),
+    fallbacks: fallbacks.value.map((f) => f.model.trim()),
+  }
+}
+
+function test(): void {
+  draft.value = readForm()
+  testing.value = draft.value !== null
+}
+
+async function submit(): Promise<void> {
+  if (busy.value) return
+  const body = readForm()
+  if (!body) return
   busy.value = true
   try {
-    const body = {
-      name: name.value.trim(),
-      description: description.value.trim() || null,
-      scope: scope.value,
-      scopeIds: scope.value === 'Global' ? [] : [...scopeIds.value],
-      isEnabled: enableLocked.value ? false : isEnabled.value,
-      priority: props.rule && props.rule.scope === scope.value ? props.rule.priority : nextPriority(),
-      condition: condition.value.trim(),
-      chain: chain.value,
-      targets: targets.value.map((t) => ({ model: t.model.trim(), weight: parseInteger(t.weight) ?? 1 })),
-      fallbacks: fallbacks.value.map((f) => f.model.trim()),
-    }
     const saved = props.rule ? await rules.update(props.rule.id, body) : await rules.create(body)
     ui.notify('Rule saved')
     emit('saved', saved)
@@ -237,7 +256,7 @@ async function submit(): Promise<void> {
         />
       </FieldGroup>
 
-      <ConditionEditor id="rule-condition" v-model="condition" :error="errors.condition" @status="conditionStatus = $event" />
+      <ConditionEditor id="rule-condition" :key="openings" v-model="condition" :error="errors.condition" @status="conditionStatus = $event" />
 
       <FieldGroup legend="Send to" hint="Name a route alias or a model. With more than one target, traffic is split by weight and the others take over if one fails.">
         <datalist id="rule-model-names"><option v-for="n in modelNames" :key="n" :value="n" /></datalist>
@@ -276,6 +295,8 @@ async function submit(): Promise<void> {
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="rule-form" :loading="busy">{{ rule ? 'Save changes' : 'Create rule' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>
+      <UiButton class="ml-auto" icon="play_arrow" @click="test">Test</UiButton>
     </template>
+    <RuleTestDialog v-model:open="testing" :draft="draft" :draft-id="rule?.id ?? null" />
   </UiDrawer>
 </template>

@@ -1599,6 +1599,10 @@ export interface RoutingRuleTestRequest {
   tokensUsed?: number
   piiDetected?: boolean
   promptTokens?: number
+  /** An unsaved rule, tested as if it were saved. */
+  draft?: RoutingRuleRequest
+  /** The saved rule the draft replaces. */
+  draftId?: string
 }
 
 export type RuleOutcome = 'Matched' | 'NotMatched' | 'Skipped'

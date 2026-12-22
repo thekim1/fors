@@ -226,9 +226,12 @@ Open **Models & routing > Routing rules** (gateway-admin only).
   keyboard accessible), change its owners or scope, delete it, and for a template create a new rule from it.
 - **New rule / Edit.** Optionally *Start from a template*, then **Title**, **Short description**, the **Enabled** switch, who it applies to
   (global, or any number of departments, teams or keys, picked from a filterable checkbox list), the condition, the targets with weights, the
-  fallbacks and **Chain**. The condition is checked against the server as you type: a problem is shown with the character
-  position and the offending text, and **Variables and examples** inserts variable names or complete examples. Model names are
-  suggested from your routes and models.
+  fallbacks and **Chain**. **Build** the condition from rows, for example *Prompt size (tokens)* *is over* *20000*; all rows must be true, and
+  no row means every request. **Write as code** shows the same condition as text, for what rows cannot say (`||`, lists, request parameters);
+  such a condition always opens as code, and a condition is never rewritten unless you change it. The text is checked against the server as
+  you type: a problem is shown with the character position and the offending text, and **Variables and examples** inserts variable names or
+  complete examples. Model names are suggested from your routes and models. **Test** tries the rule as it is in the form together with the
+  saved rules, before anything is saved; a rule that is switched off is tested as if it were on.
 - **Test a request.** Pick the model a client would ask for and, if you like, a key or team, headers, request parameters and usage values.
   The result says which rule applies, the models the request is tried against in order (and whether any do not exist), and for every
   rule that was checked which comparisons were true, false or could not be evaluated (for example a header that was not sent).

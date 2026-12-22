@@ -32,6 +32,7 @@ test('condition helpers, an unreachable checker, and weight shares', async ({ pa
   const drawer = page.getByRole('dialog', { name: 'New rule' })
   const condition = drawer.locator('#rule-condition')
 
+  await drawer.getByRole('radio', { name: 'Write as code' }).click()
   await drawer.getByText('Variables and examples').click()
   await drawer.getByRole('button', { name: /^Insert model \(/ }).click()
   await expect(condition).toHaveValue(/model/)

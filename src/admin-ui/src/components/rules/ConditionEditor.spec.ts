@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { ConditionCheck } from '@/api/types'
+import { button } from '@/test/helpers'
 import ConditionEditor from './ConditionEditor.vue'
 
 const validate = vi.fn()
@@ -18,6 +19,14 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+/** The code view, for text the rows could show too. */
+async function mountCode(modelValue: string) {
+  const wrapper = mount(ConditionEditor, { props: { modelValue } })
+  await flushPromises()
+  await button(wrapper, 'Write as code').trigger('click')
+  return wrapper
+}
+
 beforeEach(() => {
   validate.mockReset()
   vi.useFakeTimers()
@@ -27,8 +36,7 @@ afterEach(() => vi.useRealTimers())
 describe('ConditionEditor', () => {
   it('checks the condition once on open, which also teaches it the variable names', async () => {
     validate.mockResolvedValue(valid())
-    const wrapper = mount(ConditionEditor, { props: { modelValue: '' } })
-    await flushPromises()
+    const wrapper = await mountCode('')
     expect(validate).toHaveBeenCalledTimes(1)
     expect(validate).toHaveBeenCalledWith('')
     expect(wrapper.findAll('button[aria-label^="Insert "]').map((b) => b.text())).toEqual(['budget_used', 'headers'])
@@ -68,8 +76,7 @@ describe('ConditionEditor', () => {
 
   it('reports valid, so the form can be saved', async () => {
     validate.mockResolvedValue(valid(['headers']))
-    const wrapper = mount(ConditionEditor, { props: { modelValue: 'headers["x"] == "y"' } })
-    await flushPromises()
+    const wrapper = await mountCode('headers["x"] == "y"')
     expect(wrapper.emitted('status')?.at(-1)).toEqual(['valid'])
     expect(wrapper.find('textarea').attributes('aria-invalid')).toBeUndefined()
   })
@@ -122,5 +129,78 @@ describe('ConditionEditor', () => {
     const wrapper = mount(ConditionEditor, { props: { modelValue: 'x', error: 'Fix the condition first.' } })
     await flushPromises()
     expect(wrapper.text()).toContain('Fix the condition first.')
+  })
+})
+
+describe('ConditionEditor rows', () => {
+  const field = (wrapper: ReturnType<typeof mount>, part: string) => wrapper.get(`#rule-condition-${part}-0`)
+
+  it('builds a condition without code, and writes nothing until something is changed', async () => {
+    validate.mockResolvedValue(valid())
+    const wrapper = mount(ConditionEditor, { props: { modelValue: '', 'onUpdate:modelValue': (v: string) => void wrapper.setProps({ modelValue: v }) } })
+    await flushPromises()
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+
+    await button(wrapper, 'Add condition').trigger('click')
+    await field(wrapper, 'field').setValue('prompt_tokens')
+    // Unfinished: not a valid condition, so the rule cannot be saved as one that matches everything.
+    expect(wrapper.props('modelValue')).toBe('prompt_tokens >')
+    expect(wrapper.text()).toContain('Not finished')
+    await field(wrapper, 'value').setValue('20000')
+    expect(wrapper.props('modelValue')).toBe('prompt_tokens > 20000')
+    expect(wrapper.text()).toContain('As code: prompt_tokens > 20000')
+
+    await button(wrapper, 'Add condition').trigger('click')
+    await wrapper.get('#rule-condition-value-1').setValue('fors/chat')
+    expect(wrapper.props('modelValue')).toBe('prompt_tokens > 20000 && model == "fors/chat"')
+    await wrapper.get('button[aria-label="Remove condition 1"]').trigger('click')
+    expect(wrapper.props('modelValue')).toBe('model == "fors/chat"')
+  })
+
+  it('opens text the rows cannot show as code, unchanged, and offers rows again when they can', async () => {
+    validate.mockResolvedValue(valid())
+    const wrapper = mount(ConditionEditor, { props: { modelValue: "model in ['a', 'b']" } })
+    await flushPromises()
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe("model in ['a', 'b']")
+    expect(wrapper.text()).toContain('can only be shown as code')
+    expect(button(wrapper, 'Build').attributes('aria-disabled')).toBe('true')
+    await button(wrapper, 'Build').trigger('click')
+    expect(wrapper.find('textarea').exists()).toBe(true)
+
+    await wrapper.setProps({ modelValue: 'budget_used > 90' })
+    await button(wrapper, 'Build').trigger('click')
+    expect((field(wrapper, 'value').element as HTMLInputElement).value).toBe('90')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('blocks saving at once while a row is unfinished, and keeps the row when looking at the code', async () => {
+    validate.mockResolvedValue(valid())
+    const wrapper = mount(ConditionEditor, { props: { modelValue: 'pii_detected', 'onUpdate:modelValue': (v: string) => void wrapper.setProps({ modelValue: v }) } })
+    await flushPromises()
+    await button(wrapper, 'Add condition').trigger('click')
+    expect(wrapper.emitted('status')?.at(-1)).toEqual(['invalid'])
+    await wrapper.setProps({ error: 'Fix it.' })
+    expect(wrapper.text()).toContain('Fill in every condition, or remove it.')
+    expect(wrapper.text()).not.toContain('Not finished')
+    expect(wrapper.text()).toContain('Enter what to compare with.')
+
+    await button(wrapper, 'Write as code').trigger('click')
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('pii_detected && model ==')
+    await button(wrapper, 'Build').trigger('click')
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    await wrapper.get('button[aria-label="Remove condition 2"]').trigger('click')
+    expect(wrapper.props('modelValue')).toBe('pii_detected')
+    expect(wrapper.emitted('status')?.at(-1)).toEqual(['checking'])
+  })
+
+  it('follows a condition set from outside, such as a template', async () => {
+    validate.mockResolvedValue(valid())
+    const wrapper = mount(ConditionEditor, { props: { modelValue: '' } })
+    await wrapper.setProps({ modelValue: '!pii_detected' })
+    expect((field(wrapper, 'op').element as HTMLSelectElement).value).toBe('no')
+    await wrapper.setProps({ modelValue: 'pii_detected || budget_used > 90' })
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('pii_detected || budget_used > 90')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 })

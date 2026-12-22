@@ -4,6 +4,9 @@ import { api } from '@/api'
 import type { ConditionCheck } from '@/api/types'
 import AppIcon from '../ui/AppIcon.vue'
 import FormField from '../ui/FormField.vue'
+import SegmentedControl from '../ui/SegmentedControl.vue'
+import ConditionRows from './ConditionRows.vue'
+import { readCondition, rowProblem, writeCondition, type ConditionRow } from './conditionRows'
 
 export type ConditionStatus = 'idle' | 'checking' | 'valid' | 'invalid' | 'unavailable'
 
@@ -24,6 +27,32 @@ const EXAMPLES = [
 ]
 
 const area = ref<HTMLTextAreaElement | null>(null)
+
+// The condition is its text; the rows are another way to write it. They only write when the admin changes one, so
+// opening and saving a rule never rewrites its condition.
+const rows = ref<ConditionRow[]>(readCondition(props.modelValue) ?? [])
+const mode = ref<'rows' | 'code'>(readCondition(props.modelValue) ? 'rows' : 'code')
+const written = ref<string | null>(null)
+/** The rows for the condition as it is now, or null when only code can show it. Rows that are not finished are kept while their text is. */
+const asRows = computed(() => (props.modelValue === written.value ? rows.value : readCondition(props.modelValue)))
+const modes = computed(() => [
+  { value: 'rows' as const, label: 'Build', disabled: mode.value === 'code' && !asRows.value },
+  { value: 'code' as const, label: 'Write as code' },
+])
+
+function setRows(next: ConditionRow[]): void {
+  rows.value = next
+  written.value = writeCondition(next)
+  if (written.value !== props.modelValue) emit('update:modelValue', written.value)
+}
+function setMode(next: 'rows' | 'code'): void {
+  if (next === mode.value || (next === 'rows' && !asRows.value)) return
+  const before = unfinished.value
+  if (next === 'rows') rows.value = asRows.value ?? []
+  mode.value = next
+  if (before || unfinished.value) schedule(props.modelValue) // what is wrong is said differently in the two views
+}
+const unfinished = computed(() => mode.value === 'rows' && rows.value.some((r) => rowProblem(r) !== null))
 const status = ref<ConditionStatus>('idle')
 const check = ref<ConditionCheck | null>(null)
 const available = ref<ConditionCheck['available']>([])
@@ -65,11 +94,25 @@ async function run(value: string): Promise<void> {
 function schedule(value: string): void {
   clearTimeout(timer)
   sequence++ // an older response must not overwrite what is shown for newer text
+  if (unfinished.value) {
+    // No need to ask the server, and the form must not be saved meanwhile.
+    check.value = null
+    setStatus('invalid')
+    return
+  }
   setStatus('checking')
   timer = setTimeout(() => void run(value), props.debounceMs)
 }
 
-watch(() => props.modelValue, (value) => schedule(value))
+watch(() => props.modelValue, (value) => {
+  if (mode.value === 'rows' && value !== written.value) {
+    // Changed from outside, for example by a template.
+    const read = readCondition(value)
+    if (read) rows.value = read
+    else mode.value = 'code'
+  }
+  schedule(value)
+})
 // The first check also fetches the variable list for the helper below.
 onMounted(() => void run(props.modelValue))
 onBeforeUnmount(() => clearTimeout(timer))
@@ -93,7 +136,25 @@ function replaceAll(code: string): void {
 </script>
 
 <template>
-  <FormField :id="id" v-slot="{ id: fieldId, describedBy, invalid }" :label="label" :error="error">
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <span v-if="mode === 'rows'" class="text-heading">{{ label }}</span>
+      <SegmentedControl class="ml-auto" :model-value="mode" mode="radio" label="How to write the condition" :options="modes" @update:model-value="setMode" />
+    </div>
+    <div v-if="mode === 'rows'" :id="id" role="group" :aria-label="label" tabindex="-1" class="flex flex-col gap-3 outline-none">
+      <p v-if="rows.length === 0" class="m-0 text-small text-fg-2">No condition: the rule matches every request in its scope.</p>
+      <p v-else-if="rows.length > 1" class="m-0 text-small text-fg-2">All of these must be true.</p>
+      <ConditionRows :model-value="rows" :id-prefix="id" :show-problems="!!error" @update:model-value="setRows" />
+      <p v-if="error" class="m-0 flex items-start gap-1 text-small text-danger"><AppIcon name="error" :size="16" filled class="mt-px" />{{ unfinished ? 'Fill in every condition, or remove it.' : error }}</p>
+      <div role="status" aria-live="polite" class="text-small">
+        <p v-if="rows.length > 0 && unfinished" class="m-0 text-fg-3">{{ error ? '' : 'Not finished: every condition needs a value.' }}</p>
+        <p v-else-if="status === 'unavailable'" class="m-0 text-fg-3">Couldn’t check the condition right now. It is checked again when you save.</p>
+        <p v-else-if="rows.length > 0 && status === 'invalid' && first" class="m-0 text-danger">{{ first.message }}</p>
+        <p v-else-if="rows.length > 0" class="m-0 break-words text-fg-3">As code: <span class="font-mono">{{ modelValue }}</span></p>
+      </div>
+    </div>
+    <p v-if="mode === 'code' && !asRows" class="m-0 text-small text-fg-2">This condition can only be shown as code.</p>
+  <FormField v-if="mode === 'code'" :id="id" v-slot="{ id: fieldId, describedBy, invalid }" :label="label" :error="error">
     <textarea
       :id="fieldId"
       ref="area"
@@ -145,4 +206,5 @@ function replaceAll(code: string): void {
       </div>
     </details>
   </FormField>
+  </div>
 </template>

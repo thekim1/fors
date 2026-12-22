@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { RoutingRuleTestRequest, RoutingRuleTestResult } from '@/api/types'
+import type { RoutingRuleRequest, RoutingRuleTestRequest, RoutingRuleTestResult } from '@/api/types'
 import { useModelOptions } from '@/composables/useModelOptions'
 import { useKeysStore } from '@/stores/keys'
 import { useTeamsStore } from '@/stores/teams'
-import { ROUTING_SCOPE_LABEL } from '@/utils/labels'
+import { ENDPOINT_OPTIONS, ROUTING_SCOPE_LABEL } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
+import { isApiError } from '@/api/client'
 import { isBlank, parseDecimal } from '@/utils/validation'
 import AppIcon from '../ui/AppIcon.vue'
 import FormField from '../ui/FormField.vue'
@@ -23,7 +24,13 @@ interface Pair {
   value: string
 }
 
-defineProps<{ open: boolean }>()
+const props = defineProps<{
+  open: boolean
+  /** A rule as it is in the form, tested together with the saved ones; nothing is stored. */
+  draft?: RoutingRuleRequest | null
+  /** The saved rule the draft is an edit of. */
+  draftId?: string | null
+}>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
 
 const keys = useKeysStore()
@@ -47,25 +54,17 @@ const result = ref<RoutingRuleTestResult | null>(null)
 const resultHeading = ref<HTMLElement | null>(null)
 let nextUid = 1
 
+const description = computed(() =>
+  props.draft
+    ? `The rule as it is in the form, together with the saved rules. Nothing is saved.${props.draft.isEnabled ? '' : ' The rule is switched off; it is tested as if it were on.'} Only the values you fill in are known to the rules.`
+    : 'See which routing rule would apply to a request like this, and why. Only the values you fill in are known to the rules.',
+)
+/** A draft the server would not save is refused with what is wrong, by field. */
+const errorText = computed(() => {
+  const fields = isApiError(error.value) ? Object.values(error.value.fieldErrors).flat() : []
+  return fields.length ? fields.join(' ') : problemMessage(error.value)
+})
 const modelNames = computed(() => models.options.value.map((o) => o.name))
-const endpointOptions = [
-  { value: 'chat_completions', label: 'Chat completions' },
-  { value: 'embeddings', label: 'Embeddings' },
-  { value: 'responses', label: 'Responses' },
-  { value: 'anthropic_messages', label: 'Anthropic messages' },
-  { value: 'audio_transcriptions', label: 'Audio transcriptions' },
-  { value: 'audio_translations', label: 'Audio translations' },
-  { value: 'image_generations', label: 'Image generations' },
-  { value: 'image_edits', label: 'Image edits' },
-  { value: 'realtime', label: 'Realtime (live audio)' },
-  { value: 'realtime_translations', label: 'Realtime translations (interpreting)' },
-  { value: 'rerank', label: 'Rerank' },
-  { value: 'audio_speech', label: 'Text to speech' },
-  { value: 'document_conversion', label: 'Document conversion' },
-  { value: 'systemone', label: 'Decisions (SystemOne)' },
-  { value: 'forecast', label: 'Forecast' },
-  { value: 'realtime_gdm', label: 'Live transcription (GDM)' },
-]
 const keyOptions = computed(() => [{ value: '', label: 'No key' }, ...keys.items.map((k) => ({ value: k.id, label: `${k.name} · ${k.prefix}` }))])
 const teamOptions = computed(() => [{ value: '', label: 'No team' }, ...teams.items.map((t) => ({ value: t.id, label: `${t.name} · ${t.departmentName}` }))])
 const piiOptions = [
@@ -122,6 +121,11 @@ async function run(): Promise<void> {
   if (tokens !== undefined) body.tokensUsed = tokens
   if (prompt !== undefined) body.promptTokens = Math.round(prompt)
   if (pii.value) body.piiDetected = pii.value === 'yes'
+  if (props.draft) {
+    // A rule that is switched off never applies, which would say nothing about the rule: test it as if it were on.
+    body.draft = { ...props.draft, isEnabled: true }
+    if (props.draftId) body.draftId = props.draftId
+  }
 
   busy.value = true
   try {
@@ -140,10 +144,18 @@ async function loadChoices(): Promise<void> {
   await Promise.all([keys.items.length ? null : keys.load(), teams.items.length ? null : teams.load()])
 }
 
-function onOpen(open: boolean): void {
-  if (open) void loadChoices()
-  emit('update:open', open)
-}
+// The request stays filled in, to test again after a change; the answer belonged to the rules as they were.
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return
+    result.value = null
+    error.value = null
+    fieldError.value = null
+    void loadChoices()
+  },
+  { immediate: true },
+)
 
 const OUTCOME = {
   Matched: { label: 'Matched', tone: 'ok' as const },
@@ -153,14 +165,14 @@ const OUTCOME = {
 </script>
 
 <template>
-  <UiDialog wide :open="open" title="Test a request" description="See which routing rule would apply to a request like this, and why. Only the values you fill in are known to the rules." icon="play_arrow" @update:open="onOpen">
+  <UiDialog wide :open="open" :title="draft ? 'Test this rule' : 'Test a request'" :description="description" icon="play_arrow" @update:open="emit('update:open', $event)">
     <form class="flex flex-col gap-5" novalidate @submit.prevent="run">
       <FormField id="test-model" v-slot="{ id: fieldId }" label="Model the client asks for" :error="fieldError">
         <input :id="fieldId" v-model="model" list="test-model-names" class="field-input font-mono" autocomplete="off" spellcheck="false" />
         <datalist id="test-model-names"><option v-for="n in modelNames" :key="n" :value="n" /></datalist>
       </FormField>
       <div class="grid grid-cols-3 gap-3 max-md:grid-cols-1">
-        <SelectField id="test-endpoint" v-model="endpoint" label="Endpoint" :options="endpointOptions" />
+        <SelectField id="test-endpoint" v-model="endpoint" label="Endpoint" :options="ENDPOINT_OPTIONS" />
         <SelectField id="test-key" v-model="keyId" label="Key" :options="keyOptions" hint="Fills in its team and department." />
         <SelectField id="test-team" v-model="teamId" label="Team" :options="teamOptions" />
       </div>
@@ -199,7 +211,7 @@ const OUTCOME = {
         </div>
       </details>
 
-      <InlineError v-if="error" :message="problemMessage(error)" />
+      <InlineError v-if="error" :message="errorText" />
       <div><UiButton variant="primary" type="submit" icon="play_arrow" :loading="busy">Run test</UiButton></div>
     </form>
 
@@ -261,7 +273,7 @@ const OUTCOME = {
     </section>
 
     <template #actions>
-      <UiButton @click="onOpen(false)">Close</UiButton>
+      <UiButton @click="emit('update:open', false)">Close</UiButton>
     </template>
   </UiDialog>
 </template>

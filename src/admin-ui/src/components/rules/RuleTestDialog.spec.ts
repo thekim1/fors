@@ -11,7 +11,9 @@ import RuleTestDialog from './RuleTestDialog.vue'
 const test = vi.fn()
 vi.mock('@/api', () => ({ api: { routingRules: { test: (...a: unknown[]) => test(...a) } } }))
 vi.mock('@/composables/useModelOptions', () => ({ useModelOptions: () => ({ options: ref([{ name: 'fors/chat-standard', source: 'route', residencies: [], providers: [] }]), loading: ref(false), error: ref(null), load: vi.fn() }) }))
-vi.mock('@/stores/keys', () => ({ useKeysStore: () => ({ items: [{ id: 'k1', name: 'CRM', prefix: 'fors-sk-ab' }], load: vi.fn() }) }))
+const loadKeys = vi.fn()
+const keyItems: { id: string; name: string; prefix: string }[] = [{ id: 'k1', name: 'CRM', prefix: 'fors-sk-ab' }]
+vi.mock('@/stores/keys', () => ({ useKeysStore: () => ({ items: keyItems, load: loadKeys }) }))
 vi.mock('@/stores/teams', () => ({ useTeamsStore: () => ({ items: [{ id: 't1', name: 'Service desk', departmentName: 'KS' }], load: vi.fn() }) }))
 
 const matched: RoutingRuleTestResult = {
@@ -166,5 +168,38 @@ describe('RuleTestDialog', () => {
     await flushPromises()
     expect(wrapper.find('[role="alert"]').text()).toContain('Check the highlighted fields')
     expect(wrapper.find('section[aria-label="Test result"]').exists()).toBe(false)
+  })
+
+  it('loads the choices when a page opens it, and forgets the answer of the previous test', async () => {
+    const kept = keyItems.splice(0)
+    try {
+      const wrapper = await mountDialog()
+      expect(loadKeys).toHaveBeenCalledTimes(1)
+      test.mockResolvedValue(matched)
+      await wrapper.find('#test-model').setValue('gpt-4')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Premium via header applies')
+      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: true })
+      expect(wrapper.text()).not.toContain('Premium via header applies')
+      expect((wrapper.find('#test-model').element as HTMLInputElement).value).toBe('gpt-4')
+    } finally {
+      keyItems.push(...kept)
+    }
+  })
+
+  it('sends a draft as switched on, says so, and shows what is wrong with it', async () => {
+    const wrapper = await mountDialog()
+    const draft = { name: 'New', scope: 'Global' as const, scopeIds: [], condition: 'pii_detected', isEnabled: false, priority: 0, chain: false, targets: [{ model: 'm', weight: 1 }], fallbacks: [] }
+    await wrapper.setProps({ draft, draftId: 'r7' })
+    expect(wrapper.text()).toContain('Test this rule')
+    expect(wrapper.html()).toContain('switched off; it is tested as if it were on')
+    test.mockRejectedValue(new ApiError(400, 'POST', { errors: { targets: ['Unknown model m.'] } }))
+    await wrapper.find('#test-model').setValue('fors/chat')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(test).toHaveBeenCalledWith(expect.objectContaining({ draftId: 'r7', draft: { ...draft, isEnabled: true } }))
+    expect(wrapper.text()).toContain('Unknown model m.')
   })
 })

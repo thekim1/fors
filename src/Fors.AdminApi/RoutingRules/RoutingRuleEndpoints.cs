@@ -42,6 +42,6 @@ public static class RoutingRuleEndpoints
             .WithName("ValidateRoutingCondition").WithSummary("Live validation of a condition while it is being typed");
         rules.MapPost("/test", async (RoutingRuleTestRequest input, RoutingRuleService service, CancellationToken ct) =>
             TypedResults.Ok(await service.TestAsync(input, ct)))
-            .WithName("TestRoutingRules").WithSummary("Dry run: what the stored, enabled rules would do with a request, and why");
+            .WithName("TestRoutingRules").WithSummary("Dry run: what the stored, enabled rules, with an unsaved draft if given, would do with a request, and why");
     }
 }
