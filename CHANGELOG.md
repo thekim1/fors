@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Documentation: from an empty Docker host to a first answer.** *Getting started* on the website begins with the Docker
+  quick start, and every way in ends with a request. New pages: [Your first model, key and request](docs/first-request.md),
+  [Call the gateway](docs/calling-the-gateway.md) (streaming, tools, embeddings and headers with the OpenAI and Anthropic
+  SDKs) and [Error codes](docs/errors.md) (every code, its status and what to do). The website has full-text search, says
+  which release is the latest and marks what is not released yet, and tables no longer break words and can be read on a
+  phone. Notes for maintainers have moved to [Build and release](docs/releasing.md) and
+  [Integrations: design](docs/integrations-design.md). Documentation only. **Rolling update: yes.**
 - **The UI kit can be taken over by another application with one command.** `scripts/ui-kit-sync.mjs` in `src/admin-ui`
   copies the kit from a Fors checkout, follows later versions, refuses to overwrite a copy that was edited, and fails in CI
   when one was ([The UI kit](docs/admin-ui.md#the-ui-kit)). Källa's improvements to its copies are now in the kit. Nothing

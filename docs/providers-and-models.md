@@ -160,19 +160,19 @@ the gateway creates them with what the provider reports:
 | Ollama, Ollama Cloud | `GET /api/tags` then `POST /api/show` (a trailing `/v1` is stripped from the base URL) | context size and capabilities (tools, vision, thinking, embedding, ...) |
 | Azure OpenAI | not supported (deployments are not listable via the data plane) | add models manually |
 
-**On or off.** A model with a price, reported, suggested or entered with *Edit*, is added switched on. A model without one is
+**On or off.** *From 0.16.0*. A model with a price, reported, suggested or entered with *Edit*, is added switched on. A model without one is
 added switched off, because the cost of its requests is not counted in usage and budgets. The list says which before you
 add, and you can change it for each model. Afterwards the dialog shows the added models with what is left to do: set a
 price, add the model as the last fallback of a route, and switch it on. Every step can be skipped.
 
-**Models a provider no longer offers.** Discovery also compares the list with the models already added: a model the
+**Models a provider no longer offers.** *From 0.16.0*. Discovery also compares the list with the models already added: a model the
 provider no longer lists is shown under *No longer offered*, with the routes, routing rules and keys that use it and
 whether they still have a working target, and you can disable it, replace it in its routes and rules with another model,
 or keep it as it is. The admin API checks every provider once a night as well and warns on the Overview. A failed or
 empty list flags nothing. The details, including what counts as listed and the optional automatic disabling, are in
 [model availability](model-availability.md).
 
-**Retirement dates.** Anthropic, OpenAI and GDM publish the day they retire a model. Discovery and the nightly check read
+**Retirement dates.** *From 0.16.0*. Anthropic, OpenAI and GDM publish the day they retire a model. Discovery and the nightly check read
 it, and *Providers & models* shows it, with a *Retiring* status filter. For other providers, or to use another date, set
 **Retirement date** in the model; it wins until you empty it. Nothing is disabled on the date
 ([details](model-availability.md#retirement-dates)).
@@ -194,19 +194,19 @@ failing can be better than an unexpected provider. To spread or fall back betwee
 *Routes* (it may carry the plain name; the route is then used) and order its targets. A key given the plain name while
 several providers have it may use each provider's model of that name; restrict providers with the key's provider list.
 
-**Adding a name another provider already has** changes what clients must call, so the console asks first. Routing rules and
+**Adding a name another provider already has** (*From 0.16.0*) changes what clients must call, so the console asks first. Routing rules and
 keys that used the plain name then get `<provider>/<model>` of the model they had: a rule keeps its model, and a key does
 not come to allow the new one. To keep the plain name working for clients, create a route with that name first. Nothing is
 asked or changed then, but a key that allows the name may use the new provider's model too.
 
-**Before a change**, the console shows what it affects. A model's drawer lists under *Used by* the routes, routing rules and
+**Before a change** (*From 0.16.0*), the console shows what it affects. A model's drawer lists under *Used by* the routes, routing rules and
 keys that use the model, and its requests in the last 7 days. Disabling, renaming or deleting a model or provider, or
 draining a provider, shows that list first and says which routes and rules are left without a working target, also a rule
 that reaches the model through a route. A key marked *allows nothing else* cannot call any model afterwards. A model or
 provider that a route or rule still uses cannot be deleted, nor a model that a rule names be renamed: the list says what to
 change first. A *working* target is an enabled model that its provider offers, at a provider that is enabled and not drained.
 
-**Renaming a provider** moves the routing rules and keys that name it (`<provider>/<model>`, and a key's allowed providers)
+**Renaming a provider** (*From 0.16.0*) moves the routing rules and keys that name it (`<provider>/<model>`, and a key's allowed providers)
 in the same change. Clients that call `<provider>/<model>` must change themselves, and so must rule conditions that compare
 `model` with such a name. A configuration document exported before the rename creates the provider again under its old name.
 
@@ -253,6 +253,8 @@ and models the list names differently get no suggestion. A suggested price shows
 came from; it is a list price, so check it against your agreement before you add the model. The list is cached for 12 hours.
 
 ### Replacing a model
+
+*From 0.16.0*
 
 *Replace model…* on a model's ⋯ menu puts another model of the same kind in its place, for example before it is retired.
 Choosing the new model first shows what changes, with links; nothing is saved until you confirm. Then, in one change:

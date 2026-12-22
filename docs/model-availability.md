@@ -1,5 +1,7 @@
 # Models a provider no longer offers
 
+*From 0.16.0*
+
 Providers retire models: OpenAI and Anthropic deprecate snapshots, GDM swaps its catalogue, a Foundry deployment is
 deleted, an Ollama model is removed from the host. Fors notices this by comparing the provider's model list with the
 models added for it, when an admin runs *Discover models* and once a night, and tells the admin console what it affects.

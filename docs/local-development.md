@@ -67,6 +67,11 @@ With `stream_options.include_usage`, the fake LLM's chat chunks carry `"usage":n
 5. Press F5. The Aspire dashboard opens; click the `admin-ui` endpoint. Keycloak test users are
    created from `dev/keycloak`; the shared dev password is the `dev-user-password` secret.
 
+The original development secret-store ID is preserved. When migrating an existing
+checkout, set `DevelopmentVolumes:Postgres` (and `DevelopmentVolumes:Ollama`, if used)
+in AppHost user secrets to the previous Docker volume names before starting, so existing
+development data is reused. These optional overrides apply only in local run mode.
+
 ## Environments (dev / test / production)
 
 There is no separate "test" configuration; the mode decides the environment:
@@ -78,7 +83,7 @@ There is no separate "test" configuration; the mode decides the environment:
 | Production | `deploy/compose.prod.yaml` after `deploy/init-deployment.sh` (`ASPNETCORE_ENVIRONMENT=Production`) | External HTTPS OIDC | Never seeded (`Seed__Enabled=false`); no Keycloak or FakeLlm |
 
 Production inputs (OIDC authority/client, certificates, secrets, provider endpoints) are
-generated or prompted for by `deploy/init-deployment.sh` (see *Quick production setup* below) and
+generated or prompted for by `deploy/init-deployment.sh` (see [Production setup](production-setup.md)) and
 described in [the runbook](runbook.md). Other settings can be overridden
 with `Section__Key` environment variables (for example `Ollama__Enabled=true`, development only).
 
@@ -243,13 +248,18 @@ and every documentation page listed in `site/content.mjs`, rendered from the Mar
 `.github/workflows/pages.yml` builds it on every pull request that touches the site or the docs, and publishes it to
 GitHub Pages on `main`. To add a page, write the Markdown file in `docs/` and add it to `DOCS` in `site/content.mjs`.
 
+The website follows `main`, so it is ahead of the latest release. Mark what a reader of the latest release does not have
+with `*From 0.16.0*` (the next version), alone under a heading or in a sentence: the website shows it as *not released yet*
+until the CHANGELOG has that version. The build fails when the release turns out to have another number.
+
 ```powershell
 Set-Location site
 npm ci
 npm run serve        # builds into site/dist and serves http://localhost:4321/
 ```
 
-The build fails on a link to a page, file or heading that does not exist. Links between Markdown files and to `docs/images`
+The build fails on a link to a page, file or heading that does not exist, and when `docs/errors.md` lacks a code that the
+gateway answers with. Links between Markdown files and to `docs/images`
 and `docs/reports` become site links; links to other repository files go to GitHub.
 
 The admin UI pictures on the website (`site/public/screenshots`, one per theme) come from the real UI. To regenerate them,

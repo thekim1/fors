@@ -1,17 +1,26 @@
 # Production setup
 
+## Install
+
 On a Linux Docker host (Docker 28+, Compose v2.24+), download a
 [GitHub release](https://github.com/thekim1/fors/releases) bundle; its Compose files point at
 that release's images on GHCR, pinned by digest:
 
 ```bash
-curl -fsSLO https://github.com/thekim1/fors/releases/download/vX.Y.Z/fors-X.Y.Z.tar.gz
-tar -xzf fors-X.Y.Z.tar.gz && cd fors-X.Y.Z
+# The newest release's number, such as 0.15.1
+version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/thekim1/fors/releases/latest | sed 's#.*/v##')
+curl -fsSLO "https://github.com/thekim1/fors/releases/download/v$version/fors-$version.tar.gz"
+tar -xzf "fors-$version.tar.gz" && cd "fors-$version"
 ./deploy/init-deployment.sh        # asks for the public hostnames, and once for an OIDC authority (empty: the wizard)
 docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait
 ```
 
-**Sign-in to the admin console**, one of two ways:
+The images are public on GHCR. To mirror them into a registry of your own, or to build them yourself, see
+[Releases](runbook.md#releases).
+
+## Sign-in to the admin console
+
+One of two ways:
 
 - **With the authority at hand** (your Keycloak realm, AD FS or Entra ID tenant and a client registered for the admin
   UI): pass `--oidc-authority https://...` (and `--oidc-client-id`, `--oidc-client-secret-file` for a confidential
@@ -24,10 +33,7 @@ docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait
   as `gateway-admin` ([runbook](runbook.md#first-start-without-an-authority-the-setup-wizard)). The optional Data API
   then takes tokens only from `FORS_DATA_AUTHORITY`.
 
-Releases are made by pushing a tag `vX.Y.Z` that matches `<Version>` in `Directory.Build.props`; the
-release workflow tests, pushes the images, smoke-tests the bundle and publishes it (runbook, *Releases*).
-GHCR packages start private: make them public or `docker login ghcr.io` on the host. To build the images
-yourself instead, see the runbook, *Build and publish*, and run the same commands from a clone.
+## What the script creates
 
 `init-deployment.sh` creates an internal CA, service certificates, the Data Protection
 certificate, all database/Redis passwords, the key pepper, the admin API's setup secret and `deploy/.env`
@@ -74,12 +80,12 @@ add one gateway row.
 No shell access (**Portainer**)? Use `compose.portainer.yaml` (attached to each release, image references
 already pinned): the same stack configured only through environment variables, with certificates and secrets generated automatically in Docker volumes on
 first start. A new stack needs only `FORS_DOMAIN`; sign-in is then set in the setup wizard, or declared with
-`FORS_OIDC_AUTHORITY`. See the runbook, *Portainer and other hosts without shell access*.
+`FORS_OIDC_AUTHORITY`. See [Portainer and other hosts without shell access](runbook.md#portainer-and-other-hosts-without-shell-access).
 
 Behind **Nginx Proxy Manager, nginx or an F5** that terminates TLS: add `--proxy` (two hostnames,
 an nginx config is generated). With certificates from your **PKI**: pass `--gateway-cert`,
 `--gateway-key`, `--admin-cert`, `--admin-key` (and `--ca-file`). Details and the Nginx Proxy
-Manager settings are in the runbook, *Reverse proxy and PKI*.
+Manager settings: [Reverse proxy and PKI](runbook.md#reverse-proxy-and-pki).
 
 To update without downtime, run two instances of the gateway and admin API behind your proxy; see
 [Updates without downtime](zero-downtime-updates.md). For Kubernetes instead of Compose, see [Kubernetes](kubernetes.md).
@@ -89,22 +95,6 @@ setup wizard) at your existing Keycloak, AD FS or Entra ID, or run the optional 
 (`deploy/keycloak`).
 Roles, department codes and AD groups are mapped by claims; see [Identity provider and roles](identity-and-roles.md).
 
-`deploy/compose.prod.yaml` is the recommended, self-contained production file (hardened,
-read-only, non-root, internal data network). The older route, `aspire publish -o deploy\generated`
-plus `compose.hardening.yaml`, is what `.\deploy\Test-Deployment.ps1` verifies; it is kept in sync
-with the new file.
+## After the first sign-in
 
-The Aspire-generated alternative: generate Compose with
-`aspire publish -o deploy\generated --non-interactive`.
-**Never deploy the generated base alone**: use the mandatory hardening override and
-operator-mounted secrets/certificates in [the runbook](runbook.md).
-`.\deploy\Test-Deployment.ps1` builds and verifies an isolated production-shaped stack
-with RAM-only test secrets and cleans up only its own resources.
-
-Open `Fors.slnx` in Visual Studio and select `Fors.AppHost` as
-the startup project. Its `Properties\launchSettings.json` contains the HTTPS/HTTP
-dashboard profiles; root `aspire.config.json` selects the same project for CLI commands.
-The original development secret-store ID is preserved. When migrating an existing
-checkout, set `DevelopmentVolumes:Postgres` (and `DevelopmentVolumes:Ollama`, if used)
-in AppHost user secrets to the previous Docker volume names before starting, so existing
-development data is reused. These optional overrides apply only in local run mode.
+The new installation is empty. [Your first model, key and request](first-request.md) takes you from there to an answer.

@@ -103,6 +103,8 @@ setup mode or in the deployment.
 
 ## Needs attention
 
+*From 0.16.0*
+
 The **Overview** starts with what fails, will fail or waits for a decision, for gateway and department admins. The three
 most severe show, and **Show all (N)** shows the rest; N is always the whole list. Red: requests fail now. Yellow: they
 will, or a decision is due. Grey: worth a look. Each card has a button to the place where it is fixed, and goes away when
@@ -157,7 +159,7 @@ last 24 hours or 7 days (per hour) or 30 days (per day, Swedish time), plus a ra
 **Monitor > Usage** opens on a **Dashboard** tab with a quick overview of how the gateway is used and how it performs. The
 summary, request list and request lookup are on the **Requests and costs** tab (`/usage?tab=requests`).
 
-One filter bar stands above both tabs, kept in the address: a period (the last 24 hours, 7 days (the default), 30 or 90
+*From 0.16.0*, one filter bar stands above both tabs, kept in the address: a period (the last 24 hours, 7 days (the default), 30 or 90
 days, this month or custom dates; the dashboard shows up to two days per hour, otherwise per day in Swedish time),
 department, team and model, and under *Add filter* key and provider (gateway-admin). **Every filter in the bar changes
 every figure under it, and *Export CSV* too.** The dashboard can also be filtered by outcome and endpoint. On *Requests and
@@ -252,6 +254,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 
 ## Creating keys
 
+*From 0.16.0*
+
 - **New key** asks for team, name, expiry date and models (with a search). Everything else is under **Advanced**, which
   stays closed and says what differs from the defaults; an error in it opens it.
 - Models that the chosen providers do not have are left out of the key and named in the form; they come back when a
@@ -260,6 +264,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
   its own secret. Budgets are not copied. Only gateway admins can duplicate an integration's credential key.
 
 ## Key expiry and rotation
+
+*From 0.16.0*
 
 - **Keys** shows in *Expires* when each key stops working: its expiry date, or the end of its grace period after a
   rotation. A key that expires within 14 days is marked. Every column but *Access* sorts.
@@ -272,6 +278,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 
 ## Changing or replacing a model
 
+*From 0.16.0*
+
 - A model's drawer lists under **Used by** the routes, routing rules and keys that use it and its recent requests.
 - Disabling, renaming, deleting (a model or provider) and draining (a provider) ask first when something is affected, and
   say what stops ([Before a change](providers-and-models.md)). Links in these dialogs open a new tab, so nothing unsaved
@@ -282,6 +290,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 
 ## Adding models
 
+*From 0.16.0*
+
 - **Discover models** on the *Models* tab asks for the provider and lists what it offers; it is also in the provider's
   drawer. Models with a price are added switched on and the others switched off, which the list says before you add them
   ([On or off](providers-and-models.md#discovering-models)).
@@ -289,6 +299,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 - *No price: the cost of its requests is not counted* is also shown by **Enabled** in the model's drawer.
 
 ## Retirement dates
+
+*From 0.16.0*
 
 - **Providers & models > Models** shows *Retires 27 Dec 2026* on a model with a retirement date, as a warning from 60 days
   before while it is enabled, and *Retirement date passed …* afterwards. **Status: Retiring** lists only these models
@@ -299,6 +311,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
   [Model availability](model-availability.md#retirement-dates).
 
 ## Models a provider no longer offers
+
+*From 0.16.0*
 
 When *Discover models* or the nightly check finds that a provider no longer lists a model added for it, the model is
 flagged, never deleted. The rules are in [Model availability](model-availability.md).

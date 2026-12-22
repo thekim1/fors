@@ -19,7 +19,17 @@ const dist = join(here, 'dist')
 const base = (process.env.SITE_BASE ?? '/').replace(/\/?$/, '/')
 const origin = process.env.SITE_ORIGIN ?? ''
 const errors = []
-const icons = new Set(['arrow_forward', 'check', 'check_circle', 'close', 'content_copy', 'dark_mode', 'description', 'edit', 'info', 'light_mode', 'menu', 'search', 'warning', 'auto_awesome', 'open_in_new'])
+
+// The website follows main; the CHANGELOG says what is released. A feature marked *From X.Y.Z* that is newer than the
+// latest release is shown as not released yet, and a Getting started path with `since` is left out until then.
+const changelog = readFileSync(join(repo, 'CHANGELOG.md'), 'utf8')
+const releases = [...changelog.matchAll(/^## (\d+\.\d+\.\d+)\b/gm)].map(m => m[1])
+const latest = releases[0]
+const unreleased = (changelog.match(/^## Unreleased\n([\s\S]*?)(?=^## )/m)?.[1].match(/^- \*\*/gm) ?? []).length
+const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); const i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] > y[i] }
+const PATHS = C.PATHS.filter(p => !p.since || !newer(p.since, latest))
+const sdk = readFileSync(join(repo, '.github/workflows/verify.yml'), 'utf8').match(/dotnet-version:\s*(\S+)/)[1] // the SDK CI uses
+const icons = new Set(['arrow_forward', 'check', 'check_circle', 'close', 'content_copy', 'dark_mode', 'description', 'edit', 'info', 'light_mode', 'menu', 'search', 'warning', 'auto_awesome'])
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const url = p => base + p.replace(/^\//, '')
@@ -89,11 +99,15 @@ function renderMarkdown(source) {
       },
       blockquote({ tokens }) { return `<div class="callout" role="note">${icon('info')}<div>${this.parser.parse(tokens)}</div></div>\n` },
       table(token) {
-        // marked's default table, inside a scrolling card.
-        const cell = (c, tag) => `<${tag}${c.align ? ` style="text-align:${c.align}"` : ''}${tag === 'th' && c.header ? ' scope="col"' : ''}>${this.parser.parseInline(c.tokens)}</${tag}>`
-        const head = `<tr>${token.header.map(c => cell(c, 'th')).join('')}</tr>`
-        const body = token.rows.map(r => `<tr>${r.map(c => cell(c, 'td')).join('')}</tr>`).join('\n')
-        return `<div class="table-card"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>\n`
+        const html = c => this.parser.parseInline(c.tokens)
+        return table(token.header.map(c => ({ html: html(c), align: c.align })), token.rows.map(r => r.map(html)))
+      },
+      em({ tokens, text }) {
+        const version = /^From (\d+\.\d+\.\d+)$/.exec(text)?.[1]
+        if (!version) return `<em>${this.parser.parseInline(tokens)}</em>`
+        const next = newer(version, latest)
+        if (!next && !releases.includes(version)) errors.push(`${source}: *From ${version}*, but the CHANGELOG has no such release (the latest is ${latest})`)
+        return `<span class="since${next ? ' next' : ''}">From ${version}${next ? ' · not released yet' : ''}</span>`
       },
     },
   })
@@ -102,6 +116,40 @@ function renderMarkdown(source) {
   anchors.set(source, ids)
   return { html, toc }
 }
+
+/** Texts in content.mjs are Markdown; their links are relative to the repository root. */
+const inline = new Marked({ gfm: true })
+inline.use({ renderer: { link({ href, tokens }) { return `<a href="${esc(resolveLink(href, 'content.mjs'))}">${this.parser.parseInline(tokens)}</a>` } } })
+const md = s => inline.parseInline(s)
+
+/** Where a long name may break: after its separators, and between the words of a CamelCase name. Short ones never do. */
+function breakable(html) {
+  return html.replace(/(<[^>]*>)|[^<\s]{25,}/g, (token, tag) => tag ?? token
+    .replace(/&[a-z#0-9]+;|[/._:=,?|]+/gi, m => m[0] === '&' ? m : m + '<wbr>')
+    .replace(/([a-z0-9])(?=[A-Z][a-z])/g, '$1<wbr>'))
+}
+
+/**
+ * A table in a card. Columns get a least width by how much text they hold, so a long neighbour cannot squeeze them; what
+ * does not fit scrolls inside the card. On a phone a table with long texts is shown as one block per row instead.
+ * `head`: { html, align }, `rows`: cells as HTML. `rowHead` makes the first cell of each row its header.
+ */
+function table(head, rows, { rowHead = false } = {}) {
+  const length = html => stripTags(html).length
+  const widest = head.map((_, i) => Math.max(0, ...rows.map(r => length(r[i] ?? ''))))
+  const size = widest.map(n => n > 90 ? 'w-l' : n > 36 ? 'w-m' : n > 16 ? 'w-s' : '')
+  const stacked = Math.max(...widest) > 36
+  const role = r => stacked ? ` role="${r}"` : '' // display: block takes the table roles away
+  const attrs = (i, extra = '') => { const c = [size[i], head[i].align === 'right' ? 'num' : '', extra].filter(Boolean).join(' '); return c ? ` class="${c}"` : '' }
+  const th = head.map((h, i) => `<th scope="col"${role('columnheader')}${attrs(i)}>${breakable(h.html)}</th>`).join('')
+  const tr = rows.map(r => `<tr${role('row')}>${r.map((c, i) => {
+    const tag = rowHead && i === 0 ? 'th scope="row"' : 'td'
+    const label = stacked && i > 0 ? ` data-label="${esc(stripTags(head[i].html))}"` : ''
+    return `<${tag}${role(rowHead && i === 0 ? 'rowheader' : 'cell')}${attrs(i)}${label}>${breakable(c)}</${tag.slice(0, 2)}>`
+  }).join('')}</tr>`).join('\n')
+  return `<div class="table-card${stacked ? ' stacked' : ''}"><table${role('table')}><thead${role('rowgroup')}><tr${role('row')}>${th}</tr></thead><tbody${role('rowgroup')}>${tr}</tbody></table></div>\n`
+}
+const cols = (...names) => names.map(n => n.startsWith('>') ? { html: n.slice(1), align: 'right' } : { html: n })
 
 function codeBlock(code, label, extra = '') {
   return `<div class="code"${extra}><div class="code-bar"><span>${esc(label)}</span><button type="button" class="copy" data-copy>${icon('content_copy')}<span>Copy</span></button></div><pre><code>${esc(code.replace(/\n$/, ''))}</code></pre></div>\n`
@@ -147,6 +195,7 @@ ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<li
     <a class="brand" href="${url('')}"><span class="logo" aria-hidden="true">F</span><span>Fors</span></a>
     <nav class="nav-main" aria-label="Main">${nav}</nav>
     <div class="spacer"></div>
+    <button type="button" class="search-btn" data-search-open hidden>${icon('search')}<span>Search</span><kbd>Ctrl K</kbd></button>
     <div class="seg theme-top" role="group" aria-label="Theme">${THEMES.map(([id, label, ic]) => `<button type="button" data-theme-set="${id}" aria-pressed="false" aria-label="${label} theme" title="${label}">${icon(ic)}</button>`).join('')}</div>
     <a class="btn-dark gh" href="${C.GH}">${ghMark}GitHub</a>
     <button type="button" class="menu-btn" aria-expanded="false" aria-controls="mnav" aria-label="Menu">${icon('menu')}</button>
@@ -165,6 +214,11 @@ ${body}
     ${footer.map(([t, links]) => `<div class="foot-col"><span class="b">${t}</span>${links.map(([l, h]) => `<a href="${h}">${l}</a>`).join('')}</div>`).join('\n    ')}
   </div>
 </footer>
+<dialog class="search-dialog" aria-label="Search the documentation" data-search data-index="${url('assets/search.json')}">
+  <div class="search-field">${icon('search')}<label class="sr" for="site-search">Search the documentation</label><input id="site-search" type="search" placeholder="Search the documentation" autocomplete="off" spellcheck="false"><button type="button" class="search-close" data-search-close>Close</button></div>
+  <p class="search-status" role="status"></p>
+  <ol class="search-results"></ol>
+</dialog>
 <div class="toast-region" role="status" aria-live="polite"></div>
 </body>
 </html>
@@ -237,36 +291,37 @@ function homePage() {
   <div class="grid-260">${C.DEPLOYS.map(d => `<a class="card link-card" href="${url(d.href)}">${icon(d.icon, 'accent big-icon')}<span class="t">${d.title}</span><span class="d">${d.body}</span><span class="m mono">${d.meta}</span></a>`).join('')}</div>
 </section>
 <section class="wrap pt-120" aria-labelledby="cta-h">
-  <div class="cta"><h2 id="cta-h">Running in about ten minutes on a laptop with Docker.</h2>
-    <p>Demo data, a fake LLM and test users are included. It's a demonstrator, not a production approval, legal compliance attestation or WCAG certification.</p>
+  <div class="cta"><h2 id="cta-h">From a Docker host to a first answer.</h2>
+    <p>Prebuilt images, one setting, and a wizard that connects your own login. Fors is not a production approval, legal compliance attestation or WCAG certification.</p>
     <div class="actions"><a class="btn btn-inverse" href="${url('start/')}">Get started</a><a class="btn btn-outline" href="${C.GH}">View on GitHub</a></div></div>
 </section>`
 }
 
 function startPage() {
-  const tabs = C.PATHS.map((p, i) => `<button type="button" role="tab" id="path-tab-${p.id}" aria-controls="path-${p.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-hash="${p.id}" class="path"><span class="tile" aria-hidden="true">${icon(p.icon)}</span><span class="txt"><span class="t">${p.title}</span><span class="d">${p.body}</span></span></button>`).join('')
-  const panels = C.PATHS.map((p, i) => `<div role="tabpanel" id="path-${p.id}" aria-labelledby="path-tab-${p.id}" class="stack-40"${i ? ' hidden' : ''}>
-    <div class="card needs"><h2>You need</h2><ul>${p.prereqs.map(r => `<li>${icon('check_circle', 'ok')}${r}</li>`).join('')}</ul></div>
+  const tabs = PATHS.map((p, i) => `<button type="button" role="tab" id="path-tab-${p.id}" aria-controls="path-${p.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-hash="${p.id}" class="path"><span class="tile" aria-hidden="true">${icon(p.icon)}</span><span class="txt"><span class="t">${p.title}</span><span class="d">${p.body}</span></span></button>`).join('')
+  const panels = PATHS.map((p, i) => `<div role="tabpanel" id="path-${p.id}" aria-labelledby="path-tab-${p.id}" class="stack-40"${i ? ' hidden' : ''}>
+    <div class="card needs"><h2>You need</h2><ul>${p.prereqs.map(r => `<li>${icon('check_circle', 'ok')}${r.replace('__SDK__', sdk)}</li>`).join('')}</ul></div>
     <ol class="steps">${p.steps.map((st, n) => `<li><div class="rail"><span class="step-num" aria-hidden="true">${n + 1}</span><span class="line" aria-hidden="true"></span></div><div class="step">
-      <h2><span class="sr">Step ${n + 1}: </span>${st.title}</h2><p>${esc(st.body)}</p>
-      ${st.code ? codeBlock(st.code, st.shell) : ''}${st.shot ? `<div class="frame frame-sm">${shot(st.shot, st.shotAlt, 'r-15')}</div>` : ''}${st.note ? `<p class="note">${icon('info', 'fill accent')}<span>${esc(st.note)}</span></p>` : ''}
-    </div></li>`).join('')}</ol></div>`).join('\n')
+      <h2><span class="sr">Step ${n + 1}: </span>${st.title}</h2><p>${md(st.body)}</p>
+      ${st.code ? codeBlock(st.code, st.shell) : ''}${st.shot ? `<div class="frame frame-sm">${shot(st.shot, st.shotAlt, 'r-15')}</div>` : ''}${st.note ? `<p class="note">${icon('info', 'filled accent')}<span>${md(st.note)}</span></p>` : ''}
+    </div></li>`).join('')}</ol>
+    <a class="more" href="${resolveLink(p.guide[1], 'content.mjs')}">${p.guide[0]}${icon('arrow_forward')}</a></div>`).join('\n')
   const next = [
+    { title: 'Call the gateway', body: 'Streaming, tools, embeddings and headers.', href: url('docs/calling-the-gateway/') },
     { title: 'Routing rules', body: 'Keep personal data on-prem with one rule.', href: url('docs/routing-rules/') },
-    { title: 'Benchmarks', body: 'What the gateway adds to each request.', href: url('benchmarks/') },
     { title: 'Runbook', body: 'Backups, certificates and incidents.', href: url('docs/runbook/') },
   ]
   return `
 <div class="wrap-960 pt-64 stack-40">
-  <header class="stack-12">${eyebrow('Getting started')}<h1 class="h-page">From zero to your first request.</h1><p class="lead-s">Try it on your own machine with demo data, or set up a production host. You can switch paths at any time.</p></header>
+  <header class="stack-12">${eyebrow('Getting started')}<h1 class="h-page">From zero to your first request.</h1><p class="lead-s">Install a release on a Docker host, set up production, or run the source with demo data. The latest release is <a href="${url('docs/changelog/')}">${latest}</a>.</p></header>
   <div data-tabs class="stack-40"><div role="tablist" aria-label="Path" class="paths">${tabs}</div>${panels}</div>
 
   <section class="stack-16" aria-labelledby="connect-h">
     <h2 id="connect-h" class="h-m">Connect an application</h2>
-    <p>Applications need two things from an administrator: a <strong>key</strong> from their team and the gateway's <strong>base URL</strong> (<code>https://&lt;gateway&gt;/v1</code>). Read the key from an environment variable such as <code>FORS_API_KEY</code>; never store it in code. Ask for an alias from the admin UI's <em>Catalogue</em>, such as <code>fors/chat-standard</code>, rather than a vendor model. The gateway publishes its OpenAPI document at <code>/openapi/v1.json</code> and an API reference at <code>/scalar</code>.</p>
-    <p class="note warn">${icon('warning', 'fill warn')}<span>Prompts and responses are never saved by the gateway. Don't send confidential information to external providers without an approved assessment.</span></p>
+    <p>Applications need two things from an administrator: a <strong>key</strong> from their team and the gateway's <strong>base URL</strong>: <code>https://&lt;gateway&gt;/v1</code> for the OpenAI SDK, and the same <strong>without</strong> <code>/v1</code> for the Anthropic SDK, which adds it. Read the key from an environment variable such as <code>FORS_API_KEY</code>; never store it in code. Ask for an alias from the admin UI's <em>Catalogue</em>, such as <code>fors/chat-standard</code>, rather than a vendor model. The gateway publishes its OpenAPI document at <code>/openapi/v1.json</code> and an API reference at <code>/scalar</code>.</p>
+    <p class="note warn">${icon('warning', 'filled warn')}<span>Prompts and responses are never saved by the gateway. Don't send confidential information to external providers without an approved assessment.</span></p>
     <div class="grid-260">${[
-      ['Chat, Responses, Messages', 'OpenAI and Anthropic SDKs, unchanged.', 'docs/admin-api/#gateway-data-plane--for-the-developer-portal-snippets'],
+      ['Chat, streaming and tools', 'Examples for the OpenAI and Anthropic SDKs, and the headers.', 'docs/calling-the-gateway/'],
       ['Speech to text', 'Upload a recording to /v1/audio/transcriptions.', 'docs/speech-to-text/'],
       ['Live audio', 'Realtime sessions and interpreting over WebSockets, from your backend.', 'docs/live-audio/'],
       ['Images', 'Generate and edit pictures at /v1/images.', 'docs/image-generation/'],
@@ -276,8 +331,8 @@ function startPage() {
 
   <section class="stack-16" aria-labelledby="errors-h">
     <h2 id="errors-h" class="h-m">Common errors</h2>
-    <p>Errors use the OpenAI error shape with a stable <code>code</code>. To investigate a failed call, find it by request ID under <em>Monitor › Usage › Requests and costs</em> in the admin UI.</p>
-    <div class="table-card"><table><thead><tr><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead><tbody>${C.ERROR_CODES.map(([c, m]) => `<tr><td><code>${c}</code></td><td>${esc(m)}</td></tr>`).join('')}</tbody></table></div>
+    <p>Every error has a stable <code>code</code>. These are the ones a new application meets first; <a href="${url('docs/errors/')}">Error codes</a> has them all, with what to do. To investigate a failed call, find it by request ID under <em>Usage › Requests and costs</em> in the admin UI.</p>
+    ${table(cols('Code', '>Status', 'Meaning'), C.ERROR_CODES.map(([c, s, m]) => [`<code>${c}</code>`, String(s), esc(m)]))}
   </section>
 
   <section class="stack-16" aria-labelledby="terms-h">
@@ -314,7 +369,7 @@ function benchPage() {
 
   <section class="stack-20" aria-labelledby="cost-h">
     <div class="stack-6 measure"><h2 id="cost-h" class="h-m">What one request costs</h2><p class="muted">With warm caches, a request makes no Postgres calls on the request path. Keys and the routing catalogue live in memory; usage is written in batches in the background.</p></div>
-    <div class="table-card"><table><thead><tr><th scope="col">Step</th><th scope="col">When</th><th scope="col" class="num">Redis round trips</th><th scope="col">How</th></tr></thead><tbody>${C.COST_ROWS.map(c => `<tr><th scope="row">${c.step}</th><td class="nowrap muted">${c.when}</td><td class="num b">${c.rt}</td><td class="muted">${esc(c.how)}</td></tr>`).join('')}</tbody></table></div>
+    ${table(cols('Step', 'When', '>Redis round trips', 'How'), C.COST_ROWS.map(c => [c.step, c.when, c.rt, esc(c.how)]), { rowHead: true })}
   </section>
 
   <section class="stack-20" aria-labelledby="cmp-h">
@@ -326,8 +381,8 @@ function benchPage() {
   <section class="stack-20" aria-labelledby="size-h">
     <div class="stack-6 measure"><h2 id="size-h" class="h-m">What to run it on</h2><p class="muted">For a quiet installation, up to about 50 messages per second with room for bursts. Measured with the gateway limited to 0.5 vCPU and 512 MB, PII detection and the content guard on, a fake LLM with a real provider's timing (about 5.6 s per streamed answer) and mixed traffic: 55 000 messages, 0 failed.</p></div>
     <div class="grid-220">${C.SIZING.measured.map(b => `<div class="card stat"><span class="l">${b.label}</span><span class="v">${b.value}</span><span class="s">${b.sub}</span></div>`).join('')}</div>
-    <div class="table-card"><table><thead><tr><th scope="col">Recommended</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Disk</th></tr></thead><tbody>${C.SIZING.rows.map(([n, ...c]) => `<tr><th scope="row">${n}</th>${c.map(x => `<td class="muted">${x}</td>`).join('')}</tr>`).join('')}${C.SIZING.totals.map(([n, ...c]) => `<tr><th scope="row">${n}</th>${c.map(x => `<td class="b">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="table-card"><table><thead><tr><th scope="col">Usage data in Postgres, 365 days kept</th><th scope="col" class="num">Per year</th></tr></thead><tbody>${C.SIZING.disk.map(([n, v]) => `<tr><th scope="row">${n}</th><td class="num b">${v}</td></tr>`).join('')}</tbody></table></div>
+    ${table(cols('Recommended', 'CPU', 'Memory', 'Disk'), [...C.SIZING.rows, ...C.SIZING.totals.map(r => r.map(c => `<strong>${c}</strong>`))], { rowHead: true })}
+    ${table(cols('Usage data in Postgres, 365 days kept', '>Per year'), C.SIZING.disk, { rowHead: true })}
     <p class="fine">About 560 bytes per request, kept for the retention period (90–3 650 days). Size disk by the average rate over the day, not the peak. With your own Postgres and Redis, 50 messages/s is about 50 batched inserts and 450 Redis commands per second. The admin API was not measured under load. <a href="${url('docs/production-setup/#sizing')}">Sizing in Production setup</a></p>
   </section>
 
@@ -355,7 +410,7 @@ function docPage(d, rendered) {
   return `
 <div class="docs${toc ? ' has-toc' : ''}">
   <nav class="side" aria-label="Documentation">
-    <label class="search">${icon('search')}<span class="sr">Search documentation</span><input type="search" placeholder="Filter pages" data-doc-filter></label>
+    <button type="button" class="search" data-search-open hidden>${icon('search')}<span>Search the docs</span><kbd>Ctrl K</kbd></button>
     ${links}
   </nav>
   <article class="doc">
@@ -363,7 +418,7 @@ function docPage(d, rendered) {
     <nav aria-label="Breadcrumb" class="crumbs"><a href="${url('docs/')}">Docs</a><span aria-hidden="true">/</span><span>${d.group}</span></nav>
     <h1>${esc(d.title)}</h1>
     <p class="doc-lead">${esc(d.lead)}</p>
-    <div class="doc-meta"><span>${icon('description')}${d.source}</span><a href="${C.GH}/edit/main/${d.source}">${icon('edit')}Edit on GitHub</a></div>
+    <div class="doc-meta"><span>${icon('description')}${d.source}</span><a href="${C.GH}/edit/main/${d.source}">${icon('edit')}Edit on GitHub</a>${d.group === 'Develop Fors' || d.slug === 'changelog' ? '' : `<span>${icon('sell')}Latest release: ${latest}</span>${unreleased ? `<a href="${url('docs/changelog/#unreleased')}">${unreleased} newer changes</a>` : ''}`}</div>
     ${tocInline}
     <div class="md">${rendered.html}</div>
     <nav aria-label="Previous and next" class="pager">${prev ? `<a href="${prev.href}"><span class="k">Previous</span><span class="b">${esc(prev.title)}</span></a>` : '<span></span>'}${next ? `<a class="nx" href="${next.href}"><span class="k">Next</span><span class="b">${esc(next.title)}</span></a>` : ''}</nav>
@@ -389,12 +444,32 @@ write('404.html', layout({ page: '', title: 'Page not found', path: '404.html', 
 for (const [from, target, hash] of pendingLinks) {
   if (hash && !anchors.get(target)?.has(hash)) errors.push(`${from}: no heading #${hash} in ${target}`)
 }
-for (const href of [...C.DEPLOYS.map(d => d.href), 'docs/admin-api/#gateway-data-plane--for-the-developer-portal-snippets', 'docs/performance/#measuring']) {
+// Every code the gateway answers with is explained in docs/errors.md.
+const gatewayErrors = readFileSync(join(repo, 'src/Fors.Gateway/Requests/GatewayErrors.cs'), 'utf8')
+const documented = readFileSync(join(repo, 'docs/errors.md'), 'utf8')
+const codes = [...gatewayErrors.matchAll(/const string \w+ = "([a-z_]+)"|new\(\d{3}, "([a-z_]+)"/g)].map(m => m[1] ?? m[2])
+if (codes.length < 20) errors.push('GatewayErrors.cs: found too few error codes; has its form changed?')
+for (const code of new Set([...codes, ...C.ERROR_CODES.map(c => c[0])])) if (!documented.includes(`| \`${code}\` |`)) errors.push(`docs/errors.md: no row for the error code ${code}`)
+
+for (const href of [...C.DEPLOYS.map(d => d.href), 'docs/performance/#measuring']) {
   const [p, hash] = href.split('#')
   const d = docs.find(x => x.href === url(p))
   if (!d) errors.push(`content.mjs: no page ${p}`)
   else if (hash && !anchors.get(d.source).has(hash)) errors.push(`content.mjs: no heading #${hash} in ${d.source}`)
 }
+
+// The search index: one entry per section, read by site.js the first time someone searches.
+const index = docs.flatMap(d => {
+  const text = html => stripTags(html.replace(/<div class="code-bar">.*?<\/div>/gs, ' ').replace(/<a class="anchor".*?<\/a>/g, '').replace(/<(?:\/(?:p|li|td|th|tr|h\d|pre|div)|wbr)>/g, m => m === '<wbr>' ? '' : ' ')).replace(/\s+/g, ' ').trim()
+  const parts = rendered.get(d).html.split(/(?=<h[23] id=)/)
+  return parts.map((part, i) => {
+    const m = /^<h[23] id="([^"]+)">(.*?)<\/h[23]>/s.exec(part)
+    if (!m && i > 0) return null
+    const body = text(m ? part.slice(m[0].length) : part)
+    // The changelog names everything, so only its headings are searched.
+    return { p: d.title, h: m ? text(m[2]) : '', u: d.href + (m ? `#${m[1]}` : ''), t: d.slug === 'changelog' ? '' : m ? body : `${d.lead} ${body}`, ...(['changelog', 'upgrade-guide', 'performance', 'adr'].includes(d.slug) && { low: 1 }) }
+  }).filter(Boolean)
+})
 
 const iconParam = [...icons].sort().join(',')
 for (const [path, html] of out) {
@@ -406,6 +481,8 @@ cpSync(join(here, 'public'), dist, { recursive: true })
 cpSync(join(repo, 'src/admin-ui/src/styles/tokens.css'), join(dist, 'assets/tokens.css')) // the admin UI's tokens, so both look the same
 for (const a of C.DOC_ASSETS) cpSync(join(repo, a), join(dist, a.replace(/^docs\//, '')), { recursive: true })
 writeFileSync(join(dist, '.nojekyll'), '')
+writeFileSync(join(dist, 'assets/search.json'), JSON.stringify(index))
+if (origin) writeFileSync(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${out.filter(([p]) => p !== '404.html').map(([p]) => `<url><loc>${esc(origin + url(p.replace(/index\.html$/, '')))}</loc></url>`).join('\n')}\n</urlset>\n`)
 
 if (errors.length) {
   console.error(`\n${errors.length} problem(s):\n  ` + [...new Set(errors)].join('\n  '))
@@ -413,7 +490,7 @@ if (errors.length) {
 } else console.log(`Built ${out.length} pages into ${relative(process.cwd(), dist) || '.'} (base ${base})`)
 
 if (process.argv.includes('--serve')) {
-  const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.pdf': 'application/pdf' }
+  const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.pdf': 'application/pdf' }
   createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname)
     if (!p.startsWith(base)) { res.writeHead(302, { location: base }); return res.end() }

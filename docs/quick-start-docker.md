@@ -1,6 +1,6 @@
 # Quick start with Docker
 
-Fors running on one Docker host in a few minutes, from the prebuilt images on GitHub and one setting. This is the
+Fors on one Docker host, from the prebuilt images on GitHub and one setting. This is the
 `compose.portainer.yaml` attached to every [GitHub release](https://github.com/thekim1/fors/releases): its images
 are pinned by digest, and a one-shot `bootstrap` container creates the certificates, passwords and key pepper in Docker
 volumes at the first start. For certificates from your own PKI, or an install script that writes everything to disk,
@@ -12,8 +12,9 @@ see [Production setup](production-setup.md) instead.
 - Two DNS names pointing at the host: `llm.<your domain>` (the gateway API) and `llm-admin.<your domain>` (the admin
   console). For a test on your own machine, add both to `/etc/hosts` with `127.0.0.1`.
 - Ports 8443 (gateway) and 9443 (admin console) open to your users. With the Data API, also 10443.
-- An OIDC provider for signing in to the admin console (Keycloak, Entra ID or AD FS). You enter it in the setup wizard
-  in step 5, so it need not be ready yet.
+- **An OIDC provider** for signing in to the admin console (Keycloak, Entra ID or AD FS), where you can register a client.
+  There are no local accounts, so without one you get no further than step 5. If you have none, use
+  [Production setup](production-setup.md) with the optional [Keycloak project](keycloak.md) instead.
 
 ## Step by step
 
@@ -59,16 +60,8 @@ see [Production setup](production-setup.md) instead.
    saves them after a test sign-in by someone who comes out as `gateway-admin`
    ([Identity provider and roles](identity-and-roles.md)).
 
-6. **Sign in** at `https://llm-admin.<your domain>:9443/`, add a provider and models, and create a key
-   ([Admin UI](admin-ui.md), [Providers and models](providers-and-models.md)).
-
-7. **Call the gateway** with the key, as with the OpenAI API:
-
-   ```bash
-   curl https://llm.<your domain>:8443/v1/chat/completions \
-     -H "Authorization: Bearer <your key>" -H "Content-Type: application/json" \
-     -d '{"model": "<a model name>", "messages": [{"role": "user", "content": "Hello"}]}'
-   ```
+6. **Sign in** at `https://llm-admin.<your domain>:9443/`. The installation is empty:
+   [Your first model, key and request](first-request.md) goes from here to an answer, step by step.
 
 ## Trust the certificate
 
