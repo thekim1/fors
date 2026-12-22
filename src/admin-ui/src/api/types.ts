@@ -1174,6 +1174,12 @@ export interface UsageRequest {
   /** The client's opaque run id and step (x-fors-run-id, x-fors-step). */
   runId?: string | null
   step?: string | null
+  /** Parts of the input and output tokens (0 on requests from before they were stored), and pictures generated. */
+  cacheWriteInputTokens?: number
+  reasoningTokens?: number
+  audioInputTokens?: number
+  audioOutputTokens?: number
+  images?: number
 }
 
 export const GATEWAY_ENDPOINTS = [

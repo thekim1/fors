@@ -25,7 +25,8 @@ public static class DataEndpoints
                     u.RequestedModel, u.ProviderAccountId, u.ProviderName, u.ModelDeploymentId, u.UpstreamModel, u.InputTokens,
                     u.CachedInputTokens, u.OutputTokens, u.CostUsd, u.LatencyMs, u.StatusCode, u.Outcome, u.FallbackCount,
                     u.Streamed, u.PiiActionApplied, pii ? u.PiiCategories : null, u.ErrorCode, u.RoutingRuleId, u.RoutingRuleName, u.RecordedAt, u.AudioSeconds,
-                    u.UpstreamMs, u.TimeToFirstTokenMs, u.ProviderFirstTokenMs, u.ViaKeyId, u.RunId, u.Step, u.Pages, u.Megapixels))
+                    u.UpstreamMs, u.TimeToFirstTokenMs, u.ProviderFirstTokenMs, u.ViaKeyId, u.RunId, u.Step, u.Pages, u.Megapixels,
+                    u.CacheWriteInputTokens, u.ReasoningTokens, u.AudioInputTokens, u.AudioOutputTokens, u.Images))
                 .ToListAsync(ct);
             return DataResults.Feed(http, Feeds.Page(rows, cursor, size, Feeds.Cutoff(time, settings)));
         }).RequireAuthorization(DataPermissions.UsageDetail)

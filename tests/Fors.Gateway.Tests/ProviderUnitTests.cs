@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Fors.Domain.Entities;
 using Fors.Domain.Usage;
 using Fors.Infrastructure.Providers;
 using Fors.Infrastructure.Providers.Anthropic;
@@ -100,6 +101,44 @@ public sealed class ProviderUnitTests
     {
         UsageParser.TryRead(JsonNode.Parse(json), out var usage).ShouldBeTrue();
         usage.ShouldBe(new TokenUsage(input, cached, output, CacheWriteInputTokens: cacheWrite));
+    }
+
+    [Theory]
+    [InlineData("""{"prompt_tokens":100,"completion_tokens":50,"completion_tokens_details":{"reasoning_tokens":30}}""")]
+    [InlineData("""{"prompt_tokens":100,"completion_tokens":50,"completion_tokens_details":null,"reasoning_tokens":30}""")]
+    [InlineData("""{"input_tokens":100,"output_tokens":50,"output_tokens_details":{"reasoning_tokens":30}}""")]
+    [InlineData("""{"input_tokens":100,"output_tokens":50,"output_tokens_details":{"thinking_tokens":30}}""")]
+    [InlineData("""{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens_details":{"thinking_tokens":30}}""")]
+    public void Usage_parser_reads_reasoning_tokens_without_changing_the_cost(string json)
+    {
+        UsageParser.TryRead(JsonNode.Parse(json), out var usage).ShouldBeTrue();
+        usage.ShouldBe(new TokenUsage(100, 0, 50, ReasoningTokens: 30));
+        var price = new ModelPrice { InputPerMillionUsd = 1, OutputPerMillionUsd = 2 };
+        CostCalculator.Calculate(usage, price).ShouldBe(CostCalculator.Calculate(new TokenUsage(100, 0, 50), price));
+
+        var acc = new UsageAccumulator();
+        UsageParser.Apply(acc, usage);
+        acc.ToTokenUsage(0).ShouldBe(usage);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Anthropic_streams_report_cache_writes_and_thinking(bool passthrough)
+    {
+        SseEvent[] events =
+        [
+            new("message_start", """{"type":"message_start","message":{"id":"m","model":"c","usage":{"input_tokens":10,"cache_read_input_tokens":5,"cache_creation_input_tokens":2,"output_tokens":1}}}"""),
+            new("message_delta", """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":40,"output_tokens_details":{"thinking_tokens":25}}}"""),
+        ];
+        var acc = new UsageAccumulator();
+        var translator = new AnthropicStreamTranslator(acc, includeUsage: false, created: 1);
+        foreach (var evt in events)
+        {
+            _ = (passthrough ? AnthropicAdapter.Passthrough(evt, acc) : translator.Translate(evt)).ToList();
+        }
+
+        acc.ToTokenUsage(0).ShouldBe(new TokenUsage(17, 5, 40, CacheWriteInputTokens: 2, ReasoningTokens: 25));
     }
 
     [Fact]

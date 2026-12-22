@@ -15,17 +15,20 @@ namespace Fors.Domain.Usage;
 /// output tokens (already included in them), as reported by audio-capable models.
 /// <paramref name="CacheWriteInputTokens"/> is the part of the input written to the provider's prompt cache (Anthropic
 /// <c>cache_creation_input_tokens</c>), already included in <paramref name="InputTokens"/>.
+/// <paramref name="ReasoningTokens"/> is the part of the output the model used to reason, already included in
+/// <paramref name="OutputTokens"/> and billed as output.
 /// </summary>
 public readonly record struct TokenUsage(long InputTokens, long CachedInputTokens, long OutputTokens, decimal AudioSeconds = 0,
     long AudioInputTokens = 0, long AudioOutputTokens = 0, int Images = 0, long CacheWriteInputTokens = 0, long Pages = 0,
-    decimal Megapixels = 0)
+    decimal Megapixels = 0, long ReasoningTokens = 0)
 {
     public long Total => InputTokens + OutputTokens;
 
     public static TokenUsage operator +(TokenUsage a, TokenUsage b) => new(
         a.InputTokens + b.InputTokens, a.CachedInputTokens + b.CachedInputTokens, a.OutputTokens + b.OutputTokens,
         a.AudioSeconds + b.AudioSeconds, a.AudioInputTokens + b.AudioInputTokens, a.AudioOutputTokens + b.AudioOutputTokens, a.Images + b.Images,
-        a.CacheWriteInputTokens + b.CacheWriteInputTokens, a.Pages + b.Pages, a.Megapixels + b.Megapixels);
+        a.CacheWriteInputTokens + b.CacheWriteInputTokens, a.Pages + b.Pages, a.Megapixels + b.Megapixels,
+        a.ReasoningTokens + b.ReasoningTokens);
 }
 
 public static class CostCalculator

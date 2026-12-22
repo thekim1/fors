@@ -73,6 +73,25 @@ describe('UsageView requests and costs', () => {
     expect(wrapper.text()).not.toContain('only filter')
   })
 
+  it('shows the billed parts of the tokens in the details only when there are any', async () => {
+    const request = {
+      requestId: 'r1', timestamp: '2026-12-22T10:00:00Z', keyPrefix: 'fors-sk-a', keyName: 'Key', teamName: 'Team', departmentName: 'Department', endpoint: '/v1/messages',
+      requestedModel: 'claude', providerName: 'anthropic', upstreamModel: 'claude', inputTokens: 1700, cachedInputTokens: 500, outputTokens: 400, latencyMs: 10, statusCode: 200,
+      outcome: 'Success', fallbackCount: 0, streamed: false, piiActionApplied: null, piiCategories: null, errorCode: null, routingRuleId: null, routingRuleName: null, costUsd: 0.01,
+      upstreamMs: null, timeToFirstTokenMs: null, providerFirstTokenMs: null, cacheWriteInputTokens: 200, reasoningTokens: 250, audioInputTokens: 0, audioOutputTokens: 0, images: 0,
+    }
+    requests.mockResolvedValue({ items: [request], total: 1, page: 1, pageSize: 50 })
+    const { wrapper } = await mountView('/usage?tab=requests')
+    await wrapper.get('tbody tr').trigger('click')
+    await flushPromises()
+    const text = wrapper.text() + document.body.textContent
+    expect(text).toMatch(/Written to cache\s*200/)
+    expect(text).toMatch(/Reasoning\s*250/)
+    expect(text).not.toContain('Audio input')
+    expect(text).not.toContain('Images')
+    wrapper.unmount()
+  })
+
   it('shows the totals as tiles, and lists the failed requests from the one with errors', async () => {
     summary.mockResolvedValue({ ...emptySummary, totalRequests: 9, totalErrors: 2, totalInputTokens: 30, totalOutputTokens: 12 })
     const { wrapper, router } = await mountView('/usage?tab=requests')

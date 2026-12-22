@@ -403,7 +403,12 @@ onMounted(() => {
       <DetailSection title="Cost and speed">
         <DetailRow label="Input tokens">{{ formatNumber(selected.inputTokens) }}</DetailRow>
         <DetailRow label="Cached input">{{ formatNumber(selected.cachedInputTokens) }}</DetailRow>
+        <DetailRow v-if="selected.cacheWriteInputTokens" label="Written to cache">{{ formatNumber(selected.cacheWriteInputTokens) }}</DetailRow>
+        <DetailRow v-if="selected.audioInputTokens" label="Audio input">{{ formatNumber(selected.audioInputTokens) }}</DetailRow>
         <DetailRow label="Output tokens">{{ formatNumber(selected.outputTokens) }}</DetailRow>
+        <DetailRow v-if="selected.reasoningTokens" label="Reasoning">{{ formatNumber(selected.reasoningTokens) }}</DetailRow>
+        <DetailRow v-if="selected.audioOutputTokens" label="Audio output">{{ formatNumber(selected.audioOutputTokens) }}</DetailRow>
+        <DetailRow v-if="selected.images" label="Images">{{ formatNumber(selected.images) }}</DetailRow>
         <DetailRow label="Cost">{{ formatUsdCost(selected.costUsd) }}</DetailRow>
         <DetailRow label="Latency">{{ formatMs(selected.latencyMs) }}</DetailRow>
         <DetailRow v-if="selected.upstreamMs !== null" label="Provider time">{{ formatMs(selected.upstreamMs) }}</DetailRow>

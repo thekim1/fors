@@ -21,6 +21,9 @@ public sealed class UsageAccumulator
     /// <summary>Audio part of <see cref="OutputTokens"/>.</summary>
     public long AudioOutputTokens { get; set; }
 
+    /// <summary>Part of <see cref="OutputTokens"/> the model used to reason (never its text).</summary>
+    public long ReasoningTokens { get; set; }
+
     /// <summary>Document pages, when a document-conversion provider reports usage by page.</summary>
     public long Pages { get; set; }
 
@@ -35,7 +38,7 @@ public sealed class UsageAccumulator
     /// <summary>The reported usage, or estimates for what was not reported (audio length comes from the uploaded file).</summary>
     public TokenUsage ToTokenUsage(long estimatedInputTokens, decimal estimatedAudioSeconds = 0) => Reported
         ? new TokenUsage(InputTokens, CachedInputTokens, OutputTokens, AudioSeconds > 0 ? AudioSeconds : estimatedAudioSeconds, AudioInputTokens, AudioOutputTokens,
-            CacheWriteInputTokens: CacheWriteInputTokens, Pages: Pages)
+            CacheWriteInputTokens: CacheWriteInputTokens, Pages: Pages, ReasoningTokens: ReasoningTokens)
         : new TokenUsage(estimatedInputTokens, 0, OutputCharacters == 0 ? 0 : CostCalculator.EstimateTokens((int)Math.Min(int.MaxValue, OutputCharacters)), estimatedAudioSeconds);
 }
 
@@ -69,7 +72,8 @@ public static class UsageParser
         {
             var details = u["prompt_tokens_details"];
             result = new TokenUsage(Long(u["prompt_tokens"]), Long(details?["cached_tokens"]), Long(u["completion_tokens"]),
-                AudioInputTokens: Long(details?["audio_tokens"]), AudioOutputTokens: Long(u["completion_tokens_details"]?["audio_tokens"]));
+                AudioInputTokens: Long(details?["audio_tokens"]), AudioOutputTokens: Long(u["completion_tokens_details"]?["audio_tokens"]),
+                ReasoningTokens: Reasoning(u["completion_tokens_details"] as JsonObject ?? u)); // GDM: top level, details null
             return true;
         }
 
@@ -79,7 +83,8 @@ public static class UsageParser
             var cacheRead = Long(u["cache_read_input_tokens"]);
             var cacheWrite = Long(u["cache_creation_input_tokens"]);
             var input = Long(u["input_tokens"]) + cacheRead + cacheWrite;
-            result = new TokenUsage(input, cacheRead, Long(u["output_tokens"]), CacheWriteInputTokens: cacheWrite);
+            result = new TokenUsage(input, cacheRead, Long(u["output_tokens"]), CacheWriteInputTokens: cacheWrite,
+                ReasoningTokens: Reasoning(u["output_tokens_details"]));
             return true;
         }
 
@@ -89,7 +94,8 @@ public static class UsageParser
             var details = u["input_tokens_details"] ?? u["input_token_details"];
             var outputDetails = u["output_tokens_details"] ?? u["output_token_details"];
             result = new TokenUsage(Long(u["input_tokens"]), Long(details?["cached_tokens"]), Long(u["output_tokens"]),
-                AudioInputTokens: Long(details?["audio_tokens"]), AudioOutputTokens: Long(outputDetails?["audio_tokens"]));
+                AudioInputTokens: Long(details?["audio_tokens"]), AudioOutputTokens: Long(outputDetails?["audio_tokens"]),
+                ReasoningTokens: Reasoning(outputDetails));
             return true;
         }
 
@@ -114,8 +120,13 @@ public static class UsageParser
         acc.AudioInputTokens = usage.AudioInputTokens;
         acc.AudioOutputTokens = usage.AudioOutputTokens;
         acc.Pages = usage.Pages;
+        acc.ReasoningTokens = usage.ReasoningTokens;
         acc.Reported = true;
     }
+
+    /// <summary>The reasoning part of the output: OpenAI's <c>reasoning_tokens</c> or Anthropic's <c>thinking_tokens</c>.</summary>
+    internal static long Reasoning(JsonNode? outputDetails) =>
+        outputDetails is JsonObject d ? Long(d["reasoning_tokens"] ?? d["thinking_tokens"]) : 0;
 
     internal static long Long(JsonNode? node) =>
         node is JsonValue v && v.TryGetValue<long>(out var n) ? n : 0;

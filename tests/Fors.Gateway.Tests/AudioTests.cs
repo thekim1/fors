@@ -65,6 +65,7 @@ public sealed class AudioTests(GatewayFixture fixture)
         var usage = await fixture.UsageAsync(response);
         usage.InputTokens.ShouldBe(1000);
         usage.OutputTokens.ShouldBe(50);
+        usage.AudioInputTokens.ShouldBe(1000);
         usage.AudioSeconds.ShouldBe(1m); // not reported: from the file, for reports
         usage.CostUsd.ShouldBe(0.0065m); // 1000 × 6 + 50 × 10 per million; no per-minute price
     }
