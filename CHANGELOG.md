@@ -18,6 +18,8 @@
   **Rolling update: yes.**
 - **A price is one type in the code** (`PriceRates`, in the admin API and in the admin UI) instead of the same ten fields written out in
   each place that copies or compares prices. No change for clients or administrators, no migration. **Rolling update: yes.**
+- **Admin UI tooling without the postcss-selector-parser advisory** (GHSA-67xj-gfww-g738). Only the linter used it; the published admin
+  UI does not contain it. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
