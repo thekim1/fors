@@ -356,7 +356,7 @@ async function submit(): Promise<void> {
     :open="open"
     wide
     :title="isEdit ? `Edit ${existing?.name ?? 'key'}` : copyOf ? `Duplicate ${copyOf.name}` : 'New key'"
-    :subtitle="existing?.prefix"
+    mono :subtitle="existing?.prefix"
     :description="isEdit ? 'Change the key’s access and limits.' : copyOf ? 'A new key with the same settings and its own secret. Budgets are not copied.' : 'Create a key for an application. The secret is shown once; a key assigned to an integration has none.'"
     @update:open="emit('update:open', $event)"
   >

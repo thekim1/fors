@@ -367,15 +367,27 @@ has-checked:shadow-inset-selected`, not only by its dot.
 
 ### The UI kit
 
-The parts every page is built from are a kit that Källa's admin UI uses too: the files listed in `src/admin-ui/ui-kit.json`
+The parts every page is built from are a kit that Källa's admin UI can use too: the files listed in `src/admin-ui/ui-kit.json`
 (the Tailwind config, `styles/`, everything in `components/ui/`, the breadcrumb, and the composables of the layout rules).
 
 - **A kit file knows nothing of Fors.** It imports only other kit files, Vue, and the few modules the list names as
   `provided`, which each application has under the same name: its texts (`utils/labels.ts`, the groups `COMMON`, `SHELL`,
-  `UNSAVED`, `FILTERS` and `MENU`), number formats, problem messages and toasts.
+  `UNSAVED`, `FILTERS`, `PAGINATION` and `MENU`), number formats, problem messages and toasts.
 - **What several pages share but only Fors has goes in `components/shared/`**, such as a key's status or a link to a
   routing rule.
 - **`components/ui/uiKit.spec.ts` checks both**, and that no page sets a control's height itself.
   `tests/e2e/specs/controlSizes.spec.ts` measures every page at 1 280 and 390 px.
-- **A change to the kit is made here and offered to Källa** (an issue in thekim1/kalla), and one Källa needs comes back
-  here, so the two stay alike.
+- **A change to the kit is made here**, also one that Källa needs first; raise `version` in `ui-kit.json` and open an issue
+  in thekim1/kalla. A text a kit component needs is added to the shared groups in `utils/labels.ts` and named in the issue.
+
+An application that copies the kit has `scripts/ui-kit-sync.mjs`, which comes with it, and runs it in its admin UI folder:
+
+```bash
+node <fors checkout>/src/admin-ui/scripts/ui-kit-sync.mjs update <fors checkout> --adopt   # the first time
+node scripts/ui-kit-sync.mjs update <fors checkout>                                       # a new version
+node scripts/ui-kit-sync.mjs check                                                        # in CI
+```
+
+`update` copies the files, removes those the kit no longer has, and writes `ui-kit.lock.json`. It changes nothing when a
+copy was edited there. `check` fails on an edited copy. A file that has to differ is named under `adapted` in the lock with
+the reason: it is never overwritten, and an update says when Fors changed it.

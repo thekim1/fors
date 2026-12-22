@@ -322,7 +322,7 @@ async function priceAdded(): Promise<void> {
 </script>
 
 <template>
-  <UiDrawer :unsaved="unsaved" wide :open="open" :title="model ? 'Edit model' : 'New model'" :subtitle="model?.name" @update:open="emit('update:open', $event)">
+  <UiDrawer :unsaved="unsaved" wide :open="open" :title="model ? 'Edit model' : 'New model'" mono :subtitle="model?.name" @update:open="emit('update:open', $event)">
     <template v-if="model" #badge>
       <span class="flex flex-wrap gap-1.5">
         <UiBadge :tone="model.isEnabled ? 'ok' : 'neutral'" :label="model.isEnabled ? 'Enabled' : 'Disabled'" />

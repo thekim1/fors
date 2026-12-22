@@ -87,7 +87,7 @@ const reason = computed(() => {
 </script>
 
 <template>
-  <UiDrawer :open="open" :title="keyData?.name ?? 'Key'" :subtitle="keyData?.prefix" @update:open="emit('update:open', $event)">
+  <UiDrawer :open="open" :title="keyData?.name ?? 'Key'" mono :subtitle="keyData?.prefix" @update:open="emit('update:open', $event)">
     <template #badge><KeyStatusBadge v-if="keyData" :status="keyData.status" /></template>
     <template v-if="keyData">
       <p v-if="keyData.description" class="mb-6 text-fg-2">{{ keyData.description }}</p>

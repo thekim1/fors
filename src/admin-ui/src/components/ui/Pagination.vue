@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { COMMON, PAGINATION } from '@/utils/labels'
 import { computed } from 'vue'
 import { formatNumber } from '@/utils/format'
 import UiButton from './UiButton.vue'
@@ -14,11 +15,11 @@ const last = computed(() => Math.min(props.total, props.page * props.pageSize))
 
 <template>
   <nav :aria-label="label" class="mt-4 flex flex-wrap items-center justify-between gap-3">
-    <p class="tabular text-small text-fg-2" aria-live="polite">{{ formatNumber(first) }}–{{ formatNumber(last) }} of {{ formatNumber(total) }}</p>
+    <p class="tabular text-small text-fg-2" aria-live="polite">{{ PAGINATION.range(formatNumber(first), formatNumber(last), formatNumber(total)) }}</p>
     <div class="flex items-center gap-2">
-      <UiButton size="sm" icon="chevron_left" :disabled="page <= 1" @click="emit('update:page', page - 1)">Previous</UiButton>
-      <span class="tabular text-small text-fg-2">Page {{ page }} of {{ pageCount }}</span>
-      <UiButton size="sm" icon="chevron_right" :disabled="page >= pageCount" @click="emit('update:page', page + 1)">Next</UiButton>
+      <UiButton size="sm" icon="chevron_left" :disabled="page <= 1" @click="emit('update:page', page - 1)">{{ COMMON.previous }}</UiButton>
+      <span class="tabular text-small text-fg-2">{{ PAGINATION.page(page, pageCount) }}</span>
+      <UiButton size="sm" icon="chevron_right" :disabled="page >= pageCount" @click="emit('update:page', page + 1)">{{ COMMON.next }}</UiButton>
     </div>
   </nav>
 </template>

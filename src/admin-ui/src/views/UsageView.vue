@@ -369,7 +369,7 @@ onMounted(() => {
 
   </div>
 
-  <UiDrawer v-model:open="drawerOpen" :title="selected?.keyName ?? 'Request'" :subtitle="selected?.requestId">
+  <UiDrawer v-model:open="drawerOpen" :title="selected?.keyName ?? 'Request'" mono :subtitle="selected?.requestId">
     <template v-if="selected">
       <DetailSection title="Request">
         <DetailRow label="Time">{{ formatDateTime(selected.timestamp, true) }}</DetailRow>

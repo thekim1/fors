@@ -100,7 +100,7 @@ async function submit(): Promise<void> {
     :open="open"
     wide
     :title="isEdit ? `Edit ${existing?.name ?? 'Data API key'}` : 'New Data API key'"
-    :subtitle="existing?.prefix"
+    mono :subtitle="existing?.prefix"
     :description="isEdit ? 'Change the key’s name, data access or expiry.' : 'Create a key for a reporting or security integration. The secret is shown once.'"
     @update:open="emit('update:open', $event)"
   >
