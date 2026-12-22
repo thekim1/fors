@@ -38,6 +38,7 @@ import type {
   Model,
   ModelAvailabilityStatus,
   ModelPriceSync,
+  ReplaceModelRequest,
   ReplaceModelResult,
   UnlistedModel,
   NewPrice,
@@ -180,7 +181,7 @@ export const api = {
     unlisted: () => http.get<UnlistedModel[]>('/api/models/unlisted'),
     acknowledgeUnlisted: (modelId: string, acknowledged: boolean) =>
       http.post<UnlistedModel>(`/api/models/${id(modelId)}/acknowledge-unlisted`, { acknowledged }),
-    replace: (modelId: string, replacementId: string) => http.post<ReplaceModelResult>(`/api/models/${id(modelId)}/replace`, { replacementId }),
+    replace: (modelId: string, body: ReplaceModelRequest) => http.post<ReplaceModelResult>(`/api/models/${id(modelId)}/replace`, body),
     setEnabled: (modelId: string, enabled: boolean) => http.post<Model>(`/api/models/${id(modelId)}/enabled`, { enabled }),
   },
   routes: {

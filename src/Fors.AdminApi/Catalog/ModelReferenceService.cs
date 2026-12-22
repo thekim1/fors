@@ -23,11 +23,11 @@ public sealed class ModelReferenceService(AdminContext ctx)
 
     /// <summary>
     /// Renames targets and fallbacks in every rule that uses one of <paramref name="moved"/>. Targets that become the same are
-    /// joined, with their weights added. Returns the names of the changed rules.
+    /// joined, with their weights added. Returns the changed rules.
     /// </summary>
-    internal async Task<List<string>> MoveRulesAsync(IReadOnlySet<string> moved, Func<string, string> rename, CancellationToken ct)
+    internal async Task<List<InUseItem>> MoveRulesAsync(IReadOnlySet<string> moved, Func<string, string> rename, CancellationToken ct)
     {
-        var changed = new List<string>();
+        var changed = new List<InUseItem>();
         foreach (var rule in await ctx.Db.RoutingRules.Include(r => r.Targets).ToListAsync(ct))
         {
             if (!rule.Targets.Any(t => moved.Contains(t.Model)) && !rule.Fallbacks.Any(moved.Contains))
@@ -56,10 +56,10 @@ public sealed class ModelReferenceService(AdminContext ctx)
             rule.Fallbacks = [.. rule.Fallbacks.Select(rename).Distinct(StringComparer.OrdinalIgnoreCase)];
             rule.UpdatedAt = ctx.Now;
             ctx.StageAudit(AuditActions.Update, AuditEntities.RoutingRule, rule.Id, before, RoutingRuleAudit.Of(rule));
-            changed.Add(rule.Name);
+            changed.Add(new InUseItem(rule.Id, rule.Name));
         }
 
-        return [.. changed.Order(StringComparer.OrdinalIgnoreCase)];
+        return changed;
     }
 
     /// <summary>

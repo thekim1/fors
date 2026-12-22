@@ -313,7 +313,7 @@ public sealed class ModelReferenceTests(AdminFixture fixture) : IAsyncLifetime
 
         var result = await SendAsync(HttpMethod.Post, $"/api/models/{old}/replace", new { replacementId = next }, HttpStatusCode.OK);
 
-        Strings(result["routes"]!).ShouldBe([Name("old")]);
+        result["routes"]!.AsArray().Select(r => r!["name"]!.GetValue<string>()).ShouldBe([Name("old")]);
         result["routingRules"]!.AsArray().ShouldBeEmpty();
         (await RuleStateAsync(rule)).Targets.ShouldBe([Name("old") + "*1"]); // still the route, with its fallback
         (await DbAsync(db => db.RouteTargets.AsNoTracking().Where(t => t.RouteAliasId == route).OrderBy(t => t.Priority).Select(t => t.ModelDeploymentId).ToListAsync(Ct)))

@@ -5,7 +5,7 @@ import { useDirty } from '@/composables/useDirty'
 import type { DataResidency, Model, ModelKind, ParameterProfile, Price, Provider, ProviderAuthMode, SharedNameProblem } from '@/api/types'
 import { DATA_RESIDENCIES, MODEL_KINDS, PARAMETER_PROFILES } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
-import { useImpact } from '@/composables/useImpact'
+import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatUsd } from '@/utils/format'
@@ -29,6 +29,7 @@ import AddPriceDialog from './AddPriceDialog.vue'
 import ImpactDialog from './ImpactDialog.vue'
 import ImpactSummary from './ImpactSummary.vue'
 import PriceFields from './PriceFields.vue'
+import ReplaceModelDialog from './ReplaceModelDialog.vue'
 import SharedNameDialog from './SharedNameDialog.vue'
 import { hasImpact, type ImpactChange } from './impact'
 import { emptyPriceDraft, formatAudioPrice, isPriceDraftEmpty, toNewPrice, validatePrice, type PriceErrors } from './priceDraft'
@@ -79,8 +80,13 @@ const pricesError = ref<unknown>(null)
 const addPrice = ref(false)
 
 /** What uses the model: shown in the form, and read again before a change that can break something. */
-const { impact, error: impactError, loading: impactLoading, load: loadImpact } = useImpact(() => api.models.impact(props.model!.id))
+const { data: impact, error: impactError, loading: impactLoading, load: loadImpact } = useLatest(() => api.models.impact(props.model!.id))
 const asking = ref<ImpactChange | null>(null)
+const replacing = ref(false)
+async function replaced(): Promise<void> {
+  await models.load()
+  emit('update:open', false)
+}
 async function askDelete(): Promise<void> {
   await loadImpact()
   asking.value = 'delete'
@@ -193,6 +199,7 @@ watch(
     priceErrors.value = {}
     prices.value = []
     asking.value = null
+    replacing.value = false
     if (m) void loadImpact()
     void loadPrices()
     void nextTick(markSaved)
@@ -417,12 +424,17 @@ async function priceAdded(): Promise<void> {
       <UiButton @click="close">Cancel</UiButton>
       <MenuButton
         v-if="model" class="ml-auto" :label="MENU.more(model.name)"
-        :items="[{ key: 'delete', label: 'Delete model…', icon: 'delete', danger: true }]" @select="askDelete"
+        :items="[
+          { key: 'replace', label: unsaved ? 'Replace model… (save or undo your changes first)' : 'Replace model…', icon: 'swap_horiz', disabled: unsaved > 0 },
+          { key: 'delete', label: 'Delete model…', icon: 'delete', danger: true },
+        ]"
+        @select="$event === 'replace' ? (replacing = true) : askDelete()"
       />
     </template>
 
     <SharedNameDialog :open="sharedName !== null" :problems="sharedName ? [sharedName] : []" :action="() => submit({ impactSeen: true, sharedName: true })" @update:open="sharedName = null" />
     <AddPriceDialog v-model:open="addPrice" :model="model" @saved="priceAdded" />
+    <ReplaceModelDialog v-if="model" v-model:open="replacing" :model="model" @replaced="replaced" />
     <ImpactDialog
       v-if="model" :open="asking !== null" :change="asking ?? 'disable'" of="model" :name="model.publicName" :impact="impact" :error="impactError"
       :action="asking === 'delete' ? remove : () => submit({ impactSeen: true })" @update:open="asking = null"

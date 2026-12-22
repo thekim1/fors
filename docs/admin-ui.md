@@ -226,6 +226,16 @@ models.dev)*; the **Price** filter shows one kind. A model that follows models.d
 set your own. The price history has a **Source** column: the models.dev entry a price came from, or *Admin*. A model's
 **Description** is shown in the catalogue. See [List prices](providers-and-models.md#list-prices).
 
+## Changing or replacing a model
+
+- A model's drawer lists under **Used by** the routes, routing rules and keys that use it and its recent requests.
+- Disabling, renaming, deleting (a model or provider) and draining (a provider) ask first when something is affected, and
+  say what stops ([Before a change](providers-and-models.md)). Links in these dialogs open a new tab, so nothing unsaved
+  is lost.
+- **Replace model…** on the ⋯ menu moves everything to another model, after a preview
+  ([Replacing a model](providers-and-models.md#replacing-a-model)).
+- *Routes* and *Routing rules* mark targets that do not work, and say when every request fails.
+
 ## Models a provider no longer offers
 
 When *Discover models* or the nightly check finds that a provider no longer lists a model added for it, the model is

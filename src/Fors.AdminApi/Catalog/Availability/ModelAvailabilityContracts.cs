@@ -25,11 +25,6 @@ public sealed record DiscoveryResultDto(DiscoveredModel[] Models, UnlistedModelD
 
 public sealed record AcknowledgeUnlistedRequest(bool Acknowledged) : AdminRequest;
 
-public sealed record ReplaceModelRequest(Guid ReplacementId) : AdminRequest;
-
-/// <summary>The names of the routes and routing rules a replacement changed.</summary>
-public sealed record ReplaceModelResultDto(string[] Routes, string[] RoutingRules);
-
 public sealed record ModelEnabledRequest(bool Enabled) : AdminRequest;
 
 /// <summary>A provider's last model-list check.</summary>

@@ -4,7 +4,6 @@ using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Common;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Persistence;
-using Fors.Infrastructure.Stores;
 
 namespace Fors.AdminApi.Catalog.Availability;
 
@@ -12,7 +11,7 @@ namespace Fors.AdminApi.Catalog.Availability;
 /// Models a provider no longer lists: recording a listing, what an unlisted model affects, and what an admin does about it.
 /// The behaviour is defined in docs/model-availability.md; keep the two together.
 /// </summary>
-public sealed class ModelAvailabilityService(AdminContext ctx, ModelReferenceService references)
+public sealed class ModelAvailabilityService(AdminContext ctx)
 {
     /// <summary>The actor of the nightly check's audit entries.</summary>
     public const string SystemActor = "system:model-check";
@@ -99,63 +98,6 @@ public sealed class ModelAvailabilityService(AdminContext ctx, ModelReferenceSer
             await ctx.Db.SaveChangesAsync(ct);
         }
         return (await UnlistedAsync(m.ProviderAccountId, ct)).Single(x => x.Id == id);
-    }
-
-    /// <summary>
-    /// Moves every route target, routing rule target and fallback from the model to <paramref name="replacementId"/> and
-    /// disables the model, in one transaction (<i>What an admin can do</i>). Keys' allowed models are left alone.
-    /// </summary>
-    public async Task<ReplaceModelResultDto> ReplaceAsync(Guid id, Guid replacementId, CancellationToken ct)
-    {
-        if (id == replacementId)
-        {
-            throw new ApiFaultException(400, "Choose another model as the replacement.");
-        }
-        var all = await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).ToListAsync(ct);
-        var old = all.SingleOrDefault(m => m.Id == id) ?? throw NotFound.Model();
-        var replacement = all.SingleOrDefault(m => m.Id == replacementId)
-            ?? throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["replacementId"] = ["The replacement model does not exist."] });
-        if (replacement.Kind != old.Kind)
-        {
-            throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["replacementId"] = ["The replacement must be a model of the same type."] });
-        }
-        if (!CatalogState.Working(replacement))
-        {
-            throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["replacementId"] = ["The replacement must be enabled, offered by its provider, and its provider enabled and not drained."] });
-        }
-
-        var names = new ModelNames(all, await ctx.Db.RouteAliases.AsNoTracking().Select(r => r.Name).ToListAsync(ct));
-        var oldNames = names.Of(old);
-        var newNames = names.Of(replacement);
-        var newName = names.NameFor(replacement)
-            ?? throw new ApiFaultException(409, "The replacement cannot be named in a routing rule, because routes have its names. Rename the route first.");
-
-        var routes = await ctx.Db.RouteAliases.Include(r => r.Targets).Where(r => r.Targets.Any(t => t.ModelDeploymentId == id)).ToListAsync(ct);
-        foreach (var route in routes)
-        {
-            var before = RouteAudit.Of(route);
-            foreach (var target in route.Targets.Where(t => t.ModelDeploymentId == id).ToList())
-            {
-                if (route.Targets.Any(t => t.ModelDeploymentId == replacementId))
-                {
-                    route.Targets.Remove(target);
-                    ctx.Db.RouteTargets.Remove(target);
-                }
-                else
-                {
-                    target.ModelDeploymentId = replacementId;
-                }
-            }
-            ctx.StageAudit(AuditActions.Update, AuditEntities.Route, route.Id, before, RouteAudit.Of(route));
-        }
-
-        // The replacement may be named in more than one way in the same rule: all of them become one name.
-        var changedRules = await references.MoveRulesAsync(oldNames, n => oldNames.Contains(n) || newNames.Contains(n) ? newName : n, ct);
-
-        var modelBefore = ModelAudit.Of(old);
-        old.IsEnabled = false;
-        await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, modelBefore, ModelAudit.Of(old), InvalidationKind.Config, ct);
-        return new ReplaceModelResultDto([.. routes.Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase)], [.. changedRules]);
     }
 
     // ---- automatic disabling -----------------------------------------------------------------------------
