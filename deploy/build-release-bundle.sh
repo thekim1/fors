@@ -2,18 +2,20 @@
 # Builds the deployment bundle attached to a GitHub release: the files a Docker host needs to run
 # compose.prod.yaml (or compose.portainer.yaml, or compose.rolling.yaml on top), the Kubernetes manifests and the optional
 # Keycloak project (deploy/keycloak, built on the host), with the image defaults pinned to the released images, and
-# docs/, the guides those files and the release notes point to.
+# docs/, the guides those files and the release notes point to. compose.trial.yaml, the stack to try Fors with, is written
+# beside the bundle, not into it: nothing in the bundle is for a trial.
 #
-#   GATEWAY_IMAGE=... ADMINAPI_IMAGE=... MIGRATIONS_IMAGE=... DATAAPI_IMAGE=... \
+#   GATEWAY_IMAGE=... ADMINAPI_IMAGE=... MIGRATIONS_IMAGE=... DATAAPI_IMAGE=... FAKELLM_IMAGE=... \
 #     deploy/build-release-bundle.sh VERSION OUTPUT_DIR
 #
 # Each *_IMAGE is a full reference, ideally pinned by digest (registry/repo:version@sha256:...).
 # Writes OUTPUT_DIR/fors-VERSION.tar.gz (one top-level directory containing deploy/ and docs/, so
-# the README commands work unchanged) and OUTPUT_DIR/compose.portainer.yaml (paste into Portainer).
+# the README commands work unchanged), OUTPUT_DIR/compose.portainer.yaml (paste into Portainer) and
+# OUTPUT_DIR/compose.trial.yaml.
 set -eu
 version="${1:?usage: build-release-bundle.sh VERSION OUTPUT_DIR}"
 out="${2:?usage: build-release-bundle.sh VERSION OUTPUT_DIR}"
-: "${GATEWAY_IMAGE:?}" "${ADMINAPI_IMAGE:?}" "${MIGRATIONS_IMAGE:?}" "${DATAAPI_IMAGE:?}"
+: "${GATEWAY_IMAGE:?}" "${ADMINAPI_IMAGE:?}" "${MIGRATIONS_IMAGE:?}" "${DATAAPI_IMAGE:?}" "${FAKELLM_IMAGE:?}"
 here="$(cd "$(dirname "$0")" && pwd)"
 name="fors-$version"
 mkdir -p "$out"
@@ -27,6 +29,7 @@ cp -R compose.prod.yaml compose.portainer.yaml compose.rolling.yaml init-deploym
   Backup-Database.ps1 Restore-Database.ps1 postgres redis proxy otel kubernetes keycloak "$stage/$name/deploy/"
 # The licence and the copyright notice travel with every copy (Apache-2.0, section 4).
 cp ../LICENSE ../NOTICE "$stage/$name/"
+sed 's/\r$//' compose.trial.yaml > "$stage/compose.trial.yaml"
 # The guides the scripts, the Compose files and the release notes name (docs/runbook.md, docs/keycloak.md, ...), so an
 # operator with only the bundle has them at the released version (#113).
 cp -R ../docs "$stage/$name/"
@@ -43,9 +46,10 @@ chmod +x init-deployment.sh rolling-update.sh kubernetes/*.sh keycloak/init-keyc
 # so the variables still override the release.
 for var in GATEWAY_IMAGE ADMINAPI_IMAGE MIGRATIONS_IMAGE DATAAPI_IMAGE; do
   ref="$(eval echo "\$$var")"
-  sed -i -E 's#\$\{'"$var"':[-?][^}]*\}#${'"$var"':-'"$ref"'}#' compose.prod.yaml compose.portainer.yaml
+  sed -i -E 's#\$\{'"$var"':[-?][^}]*\}#${'"$var"':-'"$ref"'}#' compose.prod.yaml compose.portainer.yaml "$stage/compose.trial.yaml"
 done
-for file in compose.prod.yaml compose.portainer.yaml; do
+sed -i -E 's#\$\{FAKELLM_IMAGE:-[^}]*\}#${FAKELLM_IMAGE:-'"$FAKELLM_IMAGE"'}#' "$stage/compose.trial.yaml"
+for file in compose.prod.yaml compose.portainer.yaml "$stage/compose.trial.yaml"; do
   grep -q 'image: \${[A-Z]*_IMAGE:-fors/' "$file" && { echo "error: unpinned image left in $file" >&2; exit 1; }
 done
 # Kubernetes: the base keeps its local image names; an images transformer maps them to the released images by digest.
@@ -61,5 +65,5 @@ done
 
 cd "$stage"
 tar -czf "$out/$name.tar.gz" "$name"
-cp "$name/deploy/compose.portainer.yaml" "$out/compose.portainer.yaml"
-echo "Wrote $out/$name.tar.gz and $out/compose.portainer.yaml"
+cp "$name/deploy/compose.portainer.yaml" compose.trial.yaml "$out/"
+echo "Wrote $out/$name.tar.gz, $out/compose.portainer.yaml and $out/compose.trial.yaml"

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <ContainerRepository>fors/fake-llm</ContainerRepository>
-    <ContainerFamily>noble-chiseled</ContainerFamily>
+    <ForsServiceContainer>true</ForsServiceContainer>
     <NoWarn>$(NoWarn);CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>

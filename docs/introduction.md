@@ -45,6 +45,7 @@ components and trust boundaries; [performance](performance.md) describes what a 
 
 | You want to | Read |
 |---|---|
+| Try Fors on your own computer (*From 0.16.0*) | [Try it on your computer](try-it.md) |
 | Install Fors on one Docker host | [Quick start with Docker](quick-start-docker.md) |
 | Install it for production, with your own certificates | [Production setup](production-setup.md) or [Kubernetes](kubernetes.md) |
 | Go from an empty installation to a first answer | [Your first model, key and request](first-request.md) |

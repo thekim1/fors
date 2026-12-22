@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Container settings shared by the service images (AdminApi, DataApi, Gateway, MigrationService). Opt in with
+    Container settings shared by the service images (AdminApi, DataApi, Gateway, MigrationService, and FakeLlm for the trial stack). Opt in with
     <ForsServiceContainer>true</ForsServiceContainer>. This lives in a .targets file because Directory.Build.props is read
     before the project file, so it cannot see the opt-in; the SDK reads these properties in targets that run later.
     Base image: digest-pinned chiseled-extra (non-root, no shell, ICU and time-zone data). Update tag and digest together.

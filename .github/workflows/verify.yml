@@ -42,13 +42,16 @@ jobs:
           digest="sha256:$(printf '0%.0s' $(seq 64))"
           GATEWAY_IMAGE="ghcr.io/thekim1/fors/gateway:0.0.0@$digest" ADMINAPI_IMAGE="ghcr.io/thekim1/fors/adminapi:0.0.0@$digest" \
             MIGRATIONS_IMAGE="ghcr.io/thekim1/fors/migrations:0.0.0@$digest" DATAAPI_IMAGE="ghcr.io/thekim1/fors/dataapi:0.0.0@$digest" \
+            FAKELLM_IMAGE="ghcr.io/thekim1/fors/fake-llm:0.0.0@$digest" \
             sh deploy/build-release-bundle.sh 0.0.0 "$RUNNER_TEMP/bundle"
           tar -tzf "$RUNNER_TEMP/bundle/fors-0.0.0.tar.gz" | grep -qx 'fors-0.0.0/docs/runbook.md'
+          [ "$(grep -c "_IMAGE:-ghcr.io/thekim1/fors/[a-z-]*:0.0.0@$digest" "$RUNNER_TEMP/bundle/compose.trial.yaml")" = 4 ]
+          docker compose -f "$RUNNER_TEMP/bundle/compose.trial.yaml" config --quiet
       - name: Local image defaults are untagged dev images
         run: |
           # ${X_IMAGE:-fors/<service>:latest} is the locally built image; a release bundle pins the pushed one
           # (release.yml derives the real version from the pushed git tag, not from a committed version).
-          stale="$(grep -Hn 'fors/[a-z]*:' deploy/compose.prod.yaml deploy/compose.portainer.template.yaml deploy/compose.portainer.yaml | grep -v ':latest}' || true)"
+          stale="$(grep -HnE 'fors/[a-z-]+:' deploy/compose.trial.yaml deploy/compose.prod.yaml deploy/compose.portainer.template.yaml deploy/compose.portainer.yaml | grep -v ':latest}' || true)"
           stale="$stale$(grep -rHn 'image: fors/' deploy/kubernetes | grep -v ':latest$' || true)"
           stale="$stale$(grep -Hn 'newTag:' deploy/kubernetes/example/kustomization.yaml | grep -v 'newTag: \"latest\"' || true)"
           [ -z "$stale" ] || { echo "Local image defaults must stay pinned to :latest:"; echo "$stale"; exit 1; }
