@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A stream that fails at once falls back.** Some providers accept a streamed request and then report an error as the first
+  event, for example that they are overloaded. The client got that error, and Fors recorded a success. Fors now waits for the first
+  event before it answers: an error, an empty stream or a broken connection there tries the next provider, counts in the provider's statistics
+  and pauses an account that does not work, exactly as the same HTTP error does. An error later in a stream is still passed on, but is
+  recorded as a provider error (`stream_interrupted`). New setting `Gateway:StreamStartTimeout` (off by default) also gives up a
+  provider that has not sent its first event in time, while another provider can take over. The response headers of a stream now
+  arrive with its first event, and `LeastLoaded` balancing compares the time to that event. No API change and no migration. **Rolling update: yes.**
 - **A provider whose account does not work is skipped, and you are told.** When a provider rejects the stored credential or is
   out of credit, requests fall back and the provider goes last for 5 minutes instead of costing every request a wasted call.
   *Needs attention* shows *Credential rejected* or *Out of credit* until a new credential is saved or the provider answers again.

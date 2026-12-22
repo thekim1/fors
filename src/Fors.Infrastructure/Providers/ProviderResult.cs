@@ -40,6 +40,9 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
 
     public static ProviderFailure InvalidJson { get; } = new(502, ProviderFailureCause.InvalidAnswer, "invalid_json");
 
+    /// <summary>A stream that ended before its first event (or an answer that is not a stream at all).</summary>
+    public static ProviderFailure EmptyStream { get; } = new(502, ProviderFailureCause.InvalidAnswer, "empty_stream");
+
     public int StatusCode { get; } = statusCode;
     public ProviderFailureCause Cause { get; } = cause;
 

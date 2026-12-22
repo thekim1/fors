@@ -680,7 +680,7 @@ and invalidate the gateway catalogue.
   model's `publicName`; model names are unique per provider (409 otherwise).
 - Fallback and circuit breaker: only to what an admin set up (a route's targets, a routing rule's targets and fallbacks;
   never to another provider's model of the same name). The next one is tried after a transient failure (408, 409, 429, 5xx, timeout,
-  connection error, invalid JSON) or a provider configuration failure (upstream 401/402/403/404, an account without credit, `https_required`,
+  connection error, invalid JSON, a stream that is empty or begins with such an error) or a provider configuration failure (upstream 401/402/403/404, an account without credit, `https_required`,
   `credential_unavailable`, `endpoint_not_supported`). Only transient failures count toward the provider's circuit
   breaker; a rejected credential or an account without credit opens it at once for `CircuitBreaker:AccountPauseDuration`. Other client errors (e.g. 400) are returned to the client, see below.
 - `GET /v1/models` lists only aliases and models the key may use and that some endpoint of their kind can reach, by the

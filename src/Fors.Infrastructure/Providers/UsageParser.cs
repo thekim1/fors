@@ -26,6 +26,9 @@ public sealed class UsageAccumulator
 
     public bool Reported { get; set; }
 
+    /// <summary>The provider sent an error in the middle of the stream (it has been passed on to the client).</summary>
+    public bool ProviderFailed { get; set; }
+
     /// <summary>Characters of streamed output, used to estimate tokens if the provider never reports usage.</summary>
     public long OutputCharacters { get; set; }
 

@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain;
@@ -132,22 +131,110 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     {
         ArgumentNullException.ThrowIfNull(call);
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(ProviderTransport.RequestTimeout(call.Provider));
+        var limit = ProviderTransport.RequestTimeout(call.Provider);
+        cts.CancelAfter(call.StreamStartTimeout > TimeSpan.Zero && call.StreamStartTimeout < limit ? call.StreamStartTimeout : limit);
         return cts;
     }
 
-    protected static async IAsyncEnumerable<SseEvent> StreamEvents(
-        HttpResponseMessage response, Func<SseEvent, IEnumerable<SseEvent>> transform, [EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <summary>
+    /// Waits for the stream's first event, so a provider that fails at once can still be replaced by the next one: an error
+    /// event is the same failure as that error's HTTP status, a stream without events is an invalid answer. Nothing has been
+    /// sent to the client yet. A later error event sets <see cref="UsageAccumulator.ProviderFailed"/> and is passed on.
+    /// Takes over <paramref name="response"/>. With <see cref="ProviderCall.StreamStartTimeout"/>, <paramref name="timeout"/>
+    /// (which began with the request) also ends the wait for the first event.
+    /// </summary>
+    protected static async Task<ProviderResult> OpenStreamAsync(HttpResponseMessage response, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>> transform,
+        ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(usage);
         ArgumentNullException.ThrowIfNull(transform);
-        await using var stream = Decoded(await response.Content.ReadAsStreamAsync(cancellationToken), response.Content.Headers.ContentEncoding);
-        await foreach (var evt in SseReader.ReadAsync(stream, cancellationToken))
+        ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(timeout);
+
+        // Without a limit the client's token is used as it is. With one, the stream has to outlive the timeout's token.
+        var limited = call.StreamStartTimeout > TimeSpan.Zero ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        var link = limited is null ? default : timeout.Token.UnsafeRegister(static source => ((CancellationTokenSource)source!).Cancel(), limited);
+        var token = limited?.Token ?? cancellationToken;
+        IAsyncEnumerator<SseEvent>? events = null;
+        var opened = false;
+        try
         {
-            foreach (var output in transform(evt))
+            ProviderFailure? failure;
+            try
             {
-                yield return output;
+                var stream = Decoded(await response.Content.ReadAsStreamAsync(token), response.Content.Headers.ContentEncoding);
+                events = SseReader.ReadAsync(stream, token).GetAsyncEnumerator(CancellationToken.None);
+                failure = await events.MoveNextAsync() ? StreamErrors.Read(events.Current) : ProviderFailure.EmptyStream;
             }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                failure = ProviderFailure.Timeout;
+            }
+            catch (Exception ex) when (ex is IOException or HttpRequestException)
+            {
+                failure = new ProviderFailure(502, ProviderFailureCause.ConnectionFailed, "connection_error:stream");
+            }
+
+            await link.DisposeAsync(); // from here the stream lives as long as the client is connected
+            if (failure is null && limited is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
+            {
+                failure = ProviderFailure.Timeout; // the time ran out just as the first event arrived
+            }
+
+            if (failure is not null)
+            {
+                return failure;
+            }
+
+            opened = true;
+            return new ProviderStreamResult(Relay(events!, usage, transform, limited), usage, response);
+        }
+        finally
+        {
+            if (!opened)
+            {
+                await link.DisposeAsync();
+                if (events is not null)
+                {
+                    await events.DisposeAsync();
+                }
+
+                limited?.Dispose();
+                response.Dispose();
+            }
+        }
+    }
+
+    /// <summary>The events from the current one (already read and checked) to the end.</summary>
+    private static async IAsyncEnumerable<SseEvent> Relay(IAsyncEnumerator<SseEvent> events, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>> transform,
+        CancellationTokenSource? limited)
+    {
+        try
+        {
+            do
+            {
+                foreach (var output in transform(events.Current))
+                {
+                    yield return output;
+                }
+
+                if (!await events.MoveNextAsync())
+                {
+                    yield break;
+                }
+
+                if (StreamErrors.Read(events.Current) is not null)
+                {
+                    usage.ProviderFailed = true;
+                }
+            }
+            while (true);
+        }
+        finally
+        {
+            await events.DisposeAsync(); // closes the stream too
+            limited?.Dispose();
         }
     }
 

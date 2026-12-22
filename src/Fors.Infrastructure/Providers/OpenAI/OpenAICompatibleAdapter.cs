@@ -76,8 +76,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         }
 
         var acc = new UsageAccumulator();
-        var events = StreamEvents(response!, evt => TransformChunk(evt, acc, call.ClientRequestedStreamUsage), cancellationToken);
-        return new ProviderStreamResult(events, acc, response);
+        return await OpenStreamAsync(response!, acc, evt => TransformChunk(evt, acc, call.ClientRequestedStreamUsage), call, timeout, cancellationToken);
     }
 
     /// <summary>
@@ -107,7 +106,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         {
             var acc = new UsageAccumulator();
             var translator = new ResponsesStreamTranslator(acc, call.ClientRequestedStreamUsage);
-            return new ProviderStreamResult(StreamEvents(response!, translator.Translate, cancellationToken), acc, response);
+            return await OpenStreamAsync(response!, acc, translator.Translate, call, timeout, cancellationToken);
         }
 
         using (response)
@@ -144,7 +143,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         if (call.Stream && response!.Content.Headers.ContentType?.MediaType == "text/event-stream")
         {
             var acc = new UsageAccumulator();
-            return new ProviderStreamResult(StreamEvents(response, evt => TransformChunk(evt, acc, clientWantsUsage: true), cancellationToken), acc, response);
+            return await OpenStreamAsync(response, acc, evt => TransformChunk(evt, acc, clientWantsUsage: true), call, timeout, cancellationToken);
         }
 
         using (response)

@@ -44,9 +44,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(GatewayEndpoint.AnthropicMessages)), body, call, timeout, cancellationToken);
         if (failure is not null)
         {
-            return translate && failure.Body is not null
-                ? failure.WithBody(AnthropicTranslator.ToOpenAIError(failure.Body), "application/json")
-                : failure;
+            return translate ? Translated(failure) : failure;
         }
 
         var created = time.GetUtcNow().ToUnixTimeSeconds();
@@ -73,19 +71,19 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         }
 
         var acc = new UsageAccumulator();
-        IAsyncEnumerable<SseEvent> events;
-        if (translate)
+        if (!translate)
         {
-            var translator = new AnthropicStreamTranslator(acc, call.ClientRequestedStreamUsage, created);
-            events = StreamEvents(response!, translator.Translate, cancellationToken);
-        }
-        else
-        {
-            events = StreamEvents(response!, evt => Passthrough(evt, acc), cancellationToken);
+            return await OpenStreamAsync(response!, acc, evt => Passthrough(evt, acc), call, timeout, cancellationToken);
         }
 
-        return new ProviderStreamResult(events, acc, response);
+        var translator = new AnthropicStreamTranslator(acc, call.ClientRequestedStreamUsage, created);
+        var opened = await OpenStreamAsync(response!, acc, translator.Translate, call, timeout, cancellationToken);
+        return opened is ProviderFailure failed ? Translated(failed) : opened;
     }
+
+    /// <summary>The failure with its error body in OpenAI's shape.</summary>
+    private static ProviderFailure Translated(ProviderFailure failure) =>
+        failure.Body is null ? failure : failure.WithBody(AnthropicTranslator.ToOpenAIError(failure.Body), "application/json");
 
     /// <summary>
     /// <c>/v1/messages/count_tokens</c>, passed through. The answer's <c>input_tokens</c> is a count, not consumption,

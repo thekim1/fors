@@ -88,7 +88,8 @@ for chunk in stream:
         print(f"\n{chunk.usage.total_tokens} tokens")
 ```
 
-The gateway falls back to another provider only before the answer starts. A stream that breaks in the middle ends with an
+The gateway falls back to another provider only before the answer starts, which is when the provider sends the first event
+(*from 0.16.0*; an error in that event is answered as an HTTP error, not as a stream). A stream that breaks in the middle ends with an
 error, and your application decides whether to ask again. A proxy in front of the gateway must not buffer the answer
 ([Reverse proxy and PKI](runbook.md#reverse-proxy-and-pki)).
 

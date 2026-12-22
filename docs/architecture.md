@@ -45,7 +45,8 @@ target) gives it back when it is accounted. Such a key's exhausted budget is rep
 checks rather than after them.
 Fallback occurs for transient failures (408, 409, 429, 5xx, timeouts, connection errors, invalid JSON) and
 provider-configuration failures (upstream 401/402/403/404, an account without credit, plain HTTP in production, an undecryptable credential, an
-endpoint the provider type cannot serve), never after streaming has sent bytes. Only transient failures count
+endpoint the provider type cannot serve), never after streaming has sent bytes. `ProviderAdapterBase.OpenStreamAsync` waits
+for a stream's first event before the answer starts, and `StreamErrors` turns an error event into the failure its HTTP status would be. Only transient failures count
 toward the circuit breaker. A rejected credential or an empty account instead opens it at once for 5 minutes
 (`ProviderFailureCauses` decides from the status and the error's code; `CircuitReason` is the value of the circuit's Redis key).
 Failed attempts are counted in memory (`FailedAttemptRecorder`) and written every 30 seconds as `FailedAttempts` rows: provider,
