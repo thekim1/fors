@@ -10,7 +10,8 @@ public sealed record UsageRequestDto(
     string RequestedModel, string? ProviderName, string? UpstreamModel, long InputTokens, long CachedInputTokens, long OutputTokens,
     int LatencyMs, int StatusCode, RequestOutcome Outcome, int FallbackCount, bool Streamed, PiiPolicy? PiiActionApplied,
     string? PiiCategories, string? ErrorCode, Guid? RoutingRuleId, string? RoutingRuleName, decimal CostUsd, int? UpstreamMs, int? TimeToFirstTokenMs,
-    string? GuardFlags = null, int? ProviderFirstTokenMs = null, Guid? ViaKeyId = null, string? RunId = null, string? Step = null);
+    string? GuardFlags = null, int? ProviderFirstTokenMs = null, Guid? ViaKeyId = null, string? RunId = null, string? Step = null,
+    long CacheWriteInputTokens = 0, long ReasoningTokens = 0, long AudioInputTokens = 0, long AudioOutputTokens = 0, int Images = 0);
 
 public sealed record UsageSummaryRow(string Key, string Label, long Requests, long InputTokens, long OutputTokens, decimal CostUsd, long Errors, long Fallbacks);
 

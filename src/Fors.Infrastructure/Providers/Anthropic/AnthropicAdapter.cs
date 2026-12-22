@@ -134,6 +134,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
                 else if (type == "message_delta" && data["usage"]?["output_tokens"] is { } outTokens)
                 {
                     acc.OutputTokens = UsageParser.Long(outTokens);
+                    acc.ReasoningTokens = UsageParser.Reasoning(data["usage"]?["output_tokens_details"]);
                     acc.Reported = true;
                 }
                 else if (type == "content_block_delta" && (data["delta"]?["text"]) is JsonValue t && t.TryGetValue<string>(out var text))

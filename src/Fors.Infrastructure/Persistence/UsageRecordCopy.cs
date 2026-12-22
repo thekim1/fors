@@ -22,6 +22,7 @@ public static class UsageRecordCopy
         "ProviderName", "ModelDeploymentId", "UpstreamModel", "InputTokens", "CachedInputTokens", "OutputTokens", "AudioSeconds", "Pages",
         "Megapixels", "CostUsd", "LatencyMs", "UpstreamMs", "TimeToFirstTokenMs", "ProviderFirstTokenMs", "StatusCode", "Outcome", "FallbackCount", "Streamed",
         "PiiActionApplied", "PiiCategories", "ErrorCode", "RoutingRuleId", "RoutingRuleName", "GuardFlags", "ViaKeyId", "RunId", "Step",
+        "CacheWriteInputTokens", "ReasoningTokens", "AudioInputTokens", "AudioOutputTokens", "Images",
     ];
 
     private static readonly string CopyCommand =
@@ -75,6 +76,11 @@ public static class UsageRecordCopy
                 await WriteAsync(copy, r.ViaKeyId, NpgsqlDbType.Uuid, cancellationToken);
                 await WriteAsync(copy, r.RunId, NpgsqlDbType.Varchar, cancellationToken);
                 await WriteAsync(copy, r.Step, NpgsqlDbType.Varchar, cancellationToken);
+                await copy.WriteAsync(r.CacheWriteInputTokens, NpgsqlDbType.Bigint, cancellationToken);
+                await copy.WriteAsync(r.ReasoningTokens, NpgsqlDbType.Bigint, cancellationToken);
+                await copy.WriteAsync(r.AudioInputTokens, NpgsqlDbType.Bigint, cancellationToken);
+                await copy.WriteAsync(r.AudioOutputTokens, NpgsqlDbType.Bigint, cancellationToken);
+                await copy.WriteAsync(r.Images, NpgsqlDbType.Integer, cancellationToken);
             }
 
             await copy.CompleteAsync(cancellationToken);

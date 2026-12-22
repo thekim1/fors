@@ -23,6 +23,8 @@ See [runbook](runbook.md) for the actual deployment procedure.
   `ProviderAccounts`, and replaces `fors_retention_step` with a version that knows the table; earlier versions ignore both.
   `app-roles.sql` grants the gateway role `INSERT` on the table: re-run the role-grant job after the migration, as in every upgrade.
   Without the grant requests are served as usual, but the gateway logs "Failed to write … rows of failed provider attempts".
+- **Usage records store more of what was billed.** The migration `UsageQuantities` adds five columns with a default of 0 to
+  `UsageRecords`, without rewriting the table; earlier versions ignore them. Records from before the upgrade keep 0.
 - **Provider error rates can rise after the upgrade** without anything being worse: failures a fallback saved now count.
 - **A provider that rejects its credential or is out of credit goes last for 5 minutes** instead of being tried first by every
   request. `CircuitBreaker__AccountPauseDuration=00:00:00` on the gateway restores the old order.

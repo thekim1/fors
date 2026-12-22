@@ -22,6 +22,24 @@ public sealed class UsageRecord
     public long CachedInputTokens { get; set; }
     public long OutputTokens { get; set; }
 
+    /// <summary>
+    /// Part of <see cref="InputTokens"/> written to the provider's prompt cache, billed at its own price. Like the four
+    /// quantities below it is 0 on records from before they were stored, whose cost did include it.
+    /// </summary>
+    public long CacheWriteInputTokens { get; set; }
+
+    /// <summary>Part of <see cref="OutputTokens"/> the model used to reason, billed as output.</summary>
+    public long ReasoningTokens { get; set; }
+
+    /// <summary>Audio part of <see cref="InputTokens"/>.</summary>
+    public long AudioInputTokens { get; set; }
+
+    /// <summary>Audio part of <see cref="OutputTokens"/>.</summary>
+    public long AudioOutputTokens { get; set; }
+
+    /// <summary>Pictures generated (image endpoints only).</summary>
+    public int Images { get; set; }
+
     /// <summary>Seconds of audio transcribed or generated: as reported by the provider, else estimated.</summary>
     public decimal AudioSeconds { get; set; }
 

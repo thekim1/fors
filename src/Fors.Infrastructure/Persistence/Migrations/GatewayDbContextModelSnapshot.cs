@@ -1182,9 +1182,18 @@ namespace Fors.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long>("AudioInputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("AudioOutputTokens")
+                        .HasColumnType("bigint");
+
                     b.Property<decimal>("AudioSeconds")
                         .HasPrecision(12, 3)
                         .HasColumnType("numeric(12,3)");
+
+                    b.Property<long>("CacheWriteInputTokens")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("CachedInputTokens")
                         .HasColumnType("bigint");
@@ -1211,6 +1220,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                     b.Property<string>("GuardFlags")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Images")
+                        .HasColumnType("integer");
 
                     b.Property<long>("InputTokens")
                         .HasColumnType("bigint");
@@ -1253,6 +1265,9 @@ namespace Fors.Infrastructure.Persistence.Migrations
                     b.Property<string>("ProviderName")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<long>("ReasoningTokens")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset>("RecordedAt")
                         .ValueGeneratedOnAdd()

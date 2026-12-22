@@ -37,6 +37,7 @@ public sealed class ImageTests(GatewayFixture fixture)
         var usage = await fixture.UsageAsync(response);
         usage.Endpoint.ShouldBe(GatewayEndpoint.ImageGenerations);
         usage.Outcome.ShouldBe(RequestOutcome.Success);
+        usage.Images.ShouldBe(2);
         usage.CostUsd.ShouldBe(0.08m); // 2 pictures × 0.04, however many were asked for
     }
 

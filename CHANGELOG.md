@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A cost can be checked against what was billed.** Usage records now store the tokens written to the prompt cache, reasoning
+  (thinking) tokens, audio input and output tokens and the number of generated images. Fors already charged for them, except that
+  reasoning is part of the output, but kept only the totals, so the cost of a Claude request could not be checked afterwards.
+  They are shown in a request's details under *Requests and costs* when they are not zero. No cost changes, and earlier requests
+  show none of them. API: five new fields in `GET /api/usage/requests` and in the Data API's `/v1/usage/records`. Migration
+  `UsageQuantities` (five columns with a default; no table rewrite). **Rolling update: yes.**
 - **A stream that fails at once falls back.** Some providers accept a streamed request and then report an error as the first
   event, for example that they are overloaded. The client got that error, and Fors recorded a success. Fors now waits for the first
   event before it answers: an error, an empty stream or a broken connection there tries the next provider, counts in the provider's statistics

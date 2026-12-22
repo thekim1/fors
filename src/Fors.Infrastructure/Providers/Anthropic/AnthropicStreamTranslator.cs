@@ -285,6 +285,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 if (data["usage"]?["output_tokens"] is { } outTokens)
                 {
                     _outputTokens = UsageParser.Long(outTokens);
+                    usage.ReasoningTokens = UsageParser.Reasoning(data["usage"]?["output_tokens_details"]);
                     Update();
                 }
 

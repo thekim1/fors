@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Fors.Domain;
 using Fors.Domain.Budgets;
 using Fors.Domain.Entities;
+using Fors.Domain.Usage;
 using Fors.Gateway.Budgets;
 using Fors.Gateway.Requests;
 using Fors.Gateway.Routing;
@@ -47,6 +48,22 @@ public sealed class AccountingTests(GatewayFixture fixture)
 
         // The estimate reserved before the attempt is given back in full.
         (await gateway.Services.GetRequiredService<ISpendLedger>().GetAsync([SpendKey(key.Id)], Ct))[0].ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Every_quantity_a_price_applies_to_is_recorded()
+    {
+        var reported = new TokenUsage(1000, 100, 500, AudioInputTokens: 50, AudioOutputTokens: 60, Images: 3, CacheWriteInputTokens: 200, ReasoningTokens: 300);
+        await using var gateway = fixture.Derive(services => services.Insert(0, ServiceDescriptor.Singleton<IProviderAdapter>(new ReportingAdapter(reported))));
+        var key = await fixture.CreateKeyAsync();
+
+        using var client = gateway.CreateHttpsClient(allowAutoRedirect: true);
+        using var response = await SendAsync(client, key);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var u = await UsageAsync(gateway, key.Id);
+        new TokenUsage(u.InputTokens, u.CachedInputTokens, u.OutputTokens, u.AudioSeconds, u.AudioInputTokens, u.AudioOutputTokens, u.Images,
+            u.CacheWriteInputTokens, u.Pages, u.Megapixels, u.ReasoningTokens).ShouldBe(reported);
     }
 
     [Fact]
@@ -218,6 +235,7 @@ public sealed class AccountingTests(GatewayFixture fixture)
             AudioSeconds = 61.5m, CostUsd = 0.00012345m, LatencyMs = 250, UpstreamMs = (int?)200, TimeToFirstTokenMs = (int?)90, ProviderFirstTokenMs = (int?)70,
             Outcome = RequestOutcome.PiiBlocked, FallbackCount = 1, Streamed = true, PiiActionApplied = (PiiPolicy?)PiiPolicy.Redact,
             PiiCategories = "Email:1", ErrorCode = "x", RoutingRuleId = (Guid?)Guid.NewGuid(), RoutingRuleName = "rule",
+            CacheWriteInputTokens = 4, ReasoningTokens = 30, AudioInputTokens = 5, AudioOutputTokens = 6, Images = 2,
         });
         var sparse = Record(second);
         sparse.Timestamp = new DateTimeOffset(sparse.Timestamp.Ticks / 10 * 10, TimeSpan.Zero); // Postgres keeps microseconds
@@ -288,6 +306,14 @@ public sealed class AccountingTests(GatewayFixture fixture)
 
             await Task.Delay(50, cts.Token);
         }
+    }
+
+    private sealed class ReportingAdapter(TokenUsage usage) : IProviderAdapter
+    {
+        public bool CanHandle(ProviderType type) => true;
+
+        public Task<ProviderResult> SendAsync(ProviderCall call, CancellationToken cancellationToken) =>
+            Task.FromResult<ProviderResult>(new ProviderJsonResult(200, "{}"u8.ToArray(), usage));
     }
 
     private sealed class ThrowingAdapter : IProviderAdapter

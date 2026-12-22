@@ -150,7 +150,7 @@ public sealed class ResponsesBridgeTests
         chunks[4]["choices"]![0]!["delta"]!["tool_calls"]![0]!["function"]!["arguments"]!.GetValue<string>().ShouldBe("\"Umeå\"}");
         chunks[5]["choices"]![0]!["finish_reason"]!.GetValue<string>().ShouldBe("tool_calls");
         chunks.Any(c => c["usage"] is not null).ShouldBe(includeUsage);
-        usage.ToTokenUsage(99).ShouldBe(new TokenUsage(20, 4, 30));
+        usage.ToTokenUsage(99).ShouldBe(new TokenUsage(20, 4, 30, ReasoningTokens: 25));
         usage.OutputCharacters.ShouldBe("Checking.".Length);
     }
 
@@ -175,7 +175,7 @@ public sealed class ResponsesBridgeTests
         handler.Paths.ShouldBe(["/openai/v1/responses"]);
         JsonNode.Parse(handler.Bodies[0])!["reasoning"].ShouldBeNull(); // default effort is the model's own
         JsonNode.Parse(result.Body.Span)!["choices"]![0]!["message"]!["tool_calls"]![0]!["id"]!.GetValue<string>().ShouldBe("call_1");
-        result.Usage.ShouldBe(new TokenUsage(20, 4, 30));
+        result.Usage.ShouldBe(new TokenUsage(20, 4, 30, ReasoningTokens: 25));
     }
 
     [Theory]
@@ -250,7 +250,7 @@ public sealed class ResponsesBridgeTests
         JsonNode.Parse(handler.Bodies[0])!["stream"]!.GetValue<bool>().ShouldBeTrue();
         events[^1].Data.ShouldBe(SseEvent.Done);
         events[..^1].Count(e => JsonNode.Parse(e.Data)!["choices"]?[0]?["delta"]?["tool_calls"] is not null).ShouldBe(3);
-        result.Usage.ToTokenUsage(0).ShouldBe(new TokenUsage(20, 4, 30));
+        result.Usage.ToTokenUsage(0).ShouldBe(new TokenUsage(20, 4, 30, ReasoningTokens: 25));
     }
 
     private const string WithTools = """
