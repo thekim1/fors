@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Fors.Gateway.Budgets;
 using Fors.Gateway.Usage;
 using Fors.Infrastructure.Security;
 
@@ -11,12 +12,12 @@ public static class OperationsEndpoint
     /// <see cref="OperationsSignature.Path"/>: health, version and usage writer state for the admin API's operations page,
     /// signed with the key pepper (<see cref="OperationsSignature"/>). Not in the OpenAPI document.
     /// </summary>
-    public static void MapGatewayOperations(this IEndpointRouteBuilder app) =>
+    public static void MapGatewayOperations(this IEndpointRouteBuilder app)
+    {
         app.MapGet(OperationsSignature.Path, async (HttpContext http, IOptions<GatewaySecurityOptions> security,
-            TimeProvider time, UsageWriter writer, HealthCheckService health, CancellationToken ct) =>
+            TimeProvider time, UsageWriter writer, AlertNotifier alerts, HealthCheckService health, CancellationToken ct) =>
         {
-            if (!OperationsSignature.Verify(security.Value.KeyPepper, http.Request.Headers[OperationsSignature.TimestampHeader].ToString(),
-                http.Request.Headers[OperationsSignature.SignatureHeader].ToString(), time.GetUtcNow()))
+            if (!IsSigned(http, security.Value, time, OperationsSignature.Path))
             {
                 return Results.Unauthorized();
             }
@@ -25,6 +26,21 @@ public static class OperationsEndpoint
             var status = writer.Status;
             return Results.Ok(new GatewayOperationsStatus(
                 status.ConsecutiveFailures > 0 && report.Status == HealthStatus.Healthy ? "Degraded" : report.Status.ToString(),
-                typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown", status));
+                typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown", status, alerts.Status));
         }).ExcludeFromDescription();
+        app.MapPost(OperationsSignature.AlertTestPath, async (HttpContext http, IOptions<GatewaySecurityOptions> security, TimeProvider time, AlertNotifier alerts) =>
+        {
+            if (!IsSigned(http, security.Value, time, OperationsSignature.AlertTestPath))
+            {
+                return Results.Unauthorized();
+            }
+
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await alerts.SendTestAsync());
+        }).ExcludeFromDescription();
+    }
+
+    private static bool IsSigned(HttpContext http, GatewaySecurityOptions security, TimeProvider time, string path) =>
+        OperationsSignature.Verify(security.KeyPepper, http.Request.Headers[OperationsSignature.TimestampHeader].ToString(),
+            http.Request.Headers[OperationsSignature.SignatureHeader].ToString(), time.GetUtcNow(), http.Request.Method, path);
 }

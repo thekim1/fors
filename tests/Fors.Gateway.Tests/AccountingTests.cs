@@ -128,6 +128,13 @@ public sealed class AccountingTests(GatewayFixture fixture)
         payload["thresholdPercent"]!.GetValue<int>().ShouldBe(80);
         (payload["spentUsd"]!.GetValue<decimal>(), payload["limitUsd"]!.GetValue<decimal>()).ShouldBe((8.5m, 10m));
         payload["spentSek"].ShouldBeNull();
+        payload["scopeName"]!.GetValue<string>().ShouldBe(await NameAsync(key.Id));
+    }
+
+    private async Task<string> NameAsync(Guid keyId)
+    {
+        using var scope = fixture.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == keyId).Select(k => k.Name).SingleAsync(Ct);
     }
 
     private sealed class CapturingHandler(TaskCompletionSource<JsonNode> received) : HttpMessageHandler

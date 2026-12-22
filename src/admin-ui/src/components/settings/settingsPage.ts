@@ -58,6 +58,18 @@ export const SETTINGS_GROUPS = [
     ],
   },
   {
+    id: 'monitoring',
+    label: 'Monitoring',
+    sections: [
+      {
+        id: 'alerts',
+        label: 'Alerts',
+        description: 'Messages to Teams, Slack or a service of your own about budgets and provider accounts.',
+        keywords: ['notifications', 'webhook', 'teams', 'slack', 'test'],
+      },
+    ],
+  },
+  {
     id: 'console',
     label: 'This console',
     sections: [

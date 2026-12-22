@@ -32,7 +32,8 @@ See [runbook](runbook.md) for the actual deployment procedure.
   uses.
 - **The alert webhook gets a second kind of message.** If you have set `Gateway__AlertWebhookUrl`, its receiver now also gets
   `type: "provider_account"` (a rejected credential or an empty account), besides `budget_threshold`. An address that is not an
-  absolute http(s) URL now stops the gateway at startup.
+  absolute http(s) URL now stops the gateway at startup. Budget alerts have a new field, `scopeName`. For messages in Teams or Slack, see
+  [Alerts in Teams and Slack](alerts.md).
 - **Provider error rates can rise after the upgrade** without anything being worse: failures a fallback saved now count.
 - **A provider that rejects its credential or is out of credit goes last for 5 minutes** instead of being tried first by every
   request. `CircuitBreaker__AccountPauseDuration=00:00:00` on the gateway restores the old order.

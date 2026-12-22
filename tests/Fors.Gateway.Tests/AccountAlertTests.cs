@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -36,9 +37,13 @@ public sealed class AccountAlertTests : IAsyncDisposable
         _receiver.Given(Request.Create().WithPath("/" + Token).UsingPost()).RespondWith(Response.Create().WithStatusCode(status));
     }
 
-    private async Task<AlertNotifier> StartAsync()
+    /// <summary>Without a database: names of teams and keys are then not found.</summary>
+    private readonly ServiceProvider _services = new ServiceCollection().BuildServiceProvider();
+
+    private async Task<AlertNotifier> StartAsync(AlertWebhookFormat format = AlertWebhookFormat.Json)
     {
-        var notifier = new AlertNotifier(new Clients(), _store, _time, new Monitor(new GatewayOptions { AlertWebhookUrl = new Uri($"{_receiver.Url}/{Token}") }),
+        var notifier = new AlertNotifier(new Clients(), _store, _services.GetRequiredService<IServiceScopeFactory>(), _time,
+            new Monitor(new GatewayOptions { AlertWebhookUrl = new Uri($"{_receiver.Url}/{Token}"), AlertWebhookFormat = format }),
             NullLogger<AlertNotifier>.Instance);
         await notifier.StartAsync(Ct);
         _notifiers.Add(notifier);
@@ -141,8 +146,42 @@ public sealed class AccountAlertTests : IAsyncDisposable
         urls.ShouldNotContain(u => u.Contains(Token, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.Accepted, true)] // Teams
+    [InlineData(HttpStatusCode.NotFound, false)]
+    public async Task A_test_alert_tells_how_the_receiver_answered(HttpStatusCode status, bool delivered)
+    {
+        Answer(status);
+        (await (await StartAsync()).SendTestAsync()).ShouldBe(new(true, delivered, (int)status));
+        JsonNode.Parse(_receiver.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!)!["type"]!.GetValue<string>().ShouldBe("test");
+    }
+
+    [Fact]
+    public async Task A_test_alert_to_a_receiver_that_is_not_there_is_not_delivered()
+    {
+        var notifier = await StartAsync();
+        _receiver.Stop();
+        (await notifier.SendTestAsync()).ShouldBe(new(true, false, null));
+    }
+
+    [Fact]
+    public async Task An_alert_is_written_in_the_chosen_format()
+    {
+        Answer(HttpStatusCode.OK);
+        var notifier = await StartAsync(AlertWebhookFormat.Slack);
+        notifier.EnqueueAccountFailure(_provider, ProviderFailureCause.OutOfCredit);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        while (_receiver.LogEntries.Count == 0) { await Task.Delay(10, timeout.Token); }
+        var body = JsonNode.Parse(_receiver.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!)!;
+        body["text"]!.GetValue<string>().ShouldStartWith("*Provider openai is out of credit*\n");
+        body["type"].ShouldBeNull();
+    }
+
     public async ValueTask DisposeAsync()
     {
+        await _services.DisposeAsync();
         foreach (var notifier in _notifiers) { await notifier.StopAsync(CancellationToken.None); }
         _receiver.Dispose();
     }

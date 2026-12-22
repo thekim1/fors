@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
+using Fors.Gateway.Budgets;
 using Fors.Gateway.Routing;
 using Fors.Infrastructure.Providers;
 using Fors.Infrastructure.Security;
@@ -153,6 +154,10 @@ public sealed class GatewayOptions
     /// </summary>
     [RegularExpression("^[hH][tT][tT][pP][sS]?://.+$", ErrorMessage = "Gateway:AlertWebhookUrl must be empty or an absolute http(s) URL.")]
     public Uri? AlertWebhookUrl { get; set; }
+
+    /// <summary>How alerts are written to <see cref="AlertWebhookUrl"/>: as JSON fields, or as a message for Teams or Slack.</summary>
+    [EnumDataType(typeof(AlertWebhookFormat), ErrorMessage = "Gateway:AlertWebhookFormat must be Json, Teams or Slack.")]
+    public AlertWebhookFormat AlertWebhookFormat { get; set; }
 
     /// <summary>Security events and authentication failure recording (docs/data-access.md).</summary>
     [ValidateObjectMembers]

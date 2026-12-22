@@ -45,6 +45,10 @@ public static class SettingsEndpoints
                 ? TypedResults.Accepted("/api/settings/model-availability", await check.StatusAsync(ct))
                 : throw new ApiFaultException(409, check.Enabled ? "A model availability check is already running." : "The nightly model availability check is turned off (Admin:CheckModelAvailability)."))
             .WithName("RunModelAvailabilityCheck").WithSummary("Reads every provider's model list now and flags the models it no longer holds (in the background)");
+        settings.MapGet("/alerts", (AlertSettingsService service, CancellationToken ct) => service.GetAsync(ct))
+            .WithName("GetAlertSettings").WithSummary("Whether the gateway has an alert webhook and in which format it writes to it; never the address");
+        settings.MapPost("/alerts/test", (AlertSettingsService service, CancellationToken ct) => service.TestAsync(ct))
+            .WithName("SendTestAlert").WithSummary("Lets the gateway send a test alert to its webhook and tells how the receiver answered");
         settings.MapPut("/branding", (BrandingRequest input, BrandingService service, CancellationToken ct) => service.SetNameAsync(input, ct))
             .WithName("SetBrandingName").WithSummary("Sets the organisation name shown in the admin console's menu and on its sign-in page");
         settings.MapPut("/branding/logo", (LogoRequest input, BrandingService service, CancellationToken ct) => service.SetLogoAsync(input, ct))

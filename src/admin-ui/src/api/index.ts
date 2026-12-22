@@ -1,5 +1,7 @@
 import { buildUrl, http, postLogout, request } from './client'
 import type {
+  AlertSettings,
+  AlertTest,
   AttentionItem,
   AuditEntry,
   AuditQuery,
@@ -232,6 +234,8 @@ export const api = {
     updateRetention: (usageRetentionDays: number, auditRetentionDays: number | null) =>
       http.put<RetentionSettings>('/api/settings/retention', { usageRetentionDays, auditRetentionDays }),
     runRetention: () => http.post<RetentionSettings>('/api/settings/retention/run'),
+    alerts: () => http.get<AlertSettings>('/api/settings/alerts'),
+    sendTestAlert: () => http.post<AlertTest>('/api/settings/alerts/test'),
     version: () => http.get<VersionInfo>('/api/settings/version'),
     /** Read only: the sign-in values change only in setup mode. */
     signIn: () => http.get<SignInSettings>('/api/settings/sign-in'),

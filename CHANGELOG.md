@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Alerts in Teams and Slack.** The alert webhook can write a message to a Teams or Slack channel instead of JSON, with the name of the
+  department, team, key or provider and a link to the admin console: `FORS_ALERT_WEBHOOK_FORMAT=Teams` or `Slack`
+  ([Alerts in Teams and Slack](docs/alerts.md)). *Settings > Alerts* shows whether alerts are on and sends a test alert. The JSON body of
+  a budget alert has a new field, `scopeName`. No migration. **Rolling update: yes.**
 - **Fix: *Discover models* scrolls properly.** The list of models scrolled inside a dialog that also scrolled. In a low window the list
   shrank to a few pixels and the dialog scrolled over empty space, and the dialog changed size while you searched. It now has
   the same height all the time and one scrolling area, with the title and *Add selected* always in view and, where there is room, the

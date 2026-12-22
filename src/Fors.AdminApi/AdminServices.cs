@@ -84,6 +84,7 @@ public static class AdminServices
         services.AddHttpClient(GatewayOperationsClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
         services.AddScoped<GatewaySettingsService>();
+        services.AddScoped<AlertSettingsService>();
         // The admin console's sign-in values: the deployment's, else the database's (the client secret encrypted), else the defaults.
         services.AddScoped<SignInSettingsService>();
         services.AddSingleton<SignInSecretProtector>();

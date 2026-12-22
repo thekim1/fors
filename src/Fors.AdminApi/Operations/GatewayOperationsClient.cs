@@ -13,33 +13,50 @@ public sealed partial class GatewayOperationsClient(
 
     public async Task<GatewayOperationsStatus?> ReadAsync(CancellationToken ct)
     {
+        var status = await SendAsync<GatewayOperationsStatus>(HttpMethod.Get, OperationsSignature.Path, TimeSpan.FromSeconds(5), ct);
+        if (status is null)
+        {
+            return null;
+        }
+
+        if (status.Status is not ("Healthy" or "Degraded" or "Unhealthy") || string.IsNullOrWhiteSpace(status.Version) ||
+            status.UsageWriter is null || status.UsageWriter.QueueDepth < 0 || status.UsageWriter.Capacity < 1 ||
+            status.UsageWriter.QueueDepth > status.UsageWriter.Capacity || status.UsageWriter.InFlightRecords < 0 ||
+            status.UsageWriter.ConsecutiveFailures < 0)
+        {
+            LogUnavailable(logger, "Invalid operations response");
+            return null;
+        }
+
+        return status;
+    }
+
+    /// <summary>Lets the gateway send a test alert; null when it could not be asked. The gateway itself gives the receiver 5 seconds.</summary>
+    public Task<AlertTestResult?> TestAlertAsync(CancellationToken ct) =>
+        SendAsync<AlertTestResult>(HttpMethod.Post, OperationsSignature.AlertTestPath, TimeSpan.FromSeconds(10), ct);
+
+    private async Task<T?> SendAsync<T>(HttpMethod method, string path, TimeSpan timeout, CancellationToken ct)
+        where T : class
+    {
         var address = gateway.Value.OperationsAddress;
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https")
         {
             LogUnavailable(logger, "Missing HTTPS operations address");
             return null;
         }
+
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        deadline.CancelAfter(timeout);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(uri, OperationsSignature.Path));
+            using var request = new HttpRequestMessage(method, new Uri(uri, path));
             var timestamp = time.GetUtcNow().ToUnixTimeSeconds();
             request.Headers.Add(OperationsSignature.TimestampHeader, timestamp.ToString(CultureInfo.InvariantCulture));
-            request.Headers.Add(OperationsSignature.SignatureHeader, OperationsSignature.Sign(security.Value.KeyPepper, timestamp));
+            request.Headers.Add(OperationsSignature.SignatureHeader, OperationsSignature.Sign(security.Value.KeyPepper, timestamp, method.Method, path));
             using var client = clients.CreateClient(HttpClientName);
             using var response = await client.SendAsync(request, deadline.Token);
             response.EnsureSuccessStatusCode();
-            var status = await response.Content.ReadFromJsonAsync<GatewayOperationsStatus>(deadline.Token);
-            if (status is null || status.Status is not ("Healthy" or "Degraded" or "Unhealthy") || string.IsNullOrWhiteSpace(status.Version) ||
-                status.UsageWriter is null || status.UsageWriter.QueueDepth < 0 || status.UsageWriter.Capacity < 1 ||
-                status.UsageWriter.QueueDepth > status.UsageWriter.Capacity || status.UsageWriter.InFlightRecords < 0 ||
-                status.UsageWriter.ConsecutiveFailures < 0)
-            {
-                LogUnavailable(logger, "Invalid operations response");
-                return null;
-            }
-            return status;
+            return await response.Content.ReadFromJsonAsync<T>(deadline.Token);
         }
         catch (HttpRequestException)
         {

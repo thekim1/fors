@@ -486,9 +486,14 @@ and invalidate the gateway catalogue.
   failed and cancelled ones; every request is a usage record either way). Switched on, it lasts 24 hours unless `noTimeLimit` is
   true; `until` is when it switches itself off (null with `active` = no time limit; `active` is false once it has expired).
   Saving is audited (`Settings`) and publishes a configuration change; the gateways check the end time on every request.
+- `GET /api/settings/alerts` *(gateway-admin)* → `{ configured, format: "Json" | "Teams" | "Slack" }`, the gateway's alert webhook as the
+  gateway reports it; both null when it cannot be asked. Never the address. `POST /api/settings/alerts/test` *(gateway-admin)* lets the
+  gateway send `{ type: "test", occurredAt }` (or the same as a message) at once → `{ delivered, statusCode }`, the receiver's status code or
+  null without an answer. 409 without a webhook, 502 when the gateway cannot be asked. Audited (`Settings`, `run`).
 - Budget alerts are stored with the usage batch that crossed the threshold. With `Gateway:AlertWebhookUrl` set, the gateway
   also POSTs each alert once (metadata only, 5 s timeout, no retries) from its own queue of 1 000; when that queue is
-  full the alert is stored but not sent (a warning is logged). Body: `{ type: "budget_threshold", scope, scopeId,
+  full the alert is stored but not sent (a warning is logged). Body with `Gateway:AlertWebhookFormat` = `Json` (the default;
+  `Teams` and `Slack` get a message instead, see [alerts.md](alerts.md)): `{ type: "budget_threshold", scope, scopeId, scopeName,
   thresholdPercent, spentUsd, limitUsd, unit, spentTokens, limitTokens, periodStart }`.
 - The same webhook gets `{ type: "provider_account", cause: "credential_rejected" | "out_of_credit", providerId, provider,
   occurredAt }` when a request fails because the provider rejected the stored credential or the account is out of credit, even when

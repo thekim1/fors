@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OpenTelemetry;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Infrastructure.Persistence;
+using Fors.Infrastructure.Security;
 using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Budgets;
@@ -18,6 +21,7 @@ namespace Fors.Gateway.Budgets;
 /// <see cref="AccountQuietTime"/> by all instances together, while requests keep failing there. Saving a new credential or
 /// closing the circuit starts over (<see cref="ICircuitBreakerStore.ClaimAccountAlertAsync"/>).</item>
 /// </list>
+/// <c>Gateway:AlertWebhookFormat</c> says how it is written: the alert's fields, or a message for Teams or Slack (<see cref="AlertMessage"/>).
 /// </summary>
 public sealed partial class AlertNotifier : BackgroundService
 {
@@ -45,14 +49,16 @@ public sealed partial class AlertNotifier : BackgroundService
     private readonly ConcurrentDictionary<(Guid, CircuitReason), DateTimeOffset> _accountChecked = new();
     private readonly IHttpClientFactory _httpClients;
     private readonly ICircuitBreakerStore _store;
+    private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _time;
     private readonly IOptionsMonitor<GatewayOptions> _options;
     private readonly ILogger<AlertNotifier> _logger;
 
-    public AlertNotifier(IHttpClientFactory httpClients, ICircuitBreakerStore store, TimeProvider time, IOptionsMonitor<GatewayOptions> options, ILogger<AlertNotifier> logger)
+    public AlertNotifier(IHttpClientFactory httpClients, ICircuitBreakerStore store, IServiceScopeFactory scopes, TimeProvider time, IOptionsMonitor<GatewayOptions> options, ILogger<AlertNotifier> logger)
     {
         _httpClients = httpClients;
         _store = store;
+        _scopes = scopes;
         _time = time;
         _options = options;
         _logger = logger;
@@ -108,16 +114,16 @@ public sealed partial class AlertNotifier : BackgroundService
     {
         await foreach (var notice in _channel.Reader.ReadAllAsync(CancellationToken.None))
         {
-            // Not traced: a span would hold the address.
-            using var untraced = SuppressInstrumentationScope.Begin();
             switch (notice)
             {
                 case BudgetNotice { Alert: var alert }:
-                    await PostAsync(new
+                    var name = await NameAsync(alert);
+                    await PostAsync(AlertMessage.Budget(alert, name), new
                     {
                         type = "budget_threshold",
                         scope = alert.Scope.ToString(),
                         scopeId = alert.ScopeId,
+                        scopeName = name,
                         thresholdPercent = alert.ThresholdPercent,
                         spentUsd = alert.SpentUsd,
                         limitUsd = alert.LimitUsd,
@@ -144,7 +150,7 @@ public sealed partial class AlertNotifier : BackgroundService
                 return;
             }
 
-            var sent = await PostAsync(new
+            var sent = await PostAsync(AlertMessage.Account(notice.Provider, notice.Reason), new
             {
                 type = "provider_account",
                 cause = notice.Reason == CircuitReason.OutOfCredit ? "out_of_credit" : "credential_rejected",
@@ -152,7 +158,7 @@ public sealed partial class AlertNotifier : BackgroundService
                 provider = notice.Provider,
                 occurredAt = notice.At,
             });
-            if (!sent)
+            if (!sent.Delivered)
             {
                 await _store.RetryAccountAlertAsync(notice.ProviderId, notice.Reason, AccountRetryAfter, CancellationToken.None);
             }
@@ -164,17 +170,55 @@ public sealed partial class AlertNotifier : BackgroundService
         }
     }
 
-    /// <summary>Whether the receiver accepted it. Never throws: that would stop the gateway.</summary>
-    private async Task<bool> PostAsync<T>(T payload)
-    {
-        if (_options.CurrentValue.AlertWebhookUrl is not { } url)
-        {
-            return false;
-        }
+    /// <summary>Whether a webhook is set, and in which format it is written to.</summary>
+    public AlertWebhookStatus Status => new(_options.CurrentValue.AlertWebhookUrl is not null, _options.CurrentValue.AlertWebhookFormat.ToString());
 
+    /// <summary>Sends a test alert now, past the queue, so that whoever asked for it sees the outcome.</summary>
+    public async Task<AlertTestResult> SendTestAsync()
+    {
+        var configured = _options.CurrentValue.AlertWebhookUrl is not null;
+        var (delivered, statusCode) = await PostAsync(AlertMessage.Test, new { type = "test", occurredAt = _time.GetUtcNow() });
+        return new AlertTestResult(configured, delivered, statusCode);
+    }
+
+    /// <summary>What the department, team or key is called; null when it is gone or the database does not answer (the alert then has its id).</summary>
+    private async Task<string?> NameAsync(AlertEvent alert)
+    {
         using var timeout = new CancellationTokenSource(SendTimeout);
         try
         {
+            await using var scope = _scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
+            var name = alert.Scope switch
+            {
+                BudgetScope.Department => db.Departments.Where(d => d.Id == alert.ScopeId).Select(d => d.Name),
+                BudgetScope.Team => db.Teams.Where(t => t.Id == alert.ScopeId).Select(t => t.Name),
+                _ => db.VirtualKeys.Where(k => k.Id == alert.ScopeId).Select(k => k.Name),
+            };
+            return await name.FirstOrDefaultAsync(timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            LogNameFailed(_logger, ex.GetType().Name, alert.Scope.ToString(), alert.ScopeId);
+            return null;
+        }
+    }
+
+    /// <summary>Whether the receiver accepted it, and its status code (null: no answer). Never throws: that would stop the gateway.</summary>
+    private async Task<(bool Delivered, int? StatusCode)> PostAsync(AlertMessage message, object fields)
+    {
+        var options = _options.CurrentValue;
+        if (options.AlertWebhookUrl is not { } url)
+        {
+            return (false, null);
+        }
+
+        // Not traced: a span would hold the address.
+        using var untraced = SuppressInstrumentationScope.Begin();
+        using var timeout = new CancellationTokenSource(SendTimeout);
+        try
+        {
+            var payload = options.AlertWebhookFormat == AlertWebhookFormat.Json ? fields : message.ToChat(options.AlertWebhookFormat, options.AdminUrl);
             using var client = _httpClients.CreateClient(HttpClientName);
             using var response = await client.PostAsJsonAsync(url, payload, timeout.Token);
             if (!response.IsSuccessStatusCode)
@@ -182,14 +226,17 @@ public sealed partial class AlertNotifier : BackgroundService
                 LogWebhookRefused(_logger, (int)response.StatusCode);
             }
 
-            return response.IsSuccessStatusCode;
+            return (response.IsSuccessStatusCode, (int)response.StatusCode);
         }
         catch (Exception ex)
         {
             LogWebhookFailed(_logger, ex.GetType().Name);
-            return false;
+            return (false, null);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Name of {Scope} {ScopeId} not found ({ExceptionType}); the alert has its id instead")]
+    private static partial void LogNameFailed(ILogger logger, string exceptionType, string scope, Guid scopeId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Alert webhook failed ({ExceptionType}); the alert was not delivered")]
     private static partial void LogWebhookFailed(ILogger logger, string exceptionType);

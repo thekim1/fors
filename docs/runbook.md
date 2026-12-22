@@ -428,18 +428,9 @@ collector set in `FORS_OTEL_ENDPOINT` (*Security events and SIEM* above), so the
 - **Prometheus:** add the collector's `prometheus` exporter and scrape the collector, not the containers. Names change
   on the way: `fors.gateway.requests` becomes `fors_gateway_requests_total`.
 
-**Without a monitoring system**, let the gateway post its own alerts as JSON to an address of yours: set
-`FORS_ALERT_WEBHOOK_URL` in `deploy/.env` or the Portainer stack (Kubernetes: `Gateway__AlertWebhookUrl` in `fors-gateway-config`).
-It hears when a budget passes a threshold, and when a **provider rejects the stored credential or is out of credit**, also while a
-fallback still answers: once per provider and cause in 24 hours, for all gateway instances together, until a new credential is saved.
-The bodies are in [admin-api.md](admin-api.md). They hold names and amounts, never prompts, answers, credentials or the
-provider's error text.
-
-- Chat services such as Slack and Teams expect their own format, so put something that translates in between (an
-  automation flow, or your alert manager).
-- An address with a token in it is a secret. Put it in a file named `Gateway__AlertWebhookUrl` in the gateway's secrets directory
-  (`deploy/secrets/gateway/`, readable by uid 1654; Kubernetes: the secret `fors-gateway-secrets`) instead of the variable. Fors
-  writes the address neither to logs nor to traces.
+**Without a monitoring system**, let the gateway send its own alerts about budgets and provider accounts to Teams, Slack or a service of
+yours: set `FORS_ALERT_WEBHOOK_URL` and `FORS_ALERT_WEBHOOK_FORMAT`, and send a test under *Settings > Alerts*. How, and where to keep an
+address that holds a secret: [Alerts in Teams and Slack](alerts.md).
 
 Other alert rules live in the monitoring system. `/health/ready` is for the load balancer, and the admin UI's *Health &
 operations* page is for people who already have it open; neither pages anyone. Start with these and tune the thresholds to your normal
