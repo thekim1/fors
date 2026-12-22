@@ -34,7 +34,6 @@ import type {
   RequestLogSettings,
   RetentionSettings,
   KeyFilter,
-  KeyRotationMode,
   Model,
   ModelAvailabilityStatus,
   ModelPriceSync,
@@ -51,6 +50,7 @@ import type {
   ProviderRequest,
   ProviderStability,
   ProviderStatsQuery,
+  RotateKeyRequest,
   RotateKeyResponse,
   Route,
   RouteRequest,
@@ -124,8 +124,7 @@ export const api = {
     get: (keyId: string) => http.get<VirtualKey>(`/api/keys/${id(keyId)}`),
     create: (body: CreateKeyRequest) => http.post<CreateKeyResponse>('/api/keys', body),
     update: (keyId: string, body: UpdateKeyRequest) => http.put<VirtualKey>(`/api/keys/${id(keyId)}`, body),
-    rotate: (keyId: string, mode: KeyRotationMode) =>
-      http.post<RotateKeyResponse>(`/api/keys/${id(keyId)}/rotate`, { mode }),
+    rotate: (keyId: string, body: RotateKeyRequest) => http.post<RotateKeyResponse>(`/api/keys/${id(keyId)}/rotate`, body),
     revoke: (keyId: string) => http.post<VirtualKey>(`/api/keys/${id(keyId)}/revoke`),
     /** gateway-admin only. Every call is written to the audit log. */
     reveal: (keyId: string, purpose: 'Reveal' | 'Copy') =>

@@ -4,7 +4,13 @@ namespace Fors.Domain.Keys;
 
 public static class KeyRotation
 {
-    public static readonly TimeSpan GracePeriod = TimeSpan.FromHours(24);
+    /// <summary>How long the old key keeps working beside the new one (never longer than its own expiry); null = not at all.</summary>
+    public static TimeSpan? GracePeriod(KeyRotationMode mode) => mode switch
+    {
+        KeyRotationMode.Grace24Hours => TimeSpan.FromHours(24),
+        KeyRotationMode.Grace7Days => TimeSpan.FromDays(7),
+        _ => null,
+    };
 
     public static IReadOnlySet<Guid> Ancestors(Guid keyId, IReadOnlyDictionary<Guid, Guid> replacements) =>
         Ancestors(keyId, PreviousKeys(replacements));
@@ -48,7 +54,7 @@ public static class KeyRotation
     }
 
     /// <summary>
-    /// Creates the replacement key (copying all policy settings) and retires the old key according to
+    /// Creates the replacement key (copying all policy settings and the expiry) and retires the old key according to
     /// <paramref name="mode"/>. The caller persists both entities and shows <c>generated.PlainText</c> once.
     /// </summary>
     public static VirtualKey Rotate(VirtualKey oldKey, GeneratedKey generated, KeyRotationMode mode, DateTimeOffset now, string? actor)
@@ -91,14 +97,13 @@ public static class KeyRotation
         };
 
         oldKey.RotatedToKeyId = replacement.Id;
-        switch (mode)
+        if (GracePeriod(mode) is { } grace)
         {
-            case KeyRotationMode.Grace24Hours:
-                oldKey.GraceUntil = now + GracePeriod;
-                break;
-            default:
-                oldKey.RevokedAt = now;
-                break;
+            oldKey.GraceUntil = now + grace;
+        }
+        else
+        {
+            oldKey.RevokedAt = now;
         }
 
         return replacement;

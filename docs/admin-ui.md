@@ -226,6 +226,17 @@ models.dev)*; the **Price** filter shows one kind. A model that follows models.d
 set your own. The price history has a **Source** column: the models.dev entry a price came from, or *Admin*. A model's
 **Description** is shown in the catalogue. See [List prices](providers-and-models.md#list-prices).
 
+## Key expiry and rotation
+
+- **Keys** shows in *Expires* when each key stops working: its expiry date, or the end of its grace period after a
+  rotation. A key that expires within 14 days is marked. Every column but *Access* sorts.
+- The filter **Expires** finds keys that expire within 14 days and keys without an expiry; **Used** finds working keys
+  without a request for 90 days (a key never used counts from when it was created). *Status › Expired* lists the expired.
+- **Rotate** keeps the old key working for 24 hours unless you choose 7 days or *Revoke old key now*, and says when the
+  overlap ends. The old key's own expiry still applies when it comes first.
+- When the old key has an expiry, the dialog asks for the new key's. It suggests a date as far ahead as the old key was
+  valid for; empty means no expiry. Only gateway admins set it for an integration's credential key.
+
 ## Changing or replacing a model
 
 - A model's drawer lists under **Used by** the routes, routing rules and keys that use it and its recent requests.

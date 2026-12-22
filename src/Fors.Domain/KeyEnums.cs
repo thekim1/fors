@@ -7,6 +7,9 @@ public enum KeyRotationMode
 
     /// <summary>Old key keeps working for 24 hours so clients can switch.</summary>
     Grace24Hours = 1,
+
+    /// <summary>Old key keeps working for 7 days, for clients that take longer to change.</summary>
+    Grace7Days = 2,
 }
 
 public enum KeyStatus

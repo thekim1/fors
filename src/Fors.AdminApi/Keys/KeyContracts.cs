@@ -73,7 +73,20 @@ public sealed record KeyRequest(
     }
 }
 
-public sealed record RotateRequest([property: EnumDataType(typeof(KeyRotationMode))] KeyRotationMode Mode = KeyRotationMode.RevokeImmediately) : AdminRequest;
+public sealed record RotateRequest(
+    [property: EnumDataType(typeof(KeyRotationMode))] KeyRotationMode Mode = KeyRotationMode.RevokeImmediately,
+    // When the new key expires. Omitted = when the old one does, unless neverExpires.
+    DateTimeOffset? ExpiresAt = null,
+    bool NeverExpires = false) : AdminRequest, IValidatableObject
+{
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (NeverExpires && ExpiresAt is not null)
+        {
+            yield return new ValidationResult("Send expiresAt or neverExpires, not both.", [nameof(ExpiresAt)]);
+        }
+    }
+}
 
 public enum RevealPurpose { Reveal, Copy }
 

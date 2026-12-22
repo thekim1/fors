@@ -97,7 +97,8 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
 
         // The department admin may rotate and revoke it, not change it.
         (await departmentAdmin.PutAsJsonAsync($"/api/keys/{id}", Key(platform.Team, integration, requestsPerMinute: 1), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using var rotate = await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately" }, Ct);
+        (await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { expiresAt = "2099-01-01T00:00:00Z" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var rotate = await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately", neverExpires = true }, Ct); // as it already was
         var rotated = await AdminFixture.ReadAsync(rotate);
         rotated["key"]!["integrationId"]!.GetValue<Guid>().ShouldBe(integration);
         rotated["key"]!["integrationRole"]!.GetValue<string>().ShouldBe("Credential");

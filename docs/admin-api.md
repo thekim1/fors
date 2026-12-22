@@ -146,7 +146,7 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
 - `PiiPolicy`: `Off`, `Allow`, `Redact`, `Block`, `RerouteToOnPrem`
 - `AttachmentPolicy`: `Allowed` (default), `ImagesOnly`, `None` (text only)
 - `BudgetScope`: `Department`, `Team`, `VirtualKey`; `BudgetPeriod`: `Daily`, `Weekly`, `Monthly`, `Quarterly`, `Yearly`
-- `KeyRotationMode`: `RevokeImmediately` (default), `Grace24Hours`
+- `KeyRotationMode`: `RevokeImmediately` (default), `Grace24Hours`, `Grace7Days`
 - `KeyStatus`: `Active`, `InGracePeriod`, `Expired`, `Revoked`, `Disabled`
 - `RequestOutcome`: `Success`, `ProviderError`, `BudgetExceeded`, `RateLimited`, `PiiBlocked`, `Rejected`, `ClientCancelled`
 - `CircuitState`: `Closed`, `Open`
@@ -212,7 +212,10 @@ rotation with the integration and role. The integration must be active to add a 
 - `POST /api/keys` `{ teamId, name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, integrationId?, integrationRole?, integrationScopes? }`
   → 201 `{ key: VirtualKey, secret: "fors-sk-…" | null }` — **secret is shown once, never retrievable again** (null for an assigned key)
 - `PUT /api/keys/{id}` `{ name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, isEnabled, integrationScopes? }` → `VirtualKey`
-- `POST /api/keys/{id}/rotate` `{ mode: KeyRotationMode }` → `{ key: VirtualKey, secret, previousKey: VirtualKey }`
+- `POST /api/keys/{id}/rotate` `{ mode?: KeyRotationMode, expiresAt?, neverExpires? }` → `{ key: VirtualKey, secret, previousKey: VirtualKey }`.
+  The new key expires when the old one does, unless `expiresAt` (later than now, 400 otherwise) or `neverExpires: true` is
+  sent; both together are refused (400). Only gateway admins change the expiry of an integration's credential key (403).
+  With a grace period the old key works until `previousKey.graceUntil`, or its own `expiresAt` when that is earlier.
 - `POST /api/keys/{id}/reveal` `{ purpose: "Reveal" | "Copy" }` → `{ secret }` (gateway-admin only; writes an audit entry `reveal`/`copy` with the actor; 409 for revoked keys and for keys created before the secret was stored, `VirtualKey.canReveal` is false for those)
 - `POST /api/keys/{id}/revoke` → `VirtualKey` (immediate, also cancels grace)
 - Rotation retains the predecessor's key budgets and spend across the full rotation lineage, including

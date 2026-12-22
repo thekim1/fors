@@ -67,14 +67,23 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         return KeyDto.Of(key, ctx.Now);
     }
 
-    public async Task<KeyRotatedDto> RotateAsync(Guid id, KeyRotationMode mode, CancellationToken ct)
+    public async Task<KeyRotatedDto> RotateAsync(Guid id, RotateRequest input, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(input);
         var old = await FindAsync(id, ct);
         if (old.IntegrationRole == IntegrationRole.Assigned) { throw new ApiFaultException(409, AssignedHasNoSecret); }
         if (!old.IsUsable(ctx.Now) || old.RotatedToKeyId is not null) { throw new ApiFaultException(409, "Only active keys that have not been rotated yet can be rotated."); }
+        if (input.ExpiresAt <= ctx.Now) { throw Field("expiresAt", "The new key must expire later than now."); }
+        var expiresAt = input.NeverExpires ? null : input.ExpiresAt?.ToUniversalTime() ?? old.ExpiresAt;
+        if (expiresAt != old.ExpiresAt && old.IntegrationRole == IntegrationRole.Credential && !ctx.IsAdmin)
+        {
+            // Others may rotate a credential key but not change its settings, the expiry included (EnsureIntegrationUnchanged).
+            throw new ApiFaultException(403, "Only gateway admins can change when an integration's credential key expires.");
+        }
         var before = KeyAudit.Of(old);
         var generated = hasher.Generate();
-        var replacement = KeyRotation.Rotate(old, generated, mode, ctx.Now, ctx.Subject);
+        var replacement = KeyRotation.Rotate(old, generated, input.Mode, ctx.Now, ctx.Subject);
+        replacement.ExpiresAt = expiresAt;
         replacement.Team = old.Team;
         replacement.EncryptedSecret = protector.Protect(generated.PlainText);
         ctx.Db.VirtualKeys.Add(replacement);

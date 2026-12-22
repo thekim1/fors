@@ -166,7 +166,8 @@ for (const theme of themes) {
     await scan(page, `${theme}, 390 px: ⋯ menu sheet`)
     await sheet.getByRole('button', { name: 'Close' }).last().click()
     await ready(page, '/keys')
-    await page.getByRole('list').or(page.getByRole('table')).first().getByRole('button').first().click()
+    // The first row's button: the header's sort buttons are hidden on a phone.
+    await page.locator('tbody').getByRole('button').first().click()
     const phoneDrawer = page.getByRole('dialog').last()
     await phoneDrawer.getByRole('button', { name: /^More actions for / }).click()
     const drawerSheet = page.getByRole('dialog', { name: /^More actions for / })

@@ -2,10 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { KEY_STATUSES, type CreateKeyResponse, type KeyStatus, type RotateKeyResponse, type VirtualKey } from '@/api/types'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
+import { useSortedPage } from '@/composables/useTableView'
 import { useKeysStore } from '@/stores/keys'
 import { useUiStore } from '@/stores/ui'
 import { FILTERS, INTEGRATION_ROLE, KEY_STATUS, modelsLabel, plural } from '@/utils/labels'
-import { formatRelative } from '@/utils/format'
+import { formatDate, formatDateTime, formatRelative } from '@/utils/format'
+import { EXPIRING_SOON_DAYS, UNUSED_DAYS, endsAt, expiresSoon, isUnused } from '@/utils/keyExpiry'
 import KeyDetailDrawer from '@/components/keys/KeyDetailDrawer.vue'
 import KeyFormDrawer from '@/components/keys/KeyFormDrawer.vue'
 import RotateKeyDialog from '@/components/keys/RotateKeyDialog.vue'
@@ -18,14 +20,18 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/ui/ResidencyLabel.vue'
 import SecretDialog from '@/components/ui/SecretDialog.vue'
 import FilterChip from '@/components/ui/FilterChip.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
 const keys = useKeysStore()
 const ui = useUiStore()
 
-// Layout rule 2: the search and a Status chip, kept in the address (?q=chat&status=Revoked); the counts are in the chip's
-// options (Q2 of the layout audit).
-const { filters, active, clear } = useQueryFilters({ q: '', status: '' }, { status: ONE_OF(KEY_STATUSES) })
+// Layout rule 2: the search and the chips, kept in the address (?q=chat&status=Revoked, ?expiry=soon, ?used=unused); the
+// counts are in the chips' options (Q2 of the layout audit).
+const { filters, active, clear } = useQueryFilters(
+  { q: '', status: '', expiry: '', used: '' },
+  { status: ONE_OF(KEY_STATUSES), expiry: ONE_OF(['soon', 'none']), used: ONE_OF(['unused']) },
+)
 const filterRow = ref<HTMLElement | null>(null)
 const selectedId = ref<string | null>(null)
 const detailOpen = ref(false)
@@ -38,11 +44,12 @@ const secretOpen = ref(false)
 const secret = ref('')
 
 const columns: Column[] = [
-  { key: 'key', label: 'Key' },
-  { key: 'owner', label: 'Owner' },
-  { key: 'status', label: 'Status' },
+  { key: 'key', label: 'Key', sortable: true },
+  { key: 'owner', label: 'Owner', sortable: true },
+  { key: 'status', label: 'Status', sortable: true },
+  { key: 'expires', label: 'Expires', sortable: true },
   { key: 'access', label: 'Access' },
-  { key: 'lastUsed', label: 'Last used' },
+  { key: 'lastUsed', label: 'Last used', sortable: true },
 ]
 
 const selected = computed(() => keys.items.find((k) => k.id === selectedId.value) ?? null)
@@ -58,14 +65,37 @@ const statusOptions = computed(() => {
   return options
 })
 
+const withoutExpiry = (k: VirtualKey) => k.status === 'Active' && !k.expiresAt
+const expiryOptions = computed(() => [
+  { value: 'soon', label: `Within ${EXPIRING_SOON_DAYS} days (${keys.items.filter((k) => expiresSoon(k)).length})` },
+  { value: 'none', label: `No expiry (${keys.items.filter(withoutExpiry).length})` },
+])
+const usedOptions = computed(() => [{ value: 'unused', label: `Not for ${UNUSED_DAYS} days (${keys.items.filter((k) => isUnused(k)).length})` }])
+
 const filtered = computed(() => {
   const query = filters.q.trim().toLowerCase()
   return keys.items.filter((k) => {
     if (filters.status && k.status !== filters.status) return false
+    if (filters.expiry === 'soon' && !expiresSoon(k)) return false
+    if (filters.expiry === 'none' && !withoutExpiry(k)) return false
+    if (filters.used === 'unused' && !isUnused(k)) return false
     if (!query) return true
     return [k.name, k.prefix, k.teamName, k.departmentName, k.integrationName ?? ''].some((v) => v.toLowerCase().includes(query))
   })
 })
+
+const time = (value: string | null) => (value ? Date.parse(value) : null)
+const { sorted, sortKey, sortDir, toggleSort } = useSortedPage(
+  filtered,
+  {
+    key: (k) => k.name,
+    owner: (k) => `${k.teamName} ${k.departmentName}`,
+    status: (k) => KEY_STATUSES.indexOf(k.status),
+    expires: (k) => time(endsAt(k)),
+    lastUsed: (k) => time(k.lastUsedAt),
+  },
+  { key: 'key' },
+)
 
 const summary = computed(() => {
   const active = keys.items.filter((k) => k.status === 'Active').length
@@ -154,13 +184,17 @@ onBeforeUnmount(() => {
       <input id="key-search" v-model="filters.q" type="search" autocomplete="off" placeholder="Search by name, prefix, team or integration" class="field-input w-full !pl-10" />
     </div>
     <FilterChip v-model="filters.status" label="Status" :options="statusOptions" :any="`All (${keys.items.length})`" />
+    <FilterChip v-model="filters.expiry" label="Expires" :options="expiryOptions" any="Any time" />
+    <FilterChip v-model="filters.used" label="Used" :options="usedOptions" any="Any time" />
     <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clearFilters">{{ FILTERS.clear }}</UiButton>
   </form>
 
   <AsyncState :loading="keys.loading" :error="keys.error" :empty="keys.items.length === 0" empty-text="No keys yet. Create one to give an application access." @retry="keys.load()">
     <DataTable
       :columns="columns"
-      :rows="filtered"
+      :rows="sorted"
+      :sort-key="sortKey"
+      :sort-dir="sortDir"
       :row-key="(k) => k.id"
       caption="Virtual keys"
       clickable
@@ -169,6 +203,7 @@ onBeforeUnmount(() => {
       empty-text="No keys match your filters."
       @row-click="openDetail"
       @clear="clearFilters"
+      @sort="toggleSort"
     >
       <template #cell-key="{ row }">
         <span class="block font-medium">{{ row.name }}</span>
@@ -180,6 +215,12 @@ onBeforeUnmount(() => {
         <span class="block text-caption text-fg-3" lang="sv">{{ row.departmentName }}</span>
       </template>
       <template #cell-status="{ row }"><KeyStatusBadge :status="row.status" /></template>
+      <template #cell-expires="{ row }">
+        <UiBadge v-if="expiresSoon(row)" tone="warn" :label="formatDate(row.expiresAt)" />
+        <span v-else-if="row.status === 'InGracePeriod'" class="text-fg-2">Stops {{ formatDateTime(endsAt(row)) }}</span>
+        <span v-else-if="endsAt(row)" :class="row.status === 'Expired' ? 'text-fg-3' : 'text-fg-2'">{{ formatDate(endsAt(row)) }}</span>
+        <span v-else class="text-fg-3">{{ row.status === 'Revoked' ? '—' : 'Never' }}</span>
+      </template>
       <template #cell-access="{ row }">
         <span class="block max-w-64 truncate font-mono text-small" :class="{ 'font-sans': row.allowedModels.length === 0 }">{{ modelsLabel(row.allowedModels) }}</span>
         <span class="block text-caption">

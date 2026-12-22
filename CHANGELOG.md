@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Key expiry in view, and safer rotation.** *Keys* has an *Expires* column with a mark from 14 days before, sorting, and
+  filters for keys that expire within 14 days, have no expiry or have not been used for 90 days. *Rotate* now keeps the
+  old key for 24 hours unless you choose otherwise (it used to revoke it at once), can keep it for 7 days, says when the
+  overlap ends, and asks when the new key expires: until now it got the old key's date, so a key about to expire was
+  replaced by another about to expire. API: `POST /api/keys/{id}/rotate` takes `Grace7Days`, `expiresAt` and
+  `neverExpires`; without them it does what it did, `RevokeImmediately` included. No migration.
+  **Rolling update: yes.**
 - **See when a model retires.** *Discover models* and the nightly check now read the retirement dates that Anthropic,
   OpenAI and GDM publish. *Providers & models* shows them, as a warning from 60 days before, and the status filter
   *Retiring* lists these models. An admin can set a date of their own in the model, for example for a Foundry deployment;
