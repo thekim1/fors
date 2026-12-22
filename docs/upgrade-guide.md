@@ -11,7 +11,7 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
-## Unreleased: the names from before Fors are gone
+## 0.16.0: alerts in Teams and Slack, and the names from before Fors are gone
 
 - **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). The
   migration `ModelRetirementDates` only adds two nullable columns, which earlier versions ignore. No configuration change. The
@@ -49,7 +49,7 @@ See [runbook](runbook.md) for the actual deployment procedure.
 - **Scripts that add or rename models, or import a configuration:** the first time a model name gets a second provider,
   the admin API now answers 409 with `code: model_name_shared` instead of saving. Send `confirmSharedName: true` to go
   on ([providers and models](providers-and-models.md), *The same model from several providers*).
-- **Before upgrading, look for old keys** that are still in use. As the Postgres superuser:
+- **Before upgrading, look for old keys** (from before 0.12.0) that are still in use. As the Postgres superuser:
 
   ```bash
   docker compose -f deploy/compose.prod.yaml --env-file deploy/.env exec postgres psql -U postgres -d gatewaydb -c "
@@ -182,7 +182,7 @@ See [runbook](runbook.md) for the actual deployment procedure.
 
 ## 0.12.0: the rename to Fors
 
-From the release after 0.15.1 on, the scripts and the `roles` service named in the 0.12 sections are no longer in the
+From 0.16.0 on, the scripts and the `roles` service named in the 0.12 sections are no longer in the
 bundle: upgrade to 0.15.1 first, as its notes say, then on.
 
 The gateway is now called **Fors**, and the RAG platform that was called Ume.Rag is now **Källa**. Every name that

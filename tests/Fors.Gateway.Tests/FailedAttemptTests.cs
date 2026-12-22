@@ -184,8 +184,9 @@ public sealed class FailedAttemptTests(GatewayFixture fixture)
             (await fixture.UsageAsync(response)).ProviderName.ShouldBe(target.Upstream); // this record shows the failure
         }
 
-        var row = (await RowsAsync(target.Provider)).ShouldHaveSingleItem();
-        (row.Count, row.FollowedCount).ShouldBe((2, 0));
+        // Two rows when the recorder's own timer writes between the requests.
+        var rows = await RowsAsync(target.Provider);
+        (rows.Sum(r => r.Count), rows.Sum(r => r.FollowedCount)).ShouldBe((2, 0));
     }
 
     [Fact]
@@ -194,8 +195,10 @@ public sealed class FailedAttemptTests(GatewayFixture fixture)
         var target = await FailingAsync(503, Error("busy"), fallback: false);
         using var response = await fixture.SendAsync(await fixture.CreateKeyAsync(), target.Route);
         response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
-        var row = (await RowsAsync(target.Provider)).ShouldHaveSingleItem();
-        (row.Cause, row.Count, row.FollowedCount).ShouldBe((ProviderFailureCause.ServerError, 2, 1));
+        // Two rows when the recorder's own timer writes between the attempts.
+        var rows = await RowsAsync(target.Provider);
+        rows.ShouldAllBe(r => r.Cause == ProviderFailureCause.ServerError);
+        (rows.Sum(r => r.Count), rows.Sum(r => r.FollowedCount)).ShouldBe((2, 1));
     }
 
     [Fact]

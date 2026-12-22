@@ -353,8 +353,18 @@ public sealed class IntegrationTests(IntegrationFixture fixture)
 
         await circuits.RetryAccountAlertAsync(provider, CircuitReason.CredentialRejected, TimeSpan.FromSeconds(1), Cancellation);
         (await ClaimAsync()).ShouldBeFalse();
-        await Task.Delay(TimeSpan.FromSeconds(1.3), Cancellation);
-        (await ClaimAsync()).ShouldBeTrue();
+        await EventuallyAsync(() => ClaimAsync());
+    }
+
+    /// <summary>Waits for a Redis key to run out: Redis goes by the system clock, which can step back (WSL's does, by up to half a second).</summary>
+    private static async Task EventuallyAsync(Func<Task<bool>> condition)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!await condition())
+        {
+            await Task.Delay(50, timeout.Token);
+        }
     }
 
     [Fact]
@@ -380,8 +390,7 @@ public sealed class IntegrationTests(IntegrationFixture fixture)
         }, ignoreOrder: true);
         (await circuits.GetStatusAsync([credential, credit], [], Cancellation)).OpenProviders.ShouldBe([credential, credit], ignoreOrder: true);
 
-        await Task.Delay(TimeSpan.FromSeconds(1.2), Cancellation);
-        (await circuits.GetOpenAsync([credential], Cancellation)).ShouldBeEmpty(); // runs out by itself
+        await EventuallyAsync(async () => (await circuits.GetOpenAsync([credential], Cancellation)).Count == 0); // runs out by itself
     }
 
     [Fact]
