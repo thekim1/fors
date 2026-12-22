@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Add a model in one flow.** *Discover models* is now also on the *Models* tab, where you choose the provider. A model
+  with a price is added switched on; one without a price is added **switched off** (every model used to be added switched
+  on), because the cost of its requests is not counted. The list says which before adding and lets you change it. The next
+  step shows the added models with *Set price*, *Add as last fallback* of a route and *Switch on*. The model form also says
+  when a model has no price. Also fixed: the links to failed requests on the *Overview* were too small to tap on a phone.
+  No API change and no migration. **Rolling update: yes.**
 - **One list of what needs attention.** The *Overview* now gathers everything that fails, will fail or waits for a
   decision, most severe first: open circuits, models no longer offered, routes and routing rules without a working target,
   budget alerts, keys that expire within 14 days, models that retire within 60 days, rules that are ignored, miss a model

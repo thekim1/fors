@@ -22,7 +22,7 @@ async function mountView(address: string) {
   setActivePinia(createPinia())
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/providers', component: { render: () => null } }] })
   await router.push(address)
-  const wrapper = mount(ProvidersView, { global: { plugins: [router], stubs: { ProviderFormDrawer: true, ModelFormDrawer: true } } })
+  const wrapper = mount(ProvidersView, { global: { plugins: [router], stubs: { ProviderFormDrawer: true, ModelFormDrawer: true, DiscoverModelsDialog: true } } })
   await flushPromises()
   return { wrapper, router }
 }
@@ -89,5 +89,18 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
     answer([model('m1', 'eu/chat', 'Chat')])
     await flushPromises()
     expect(rows(wrapper)).toBe(1)
+  })
+
+  it('opens Discover models from the Models tab, for all providers', async () => {
+    const { wrapper } = await mountView('/providers?tab=models')
+    const dialog = wrapper.getComponent({ name: 'DiscoverModelsDialog' })
+    expect(dialog.props('open')).toBe(false)
+    await wrapper.findAll('button').find((b) => b.text().includes('Discover models'))!.trigger('click')
+    expect(dialog.props('open')).toBe(true)
+    expect((dialog.props('providers') as Provider[]).map((p) => p.name)).toEqual(['eu', 'claude'])
+
+    await wrapper.findAll('[role=tab]')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Discover models'))).toBe(false)
   })
 })

@@ -476,6 +476,9 @@ export const UNSAVED = {
   closeDrawer: (n: number) => `Close without saving ${n} unsaved ${n === 1 ? 'change' : 'changes'}?`,
 } as const
 
+/** Said wherever a model without a price can be switched on. */
+export const NO_PRICE = 'No price: the cost of its requests is not counted in usage and budgets.'
+
 /** Filter chips and the period picker (layout rule 2). */
 export const FILTERS = {
   period: 'Period',

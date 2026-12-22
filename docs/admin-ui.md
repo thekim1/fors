@@ -267,6 +267,14 @@ set your own. The price history has a **Source** column: the models.dev entry a 
   ([Replacing a model](providers-and-models.md#replacing-a-model)).
 - *Routes* and *Routing rules* mark targets that do not work, and say when every request fails.
 
+## Adding models
+
+- **Discover models** on the *Models* tab asks for the provider and lists what it offers; it is also in the provider's
+  drawer. Models with a price are added switched on and the others switched off, which the list says before you add them
+  ([On or off](providers-and-models.md#discovering-models)).
+- *What’s next* then lists the added models with **Set price**, **Add as last fallback** (of a route) and **Switch on**.
+- *No price: the cost of its requests is not counted* is also shown by **Enabled** in the model's drawer.
+
 ## Retirement dates
 
 - **Providers & models > Models** shows *Retires 27 Dec 2026* on a model with a retirement date, as a warning from 60 days
