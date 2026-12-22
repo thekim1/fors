@@ -149,6 +149,7 @@ public sealed class GatewayRequestHandler(
 
         if (info.IsImage)
         {
+            state.EstimatedImages = RequestRewriter.RequestedImageCount(body);
             state.EstimatedMegapixels = CostCalculator.ImageMegapixels(body);
         }
 
@@ -380,7 +381,8 @@ public sealed class GatewayRequestHandler(
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 state.AddUpstreamTime(time.GetTimestamp() - sent);
-                await accounting.AccountAsync(state, deployment, new TokenUsage(state.EstimatedInputTokens, 0, 0, state.EstimatedAudioSeconds, Pages: state.EstimatedPages, Megapixels: state.EstimatedMegapixels), 499, RequestOutcome.ClientCancelled, null, snapshot);
+                await accounting.AccountAsync(state, deployment, new TokenUsage(state.EstimatedInputTokens, 0, 0, state.EstimatedAudioSeconds, Images: state.EstimatedImages,
+                    Pages: state.EstimatedPages, Megapixels: state.EstimatedMegapixels), 499, RequestOutcome.ClientCancelled, null, snapshot);
                 return;
             }
 

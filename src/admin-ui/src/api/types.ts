@@ -1783,6 +1783,7 @@ export interface DiscoveredPrice {
   inputPerMillionUsd: number
   cachedInputPerMillionUsd: number
   outputPerMillionUsd: number
+  perImageUsd?: number
   audioInputPerMillionUsd?: number
   audioOutputPerMillionUsd?: number
   cacheWriteInputPerMillionUsd?: number | null

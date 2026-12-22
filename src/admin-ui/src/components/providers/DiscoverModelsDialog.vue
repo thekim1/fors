@@ -96,6 +96,7 @@ const priceToDraft = (p: DiscoveredPrice | null | undefined): PriceDraft => ({
   ...(p?.audioOutputPerMillionUsd ? { audioOut: String(p.audioOutputPerMillionUsd) } : {}),
   ...(p?.audioPerMinuteUsd ? { audio: String(p.audioPerMinuteUsd), audioUnit: 'minute' as const } : {}),
   ...(p?.perPageUsd ? { page: String(p.perPageUsd) } : {}),
+  ...(p?.perImageUsd ? { image: String(p.perImageUsd) } : {}),
   ...(p?.perMegapixelUsd ? { megapixel: String(p.perMegapixelUsd) } : {}),
   ...(p?.cacheWriteInputPerMillionUsd != null ? { cacheWrite: String(p.cacheWriteInputPerMillionUsd) } : {}),
 })
@@ -110,6 +111,8 @@ const hasAudioDuration = (m: DiscoveredModel): boolean =>
   !!priceOf(m)?.audioPerMinuteUsd
 
 const hasPagePrice = (m: DiscoveredModel): boolean => m.kind === 'DocumentConversion' || !!priceOf(m)?.perPageUsd
+
+const hasPicturePrice = (m: DiscoveredModel): boolean => m.kind === 'Image' || !!priceOf(m)?.perImageUsd
 
 const hasMegapixelPrice = (m: DiscoveredModel): boolean => m.kind === 'Image' || !!priceOf(m)?.perMegapixelUsd
 
@@ -339,7 +342,7 @@ function setFeature(m: DiscoveredModel, f: string, on: boolean): void {
   const d = draftFor(m)
   d.features = on ? [...d.features, f] : d.features.filter((x) => x !== f)
 }
-function setPrice(m: DiscoveredModel, key: 'input' | 'cached' | 'output' | 'audio' | 'audioIn' | 'audioOut' | 'page' | 'megapixel', value: string): void {
+function setPrice(m: DiscoveredModel, key: 'input' | 'cached' | 'output' | 'audio' | 'audioIn' | 'audioOut' | 'image' | 'page' | 'megapixel', value: string): void {
   draftFor(m).price[key] = value
 }
 const featureChoices = (m: DiscoveredModel): string[] => [...new Set([...MODEL_FEATURES, ...m.features, ...peek(m).features])]
@@ -349,8 +352,8 @@ function resolvePrice(m: DiscoveredModel): ReturnType<typeof toNewPrice> | null 
   const d = drafts.value[m.id]
   if (!d || isPriceDraftEmpty(d.price)) return null
   const price = { ...d.price, from: '' }
-  // Duration/page/megapixel-only prices have no token prices: store zeroes rather than making the admin fill them.
-  if ((price.audio.trim() || price.page.trim() || price.megapixel.trim()) && !price.input.trim() && !price.output.trim()) {
+  // Duration/picture/page/megapixel-only prices have no token prices: store zeroes rather than making the admin fill them.
+  if ((price.audio.trim() || price.image.trim() || price.page.trim() || price.megapixel.trim()) && !price.input.trim() && !price.output.trim()) {
     price.input = price.cached = price.output = '0'
   }
   // Many providers charge the same for cached input, so an empty cached price is filled in rather than rejected.
@@ -363,7 +366,7 @@ function resolvePrice(m: DiscoveredModel): ReturnType<typeof toNewPrice> | null 
 const samePrice = (a: ReturnType<typeof toNewPrice>, b: Model['currentPrice']): boolean =>
   !!b && a.inputPerMillionUsd === b.inputPerMillionUsd && a.cachedInputPerMillionUsd === b.cachedInputPerMillionUsd && a.outputPerMillionUsd === b.outputPerMillionUsd &&
   a.audioInputPerMillionUsd === b.audioInputPerMillionUsd && a.audioOutputPerMillionUsd === b.audioOutputPerMillionUsd &&
-  a.audioPerMinuteUsd === b.audioPerMinuteUsd && a.perPageUsd === b.perPageUsd && a.perMegapixelUsd === b.perMegapixelUsd
+  a.audioPerMinuteUsd === b.audioPerMinuteUsd && a.perImageUsd === b.perImageUsd && a.perPageUsd === b.perPageUsd && a.perMegapixelUsd === b.perMegapixelUsd
 
 async function saveExisting(m: DiscoveredModel): Promise<void> {
   const current = existing(m)
@@ -619,6 +622,7 @@ const notAdded = computed(() => (sharedOpen.value ? [] : shared.value.map((s) =>
                   </template>
                   <TextField v-if="hasAudioDuration(m)" :model-value="peek(m).price.audio" label="Audio duration" inputmode="decimal" hint="USD per minute of audio." :error="priceErrors[m.id]?.audio" @update:model-value="setPrice(m, 'audio', $event)" />
                   <TextField v-if="hasPagePrice(m)" :model-value="peek(m).price.page" label="Document page" inputmode="decimal" hint="USD per converted page." :error="priceErrors[m.id]?.page" @update:model-value="setPrice(m, 'page', $event)" />
+                  <TextField v-if="hasPicturePrice(m)" :model-value="peek(m).price.image" label="Image" inputmode="decimal" hint="USD per picture." :error="priceErrors[m.id]?.image" @update:model-value="setPrice(m, 'image', $event)" />
                   <TextField v-if="hasMegapixelPrice(m)" :model-value="peek(m).price.megapixel" label="Image megapixel" inputmode="decimal" hint="USD per megapixel (width × height × count)." :error="priceErrors[m.id]?.megapixel" @update:model-value="setPrice(m, 'megapixel', $event)" />
                 </div>
                 <p v-if="suggestedFrom(m)" class="text-caption text-fg-3">Suggested from {{ suggestedFrom(m) }}.</p>
