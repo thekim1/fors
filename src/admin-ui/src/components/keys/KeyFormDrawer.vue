@@ -9,11 +9,12 @@ import { useIntegrationsStore } from '@/stores/integrations'
 import { useKeysStore } from '@/stores/keys'
 import { useProvidersStore } from '@/stores/providers'
 import { useTeamsStore } from '@/stores/teams'
-import { ASSIGNED_KEY_HINT, ATTACHMENT_HINT, ATTACHMENT_LABEL, ATTACHMENT_LIMIT_NOTE, CONTENT_GUARD_HINT, CONTENT_GUARD_LABEL, CREDENTIAL_RESIDENCY_HINT, INTEGRATION_ROLE, INTEGRATION_SCOPE, PII_HINT, PII_LABEL, PROVIDER_STORAGE_HINT, PROVIDER_TOOLS_HINT, REQUIRE_MAX_RESIDENCY_HINT, RESIDENCY } from '@/utils/labels'
+import { ASSIGNED_KEY_HINT, ATTACHMENT_HINT, ATTACHMENT_LABEL, ATTACHMENT_LIMIT_NOTE, CONTENT_GUARD_HINT, CONTENT_GUARD_LABEL, CREDENTIAL_RESIDENCY_HINT, INTEGRATION_ROLE, INTEGRATION_SCOPE, PII_HINT, PII_LABEL, PROVIDER_STORAGE_HINT, PROVIDER_TOOLS_HINT, REQUIRE_MAX_RESIDENCY_HINT, RESIDENCY, plural } from '@/utils/labels'
 import { dateInputToIso, isBlank, isoToDateInput, parseInteger } from '@/utils/validation'
 import { addressListError, formatAddressList, parseAddressList } from '@/utils/addresses'
 import { todayIso } from '@/utils/format'
 import AddressListField from '@/components/ui/AddressListField.vue'
+import AdvancedSection from '@/components/ui/AdvancedSection.vue'
 import RequestPolicyFields from '@/components/policy/RequestPolicyFields.vue'
 import { emptyPolicyDraft, fromPolicyDraft, toPolicyDraft, type PolicyErrors } from '@/components/policy/policyDraft'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -28,7 +29,12 @@ import ToggleChip from '@/components/ui/ToggleChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 
-const props = defineProps<{ open: boolean; existing?: VirtualKey | null }>()
+const props = defineProps<{
+  open: boolean
+  existing?: VirtualKey | null
+  /** A new key that starts with this key's settings; never its secret. */
+  copyOf?: VirtualKey | null
+}>()
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'created', result: CreateKeyResponse): void
@@ -43,16 +49,17 @@ const integrations = useIntegrationsStore()
 const modelOptions = useModelOptions()
 
 const ids = {
+  // In the order they are shown: the first one with an error gets the focus.
   teamId: 'key-team',
+  name: 'key-name',
+  expiresAt: 'key-expires',
+  allowedModels: 'key-models',
+  description: 'key-description',
   integrationId: 'key-integration',
   integrationScopes: 'key-integration-scopes',
-  name: 'key-name',
-  description: 'key-description',
-  expiresAt: 'key-expires',
   allowedResidencies: 'key-residency',
   piiPolicy: 'key-pii',
   attachmentPolicy: 'key-attachments',
-  allowedModels: 'key-models',
   allowedProviders: 'key-providers',
   allowedIpRanges: 'key-addresses',
   requestsPerMinute: 'key-rpm',
@@ -61,6 +68,8 @@ const ids = {
   requestPolicy: 'key-policy-max-output',
 } as const
 const { errors, formError, clear, validate, applyServerError } = useFormErrors(ids)
+const ALWAYS_SHOWN: (keyof typeof ids)[] = ['teamId', 'name', 'expiresAt', 'allowedModels']
+const POLICY_IDS = { maxOutputTokens: 'key-policy-max-output', systemPrompt: 'key-policy-system-prompt', defaults: 'key-policy-defaults', overrides: 'key-policy-overrides' } as const
 
 const values = reactive({
   teamId: '',
@@ -94,6 +103,8 @@ const policy = ref(emptyPolicyDraft())
 const policyErrors = ref<PolicyErrors>({})
 const busy = ref(false)
 const isEdit = computed(() => !!props.existing)
+const advancedOpen = ref(false)
+const modelSearch = ref('')
 
 // Integrations (docs/integrations.md): set on create only. Any key manager can assign a key to an integration; only a
 // gateway admin makes an integration's credential key, which belongs to the integration's owner team.
@@ -139,7 +150,7 @@ const providerChoices = computed(() => {
 // Models offered for selection: only those served by the selected providers (all providers = no filter).
 // Names without provider information (non-admin catalogue) are always shown. Models already on the key stay
 // visible even if they are no longer in the catalogue.
-const selectedProviders = computed(() => (!canPickProviders.value || values.allProviders ? null : values.providerNames.map((n) => n.toLowerCase())))
+const selectedProviders = computed(() => (!canPickProviders.value || values.allProviders || values.providerNames.length === 0 ? null : values.providerNames.map((n) => n.toLowerCase())))
 function servedBySelection(option: { providers: string[] }): boolean {
   const selected = selectedProviders.value
   return selected === null || option.providers.length === 0 || option.providers.some((p) => selected.includes(p.toLowerCase()))
@@ -151,14 +162,20 @@ const modelChoices = computed(() => {
   return [...shown, ...extra]
 })
 
-// Changing the provider selection drops models the selected providers can no longer serve.
-watch(selectedProviders, () => {
+const searchedModels = computed(() => {
+  const query = modelSearch.value.trim().toLowerCase()
+  return query ? modelChoices.value.filter((o) => o.name.toLowerCase().includes(query)) : modelChoices.value
+})
+
+// Chosen models the selected providers do not serve are left out and named, not forgotten: another provider may be next.
+const leftOut = computed(() => {
   const known = modelOptions.options.value
-  values.models = values.models.filter((name) => {
+  return values.models.filter((name) => {
     const option = known.find((o) => o.name === name)
-    return !option || servedBySelection(option)
+    return !!option && !servedBySelection(option)
   })
 })
+const chosenModels = computed(() => values.models.filter((m) => !leftOut.value.includes(m)))
 
 function describeModel(source: 'route' | 'model', residencies: DataResidency[]): string {
   const where = residencies.map((r) => RESIDENCY[r].label).join(', ')
@@ -167,9 +184,11 @@ function describeModel(source: 'route' | 'model', residencies: DataResidency[]):
 
 function reset(): void {
   clear()
-  const key = props.existing
+  const key = props.existing ?? props.copyOf
+  advancedOpen.value = false
+  modelSearch.value = ''
   values.teamId = key?.teamId ?? ''
-  values.name = key?.name ?? ''
+  values.name = key ? (props.existing ? key.name : `${key.name} (copy)`) : ''
   values.description = key?.description ?? ''
   values.residencies = [...(key?.allowedResidencies ?? [])]
   values.piiPolicy = key?.piiPolicy ?? 'RerouteToOnPrem'
@@ -236,6 +255,36 @@ function expiryError(): string | null {
   return values.expiresAt < todayIso() ? 'Choose an expiry date that is today or later.' : null
 }
 
+/** A closed section cannot take the focus, and would hide what is wrong. */
+function openForErrors(): void {
+  if ((Object.keys(errors) as (keyof typeof ids)[]).some((k) => !ALWAYS_SHOWN.includes(k))) advancedOpen.value = true
+}
+
+const limitLabel = (value: string, one: string, many: string) => (isBlank(value) ? null : `${value.trim()} ${value.trim() === '1' ? one : many}`)
+/** What a new key has unless someone changes it. */
+const DEFAULT_SETTINGS = 'Default settings: any residency and provider, requests with personal data go on-prem, 60 requests per minute.'
+/** What the Advanced section holds that differs from a new key, so that it can stay closed without hiding anything. */
+const advancedSummary = computed(() => {
+  const parts = [
+    !isBlank(values.description) && 'description',
+    values.integrationId && `used through ${chosenIntegration.value?.name ?? props.existing?.integrationName ?? props.copyOf?.integrationName ?? 'an integration'}`,
+    values.residencies.length > 0 && values.residencies.map((x) => RESIDENCY[x].label).join(' or '),
+    values.requireMaxResidency && 'residency header required',
+    values.piiPolicy !== 'RerouteToOnPrem' && `PII policy “${PII_LABEL[values.piiPolicy]}”`,
+    values.contentGuardPolicy !== 'Off' && `content guard “${CONTENT_GUARD_LABEL[values.contentGuardPolicy]}”`,
+    values.attachmentPolicy !== 'Allowed' && `attached files “${ATTACHMENT_LABEL[values.attachmentPolicy]}”`,
+    values.allowProviderTools && 'provider tools allowed',
+    values.allowProviderStorage && 'provider storage allowed',
+    !values.allProviders && `only ${values.providerNames.length === 1 ? values.providerNames[0] : plural(values.providerNames.length, 'provider')}`,
+    !isBlank(values.addresses) && plural(parseAddressList(values.addresses).length, 'client address', 'client addresses'),
+    values.requestsPerMinute.trim() !== '60' && (limitLabel(values.requestsPerMinute, 'request per minute', 'requests per minute') ?? 'no request limit'),
+    limitLabel(values.tokensPerMinute, 'token per minute', 'tokens per minute'),
+    limitLabel(values.maxConcurrentRequests, 'request at once', 'requests at once'),
+    Object.values(policy.value).some((v) => !isBlank(v)) && 'request policy',
+  ].filter((x): x is string => !!x)
+  return parts.length ? `Changed from the default: ${parts.join(', ')}.` : DEFAULT_SETTINGS
+})
+
 async function submit(): Promise<void> {
   if (busy.value || lockedCredential.value) return
   const ok = validate({
@@ -244,7 +293,7 @@ async function submit(): Promise<void> {
       (!isEdit.value && isCredential.value && chosenIntegration.value && values.teamId !== chosenIntegration.value.ownerTeamId &&
         `A credential key belongs to the integration’s owner team (${chosenIntegration.value.ownerTeamName ?? 'its team'}).`),
     name: isBlank(values.name) && 'Give the key a name so people can recognise it.',
-    allowedModels: !values.allowAll && values.models.length === 0 && 'Select at least one model, or allow all models.',
+    allowedModels: !values.allowAll && chosenModels.value.length === 0 && 'Select at least one model, or allow all models.',
     allowedProviders: canPickProviders.value && !values.allProviders && values.providerNames.length === 0 && 'Select at least one provider, or allow all providers.',
     allowedIpRanges: addressListError(parseAddressList(values.addresses)),
     requestsPerMinute: limitError(values.requestsPerMinute, 'Requests per minute'),
@@ -254,14 +303,19 @@ async function submit(): Promise<void> {
   })
   const parsedPolicy = fromPolicyDraft(policy.value)
   policyErrors.value = parsedPolicy.errors
-  if (!ok || Object.keys(parsedPolicy.errors).length > 0) return
+  const badPolicy = (Object.keys(POLICY_IDS) as (keyof PolicyErrors)[]).find((k) => parsedPolicy.errors[k])
+  if (badPolicy) advancedOpen.value = true
+  if (ok && badPolicy) void nextTick(() => document.getElementById(POLICY_IDS[badPolicy])?.focus())
+  if (!ok) openForErrors()
+  if (!ok || badPolicy) return
   const body = {
     name: values.name.trim(),
     description: isBlank(values.description) ? null : values.description.trim(),
     expiresAt: dateInputToIso(values.expiresAt),
-    allowedModels: values.allowAll ? [] : [...values.models],
+    allowedModels: values.allowAll ? [] : [...chosenModels.value],
     allowedResidencies: [...values.residencies],
-    ...(canPickProviders.value ? { allowedProviders: values.allProviders ? [] : [...values.providerNames] } : {}),
+    // Someone who cannot pick providers leaves them as they are; a copy must still get them, or it would allow more.
+    ...(canPickProviders.value || (!isEdit.value && props.copyOf) ? { allowedProviders: values.allProviders ? [] : [...values.providerNames] } : {}),
     allowedIpRanges: parseAddressList(values.addresses),
     piiPolicy: values.piiPolicy,
     contentGuardPolicy: values.contentGuardPolicy,
@@ -289,6 +343,7 @@ async function submit(): Promise<void> {
     }
   } catch (e) {
     applyServerError(e)
+    openForErrors()
   } finally {
     busy.value = false
   }
@@ -299,9 +354,9 @@ async function submit(): Promise<void> {
   <UiDrawer :unsaved="unsaved"
     :open="open"
     wide
-    :title="isEdit ? `Edit ${existing?.name ?? 'key'}` : 'New key'"
+    :title="isEdit ? `Edit ${existing?.name ?? 'key'}` : copyOf ? `Duplicate ${copyOf.name}` : 'New key'"
     :subtitle="existing?.prefix"
-    :description="isEdit ? 'Change the key’s access and limits.' : 'Create a key for an application. The secret is shown once; a key assigned to an integration has none.'"
+    :description="isEdit ? 'Change the key’s access and limits.' : copyOf ? 'A new key with the same settings and its own secret. Budgets are not copied.' : 'Create a key for an application. The secret is shown once; a key assigned to an integration has none.'"
     @update:open="emit('update:open', $event)"
   >
     <AsyncState :loading="teams.loading" :error="teams.error" :empty="false" @retry="teams.load()">
@@ -324,10 +379,51 @@ async function submit(): Promise<void> {
             :hint="isEdit ? 'A key stays with the team that owns it.' : 'The team is billed for this key’s usage.'"
           />
           <TextField :id="ids.name" v-model="values.name" label="Name" autocomplete="off" :error="errors.name" hint="Shown in the key list and in usage reports." />
-          <TextField :id="ids.description" v-model="values.description" label="Description (optional)" :error="errors.description" />
+          <TextField
+            :id="ids.expiresAt"
+            v-model="values.expiresAt"
+            type="date"
+            label="Expiry date"
+            :min="todayIso()"
+            :error="errors.expiresAt"
+            hint="The key stops working at the end of this day. Leave empty for no expiry."
+          />
           <CheckField v-if="isEdit" v-model="values.isEnabled" label="Key is enabled" description="Turn off to pause the key without revoking it." />
         </FieldGroup>
 
+        <FieldGroup legend="Models">
+          <div :id="ids.allowedModels" class="flex flex-col gap-2" tabindex="-1">
+            <CheckField v-model="values.allowAll" label="Allow all models" description="Includes models added later." />
+            <template v-if="!values.allowAll">
+              <AsyncState :loading="modelOptions.loading.value" :error="modelOptions.error.value" :empty="false" @retry="modelOptions.load()">
+                <div class="relative">
+                  <label for="key-model-search" class="sr-only">Search models</label>
+                  <AppIcon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
+                  <input id="key-model-search" v-model="modelSearch" type="search" autocomplete="off" placeholder="Search models and routes" class="field-input w-full !pl-10" @keydown.enter.prevent />
+                </div>
+                <fieldset class="m-0 flex max-h-72 min-w-0 flex-col gap-1 overflow-auto rounded-input border border-border p-2">
+                  <legend class="sr-only">Allowed models</legend>
+                  <p v-if="modelChoices.length === 0" class="text-small text-fg-3">{{ selectedProviders ? 'The selected providers have no models yet.' : 'No models are available to choose from yet.' }}</p>
+                  <p v-else-if="searchedModels.length === 0" class="m-0 p-1 text-small text-fg-3">No models match your search.</p>
+                  <CheckField
+                    v-for="option in searchedModels"
+                    :key="option.name"
+                    :label="option.name"
+                    :description="describeModel(option.source, option.residencies)"
+                    :model-value="values.models.includes(option.name)"
+                    @update:model-value="toggleModel(option.name, $event)"
+                  />
+                </fieldset>
+              </AsyncState>
+              <span class="text-small text-fg-2" role="status">{{ chosenModels.length }} chosen{{ selectedProviders ? '. Only models of the providers chosen under Advanced are listed' : '' }}.</span>
+            </template>
+            <span v-if="leftOut.length" class="text-small text-warn">Left out, because the chosen providers do not have {{ leftOut.length === 1 ? 'it' : 'them' }}: {{ leftOut.join(', ') }}.</span>
+            <span v-if="errors.allowedModels" class="flex items-start gap-1 text-small text-danger">{{ errors.allowedModels }}</span>
+          </div>
+        </FieldGroup>
+
+        <AdvancedSection v-model:open="advancedOpen" :summary="advancedSummary" data-test="advanced">
+          <TextField :id="ids.description" v-model="values.description" label="Description (optional)" :error="errors.description" />
         <FieldGroup v-if="!isEdit ? integrationOptions.length > 1 : !!existing?.integrationId" legend="Integration">
           <template v-if="!isEdit">
             <SelectField
@@ -443,29 +539,9 @@ async function submit(): Promise<void> {
                 </fieldset>
               </AsyncState>
             </template>
-            <span class="text-small text-fg-3">Choose providers first. The model list below only shows models from the selected providers.</span>
+            <span class="text-small text-fg-3">The model list only shows models of the chosen providers.</span>
+            <span v-if="leftOut.length" class="text-small text-warn" role="status">Left out of the chosen models, because these providers do not have them: {{ leftOut.join(', ') }}.</span>
             <span v-if="errors.allowedProviders" class="flex items-start gap-1 text-small text-danger">{{ errors.allowedProviders }}</span>
-          </div>
-
-          <div :id="ids.allowedModels" class="flex flex-col gap-2" tabindex="-1">
-            <CheckField v-model="values.allowAll" label="Allow all models" description="Includes models added later." />
-            <template v-if="!values.allowAll">
-              <AsyncState :loading="modelOptions.loading.value" :error="modelOptions.error.value" :empty="false" @retry="modelOptions.load()">
-                <fieldset class="m-0 flex min-w-0 flex-col gap-1 border-0 p-0 pl-7">
-                  <legend class="sr-only">Allowed models</legend>
-                  <p v-if="modelChoices.length === 0" class="text-small text-fg-3">{{ selectedProviders ? 'The selected providers have no models yet.' : 'No models are available to choose from yet.' }}</p>
-                  <CheckField
-                    v-for="option in modelChoices"
-                    :key="option.name"
-                    :label="option.name"
-                    :description="describeModel(option.source, option.residencies)"
-                    :model-value="values.models.includes(option.name)"
-                    @update:model-value="toggleModel(option.name, $event)"
-                  />
-                </fieldset>
-              </AsyncState>
-            </template>
-            <span v-if="errors.allowedModels" class="flex items-start gap-1 text-small text-danger">{{ errors.allowedModels }}</span>
           </div>
 
           <AddressListField
@@ -492,15 +568,6 @@ async function submit(): Promise<void> {
               :error="errors.maxConcurrentRequests"
             />
           </div>
-          <TextField
-            :id="ids.expiresAt"
-            v-model="values.expiresAt"
-            type="date"
-            label="Expiry date"
-            :min="todayIso()"
-            :error="errors.expiresAt"
-            hint="The key stops working at the end of this day. Leave empty for no expiry."
-          />
         </FieldGroup>
 
         <RequestPolicyFields
@@ -509,6 +576,7 @@ async function submit(): Promise<void> {
           :errors="policyErrors"
           hint="Optional. On top of the team's policy: what you set here wins, the rest comes from the team."
         />
+        </AdvancedSection>
       </form>
     </AsyncState>
     <template #footer="{ close }">

@@ -15,6 +15,7 @@ vi.mock('@/composables/useModelOptions', () => ({
     options: ref([
       { name: 'ollama-cloud/gpt-oss', source: 'model', residencies: ['External'], providers: ['ollama-cloud'] },
       { name: 'openai/gpt-4.1-mini', source: 'model', residencies: ['External'], providers: ['openai'] },
+      { name: 'openai/GPT-Mini-2', source: 'model', residencies: ['External'], providers: ['openai'] },
       { name: 'fors/chat', source: 'route', residencies: ['External'], providers: ['ollama-cloud', 'openai'] },
       { name: 'fors/openai-only', source: 'route', residencies: ['External'], providers: ['openai'] },
     ]),
@@ -32,7 +33,7 @@ function provider(name: string): Provider {
   return { id: name, name, displayName: name, residency: 'External' } as Provider
 }
 
-function mountForm(existing: VirtualKey | null = null, role = 'gateway-admin') {
+function mountForm(existing: VirtualKey | null = null, role = 'gateway-admin', copyOf: VirtualKey | null = null, attachTo?: HTMLElement) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const auth = useAuthStore()
@@ -42,7 +43,8 @@ function mountForm(existing: VirtualKey | null = null, role = 'gateway-admin') {
   providers.items = [provider('ollama-cloud'), provider('openai')]
   providers.loaded = true
   return mount(KeyFormDrawer, {
-    props: { open: true, existing },
+    props: { open: true, existing, copyOf },
+    attachTo,
     global: {
       plugins: [pinia],
       stubs: { UiDrawer: { template: '<div><slot /><slot name="footer" /></div>' } },
@@ -64,12 +66,9 @@ describe('KeyFormDrawer provider then model selection', () => {
     update.mockReset()
   })
 
-  it('asks for providers before models and lists every model while all providers are allowed', async () => {
+  it('lists every model while all providers are allowed', async () => {
     const wrapper = mountForm()
     await flushPromises()
-    const html = wrapper.html()
-    expect(html.indexOf('Allow all providers')).toBeGreaterThan(-1)
-    expect(html.indexOf('Allow all providers')).toBeLessThan(html.indexOf('Allow all models'))
     await checkbox(wrapper, 'Allow all models')
     const models = labels(wrapper, 'Allowed models').join(' ')
     for (const name of ['ollama-cloud/gpt-oss', 'openai/gpt-4.1-mini', 'fors/chat', 'fors/openai-only']) expect(models).toContain(name)
@@ -88,7 +87,7 @@ describe('KeyFormDrawer provider then model selection', () => {
     expect(models).not.toContain('fors/openai-only')
   })
 
-  it('drops already chosen models when their provider is deselected', async () => {
+  it('leaves out chosen models when their provider is deselected, says which, and takes them back with the provider', async () => {
     update.mockResolvedValue({})
     const existing = {
       id: 'k1', teamId: 't1', teamName: 'Team', departmentName: 'Dept', name: 'App', description: null, prefix: 'fors-sk-x', status: 'Active', isEnabled: true,
@@ -97,7 +96,13 @@ describe('KeyFormDrawer provider then model selection', () => {
     } as unknown as VirtualKey
     const wrapper = mountForm(existing)
     await flushPromises()
-    await checkbox(wrapper, 'openai')
+    const openai = wrapper.findAll('fieldset').find((f) => f.find('legend').text() === 'Allowed providers')!.findAll('label').find((l) => l.text().startsWith('openai'))!.get('input')
+    await openai.setValue(false)
+    expect(wrapper.text()).toContain('do not have it: openai/gpt-4.1-mini')
+    expect(wrapper.text()).toContain('1 chosen')
+    await openai.setValue(true)
+    expect(wrapper.text()).toContain('2 chosen')
+    await openai.setValue(false)
     await flushPromises()
     await wrapper.find('form').trigger('submit')
     await flushPromises()
@@ -315,5 +320,123 @@ describe('KeyFormDrawer integrations', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(update).not.toHaveBeenCalled()
+  })
+})
+
+describe('KeyFormDrawer Advanced', () => {
+  beforeEach(() => {
+    create.mockReset()
+    create.mockResolvedValue({ key: {}, secret: 's' })
+    integrations.items = []
+  })
+
+  const advanced = (wrapper: ReturnType<typeof mountForm>) => wrapper.get<HTMLDetailsElement>('[data-test=advanced]')
+  const summary = (wrapper: ReturnType<typeof mountForm>) => advanced(wrapper).get('summary').text()
+  const source = {
+    id: 'k9', teamId: 't1', teamName: 'Team', departmentName: 'Dept', name: 'Chat', description: 'For chat', prefix: 'fors-sk-x', status: 'Revoked', isEnabled: false,
+    allowedModels: ['ollama-cloud/gpt-oss'], allowedResidencies: ['Eu'], allowedProviders: ['ollama-cloud'], allowedIpRanges: ['203.0.113.0/24'], piiPolicy: 'Block',
+    contentGuardPolicy: 'Off', attachmentPolicy: 'Allowed', allowProviderTools: true, allowProviderStorage: false, requireMaxResidency: true,
+    requestsPerMinute: 10, tokensPerMinute: null, maxConcurrentRequests: 2, requestPolicy: { maxOutputTokens: 500 }, expiresAt: '2098-05-20T21:59:59Z',
+  } as unknown as VirtualKey
+
+  it('creates a key from the first fields alone with the settings a new key has always had', async () => {
+    const wrapper = mountForm()
+    await flushPromises()
+    await wrapper.get('#key-team').setValue('t1')
+    await wrapper.get('#key-name').setValue('My key')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.calls[0]![0]).toEqual({
+      teamId: 't1', name: 'My key', description: null, expiresAt: null, allowedModels: [], allowedResidencies: [], allowedProviders: [], allowedIpRanges: [],
+      piiPolicy: 'RerouteToOnPrem', contentGuardPolicy: 'Off', attachmentPolicy: 'Allowed', allowProviderTools: false, allowProviderStorage: false,
+      requireMaxResidency: false, requestsPerMinute: 60, tokensPerMinute: null, maxConcurrentRequests: null, requestPolicy: {},
+    })
+  })
+
+  it('has team, name, expiry and models outside the closed section, and everything else in it', async () => {
+    const wrapper = mountForm()
+    await flushPromises()
+    expect(advanced(wrapper).element.open).toBe(false)
+    const outside = wrapper.findAll('label').filter((l) => !advanced(wrapper).element.contains(l.element)).map((l) => l.text())
+    expect(outside).toEqual(['Team', 'Name', 'Expiry date', expect.stringContaining('Allow all models')])
+  })
+
+  it('says what differs from the defaults while it is closed', async () => {
+    const wrapper = mountForm()
+    await flushPromises()
+    expect(summary(wrapper)).toContain('Default settings: any residency and provider')
+    await wrapper.get('#key-rpm').setValue('')
+    await wrapper.get('#key-addresses').setValue('203.0.113.0/24')
+    await wrapper.get('#key-addresses').trigger('keydown', { key: 'Enter' })
+    expect(summary(wrapper)).toContain('Changed from the default: 1 client address, no request limit.')
+
+    const existing = mountForm(source)
+    await flushPromises()
+    expect(summary(existing)).toMatch(/description, EU, residency header required, PII policy .+, provider tools allowed, only ollama-cloud, 1 client address, 10 requests per minute, 2 requests at once, request policy\./)
+  })
+
+  it.each([
+    ['a limit', '#key-tpm', '0'],
+    ['the request policy', '#key-policy-defaults', 'not json'],
+  ])('opens for an error in %s and moves the focus there', async (_what, field, value) => {
+    const wrapper = mountForm(null, 'gateway-admin', null, document.body)
+    await flushPromises()
+    await wrapper.get('#key-team').setValue('t1')
+    await wrapper.get('#key-name').setValue('My key')
+    await wrapper.get(field).setValue(value)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(create).not.toHaveBeenCalled()
+    expect(advanced(wrapper).element.open).toBe(true)
+    expect(document.activeElement?.id).toBe(field.slice(1))
+    wrapper.unmount()
+  })
+
+  it('stays closed for an error in the first fields', async () => {
+    const wrapper = mountForm()
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Choose the team that owns this key.')
+    expect(advanced(wrapper).element.open).toBe(false)
+  })
+
+  it('finds a model by name, and keeps what was chosen before the search', async () => {
+    const wrapper = mountForm()
+    await flushPromises()
+    await checkbox(wrapper, 'Allow all models')
+    await checkbox(wrapper, 'fors/chat')
+    await wrapper.get('#key-model-search').setValue('MINI')
+    expect(labels(wrapper, 'Allowed models')).toEqual([expect.stringContaining('openai/gpt-4.1-mini'), expect.stringContaining('openai/GPT-Mini-2')])
+    await checkbox(wrapper, 'openai/gpt-4.1-mini')
+    await wrapper.get('#key-team').setValue('t1')
+    await wrapper.get('#key-name').setValue('My key')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.calls[0]![0].allowedModels).toEqual(['fors/chat', 'openai/gpt-4.1-mini'])
+  })
+
+  it('never saves a key without a model limit when every chosen model is left out', async () => {
+    const wrapper = mountForm({ ...source, allowedModels: ['openai/gpt-4.1-mini'], allowedProviders: ['ollama-cloud'] } as VirtualKey)
+    await flushPromises()
+    update.mockReset()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Select at least one model')
+  })
+
+  it.each(['gateway-admin', 'department-admin'])('duplicates every setting of a key as a new key, also for a %s who cannot pick providers', async (role) => {
+    const wrapper = mountForm(null, role, source)
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('#key-name').element.value).toBe('Chat (copy)')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.calls[0]![0]).toEqual({
+      teamId: 't1', name: 'Chat (copy)', description: 'For chat', expiresAt: expect.stringMatching(/^2098-05-20/), allowedModels: ['ollama-cloud/gpt-oss'], allowedResidencies: ['Eu'],
+      allowedProviders: ['ollama-cloud'], allowedIpRanges: ['203.0.113.0/24'], piiPolicy: 'Block', contentGuardPolicy: 'Off', attachmentPolicy: 'Allowed',
+      allowProviderTools: true, allowProviderStorage: false, requireMaxResidency: true, requestsPerMinute: 10, tokensPerMinute: null, maxConcurrentRequests: 2,
+      requestPolicy: { maxOutputTokens: 500 },
+    })
   })
 })

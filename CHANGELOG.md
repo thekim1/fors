@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A shorter key form, and Duplicate.** *New key* asks for team, name, expiry date and models, which can be searched, on
+  one screen. Everything else is under *Advanced*: closed, with a line that says what differs from the defaults, and opened
+  by an error in it. A new key gets the same settings as before when nothing is changed there. Chosen models that the
+  chosen providers do not have are named instead of silently removed. *Duplicate…* on a key's ⋯ menu makes a new key with
+  the same settings and its own secret; budgets are not copied. No API change and no migration. **Rolling update: yes.**
 - **Add a model in one flow.** *Discover models* is now also on the *Models* tab, where you choose the provider. A model
   with a price is added switched on; one without a price is added **switched off** (every model used to be added switched
   on), because the cost of its requests is not counted. The list says which before adding and lets you change it. The next

@@ -21,6 +21,7 @@ const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'rotate'): void
   (e: 'edit'): void
+  (e: 'duplicate'): void
   (e: 'revoke'): void
 }>()
 
@@ -70,6 +71,12 @@ async function copySecret(): Promise<void> {
     secretError.value = 'Could not write to the clipboard.'
   }
 }
+// An integration's credential key serves every team of the integration: only gateway admins make another.
+const canDuplicate = computed(() => props.keyData?.integrationRole !== 'Credential' || auth.isGatewayAdmin)
+const menuItems = computed(() => [
+  ...(canDuplicate.value ? [{ key: 'duplicate', label: 'Duplicate…', icon: 'content_copy' }] : []),
+  { key: 'revoke', label: 'Revoke…', icon: 'block', danger: true, disabled: inactive.value },
+])
 const inactive = computed(() => props.keyData?.status === 'Revoked' || props.keyData?.status === 'Expired')
 const reason = computed(() => {
   if (props.keyData?.status === 'Revoked') return 'This key is revoked, so it can’t be changed.'
@@ -180,7 +187,7 @@ const reason = computed(() => {
       <UiButton icon="edit" :disabled="keyData?.status === 'Revoked'" @click="emit('edit')">Edit</UiButton>
       <MenuButton
         v-if="keyData" class="ml-auto" :label="MENU.more(keyData.name)"
-        :items="[{ key: 'revoke', label: 'Revoke…', icon: 'block', danger: true, disabled: inactive }]" @select="emit('revoke')"
+        :items="menuItems" @select="$event === 'duplicate' ? emit('duplicate') : emit('revoke')"
       />
       <p v-if="reason" class="basis-full text-small text-fg-3">{{ reason }}</p>
     </template>
