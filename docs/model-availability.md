@@ -117,7 +117,7 @@ Severity:
 
 ## What an admin can do
 
-All of these are on the model in *Discover models* (section *No longer offered*) and from the Overview card.
+All of these are on the model in *Discover models* (section *No longer offered*) and from the Overview card (one per provider).
 
 - **Disable**: the gateway stops sending requests to it at once and uses the route's other targets.
 - **Replace with another model**: as for any model, with a preview of the routes, rules and keys it touches

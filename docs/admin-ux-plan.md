@@ -146,6 +146,9 @@ One pull request each, in this order. Each starts as a draft and contains its te
 
 - One admin API answer with severity, text and a link to the fix: circuits, models that are unlisted or retiring, budget
   alerts, keys that expire, broken or ownerless rules, enabled models without a price.
+- The admin UI writes the text and the link for each kind of item, since it knows its own pages and formats dates. Routes
+  without a working target are included. Models are one item per provider where they are fixed together (unlisted, no
+  price), so 30 unpriced models are one card.
 - The Overview shows the most severe and *Show all (N)*. Department admins see only their own keys and budgets.
 
 **Accepted when**

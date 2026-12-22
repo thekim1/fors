@@ -1,3 +1,4 @@
+using Fors.AdminApi.Attention;
 using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Common;
@@ -32,6 +33,7 @@ public static class AdminEndpoints
         api.MapRoutingRules();
         api.MapReports();
         api.MapOperations();
+        api.MapAttention();
         api.MapDataAccess();
     }
 }

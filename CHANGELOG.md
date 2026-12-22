@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **One list of what needs attention.** The *Overview* now gathers everything that fails, will fail or waits for a
+  decision, most severe first: open circuits, models no longer offered, routes and routing rules without a working target,
+  budget alerts, keys that expire within 14 days, models that retire within 60 days, rules that are ignored, miss a model
+  or need an owner, and enabled models without a price. It shows three and *Show all (N)*, each with a button to the place
+  where it is fixed, and an item is gone once it is. Department admins see their own keys and budget alerts. API: new
+  `GET /api/attention`. No migration. **Rolling update: yes.**
 - **Key expiry in view, and safer rotation.** *Keys* has an *Expires* column with a mark from 14 days before, sorting, and
   filters for keys that expire within 14 days, have no expiry or have not been used for 90 days. *Rotate* now keeps the
   old key for 24 hours unless you choose otherwise (it used to revoke it at once), can keep it for 7 days, says when the

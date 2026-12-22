@@ -1,3 +1,4 @@
+using Fors.AdminApi.Attention;
 using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Catalog.Availability;
@@ -75,6 +76,7 @@ public static class AdminServices
         services.AddHttpClient(RiksbankExchangeRateService.HttpClientName);
 
         services.AddScoped<OperationsService>();
+        services.AddScoped<AttentionService>();
         services.AddScoped<ProviderStabilityService>();
         services.AddScoped<ConfigTransferService>();
         services.AddSingleton<GatewayOperationsClient>();

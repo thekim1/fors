@@ -1,5 +1,6 @@
 import { buildUrl, http, postLogout, request } from './client'
 import type {
+  AttentionItem,
   AuditEntry,
   AuditQuery,
   BffUser,
@@ -212,6 +213,8 @@ export const api = {
     update: (budgetId: string, body: BudgetRequest) => http.put<Budget>(`/api/budgets/${id(budgetId)}`, body),
     remove: (budgetId: string) => http.del(`/api/budgets/${id(budgetId)}`),
   },
+  /** Everything that needs a decision, most severe first. */
+  attention: { list: () => http.get<AttentionItem[]>('/api/attention') },
   alerts: {
     list: (acknowledged?: boolean) => http.get<BudgetAlert[]>('/api/alerts', { acknowledged }),
     acknowledge: (alertId: string) => http.post<void>(`/api/alerts/${id(alertId)}/acknowledge`),

@@ -963,6 +963,29 @@ export interface BudgetAlert {
   limitTokens?: number | null
 }
 
+// ---------- Needs attention ----------
+export type AttentionSeverity = 'Notice' | 'Warning' | 'Critical'
+export type AttentionKind =
+  | 'CircuitOpen' | 'ModelsUnlisted' | 'RouteFails' | 'RuleFails' | 'BudgetAlert' | 'KeyExpiring' | 'ModelRetiring'
+  | 'RuleIgnored' | 'RuleMissesModel' | 'RuleNeedsOwner' | 'ModelsUnpriced'
+
+/** One thing to fix; `kind` says what `id` is and which of the other properties are set (utils/attention.ts writes the text). */
+export interface AttentionItem {
+  kind: AttentionKind
+  severity: AttentionSeverity
+  id: string
+  name: string
+  /** The key's team or the model's provider. */
+  context: string | null
+  message: string | null
+  models: string[] | null
+  /** Routes and routing rules without a working target. */
+  failing: string[] | null
+  retiresOn: string | null
+  expiresAt: IsoDateTime | null
+  alert: BudgetAlert | null
+}
+
 /** The connection the admin API saw for the settings request; helps find the reverse proxy's address. */
 export interface ObservedConnection {
   remoteAddress: string | null
