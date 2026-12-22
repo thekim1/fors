@@ -14,6 +14,13 @@ namespace Fors.AdminApi.Catalog.Pricing;
 /// The daily models.dev update. <c>Enabled</c>: <c>Admin:AutoUpdatePrices</c> is on and a list is set. <c>LastRunAt</c>,
 /// <c>Followed</c>, <c>Updated</c>, <c>Enriched</c> and <c>Error</c> describe this admin API instance's last run (null before the first).
 /// </summary>
+/// <param name="Enabled">Admin:AutoUpdatePrices is on and a price list is set (Admin:PriceListUrl).</param>
+/// <param name="Followed">Unlocked models found in the price list at the last run.</param>
+/// <param name="Updated">Prices added at the last run.</param>
+/// <param name="Enriched">Models whose empty description, capabilities or context window were filled at the last run.</param>
+/// <param name="GdmCatalogUrl">GDM's public catalogue, when configured; prices need gdmSekPerUsd.</param>
+/// <param name="RiksbankRateUrl">Riksbanken's SEK/USD rate for GDM providers that use it; null when Admin:RiksbankRateUrl is empty.</param>
+/// <param name="RiksbankRateDate">The banking day of the rate, yyyy-mm-dd.</param>
 public sealed record ModelListSyncDto(
     bool Enabled, string? PriceListUrl, DateTimeOffset? LastRunAt, int Followed, int Updated, int Enriched, string? Error,
     DateTimeOffset? NextRunAt, bool Running,

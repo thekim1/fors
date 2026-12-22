@@ -10,9 +10,13 @@ namespace Fors.AdminApi.Catalog;
 /// without the models; <c>Direct</c>: it names one of them itself, so the model cannot be deleted before it is changed (a
 /// rule that is not direct reaches the model through a route).
 /// </summary>
+/// <param name="Works">It has a working target now.</param>
+/// <param name="Stops">It has none without the model.</param>
+/// <param name="Direct">It names the model itself, so the model cannot be deleted before it is changed; false: a rule that reaches it through a route.</param>
 public sealed record ImpactUse(Guid Id, string Name, bool IsEnabled, bool Works, bool Stops, bool Direct);
 
 /// <summary>A key limited to models or providers that allows one of the models. <c>OnlyThese</c>: it allows nothing else that exists.</summary>
+/// <param name="OnlyThese">The key allows nothing else that exists.</param>
 public sealed record ImpactKey(Guid Id, string Name, string Team, bool OnlyThese);
 
 /// <summary>
@@ -20,6 +24,7 @@ public sealed record ImpactKey(Guid Id, string Name, string Team, bool OnlyThese
 /// <see cref="ImpactService.MaxKeys"/>, those left without a model first; <c>KeyCount</c> counts all) and the requests of
 /// the last 7 days.
 /// </summary>
+/// <param name="Keys">At most 50, those left without a model first; keyCount counts all.</param>
 public sealed record ImpactDto(ImpactUse[] Routes, ImpactUse[] RoutingRules, ImpactKey[] Keys, int KeyCount, long Requests7d);
 
 /// <summary>What a change to a model or provider would affect, asked before it is made (docs/providers-and-models.md, <i>Before a change</i>).</summary>

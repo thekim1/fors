@@ -120,6 +120,9 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
   - Gateway refusals are a `GatewayError` from the catalogue in `GatewayErrors.cs` (status, code, English message); add new ones there, not inline.
   - A new gateway endpoint is one entry in `GatewayEndpoints` (Domain) plus its OpenAPI summary in `GatewayRoutes`; uploads go through
     `MultipartFormReader` with their own `MultipartRules`; provider adapters read complete answers with `ReadCompleteAsync`.
+  - The admin UI's API types are generated: after changing a request or response record of the admin API, run `scripts/Update-ApiTypes.ps1` and commit
+    `src/admin-ui/src/api/generated.ts` (`ApiTypesTests` fails otherwise). Describe a field with `<param>` on the C# record. `types.ts` beside it holds the
+    UI's names, narrower types, and what the API document leaves out (sign-in and setup, list filters, error bodies).
   - What a model is called, and which model a name leads to, is answered by `ModelNames` in the admin API (`PublicModelNames` in Domain holds the rule it shares with the gateway).
   - A price is copied and compared as `PriceRates` (Domain; `priceDraft.ts` in the admin UI), never field by field. A new way of pricing goes in
     `PriceRates`, `ModelPrice` and `CostCalculator`; tests fail while a copy lacks it. The Data API's `/prices` projection is written out: add it there too.

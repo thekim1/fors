@@ -50,10 +50,6 @@ function setPage(next: number): void {
   void load()
 }
 
-function detailsText(details: unknown): string {
-  return typeof details === 'string' ? details : JSON.stringify(details, null, 2)
-}
-
 /** Where and in which session the entry was made, for the details panel. */
 function context(entry: AuditEntry): { label: string; value: string }[] {
   const rows: [string, string | null | undefined][] = [
@@ -78,7 +74,7 @@ onMounted(load)
     <DataTable
       :columns="columns"
       :rows="ops.audit.items"
-      :row-key="(e) => e.id"
+      :row-key="(e) => String(e.id)"
       caption="Audit log entries"
       :clearable="active.length > 0"
       empty-text="No audit entries match."
@@ -102,7 +98,7 @@ onMounted(load)
               <dd class="m-0 break-all font-mono">{{ item.value }}</dd>
             </template>
           </dl>
-          <pre v-if="row.details" class="mt-2 whitespace-pre-wrap break-words font-mono text-small">{{ detailsText(row.details) }}</pre>
+          <pre v-if="row.details" class="mt-2 whitespace-pre-wrap break-words font-mono text-small">{{ row.details }}</pre>
         </details>
         <span v-else class="text-fg-3">—</span>
       </template>

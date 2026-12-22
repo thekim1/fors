@@ -10,6 +10,8 @@ namespace Fors.AdminApi.Catalog;
 /// <c>UpdateKeys</c>: also add the new model to the keys that are limited to the old one. <c>DryRun</c>: change nothing, only
 /// answer what would change.
 /// </summary>
+/// <param name="UpdateKeys">Also add the new model to the keys whose allowed models name the old one only.</param>
+/// <param name="DryRun">Change nothing, only answer what would change.</param>
 public sealed record ReplaceModelRequest(Guid ReplacementId, bool UpdateKeys = false, bool DryRun = false) : AdminRequest;
 
 /// <summary>Why a key that can use the old model cannot use the new one.</summary>
@@ -26,6 +28,7 @@ public enum ReplaceKeyLimit
 }
 
 /// <summary>A key that can use the old model but not the new one. <c>Updated</c>: the new model is (or would be) added to it.</summary>
+/// <param name="Updated">The new model is (or would be) added to it.</param>
 public sealed record ReplacedKey(Guid Id, string Name, string Team, ReplaceKeyLimit Limit, bool Updated);
 
 /// <summary>The routes and routing rules a replacement changes, and the keys that lose a model by it.</summary>

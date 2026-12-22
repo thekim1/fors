@@ -142,7 +142,7 @@ reservation). Counters are `fors:spend-tok:*`, seeded from usage records and mon
   models, routes; `Catalog/Pricing` for the models.dev and Azure list prices), `Budgets`, `RoutingRules`, `Reports`,
   `Operations`, `Attention` (what needs a decision, gathered from the others), `Settings` and `Setup` (setup mode: the anonymous `/bff/setup` API, its middleware and the test sign-in,
   mapped from `Program.cs` beside the other `/bff` routes). A feature folder holds its `*Endpoints` (routes, roles, OpenAPI text only), its service
-  (the logic) and its `*Contracts` (request and response records). Shared pieces sit in `Common` (`AdminContext`,
+  (the logic) and its `*Contracts` (request and response records, which the admin UI's types are [generated from](local-development.md#admin-ui-api-types)). Shared pieces sit in `Common` (`AdminContext`,
   `AdminRequest` validation, `OwnerScopeResolver`, `AdminOptions`), `Auditing` (action and entity names, audit snapshots)
   and `Security` (sign-in, roles and policies, sessions, CSRF, admin activity, rate limiting). `AdminServices` registers
   every service and `AdminEndpoints` maps every feature under `/api`.

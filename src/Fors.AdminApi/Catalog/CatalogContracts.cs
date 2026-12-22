@@ -7,27 +7,27 @@ using Fors.Domain.Providers;
 
 namespace Fors.AdminApi.Catalog;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
+/// <param name="Capabilities">The endpoints an OpenAI-compatible server offers; other types serve what their API offers (ProviderTypes), so it is ignored for them. Omitted = unchanged (a new OpenAI-compatible server: chat, streaming and embeddings).</param>
+/// <param name="Credential">Write-only. On update: omitted/null = unchanged, "" = remove.</param>
+/// <param name="AutoUpdatePrices">The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on).</param>
+/// <param name="RiksbankExchangeRate">GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off).</param>
+/// <param name="DisableUnlistedModels">The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off).</param>
 public sealed record ProviderRequest(
     [property: Required, StringLength(100), RegularExpression(@"[a-z0-9][a-z0-9-]*")] string Name,
     [property: Required, StringLength(500)] string BaseUrl,
     [property: EnumDataType(typeof(ProviderType))] ProviderType Type,
     [property: EnumDataType(typeof(ProviderAuthMode))] ProviderAuthMode AuthMode,
     [property: EnumDataType(typeof(DataResidency))] DataResidency Residency,
-    // The endpoints an OpenAI-compatible server offers; other types serve what their API offers (ProviderTypes), so it is
-    // ignored for them. Omitted = unchanged (a new OpenAI-compatible server: chat, streaming and embeddings).
     [property: MaxLength(16)] ProviderCapabilities[]? Capabilities,
     [property: Range(1, 900)] int TimeoutSeconds = 120,
     bool IsEnabled = true,
     [property: StringLength(200)] string? DisplayName = null,
     [property: StringLength(2000), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Credential = null,
-    // The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on).
     bool? AutoUpdatePrices = null,
-    // GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off).
     bool? RiksbankExchangeRate = null,
-    // The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off).
     bool? DisableUnlistedModels = null) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -60,23 +60,24 @@ public sealed record ProviderRequest(
                          name.Contains("auth", StringComparison.Ordinal) || name is "sig" or "code");
 }
 
+/// <param name="EffectiveFrom">Optional, defaults to now.</param>
+/// <param name="AudioPerMinuteUsd">Speech-to-text models billed by duration (Whisper). Omitted = 0.</param>
+/// <param name="AudioInputPerMillionUsd">Audio tokens of realtime and gpt-4o-transcribe models. Omitted = 0 (billed as text tokens).</param>
+/// <param name="PerImageUsd">Image models billed per picture (DALL·E, FLUX). Omitted = 0 (token-billed models such as gpt-image-1 use the token prices).</param>
+/// <param name="CacheWriteInputPerMillionUsd">Prompt-cache writes (Anthropic: 1.25x input). Omitted = null (billed at the input price).</param>
+/// <param name="PerPageUsd">Document models billed per converted page (GDM docling). Omitted = 0.</param>
+/// <param name="PerMegapixelUsd">Image models billed per megapixel (GDM FLUX). Omitted = 0.</param>
 public sealed record PriceRequest(
     [property: Range(typeof(decimal), "0", "1000000")] decimal InputPerMillionUsd,
     [property: Range(typeof(decimal), "0", "1000000")] decimal CachedInputPerMillionUsd,
     [property: Range(typeof(decimal), "0", "1000000")] decimal OutputPerMillionUsd,
     DateTimeOffset? EffectiveFrom = null,
-    // Speech-to-text models billed by duration (Whisper). Omitted = 0.
     [property: Range(typeof(decimal), "0", "1000000")] decimal AudioPerMinuteUsd = 0,
-    // Audio tokens of realtime and gpt-4o-transcribe models. Omitted = 0 (billed as text tokens).
     [property: Range(typeof(decimal), "0", "1000000")] decimal AudioInputPerMillionUsd = 0,
     [property: Range(typeof(decimal), "0", "1000000")] decimal AudioOutputPerMillionUsd = 0,
-    // Image models billed per picture (DALL·E, FLUX). Omitted = 0 (token-billed models such as gpt-image-1 use the token prices).
     [property: Range(typeof(decimal), "0", "1000000")] decimal PerImageUsd = 0,
-    // Prompt-cache writes (Anthropic: 1.25x input). Omitted = null (billed at the input price).
     [property: Range(typeof(decimal), "0", "1000000")] decimal? CacheWriteInputPerMillionUsd = null,
-    // Document models billed per converted page (GDM docling). Omitted = 0.
     [property: Range(typeof(decimal), "0", "1000000")] decimal PerPageUsd = 0,
-    // Image models billed per megapixel (GDM FLUX). Omitted = 0.
     [property: Range(typeof(decimal), "0", "1000000")] decimal PerMegapixelUsd = 0) : AdminRequest
 {
     public PriceRates ToRates() => new(
@@ -90,6 +91,17 @@ public sealed record PriceRequest(
         price.PerPageUsd, price.PerMegapixelUsd);
 }
 
+/// <param name="AutoUpdatePrice">The price follows the models.dev list price when the model is listed. Omitted = unchanged (a new model: on).</param>
+/// <param name="Description">Omitted = unchanged; empty removes it.</param>
+/// <param name="BaseModel">The model behind an Azure deployment (gpt-4.1 behind prod-chat). Omitted = unchanged; empty removes it.</param>
+/// <param name="Residency">Where the deployment processes data when it differs from its provider. Null or omitted = the provider's (like ContextWindow, a PUT replaces it).</param>
+/// <param name="Publisher">The publisher of the model behind a Foundry deployment (Cohere), set by discovery. Omitted = unchanged; empty removes it.</param>
+/// <param name="RequestBaseUrl">A Foundry rerank deployment's request base URL, when the one derived from the publisher is wrong. Omitted = unchanged; empty removes it (the derived one is used).</param>
+/// <param name="RequestAuthMode">How a Foundry rerank deployment sends the provider's credential. Null or omitted = as the provider does (a PUT replaces it).</param>
+/// <param name="MaxOutputTokens">The most output tokens one answer can have, handed out on /v1/models. Null or omitted = not known (like ContextWindow, a PUT replaces it); at most the context window.</param>
+/// <param name="RetiresOn">The retirement date an admin sets (yyyy-MM-dd), which wins over the provider's. Omitted = unchanged; empty removes it.</param>
+/// <param name="ProviderRetiresOn">For a new model only: the retirement date discovery found, which the nightly check then keeps up to date.</param>
+/// <param name="ConfirmSharedName">The admin knows that another provider has a model of this name, so clients must name the provider from now on (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared.</param>
 public sealed record ModelRequest(
     Guid ProviderId,
     [property: Required, StringLength(200)] string Name,
@@ -100,31 +112,16 @@ public sealed record ModelRequest(
     bool IsEnabled = true,
     PriceRequest? Price = null,
     [property: MaxLength(20)] string[]? Features = null,
-    // The price follows the models.dev list price when the model is listed. Omitted = unchanged (a new model: on).
     bool? AutoUpdatePrice = null,
-    // Omitted = unchanged; empty removes it.
     [property: StringLength(1000)] string? Description = null,
-    // The model behind an Azure deployment (gpt-4.1 behind prod-chat). Omitted = unchanged; empty removes it.
     [property: StringLength(200)] string? BaseModel = null,
-    // Where the deployment processes data when it differs from its provider. Null or omitted = the provider's (like
-    // ContextWindow, a PUT replaces it).
     [property: EnumDataType(typeof(DataResidency))] DataResidency? Residency = null,
-    // The publisher of the model behind a Foundry deployment (Cohere), set by discovery. Omitted = unchanged; empty removes it.
     [property: StringLength(100)] string? Publisher = null,
-    // A Foundry rerank deployment's request base URL, when the one derived from the publisher is wrong. Omitted = unchanged;
-    // empty removes it (the derived one is used).
     [property: StringLength(500)] string? RequestBaseUrl = null,
-    // How a Foundry rerank deployment sends the provider's credential. Null or omitted = as the provider does (a PUT replaces it).
     [property: EnumDataType(typeof(ProviderAuthMode))] ProviderAuthMode? RequestAuthMode = null,
-    // The most output tokens one answer can have, handed out on /v1/models. Null or omitted = not known (like ContextWindow,
-    // a PUT replaces it); at most the context window.
     [property: Range(1, int.MaxValue)] int? MaxOutputTokens = null,
-    // The retirement date an admin sets (yyyy-MM-dd), which wins over the provider's. Omitted = unchanged; empty removes it.
     string? RetiresOn = null,
-    // For a new model only: the retirement date discovery found, which the nightly check then keeps up to date.
     DateOnly? ProviderRetiresOn = null,
-    // The admin knows that another provider has a model of this name, so clients must name the provider from now on
-    // (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConfirmSharedName = false) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -182,6 +179,13 @@ public sealed record RouteRequest(
 
 public sealed record DrainRequest(bool Drained) : AdminRequest;
 
+/// <param name="AutoUpdatePrices">The provider's models follow the models.dev list price (each model can opt out).</param>
+/// <param name="PriceList">The models.dev provider its models are looked up in; null when it has none (every price is set by hand).</param>
+/// <param name="RiksbankExchangeRate">GDM only: SEK list prices are converted at Riksbanken's latest SEK/USD rate instead of Admin:GdmSekPerUsd.</param>
+/// <param name="DisableUnlistedModels">The nightly check disables models the provider no longer lists when their routes keep a working target (docs/model-availability.md).</param>
+/// <param name="ModelsCheckedAt">When the provider's model list was last read completely; null before the first check.</param>
+/// <param name="ModelsCheckError">Why the last attempt to read the model list failed; null after a complete listing.</param>
+/// <param name="UnlistedCount">Models the provider no longer lists, acknowledged ones not counted.</param>
 public sealed record ProviderDto(
     Guid Id, string Name, string? DisplayName, ProviderType Type, string BaseUrl, ProviderAuthMode AuthMode, bool HasCredential,
     DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, DateTimeOffset CreatedAt,
@@ -213,6 +217,23 @@ public sealed record PriceDto : PriceRates
     public static PriceDto Of(ModelPrice p) => new(p.Rates(), p.EffectiveFrom, p.Source);
 }
 
+/// <param name="PublicName">What clients call the model: its name, or provider/name when another provider has a model of the same name.</param>
+/// <param name="Description">What the model is good for, shown in the catalogue; filled from models.dev when empty.</param>
+/// <param name="AutoUpdatePrice">The price follows the models.dev list price when the model is listed and its provider allows it.</param>
+/// <param name="PriceMode">List: follows the models.dev price (no prices by hand). Unlisted: not in models.dev, priced by hand until it is. Manual: automatic prices are off for the model, its provider or the gateway.</param>
+/// <param name="PriceListKey">The model's models.dev entry (provider/model); null when it has none.</param>
+/// <param name="BaseModel">The model behind an Azure deployment (gpt-4.1 behind prod-chat); null when upstreamModel is the model.</param>
+/// <param name="ResidencyOverride">Where the model processes data when it differs from its provider; null = the provider's. <c>residency</c> is the one in effect.</param>
+/// <param name="Publisher">The publisher of the model behind a Foundry deployment (Cohere), from discovery.</param>
+/// <param name="RequestBaseUrl">A Foundry reranker's request base URL as set; null = derived from the publisher.</param>
+/// <param name="RequestAuthMode">How a Foundry reranker sends the provider's credential; null = as the provider does.</param>
+/// <param name="RerankBaseUrl">Where a Foundry reranker is called (the gateway appends /rerank); null when it has no address or is not one.</param>
+/// <param name="MaxOutputTokens">The most output tokens one answer can have; null = not known. At most the context window.</param>
+/// <param name="UnlistedSince">Since when the provider no longer lists the model; null while it does (docs/model-availability.md).</param>
+/// <param name="UnlistedAcknowledged">An admin keeps the unlisted model as it is.</param>
+/// <param name="RetiresOn">The retirement date in effect, yyyy-mm-dd: the admin's, else the provider's; null without one.</param>
+/// <param name="RetiresOnOverride">The retirement date an admin set; null = the provider's applies.</param>
+/// <param name="ProviderRetiresOn">The retirement date the provider publishes.</param>
 public sealed record ModelDto(
     Guid Id, Guid ProviderId, string? ProviderName, DataResidency? Residency, string Name, string UpstreamModel, ModelKind Kind,
     ParameterProfile ParameterProfile, int? ContextWindow, bool IsEnabled, string[] Features, PriceDto? CurrentPrice, string PublicName,
@@ -255,6 +276,7 @@ public sealed record RouteDto(Guid Id, string Name, string? Description, ModelKi
 }
 
 /// <summary><c>Problem</c>: why the target gets no requests or no answer now; null when it works.</summary>
+/// <param name="Problem">Why the target gets no requests or no answer now; null when it works.</param>
 public sealed record RouteTargetDto(Guid ModelId, string? ModelName, string? ProviderName, DataResidency? Residency, int Priority, int Weight, TargetProblem? Problem);
 
 public sealed record CatalogDto(string GatewayBaseUrl, IReadOnlyList<CatalogModelDto> Models, IReadOnlyList<CatalogRouteDto> Routes);

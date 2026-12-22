@@ -25,6 +25,8 @@
   <PropertyGroup>
     <!-- Missing XML docs: comments are written where they help, not for every public member. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Records whose <param> comments describe only some parameters: a name such as CreatedAt needs none. -->
+    <NoWarn>$(NoWarn);CS1573</NoWarn>
     <!-- ConfigureAwait: ASP.NET Core and the worker host have no synchronization context. -->
     <NoWarn>$(NoWarn);CA2007</NoWarn>
     <!-- Make public types internal: apps, whose types are public for WebApplicationFactory tests and benchmarks. -->

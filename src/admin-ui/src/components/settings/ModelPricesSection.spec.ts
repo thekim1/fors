@@ -20,6 +20,14 @@ const status = (overrides: Partial<ModelPriceSync> = {}): ModelPriceSync => ({
   error: null,
   nextRunAt: '2026-10-29T08:00:00Z',
   running: false,
+  gdmCatalogUrl: null,
+  gdmCatalogLoadedAt: null,
+  gdmCatalogError: null,
+  gdmSekPerUsd: null,
+  riksbankRateUrl: null,
+  riksbankSekPerUsd: null,
+  riksbankRateDate: null,
+  riksbankRateError: null,
   ...overrides,
 })
 

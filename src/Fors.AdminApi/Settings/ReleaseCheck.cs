@@ -9,6 +9,7 @@ using Fors.AdminApi.Common;
 namespace Fors.AdminApi.Settings;
 
 /// <summary>The newest published release (drafts and pre-releases excluded).</summary>
+/// <param name="Url">The release page on github.com.</param>
 public sealed record LatestReleaseDto(string Version, string Name, string Url, DateTimeOffset? PublishedAt);
 
 /// <summary>
@@ -17,6 +18,11 @@ public sealed record LatestReleaseDto(string Version, string Name, string Url, D
 /// first successful check, when the check is off, or when the repository has no releases. <c>CheckFailed</c>: the last attempt
 /// failed; <c>Latest</c> is then what an earlier check found, if anything.
 /// </summary>
+/// <param name="Version">The running admin API's version, for example 0.6.1 (0.0.0-local for a local build).</param>
+/// <param name="DevelopmentBuild">Built locally, not from a release tag: never reported as out of date.</param>
+/// <param name="CheckEnabled">False when Admin:CheckForReleases is off.</param>
+/// <param name="Latest">Null before the first successful check, when the check is off, or when there are no releases.</param>
+/// <param name="CheckFailed">The last check failed; latest is then what an earlier check found, if anything.</param>
 public sealed record VersionInfoDto(
     string Version, bool DevelopmentBuild, bool CheckEnabled, LatestReleaseDto? Latest, bool UpdateAvailable, DateTimeOffset? CheckedAt, bool CheckFailed);
 

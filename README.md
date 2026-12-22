@@ -77,6 +77,9 @@ npm test
 The npm projects (`src/admin-ui`, `site`, `tests/e2e`) do not run package install scripts and skip package versions
 younger than 7 days ([npm packages](docs/security-and-compliance.md#npm-packages)).
 
+After changing a request or response record of the admin API, `.\scripts\Update-ApiTypes.ps1` writes the admin UI's types again
+([Admin UI API types](docs/local-development.md#admin-ui-api-types)).
+
 Before pushing, `.\scripts\Test-BeforePush.ps1` runs the same checks as CI, so a pull request passes on its first run:
 Actions minutes are limited, see [CI and Actions minutes](docs/local-development.md#ci-and-actions-minutes).
 

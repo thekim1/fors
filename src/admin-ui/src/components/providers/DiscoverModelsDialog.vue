@@ -87,7 +87,7 @@ const existing = (m: DiscoveredModel): Model | undefined =>
 const sharedWith = (m: DiscoveredModel): string[] =>
   !target.value || m.alreadyAdded
     ? []
-    : [...new Set(models.items.filter((x) => x.providerId !== target.value!.id && x.name.toLowerCase() === m.id.toLowerCase()).map((x) => x.providerName))]
+    : [...new Set(models.items.filter((x) => x.providerId !== target.value!.id && x.name.toLowerCase() === m.id.toLowerCase()).map((x) => x.providerName ?? x.providerId))]
 
 /** Audio token prices only apply to speech models; others leave them out of the form. */
 const hasAudioTokens = (m: DiscoveredModel): boolean =>

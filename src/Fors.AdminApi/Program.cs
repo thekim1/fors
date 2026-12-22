@@ -1,11 +1,14 @@
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Scalar.AspNetCore;
 using Fors.AdminApi;
+using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Integrations;
 using Fors.AdminApi.Security;
 using Fors.AdminApi.Settings;
 using Fors.AdminApi.Setup;
+using Fors.Domain;
 using Fors.Infrastructure;
 
 if (await WebDefaults.ExitIfHealthProbeAsync(args))
@@ -27,7 +30,17 @@ builder.AddForsWebDefaults(maxRequestBodySize: 1024 * 1024, errors =>
         ? new ApiFaultException(StatusCodes.Status409Conflict, "The change conflicts with existing data.")
         : null);
 });
-builder.Services.AddOpenApi();
+// The admin UI's types are generated from this document (scripts/Update-ApiTypes.ps1).
+builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, context, _) =>
+{
+    // A flags enum is described as any text, but the API lists capabilities one by one.
+    if (context.JsonTypeInfo.Type == typeof(ProviderCapabilities))
+    {
+        schema.Type = null;
+        schema.Enum = [.. ProviderCatalogService.Capabilities(~ProviderCapabilities.None).Select(c => JsonValue.Create(c.ToString()))];
+    }
+    return Task.CompletedTask;
+}));
 builder.Services.AddAdminServices();
 builder.Services.AddAdminRateLimiting();
 builder.AddAdminAuthentication();

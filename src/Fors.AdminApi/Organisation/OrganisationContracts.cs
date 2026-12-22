@@ -5,14 +5,14 @@ using Fors.Domain.Requests;
 
 namespace Fors.AdminApi.Organisation;
 
-// Request and response bodies. The admin UI's types (src/admin-ui/src/api/types.ts) mirror the responses: property
-// names are serialised in camelCase and enums by name, so renaming a property is a breaking change for the UI.
+// Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
+// scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
+/// <param name="MemberGroups">Values of the identity provider's group claim whose members get this department's scope. Omitted = unchanged; [] clears it.</param>
 public sealed record DepartmentRequest(
     [property: Required, StringLength(200)] string Name,
     [property: Required, StringLength(50)] string CostCenterCode,
     bool IsActive = true,
-    // Values of the identity provider's group claim whose members get this department's scope. Omitted = unchanged; [] clears it.
     List<string>? MemberGroups = null) : AdminRequest, IValidatableObject
 {
     public const int MaxMemberGroups = 50;
@@ -39,14 +39,14 @@ public sealed record DepartmentRequest(
         MemberGroups is null ? null : [.. MemberGroups.Select(g => g.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
 }
 
+/// <param name="RequestPolicy">Applies to the team's keys. Omitted = unchanged; {} clears it.</param>
+/// <param name="Code">Matched against team admins' teamCodes claim. Omitted = unchanged; "" clears it.</param>
 public sealed record TeamRequest(
     Guid DepartmentId,
     [property: Required, StringLength(200)] string Name,
     [property: StringLength(1000)] string? Description = null,
     bool IsActive = true,
-    // Applies to the team's keys. Omitted = unchanged; {} clears it.
     RequestPolicy? RequestPolicy = null,
-    // Matched against team admins' teamCodes claim. Omitted = unchanged; "" clears it.
     [property: StringLength(100)] string? Code = null) : AdminRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -62,12 +62,14 @@ public sealed record TeamRequest(
     }
 }
 
+/// <param name="MemberGroups">Values of the identity provider's group claim whose members get this department's scope at sign-in.</param>
 public sealed record DepartmentDto(Guid Id, string Name, string CostCenterCode, bool IsActive, int TeamCount, DateTimeOffset CreatedAt,
     IReadOnlyList<string> MemberGroups)
 {
     public static DepartmentDto Of(Department d) => new(d.Id, d.Name, d.CostCenterCode, d.IsActive, d.Teams.Count, d.CreatedAt, d.MemberGroups);
 }
 
+/// <param name="Code">Matched against team admins' teamCodes claim; null = the team has no team admins.</param>
 public sealed record TeamDto(Guid Id, Guid DepartmentId, string? DepartmentName, string Name, string? Description, bool IsActive, int KeyCount, DateTimeOffset CreatedAt,
     RequestPolicy? RequestPolicy = null, string? Code = null)
 {

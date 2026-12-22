@@ -63,7 +63,13 @@ const reranker = {
   requestBaseUrl: null,
   requestAuthMode: null,
   rerankBaseUrl: 'https://umea-res.services.ai.azure.com/providers/cohere/v2',
-} as Model
+  maxOutputTokens: null,
+  unlistedSince: null,
+  unlistedAcknowledged: false,
+  retiresOn: null,
+  retiresOnOverride: null,
+  providerRetiresOn: null,
+} satisfies Model
 
 beforeEach(() => {
   readImpact.mockReset()

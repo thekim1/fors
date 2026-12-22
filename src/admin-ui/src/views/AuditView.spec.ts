@@ -7,11 +7,12 @@ import AuditView from './AuditView.vue'
 
 const entries: AuditEntry[] = [
   {
-    id: '2', timestamp: '2026-10-21T08:00:00Z', actor: 'f3a1-subject', action: 'export', entityType: 'Usage', entityId: 'usage.csv',
-    details: { before: null, after: { rows: 12 } }, actorName: 'Anna Admin', actorRoles: 'gateway-admin', actorDepartments: 'IT',
+    id: 2, timestamp: '2026-10-21T08:00:00Z', actor: 'f3a1-subject', action: 'export', entityType: 'Usage', entityId: 'usage.csv',
+    details: '{"before":null,"after":{"rows":12}}', actorName: 'Anna Admin', actorRoles: 'gateway-admin', actorDepartments: 'IT',
     sourceAddress: '192.0.2.10', sessionId: 'a1b2c3', requestId: '4bf92f35', userAgent: 'Mozilla/5.0',
   },
-  { id: '1', timestamp: '2026-10-20T08:00:00Z', actor: 'system:seed', action: 'seed', entityType: 'Database', entityId: null, details: 'Demo data created' },
+  { id: 1, timestamp: '2026-10-20T08:00:00Z', actor: 'system:seed', action: 'seed', entityType: 'Database', entityId: null, details: 'Demo data created',
+    actorName: null, actorRoles: null, actorDepartments: null, sourceAddress: null, sessionId: null, requestId: null, userAgent: null },
 ]
 
 const list = vi.fn()
