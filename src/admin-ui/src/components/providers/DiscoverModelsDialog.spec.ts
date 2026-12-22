@@ -68,6 +68,18 @@ async function mountDialog() {
 
 const button = (wrapper: Awaited<ReturnType<typeof mountDialog>>, text: string) => wrapper.findAll('button').find((b) => b.text().startsWith(text))!
 
+describe('DiscoverModelsDialog', () => {
+  // The list once scrolled inside the scrolling dialog: in a low window it was squeezed to nothing over an empty dialog.
+  it('has one scrolling area, and the list is not one of its own', async () => {
+    discoverModels.mockResolvedValue({ models: [discovered({})], unlisted: [] })
+    const wrapper = await mountDialog()
+    expect(wrapper.getComponent(inlineOverlay).attributes()).toHaveProperty('fill')
+    const list = wrapper.get('ul:has([id^=discover-])')
+    expect(list.classes().filter((c) => /^(max-h-|overflow-)/.test(c))).toEqual([])
+    expect(list.classes()).toContain('shrink-0')
+  })
+})
+
 describe('DiscoverModelsDialog on Azure AI Foundry', () => {
   beforeEach(() => {
     items.length = 0

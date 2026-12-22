@@ -486,6 +486,7 @@ const notAdded = computed(() => (sharedOpen.value ? [] : shared.value.map((s) =>
 <template>
   <UiDialog
     wide
+    fill
     :open="open"
     title="Discover models"
     :description="target ? `Models offered by ${target.name}. Listing them also tests the connection.` : 'Choose the provider whose models you want to see.'"
@@ -526,23 +527,26 @@ const notAdded = computed(() => (sharedOpen.value ? [] : shared.value.map((s) =>
         The deployment type also suggests where a Foundry deployment processes data (Global: External, Data Zone: the resource’s zone, Regional: the provider’s); confirm or change it in the model before you route traffic.
       </p>
       <template v-if="found.length">
-        <div class="flex flex-wrap items-center gap-3">
-          <SearchField id="discover-search" v-model="filter" label="Search models" placeholder="Search by name or capability" class="min-w-[200px] flex-1" />
-          <FilterSelect v-model="kind" label="Kind" :options="kindOptions" />
-          <FilterSelect v-model="feature" label="Capability" :options="featureOptions" />
-          <FilterSelect v-model="state" label="Show" :options="stateOptions" />
-          <FilterSelect v-model="sort" label="Sort by" :options="sortOptions" />
-        </div>
         <div v-if="updatable.length" class="flex flex-wrap items-center justify-between gap-3 rounded-input bg-accent-soft px-4 py-3 text-small">
           <span>The provider reports new capabilities for {{ updatable.length }} {{ updatable.length === 1 ? 'model' : 'models' }} you have added. Your own tags are kept.</span>
           <UiButton size="sm" :loading="updating" @click="updateFromProvider(updatable)">Update {{ updatable.length }} shown</UiButton>
         </div>
-        <label class="flex items-center gap-2 text-small">
-          <input type="checkbox" :checked="selectable.length > 0 && selectable.every((m) => selected.has(m.id))" :disabled="!selectable.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" />
-          Select all shown ({{ selectable.length }} of {{ visible.length }} not yet added)
-        </label>
+        <!-- Stays in view while the list scrolls, where there is room for both. -->
+        <div class="flex flex-col gap-3 bg-overlay pb-3 [backdrop-filter:var(--blur)] [@media(min-width:760px)_and_(min-height:600px)]:sticky [@media(min-width:760px)_and_(min-height:600px)]:-top-1 [@media(min-width:760px)_and_(min-height:600px)]:z-10" data-test="discover-filters">
+          <div class="flex flex-wrap items-center gap-3">
+            <SearchField id="discover-search" v-model="filter" label="Search models" placeholder="Search by name or capability" class="min-w-[200px] flex-1" />
+            <FilterSelect v-model="kind" label="Kind" :options="kindOptions" />
+            <FilterSelect v-model="feature" label="Capability" :options="featureOptions" />
+            <FilterSelect v-model="state" label="Show" :options="stateOptions" />
+            <FilterSelect v-model="sort" label="Sort by" :options="sortOptions" />
+          </div>
+          <label class="flex items-center gap-2 text-small">
+            <input type="checkbox" :checked="selectable.length > 0 && selectable.every((m) => selected.has(m.id))" :disabled="!selectable.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" />
+            Select all shown ({{ selectable.length }} of {{ visible.length }} not yet added)
+          </label>
+        </div>
         <p v-if="visible.length === 0" class="py-4 text-center text-fg-2">No models match your filters.</p>
-        <ul v-else class="flex max-h-[420px] flex-col divide-y divide-border overflow-auto rounded-input border border-border">
+        <ul v-else class="flex shrink-0 flex-col divide-y divide-border rounded-input border border-border [&_:is(button,input)]:scroll-mt-40">
           <li v-for="m in visible" :key="m.id">
             <div class="flex items-start gap-3 px-3 py-2" :class="m.alreadyAdded ? 'text-fg-2' : 'hover:bg-hover'">
               <input

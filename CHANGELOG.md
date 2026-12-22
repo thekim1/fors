@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fix: *Discover models* scrolls properly.** The list of models scrolled inside a dialog that also scrolled. In a low window the list
+  shrank to a few pixels and the dialog scrolled over empty space, and the dialog changed size while you searched. It now has
+  the same height all the time and one scrolling area, with the title and *Add selected* always in view and, where there is room, the
+  search too. No API change and no migration. **Rolling update: yes.**
 - **The alert webhook also tells when a provider's account stops working.** A rejected credential or an empty account was only
   shown in the admin console and in metrics, and is easy to miss while a fallback answers. The gateway now posts it to the
   webhook that already gets budget alerts: once per provider and cause in 24 hours, and again if a new credential fails too
