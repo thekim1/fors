@@ -4,10 +4,8 @@ using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Common;
 using Fors.AdminApi.Operations;
-using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Keys;
-using Fors.Domain.Providers;
 using Fors.Domain.Routing;
 using Fors.Domain.Routing.Expressions;
 using Fors.Infrastructure.Persistence;
@@ -86,7 +84,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         await ValidateScopeAsync(input.Scope, ids, unchanged: [], requireOwner: true, errors, ct);
         if (input.Enable)
         {
-            AddModelProblems(RuleInput.Of(rule) with { Scope = input.Scope, ScopeIds = ids, IsEnabled = true }, rule.Id, await KnownModelNamesAsync(ct), errors);
+            AddModelProblems(RuleInput.Of(rule) with { Scope = input.Scope, ScopeIds = ids, IsEnabled = true }, rule.Id, (await ModelNames.LoadAsync(ctx.Db, ct)).IsKnown, errors);
         }
 
         if (errors.Count > 0) { throw ApiFaultException.Validation(errors); }
@@ -194,13 +192,10 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         var random = input.Seed is { } seed ? new Random(seed) : Random.Shared;
         var decision = set.Evaluate(context, random, explain);
 
-        var aliases = await ctx.Db.RouteAliases.AsNoTracking().Select(a => new { a.Name, a.Kind, a.IsEnabled }).ToListAsync(ct);
-        var deployments = await DeploymentNamesAsync(ct);
+        var state = await CatalogState.LoadAsync(ctx.Db, ct);
         ModelInfoView ModelInfo(string name) =>
-            aliases.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase)) is { } a ? new ModelInfoView(name, true, "alias", a.Kind.ToString(), a.IsEnabled)
-            // A list of tuples: FirstOrDefault would give a default tuple, not null, for a name no deployment has.
-            : deployments.FindIndex(d => d.Names.Contains(name, StringComparer.OrdinalIgnoreCase)) is >= 0 and var i
-                ? new ModelInfoView(name, true, "deployment", deployments[i].Kind.ToString(), deployments[i].IsEnabled)
+            state.Route(name) is { } route ? new ModelInfoView(name, true, "alias", route.Kind.ToString(), route.IsEnabled)
+            : state.Names.Resolve(name) is { } model ? new ModelInfoView(name, true, "deployment", model.Kind.ToString(), model.IsEnabled)
             : new ModelInfoView(name, false, "unknown", null, false);
 
         return new RuleTestResult(
@@ -300,15 +295,16 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
             return (0, 0);
         }
 
-        var known = await KnownModelNamesAsync(ct);
-        known.UnionWith(importedNames);
+        var saved = await ModelNames.LoadAsync(ctx.Db, ct);
+        var imported = new HashSet<string>(importedNames, StringComparer.OrdinalIgnoreCase);
+        bool Known(string name) => saved.IsKnown(name) || imported.Contains(name);
         var existing = await ctx.Db.RoutingRules.Include(r => r.Targets).Where(r => r.Scope == RoutingScope.Global).ToListAsync(ct);
         int created = 0, updated = 0;
         foreach (var item in items)
         {
             var input = RuleInput.From(item);
             var rule = existing.FirstOrDefault(r => string.Equals(r.Name, input.Name, StringComparison.OrdinalIgnoreCase));
-            var problems = Check(rule?.Id ?? Guid.Empty, input, known);
+            var problems = Check(rule?.Id ?? Guid.Empty, input, Known);
             var problem = problems.Definition.Select(e => e.Message).FirstOrDefault()
                 ?? (input.IsEnabled ? problems.UnknownTargets.Select(t => $"unknown model or alias '{t}'").FirstOrDefault() : null)
                 ?? (input.IsEnabled ? problems.UnknownFallbacks.Select(f => $"unknown fallback model or alias '{f}'").FirstOrDefault() : null);
@@ -372,10 +368,10 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     private sealed record RuleProblems(IReadOnlyList<RuleBuildError> Definition, IReadOnlyList<string> UnknownTargets, IReadOnlyList<string> UnknownFallbacks);
 
     /// <summary>Only chained rules may target names that another rule handles; fallbacks must always exist.</summary>
-    private static RuleProblems Check(Guid id, RuleInput input, HashSet<string> known) => new(
+    private static RuleProblems Check(Guid id, RuleInput input, Func<string, bool> known) => new(
         RoutingRuleSet.Check(input.Definition(id)),
-        input.Chain ? [] : [.. input.Targets.Where(t => !known.Contains(t.Model)).Select(t => t.Model)],
-        [.. input.Fallbacks.Where(f => !known.Contains(f))]);
+        input.Chain ? [] : [.. input.Targets.Where(t => !known(t.Model)).Select(t => t.Model)],
+        [.. input.Fallbacks.Where(f => !known(f))]);
 
     /// <summary>Writes a checked rule, replacing its targets.</summary>
     private void Write(RoutingRule rule, RuleInput input)
@@ -425,7 +421,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         await ValidateScopeAsync(input.Scope, input.ScopeIds, input.IsEnabled ? [] : unchanged, requireOwner: input.IsEnabled, errors, ct);
-        var problems = Check(id, input, await KnownModelNamesAsync(ct));
+        var problems = Check(id, input, (await ModelNames.LoadAsync(ctx.Db, ct)).IsKnown);
         foreach (var error in problems.Definition)
         {
             // Owner problems are reported by ValidateScopeAsync.
@@ -443,7 +439,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         return errors;
     }
 
-    private static void AddModelProblems(RuleInput input, Guid id, HashSet<string> known, Dictionary<string, string[]> errors) =>
+    private static void AddModelProblems(RuleInput input, Guid id, Func<string, bool> known, Dictionary<string, string[]> errors) =>
         AddModelProblems(Check(id, input, known), input.IsEnabled, errors);
 
     /// <summary>
@@ -533,42 +529,22 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         }
     }
 
-    private async Task<HashSet<string>> KnownModelNamesAsync(CancellationToken ct)
-    {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        names.UnionWith(await ctx.Db.RouteAliases.AsNoTracking().Select(a => a.Name).ToListAsync(ct));
-        names.UnionWith((await DeploymentNamesAsync(ct)).SelectMany(d => d.Names));
-        return names;
-    }
-
-    /// <summary>
-    /// The names a rule can use for each model: its public name and provider/name. A plain name several providers share is
-    /// not one of them; the gateway refuses it as ambiguous (<see cref="PublicModelNames"/>).
-    /// </summary>
-    private async Task<List<(string[] Names, ModelKind Kind, bool IsEnabled)>> DeploymentNamesAsync(CancellationToken ct)
-    {
-        var all = await ctx.Db.ModelDeployments.AsNoTracking().Include(d => d.ProviderAccount).ToListAsync(ct);
-        var names = PublicModelNames.Public(all);
-        return [.. all.Select(d => (new[] { names[d.Id], PublicModelNames.Qualified(d.ProviderAccount!.Name, d.Name) }, d.Kind, d.IsEnabled))];
-    }
-
     private async Task<RuleView> ViewAsync(RoutingRule rule, CancellationToken ct) => (await ViewsAsync([rule], ct))[0];
 
     private async Task<List<RuleView>> ViewsAsync(IReadOnlyCollection<RoutingRule> rules, CancellationToken ct)
     {
         var names = await owners.AllNamesAsync(rules.SelectMany(r => r.ScopeIds.Select(id => Owner.Of(r.Scope, id))).OfType<Owner>(), ct);
-        var known = await KnownModelNamesAsync(ct);
         var state = await CatalogState.LoadAsync(ctx.Db, ct);
-        return [.. rules.Select(r => View(r, names, known, state))];
+        return [.. rules.Select(r => View(r, names, state))];
     }
 
-    private static RuleView View(RoutingRule r, Dictionary<Owner, string> names, HashSet<string> known, CatalogState state)
+    private static RuleView View(RoutingRule r, Dictionary<Owner, string> names, CatalogState state)
     {
         var ownerViews = r.ScopeIds
             .Select(id => new RuleOwnerView(id, Owner.Of(r.Scope, id) is { } owner && names.TryGetValue(owner, out var n) ? n : null))
             .OrderBy(o => o.Name is null).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var orphaned = r.Scope != RoutingScope.Global && !ownerViews.Any(o => o.Name is not null);
-        var models = Check(r.Id, RuleInput.Of(r), known);
+        var models = Check(r.Id, RuleInput.Of(r), state.Names.IsKnown);
         return new RuleView(
             r.Id, r.Name, r.Description, r.IsEnabled, r.IsTemplate, r.Priority, r.Scope.ToString(), [.. r.ScopeIds], ownerViews, orphaned, r.Condition, r.Chain,
             [.. r.Targets.OrderByDescending(t => t.Weight).ThenBy(t => t.Model, StringComparer.OrdinalIgnoreCase).Select(t => new RuleTargetView(t.Model, t.Weight))],

@@ -40,6 +40,9 @@ internal sealed class CatalogState(IReadOnlyList<ModelDeployment> models, IReadO
         await db.RouteAliases.AsNoTracking().Include(r => r.Targets).ToListAsync(ct),
         await db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct));
 
+    /// <summary>The route of that name; null when there is none.</summary>
+    public RouteAlias? Route(string name) => _routes.GetValueOrDefault(name);
+
     /// <summary>Why the model does not answer; null when the gateway can send it a request and expect an answer.</summary>
     public static TargetProblem? Problem(ModelDeployment m) =>
         !m.IsEnabled ? TargetProblem.ModelDisabled
