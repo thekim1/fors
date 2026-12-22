@@ -12,7 +12,7 @@ public static class Payloads
     {
         ["model"] = model,
         ["messages"] = new JsonArray(
-            new JsonObject { ["role"] = "system", ["content"] = "Du är en hjälpsam assistent för Umeå kommun. Svara kort och sakligt på svenska." },
+            new JsonObject { ["role"] = "system", ["content"] = "Du är en hjälpsam assistent för Ålby kommun. Svara kort och sakligt på svenska." },
             new JsonObject { ["role"] = "user", ["content"] = "Vilka handlingar behöver jag skicka in för att ansöka om bygglov för ett uterum, och hur lång är handläggningstiden?" }),
         ["max_tokens"] = 400,
         ["temperature"] = 0.2,

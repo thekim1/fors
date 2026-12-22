@@ -129,7 +129,7 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
     public async Task Only_the_admin_role_reads_and_updates_the_branding_and_the_gateway_reads_only_the_name()
     {
         var admin = Connection("fors_admin");
-        (await ScalarAsync<string>(admin, """SELECT "OrganisationName" FROM "Branding" """)).ShouldNotBeNull();
+        (await ScalarAsync<string>(admin, """SELECT "OrganisationName" FROM "Branding" """)).ShouldBe(""); // a new installation names no organisation
         await ExecuteAsync(admin, """UPDATE "Branding" SET "OrganisationName" = "OrganisationName", "UpdatedAt" = now() """);
         await ShouldBeDeniedAsync(admin, """INSERT INTO "Branding" ("Id") VALUES (2)""");
         await ShouldBeDeniedAsync(admin, """DELETE FROM "Branding" """);

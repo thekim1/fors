@@ -35,7 +35,7 @@ public sealed class SecurityEventTests(AdminFixture fixture)
 
     [Theory]
     [InlineData("gpt-4o", "gpt-4o")]
-    [InlineData("Umeå kommun – sammanfattning", "Umeå kommun – sammanfattning")]
+    [InlineData("Ålby kommun – sammanfattning", "Ålby kommun – sammanfattning")]
     [InlineData("/v1/usage\nwarn: forged", "/v1/usage?warn: forged")]
     [InlineData("a\r\n\u001b[2Jb\u0085\u007f", "a???[2Jb??")]
     public void Client_values_are_logged_without_control_characters(string value, string logged)

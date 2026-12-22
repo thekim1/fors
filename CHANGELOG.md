@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A new installation names no organisation.** The menu and the sign-in page showed *Umeå kommun* until someone changed it;
+  now they show no name until you set one under *Settings > Branding*. An existing installation keeps the name it shows.
+  The examples in the guides no longer use the name either, and the release's SBOM names Fors as the supplier. Migration
+  `NoDefaultOrganisationName` changes only a column default. No API change. **Rolling update: yes.**
 - **Documentation: from an empty Docker host to a first answer.** *Getting started* on the website begins with the Docker
   quick start, and every way in ends with a request. New pages: [Your first model, key and request](docs/first-request.md),
   [Call the gateway](docs/calling-the-gateway.md) (streaming, tools, embeddings and headers with the OpenAI and Anthropic
