@@ -144,13 +144,13 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
     public async Task<List<ModelDto>> ModelsAsync(CancellationToken ct)
     {
         var all = await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).Include(m => m.Prices).OrderBy(m => m.Name).ToListAsync(ct);
-        var names = PublicModelNames.Public(all);
+        var names = new ModelNames(all);
         var list = await modelList.GetAsync(ct);
-        return [.. all.Select(m => ModelDto.Of(m, ctx.Now, names[m.Id], list, modelList.UpdatesPrices))];
+        return [.. all.Select(m => ModelDto.Of(m, ctx.Now, names.Public(m), list, modelList.UpdatesPrices))];
     }
 
     private async Task<ModelDto> DtoAsync(ModelDeployment m, CancellationToken ct) =>
-        ModelDto.Of(m, ctx.Now, await PublicNameAsync(m, ct), await modelList.GetAsync(ct), modelList.UpdatesPrices);
+        ModelDto.Of(m, ctx.Now, await ModelNames.PublicAsync(ctx.Db, m, ct), await modelList.GetAsync(ct), modelList.UpdatesPrices);
 
     public async Task<ModelDeployment> ModelAsync(Guid id, CancellationToken ct) =>
         await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).Include(m => m.Prices).SingleOrDefaultAsync(m => m.Id == id, ct)
@@ -264,14 +264,6 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         }
     }
 
-    /// <summary>The model's public name: provider/name when another provider has a model of the same name.</summary>
-    public async Task<string> PublicNameAsync(ModelDeployment m, CancellationToken ct)
-    {
-        var pattern = LikePattern.Literal(m.Name);
-        var shared = await ctx.Db.ModelDeployments.AnyAsync(x => x.Id != m.Id && EF.Functions.ILike(x.Name, pattern, LikePattern.Escape), ct);
-        return shared ? PublicModelNames.Qualified(m.ProviderAccount?.Name ?? (await ProviderAsync(m.ProviderAccountId, ct)).Name, m.Name) : m.Name;
-    }
-
     public async Task<List<PriceDto>> PricesAsync(Guid id, CancellationToken ct) =>
         [.. (await ModelAsync(id, ct)).Prices.OrderByDescending(p => p.EffectiveFrom).Select(PriceDto.Of)];
 
@@ -370,11 +362,11 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
             .Where(m => m.IsEnabled && m.ProviderAccount!.IsEnabled && !m.ProviderAccount.IsDrained).ToListAsync(ct);
         var byId = models.ToDictionary(m => m.Id);
         // Public names over every model, as the gateway decides them (a disabled model still shares its name).
-        var names = PublicModelNames.Public(await ctx.Db.ModelDeployments.AsNoTracking().Include(m => m.ProviderAccount).ToListAsync(ct));
+        var names = await ModelNames.LoadAsync(ctx.Db, ct);
         var routes = await Routes().Where(r => r.IsEnabled).ToListAsync(ct);
         return new CatalogDto(
             gatewayBaseUrl,
-            [.. models.Select(m => new CatalogModelDto(names[m.Id], m.Kind, m.EffectiveResidency(m.ProviderAccount!), Capabilities(FoundryEndpoint.Capabilities(m.ProviderAccount!, m)),
+            [.. models.Select(m => new CatalogModelDto(names.Public(m), m.Kind, m.EffectiveResidency(m.ProviderAccount!), Capabilities(FoundryEndpoint.Capabilities(m.ProviderAccount!, m)),
                 m.PriceAt(now)?.InputPerMillionUsd, m.PriceAt(now)?.OutputPerMillionUsd, m.Description, m.Features))],
             [.. routes.Where(r => r.Targets.Any(t => byId.ContainsKey(t.ModelDeploymentId))).Select(r =>
             {

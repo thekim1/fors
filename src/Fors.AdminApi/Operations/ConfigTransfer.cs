@@ -5,7 +5,6 @@ using Fors.AdminApi.Common;
 using Fors.AdminApi.RoutingRules;
 using Fors.Domain;
 using Fors.Domain.Entities;
-using Fors.Domain.Providers;
 using Fors.Domain.Routing;
 using Fors.Domain.Routing.Expressions;
 
@@ -63,7 +62,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
     {
         var providers = await ctx.Db.ProviderAccounts.Include(p => p.Deployments).ThenInclude(m => m.Prices).ToListAsync(ct);
         var routes = await catalog.Routes().ToListAsync(ct);
-        var names = PublicModelNames.Public(providers.SelectMany(p => p.Deployments)); // tracked: ProviderAccount is fixed up
+        var names = new ModelNames(providers.SelectMany(p => p.Deployments)); // tracked: ProviderAccount is fixed up
         var globalRules = await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).Where(r => r.Scope == RoutingScope.Global && !r.IsTemplate).OrderBy(r => r.Priority).ThenBy(r => r.Name).ToListAsync(ct);
         var document = new ConfigDocument(
             [.. providers.Select(p => new ConfigProvider(new ProviderRequest(p.Name, p.BaseUrl, p.Type, p.AuthMode, p.Residency, ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.TimeoutSeconds, p.IsEnabled, p.DisplayName, AutoUpdatePrices: p.AutoUpdatePrices,
@@ -75,7 +74,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
                     Publisher: m.Publisher, RequestBaseUrl: m.RequestBaseUrl, RequestAuthMode: m.RequestAuthMode, MaxOutputTokens: m.MaxOutputTokens,
                     RetiresOn: m.RetiresOnOverride?.ToString(ModelRequest.DateFormat, System.Globalization.CultureInfo.InvariantCulture)),
                 [.. m.Prices.Select(PriceRequest.Of)])))],
-            [.. routes.Select(r => new ConfigRoute(r.Name, r.Kind, [.. r.Targets.Select(t => new ConfigTarget(names[t.ModelDeploymentId], t.Priority, t.Weight))], r.Description, r.IsEnabled))],
+            [.. routes.Select(r => new ConfigRoute(r.Name, r.Kind, [.. r.Targets.Select(t => new ConfigTarget(names.Public(t.ModelDeployment!), t.Priority, t.Weight))], r.Description, r.IsEnabled))],
             RoutingRules: [.. globalRules.Select(r => new ConfigRoutingRule(r.Name, [.. r.Targets.Select(t => new RuleTargetRequest(t.Model, t.Weight))], r.Description, r.IsEnabled, r.Priority, r.Condition, r.Chain, [.. r.Fallbacks]))]);
         // Who took a copy of the whole configuration is recorded like a change (admin.change event).
         await ctx.AuditAsync(AuditActions.Export, AuditEntities.Config, "all",
@@ -158,21 +157,14 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             }
             await ctx.Db.SaveChangesAsync(ct);
             // Route targets name a model by its public name or provider/name, as clients do.
-            var allModels = await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).ToListAsync(ct);
-            var publicNames = PublicModelNames.Public(allModels);
-            var byName = new Dictionary<string, ModelDeployment>(StringComparer.OrdinalIgnoreCase);
-            foreach (var model in allModels)
-            {
-                byName.TryAdd(publicNames[model.Id], model);
-                byName.TryAdd(PublicModelNames.Qualified(model.ProviderAccount!.Name, model.Name), model);
-            }
+            var names = new ModelNames(await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).ToListAsync(ct));
             foreach (var item in input.Routes)
             {
                 var r = await catalog.Routes().SingleOrDefaultAsync(r => r.Name == item.Name, ct);
                 if (r is null) { r = new RouteAlias { Name = item.Name }; ctx.Db.RouteAliases.Add(r); created++; }
                 else { updated++; }
                 var models = item.Targets.Select(t => t.ModelName).Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(n => n, n => byName.GetValueOrDefault(n), StringComparer.OrdinalIgnoreCase);
+                    .ToDictionary(n => n, names.Resolve, StringComparer.OrdinalIgnoreCase);
                 if (models.Values.Any(m => m is null)) { throw new ApiFaultException(400, "A route refers to an unknown model. Give provider/model when several providers offer the model."); }
                 await catalog.ApplyRouteAsync(r, new RouteRequest(item.Name, item.Kind,
                     [.. item.Targets.Select(t => new TargetRequest(models[t.ModelName]!.Id, t.Priority, t.Weight))], item.Description, item.IsEnabled), ct);
