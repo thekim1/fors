@@ -37,6 +37,7 @@ const selectedId = ref<string | null>(null)
 const detailOpen = ref(false)
 const formOpen = ref(false)
 const editing = ref<VirtualKey | null>(null)
+const copying = ref<VirtualKey | null>(null)
 const rotateOpen = ref(false)
 const revokeOpen = ref(false)
 const secretOpen = ref(false)
@@ -115,11 +116,20 @@ function openDetail(key: VirtualKey): void {
 
 function openCreate(): void {
   editing.value = null
+  copying.value = null
+  formOpen.value = true
+}
+
+function openDuplicate(): void {
+  editing.value = null
+  copying.value = selected.value
+  detailOpen.value = false
   formOpen.value = true
 }
 
 function openEdit(): void {
   editing.value = selected.value
+  copying.value = null
   detailOpen.value = false
   formOpen.value = true
 }
@@ -233,8 +243,8 @@ onBeforeUnmount(() => {
     <p v-if="filtering && filtered.length > 0" class="mt-3 text-small text-fg-3">Showing {{ filtered.length }} of {{ keys.items.length }}.</p>
   </AsyncState>
 
-  <KeyDetailDrawer v-model:open="detailOpen" :key-data="selected" @rotate="rotateOpen = true" @edit="openEdit" @revoke="revokeOpen = true" />
-  <KeyFormDrawer v-model:open="formOpen" :existing="editing" @created="onCreated" @saved="onSaved" />
+  <KeyDetailDrawer v-model:open="detailOpen" :key-data="selected" @rotate="rotateOpen = true" @edit="openEdit" @duplicate="openDuplicate" @revoke="revokeOpen = true" />
+  <KeyFormDrawer v-model:open="formOpen" :existing="editing" :copy-of="copying" @created="onCreated" @saved="onSaved" />
   <RotateKeyDialog v-model:open="rotateOpen" :key-data="selected" @rotated="onRotated" />
   <ConfirmDialog
     v-model:open="revokeOpen"

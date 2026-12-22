@@ -53,6 +53,21 @@ describe('KeysView filters (layout rule 2)', () => {
   })
 })
 
+describe('KeysView duplicate', () => {
+  it('opens the form with the key to copy, and New key afterwards starts empty', async () => {
+    const { wrapper } = await mountView()
+    const form = wrapper.getComponent({ name: 'KeyFormDrawer' })
+    await wrapper.get('tbody tr button').trigger('click')
+    wrapper.getComponent({ name: 'KeyDetailDrawer' }).vm.$emit('duplicate')
+    await flushPromises()
+    expect(form.props()).toMatchObject({ open: true, existing: null, copyOf: { id: 'a' } })
+
+    form.vm.$emit('update:open', false)
+    await wrapper.findAll('button').find((b) => b.text().includes('New key'))!.trigger('click')
+    expect(form.props()).toMatchObject({ open: true, existing: null, copyOf: null })
+  })
+})
+
 describe('KeysView expiry and use', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T12:00:00Z') }))
   afterEach(() => vi.useRealTimers())

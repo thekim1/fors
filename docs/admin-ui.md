@@ -246,6 +246,15 @@ models.dev)*; the **Price** filter shows one kind. A model that follows models.d
 set your own. The price history has a **Source** column: the models.dev entry a price came from, or *Admin*. A model's
 **Description** is shown in the catalogue. See [List prices](providers-and-models.md#list-prices).
 
+## Creating keys
+
+- **New key** asks for team, name, expiry date and models (with a search). Everything else is under **Advanced**, which
+  stays closed and says what differs from the defaults; an error in it opens it.
+- Models that the chosen providers do not have are left out of the key and named in the form; they come back when a
+  provider that has them is chosen.
+- **Duplicate…** on a key's ⋯ menu, also a revoked one, makes a new key with the same settings, expiry date included, and
+  its own secret. Budgets are not copied. Only gateway admins can duplicate an integration's credential key.
+
 ## Key expiry and rotation
 
 - **Keys** shows in *Expires* when each key stops working: its expiry date, or the end of its grace period after a

@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { VirtualKey } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
+import { chooseMenuItem, openMenu } from '@/test/helpers'
 import KeyDetailDrawer from './KeyDetailDrawer.vue'
 
 const reveal = vi.fn()
@@ -94,5 +95,29 @@ describe('KeyDetailDrawer secret', () => {
     const wrapper = mountDrawer('gateway-admin', key())
     await flushPromises()
     expect(wrapper.text()).toContain('ollama-cloud')
+  })
+})
+
+describe('KeyDetailDrawer duplicate', () => {
+  it('offers Duplicate also for a revoked key', async () => {
+    const wrapper = mountDrawer('department-admin', key({ status: 'Revoked' }))
+    await flushPromises()
+    await chooseMenuItem(wrapper, 'More actions', 'Duplicate')
+    expect(wrapper.emitted('duplicate')).toHaveLength(1)
+    expect(wrapper.emitted('revoke')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('leaves an integration’s credential key to gateway admins', async () => {
+    const offered = async (role: string) => {
+      const wrapper = mountDrawer(role, key({ integrationId: 'i1', integrationName: 'RAG', integrationRole: 'Credential' }))
+      await flushPromises()
+      await wrapper.get('button[aria-haspopup=menu]').trigger('click')
+      const text = openMenu().text()
+      wrapper.unmount()
+      return text.includes('Duplicate')
+    }
+    expect(await offered('department-admin')).toBe(false)
+    expect(await offered('gateway-admin')).toBe(true)
   })
 })
