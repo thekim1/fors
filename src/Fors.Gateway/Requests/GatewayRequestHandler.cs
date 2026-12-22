@@ -137,12 +137,10 @@ public sealed class GatewayRequestHandler(
         // 4. Rate limits (requests and tokens per minute).
         // Audio: from the file's playing time (both the per-minute and the per-token way of pricing speech models).
         var audioEstimate = audio is null ? default : CostCalculator.EstimateTranscription(audio.EstimatedSeconds);
-        if (info.IsBinaryResponse)
-        {
-            // Used if the client leaves before the provider's duration is known; the answer's header replaces it.
-            state.EstimatedAudioSeconds = CostCalculator.EstimateSpeech((int)Math.Min(int.MaxValue, bodyLength)).AudioSeconds;
-        }
-
+        // Text to speech: used if the client leaves before the provider's duration is known; the answer's header replaces it.
+        state.EstimatedAudioSeconds = info.IsBinaryResponse
+            ? CostCalculator.EstimateSpeech((int)Math.Min(int.MaxValue, bodyLength)).AudioSeconds
+            : audioEstimate.AudioSeconds;
         if (info.IsDocumentUpload)
         {
             // GDM knows the page count only after conversion; the admin sets the reservation estimate.
@@ -157,7 +155,6 @@ public sealed class GatewayRequestHandler(
         // A free endpoint (token counting) counts no tokens, not even estimated ones (rate limit, a cancelled request).
         var estimatedInputTokens = info.IsFree ? 0 : audio is null ? CostCalculator.EstimateInputTokens(bodyLength, attachments) : audioEstimate.InputTokens;
         state.EstimatedInputTokens = estimatedInputTokens;
-        state.EstimatedAudioSeconds = audioEstimate.AudioSeconds;
         // The team's and key's request policy, applied in 7b; needed now when the estimate is made here.
         var policy = audio is null && images is null ? RequestPolicy.Merge(key.Team?.RequestPolicy, key.RequestPolicy) : null;
         var stream = info.SupportsStreaming && RequestRewriter.IsStreaming(body);
@@ -435,7 +432,7 @@ public sealed class GatewayRequestHandler(
                         {
                             // The provider answered (and is paid); the client gets the refusal instead of the answer.
                             RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
-                            await GatewayErrors.WriteAsync(http, state.Endpoint, withheld, options.CurrentValue.DocsUrl);
+                            await GatewayErrors.WriteAsync(http, state.Endpoint, withheld, options.CurrentValue.ErrorDocsUrl);
                             await accounting.AccountAsync(state, deployment, usage, withheld.StatusCode, RequestOutcome.Rejected, withheld.Code, snapshot);
                             return;
                         }
