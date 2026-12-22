@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The alert webhook also tells when a provider's account stops working.** A rejected credential or an empty account was only
+  shown in the admin console and in metrics, and is easy to miss while a fallback answers. The gateway now posts it to the
+  webhook that already gets budget alerts: once per provider and cause in 24 hours, and again if a new credential fails too
+  ([Alerting](docs/runbook.md#alerting)). New deploy variable `FORS_ALERT_WEBHOOK_URL`; until now the setting `Gateway:AlertWebhookUrl`
+  was in none of the deploy files. A webhook that answers with an error is now logged, its address is kept out of logs and
+  traces, and an invalid address stops the gateway at startup instead of at the first alert. Requests never wait for it. No
+  migration. **Rolling update: yes.**
 - **Costs missing from before a model had a price can be filled in.** Such requests were recorded as free for good. *Settings >
   Missing costs* shows them per model for a period and, after a confirmation, fills in the cost at the price that applied then or
   at the model's first price ([how it works](docs/providers-and-models.md#requests-from-before-a-model-had-a-price)). A cost that

@@ -336,6 +336,28 @@ public sealed class IntegrationTests(IntegrationFixture fixture)
     }
 
     [Fact]
+    public async Task Redis_lets_one_instance_send_an_account_alert()
+    {
+        // The gateway's connection, with the rights of the Redis ACL.
+        var circuits = fixture.GatewayServices.GetRequiredService<ICircuitBreakerStore>();
+        var provider = Guid.NewGuid();
+        Task<bool> ClaimAsync(CircuitReason reason = CircuitReason.CredentialRejected) => circuits.ClaimAccountAlertAsync(provider, reason, TimeSpan.FromMinutes(1), Cancellation);
+
+        (await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => ClaimAsync()))).Count(won => won).ShouldBe(1);
+        (await ClaimAsync(CircuitReason.OutOfCredit)).ShouldBeTrue();
+
+        await circuits.ClearAccountAlertsAsync(provider, Cancellation);
+        (await ClaimAsync()).ShouldBeTrue();
+        await circuits.SetStateAsync(provider, CircuitState.Closed, null, Cancellation);
+        (await ClaimAsync()).ShouldBeTrue();
+
+        await circuits.RetryAccountAlertAsync(provider, CircuitReason.CredentialRejected, TimeSpan.FromSeconds(1), Cancellation);
+        (await ClaimAsync()).ShouldBeFalse();
+        await Task.Delay(TimeSpan.FromSeconds(1.3), Cancellation);
+        (await ClaimAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Redis_pauses_say_why_and_keep_an_operators_decision()
     {
         // The gateway's connection, with the rights of the Redis ACL.

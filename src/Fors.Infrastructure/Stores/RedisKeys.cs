@@ -54,6 +54,9 @@ internal static class RedisKeys
     /// <summary>Failures of a provider in the current sampling window.</summary>
     public static string CircuitFailures(Guid providerId) => $"fors:circuit-fail:{providerId:N}";
 
+    /// <summary>Set once the webhook was told that a provider's account does not work (<paramref name="reason"/>), for as long as it is not told again.</summary>
+    public static string AccountAlert(Guid providerId, CircuitReason reason) => $"fors:account-alert:{providerId:N}:{reason}";
+
     /// <summary>Set while a model deployment is on cooldown because its provider answered with <c>Retry-After</c>, with that delay as TTL.</summary>
     public static string Cooldown(Guid deploymentId) => $"fors:cooldown:{deploymentId:N}";
 

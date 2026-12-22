@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,6 +12,7 @@ using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Gateway.Budgets;
 using Fors.Gateway.Usage;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Security;
@@ -108,6 +110,41 @@ public sealed class FailedAttemptTests(GatewayFixture fixture)
         // The provider's text may quote the request: neither stored nor logged.
         JsonSerializer.Serialize(row).ShouldNotContain(Quoted);
         fixture.Logs.Text.ShouldNotContain(Quoted);
+    }
+
+    [Fact]
+    public async Task The_webhook_hears_of_a_rejected_credential_once_and_its_address_is_not_logged()
+    {
+        const string token = "T0KEN-in-the-webhook-address";
+        fixture.Upstream.Given(Request.Create().WithPath("/" + token).UsingPost()).RespondWith(Response.Create().WithStatusCode(200));
+        await using var gateway = fixture.Derive(_ => { }, host =>
+        {
+            host.UseSetting("Gateway:AlertWebhookUrl", $"{fixture.Upstream.Url}/{token}");
+            host.UseSetting("Logging:LogLevel:Default", "Trace");
+            host.UseSetting("Logging:LogLevel:System.Net.Http.HttpClient", "Trace");
+        });
+        using var client = gateway.CreateClient();
+        var target = await FailingAsync(401, Error($"Incorrect API key provided. {Quoted}", "invalid_api_key"));
+        var denied = await FailingAsync(403, Error("Forbidden", "model_not_allowed")); // may concern one model: no alert
+        var key = await fixture.CreateKeyAsync();
+        foreach (var route in new[] { target.Route, target.Route, denied.Route })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+            {
+                Content = JsonContent.Create(new { model = route, messages = new[] { new { role = "user", content = "Test" } } }),
+            };
+            request.Headers.Authorization = new("Bearer", key.Secret);
+            using var response = await client.SendAsync(request, Ct);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK); // a fallback answered
+        }
+
+        await gateway.Services.GetRequiredService<AlertNotifier>().StopAsync(Ct); // sends what is queued
+        var body = fixture.Upstream.LogEntries.Where(e => e.RequestMessage!.Path == "/" + token).ShouldHaveSingleItem().RequestMessage!.Body!;
+        var alert = JsonNode.Parse(body)!;
+        (alert["type"]!.GetValue<string>(), alert["cause"]!.GetValue<string>(), alert["providerId"]!.GetValue<Guid>())
+            .ShouldBe(("provider_account", "credential_rejected", target.Provider));
+        body.ShouldNotContain(Quoted);
+        fixture.Logs.Text.ShouldNotContain(token);
     }
 
     [Theory]

@@ -427,7 +427,20 @@ collector set in `FORS_OTEL_ENDPOINT` (*Security events and SIEM* above), so the
 - **Prometheus:** add the collector's `prometheus` exporter and scrape the collector, not the containers. Names change
   on the way: `fors.gateway.requests` becomes `fors_gateway_requests_total`.
 
-Alert rules live in the monitoring system. `/health/ready` is for the load balancer, and the admin UI's *Health &
+**Without a monitoring system**, let the gateway post its own alerts as JSON to an address of yours: set
+`FORS_ALERT_WEBHOOK_URL` in `deploy/.env` or the Portainer stack (Kubernetes: `Gateway__AlertWebhookUrl` in `fors-gateway-config`).
+It hears when a budget passes a threshold, and when a **provider rejects the stored credential or is out of credit**, also while a
+fallback still answers: once per provider and cause in 24 hours, for all gateway instances together, until a new credential is saved.
+The bodies are in [admin-api.md](admin-api.md). They hold names and amounts, never prompts, answers, credentials or the
+provider's error text.
+
+- Chat services such as Slack and Teams expect their own format, so put something that translates in between (an
+  automation flow, or your alert manager).
+- An address with a token in it is a secret. Put it in a file named `Gateway__AlertWebhookUrl` in the gateway's secrets directory
+  (`deploy/secrets/gateway/`, readable by uid 1654; Kubernetes: the secret `fors-gateway-secrets`) instead of the variable. Fors
+  writes the address neither to logs nor to traces.
+
+Other alert rules live in the monitoring system. `/health/ready` is for the load balancer, and the admin UI's *Health &
 operations* page is for people who already have it open; neither pages anyone. Start with these and tune the thresholds to your normal
 traffic:
 
@@ -497,7 +510,7 @@ does not deploy/expose a public Aspire dashboard.
 | No setup code on the admin API's output | Declared deployments never print one (log "The deployment declares the sign-in (Oidc:Authority): setup mode counts as completed" at the first start). Otherwise: setup was completed (re-open with a new `FORS_SETUP_REOPEN`); the hour passed and the admin API has not started since (restart it; a never-completed setup opens a new hour); log "Setup mode would open, but the setup secret (Setup__Secret, at least 32 characters) is missing…": the deployment lacks `secrets/adminapi/Setup__Secret` (re-run `init-deployment.sh`, redeploy the Portainer stack, or `create-secrets.sh`); log "The SignInSettings row is missing…": run the migration service |
 | `429 setup_attempts_exhausted` on the setup code | More than 20 wrong codes in a minute on that instance; wait for `Retry-After`. The right code is never refused, so check for a typo or an older code (each opening has its own). Repeated `admin.setup.code_refused` events you did not cause mean someone is guessing: finish setup or declare the authority |
 | The wizard's test sign-in fails with a `reason` | Each reason names the step ([admin-api.md](admin-api.md#setup-mode-bffsetup)): `authority_unreachable` or `token_endpoint_unreachable` (the admin API's egress or DNS), `tls` (the provider's certificate is not trusted: add its CA to `ca.pem`, `init-deployment.sh --ca-file`), `issuer_mismatch` (enter the authority exactly as the `issuer` in the provider's `/.well-known/openid-configuration`), `provider_error` or `token_refused` (client id, secret or redirect URI at the provider), `browser_mismatch` (finish the test in the browser that started it), `deployment_secret_without_authority` (remove the deployment's `Oidc__ClientSecret` or set the authority), `not_gateway_admin` on saving (the person has no `gateway-admin` role or group) |
-| Budget alert webhook not received | Each alert is posted once (5 s timeout, no retries) and is still stored (`GET /api/alerts`); a warning is logged when the post fails or the 1 000-alert queue is full |
+| Alert webhook not received | Look for the warnings "Alert webhook failed", "Alert webhook answered …" or "Alert webhook queue full" in the gateway's log. Each alert is posted once (5 s timeout, no retries). Budget alerts are still stored (`GET /api/alerts`). An alert about a provider account is tried again by a later failed request, after 15 minutes at the earliest, and is otherwise sent once in 24 hours |
 | Live audio: 400 "requires a WebSocket connection" | The proxy drops the `Upgrade` header; see *Reverse proxy and PKI* |
 | A successful request is missing from the gateway log | Only refused, failed and cancelled requests are logged at Information ("Request … key … status … in … ms"); successful ones are in the usage records (find them by `request_id`). To log every request, turn on **Settings > Request logging** (24 hours or no time limit; applies within seconds). Without the admin UI, set `Logging__LogLevel__Fors.Gateway.Requests.GatewayRequestHandler=Debug` on the gateway and restart it. Either costs 6–14 % of peak throughput while on |
 | Live audio: warning "session registry unavailable" | The Redis ACL lacks `zadd zrem zcard zremrangebyscore` (upgrade guide); sessions work but the per-key limit is off |

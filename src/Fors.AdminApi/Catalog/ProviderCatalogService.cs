@@ -60,6 +60,10 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
             {
                 await circuits.SetStateAsync(id, CircuitState.Closed, null, ct);
             }
+            else
+            {
+                await circuits.ClearAccountAlertsAsync(id, ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

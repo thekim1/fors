@@ -40,6 +40,8 @@
 #   FORS_OTEL_ENDPOINT         OTLP collector for logs, traces and security events (off when empty)
 #   FORS_OTEL_TRACES_SAMPLER, FORS_OTEL_TRACES_SAMPLER_ARG  the gateway's trace sampling (parentbased_traceidratio, 0.1)
 #   FORS_SOURCE_ADDRESS        client address kept for refused keys: Truncated (default), Full or None
+#   FORS_ALERT_WEBHOOK_URL     receives alerts about budgets and provider accounts (docs/runbook.md, "Alerting"; none when
+#                             empty)
 #   (behind a reverse proxy, list it under Settings > Trusted proxies in the admin UI; FORS_FORWARDED_HEADERS is gone)
 #   COMPOSE_PROFILES=data     also start the read-only Data API (DATAAPI_IMAGE, FORS_DATA_PORT 10443, FORS_DATA_HOST,
 #                             FORS_DATA_AUTHORITY defaults to FORS_OIDC_AUTHORITY; see docs/data-access.md). It does not
@@ -203,6 +205,8 @@ services:
       Kestrel__Endpoints__Https__Certificate__Path: /run/certs/gateway.crt
       Kestrel__Endpoints__Https__Certificate__KeyPath: /run/certs/gateway.key
       Gateway__Security__SourceAddress: ${FORS_SOURCE_ADDRESS:-Truncated}
+      # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). Empty = none.
+      Gateway__AlertWebhookUrl: ${FORS_ALERT_WEBHOOK_URL:-}
       # Integrations (docs/integrations.md): the admin console's address, for links in /v1/fors/context. Empty = none.
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       Gateway__IntegrationApiUrl: ${FORS_INTEGRATION_API_URL:-}

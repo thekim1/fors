@@ -60,7 +60,21 @@ public interface ICircuitBreakerStore
     Task PauseAsync(Guid providerId, CircuitReason reason, TimeSpan duration, CancellationToken cancellationToken);
 
     Task RecordSuccessAsync(Guid providerId, CancellationToken cancellationToken);
+
+    /// <summary>Closing the circuit also ends the quiet time of <see cref="ClaimAccountAlertAsync"/>: whoever closes it says that the account works again.</summary>
     Task SetStateAsync(Guid providerId, CircuitState state, TimeSpan? openFor, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True for the one gateway instance that shall send the alert that the provider's account does not work; then false for
+    /// <paramref name="quietFor"/>, for this provider and <paramref name="reason"/>.
+    /// </summary>
+    Task<bool> ClaimAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan quietFor, CancellationToken cancellationToken);
+
+    /// <summary>The claimed alert was not delivered: it may be claimed again after <paramref name="after"/>.</summary>
+    Task RetryAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan after, CancellationToken cancellationToken);
+
+    /// <summary>The provider has a new credential: its next account failure is news again.</summary>
+    Task ClearAccountAlertsAsync(Guid providerId, CancellationToken cancellationToken);
 }
 
 public sealed class CircuitBreakerOptions
@@ -88,6 +102,7 @@ public sealed class InMemoryCircuitBreakerStore(TimeProvider time, Microsoft.Ext
     private readonly ConcurrentDictionary<Guid, (DateTimeOffset Until, CircuitReason Reason)> _openUntil = new();
     private readonly ConcurrentDictionary<Guid, List<DateTimeOffset>> _failures = new();
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _coolUntil = new();
+    private readonly ConcurrentDictionary<(Guid, CircuitReason), DateTimeOffset> _alertedUntil = new();
 
     public Task<IReadOnlyDictionary<Guid, CircuitReason>> GetOpenAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken)
     {
@@ -177,8 +192,35 @@ public sealed class InMemoryCircuitBreakerStore(TimeProvider time, Microsoft.Ext
         {
             _openUntil.TryRemove(providerId, out _);
             _failures.TryRemove(providerId, out _);
+            return ClearAccountAlertsAsync(providerId, cancellationToken);
         }
 
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> ClaimAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan quietFor, CancellationToken cancellationToken)
+    {
+        var (key, now) = ((providerId, reason), time.GetUtcNow());
+        var claimed = _alertedUntil.TryGetValue(key, out var until)
+            ? until <= now && _alertedUntil.TryUpdate(key, now + quietFor, until)
+            : _alertedUntil.TryAdd(key, now + quietFor);
+        return Task.FromResult(claimed);
+    }
+
+    public Task RetryAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan after, CancellationToken cancellationToken)
+    {
+        if (_alertedUntil.TryGetValue((providerId, reason), out var until))
+        {
+            _alertedUntil.TryUpdate((providerId, reason), time.GetUtcNow() + after, until);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ClearAccountAlertsAsync(Guid providerId, CancellationToken cancellationToken)
+    {
+        _alertedUntil.TryRemove((providerId, CircuitReason.CredentialRejected), out _);
+        _alertedUntil.TryRemove((providerId, CircuitReason.OutOfCredit), out _);
         return Task.CompletedTask;
     }
 }
@@ -330,7 +372,19 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
         }
         else
         {
-            await db.DeleteKeysAsync([OpenKey(providerId), FailKey(providerId)]);
+            await db.DeleteKeysAsync([OpenKey(providerId), FailKey(providerId), .. AlertKeys(providerId)]);
         }
     }
+
+    private static RedisKey[] AlertKeys(Guid providerId) =>
+        [RedisKeys.AccountAlert(providerId, CircuitReason.CredentialRejected), RedisKeys.AccountAlert(providerId, CircuitReason.OutOfCredit)];
+
+    public Task<bool> ClaimAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan quietFor, CancellationToken cancellationToken) =>
+        redis.GetDatabase().StringSetAsync(RedisKeys.AccountAlert(providerId, reason), "sent", quietFor, When.NotExists);
+
+    public Task RetryAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan after, CancellationToken cancellationToken) =>
+        redis.GetDatabase().KeyExpireAsync(RedisKeys.AccountAlert(providerId, reason), after);
+
+    public Task ClearAccountAlertsAsync(Guid providerId, CancellationToken cancellationToken) =>
+        redis.GetDatabase().DeleteKeysAsync(AlertKeys(providerId));
 }

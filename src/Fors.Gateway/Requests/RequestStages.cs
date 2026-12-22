@@ -44,6 +44,7 @@ public sealed partial class RequestStages(
     CredentialProtector credentials,
     GatewayMetrics metrics,
     FailedAttemptRecorder failedAttempts,
+    AlertNotifier alerts,
     RequestAccounting accounting,
     IOptionsMonitor<GatewayOptions> options,
     ILoggerFactory loggers,
@@ -467,6 +468,11 @@ public sealed partial class RequestStages(
         var provider = deployment.ProviderAccount!;
         LogProviderFailed(logger, state.RequestId, provider.Name, failure.StatusCode, failure.Reason);
         RecordAttempt(deployment, failure, followed);
+        if (failure.PausesProvider)
+        {
+            alerts.EnqueueAccountFailure(provider, failure.Cause);
+        }
+
         try
         {
             var pause = circuitOptions.Value.AccountPauseDuration;
