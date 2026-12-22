@@ -113,6 +113,33 @@ public sealed class AccountingTests(GatewayFixture fixture)
         usage.CostUsd.ShouldBeGreaterThan(0);
     }
 
+    [Theory]
+    [InlineData("imgpic/image", 0.08)] // two pictures at $0.04
+    [InlineData("imgmp/image", 0.083886)] // 2.097152 megapixels at $0.04
+    public async Task Pictures_the_client_gave_up_waiting_for_are_charged_as_asked_for(string model, double cost)
+    {
+        var adapter = new WaitingAdapter();
+        await using var gateway = fixture.Derive(services => services.Insert(0, ServiceDescriptor.Singleton<IProviderAdapter>(adapter)));
+        var key = await fixture.CreateKeyAsync();
+        using var client = gateway.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/images/generations")
+        {
+            Content = new StringContent($$"""{"model":"{{model}}","prompt":"En röd stuga","n":2,"size":"1024x1024"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Secret);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var sending = client.SendAsync(request, cancel.Token);
+        await adapter.Called.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        await cancel.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => sending);
+
+        var usage = await UsageAsync(gateway, key.Id);
+        usage.Outcome.ShouldBe(RequestOutcome.ClientCancelled);
+        usage.Images.ShouldBe(2);
+        usage.CostUsd.ShouldBe((decimal)cost);
+    }
+
     [Fact]
     public async Task Alerts_are_raised_once_per_budget_period_and_threshold_across_batches()
     {

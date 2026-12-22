@@ -8,6 +8,11 @@
   cost, so it did not count against the budget either. No migration. **Rolling update: yes.**
 - **Fix: an answer withheld by the content guard no longer links to an API reference that is not published**
   (`Gateway:PublishApiReference=false`), like the gateway's other errors. No migration. **Rolling update: yes.**
+- **Fix: pictures that the client gives up waiting for are charged for models priced per picture.** The request was recorded with 0
+  images and no cost. No migration. **Rolling update: yes.**
+- **Fix: *Discover models* keeps a model's price per picture.** The list did not show it, and saving another price of the model there
+  set it to 0, so later pictures cost nothing. It is now a field of its own. Check the price of image models whose price was changed in
+  that list. No API change and no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

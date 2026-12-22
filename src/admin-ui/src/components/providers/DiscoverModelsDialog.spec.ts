@@ -13,6 +13,7 @@ const replace = vi.fn()
 const acknowledgeUnlisted = vi.fn()
 const create = vi.fn()
 const update = vi.fn()
+const addPrice = vi.fn()
 const items: Model[] = []
 const added = { props: ['ids'], template: '<p data-test="next">{{ ids.join() }}</p>' }
 
@@ -33,7 +34,7 @@ vi.mock('@/stores/models', () => ({
     load: async () => undefined,
     create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
-    addPrice: vi.fn(),
+    addPrice: (...a: unknown[]) => addPrice(...a),
   }),
 }))
 
@@ -278,6 +279,41 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     expect(sent.bare).toMatchObject({ isEnabled: true, price: { inputPerMillionUsd: 2, outputPerMillionUsd: 8 } })
     expect(sent.priced.isEnabled).toBe(false)
     expect(sent.priced).not.toHaveProperty('price')
+  })
+
+  it('shows the price per picture and keeps it when another price of the model is changed', async () => {
+    const currentPrice = { inputPerMillionUsd: 0, cachedInputPerMillionUsd: 0, outputPerMillionUsd: 0, perImageUsd: 0.04, perMegapixelUsd: 0 }
+    items.push({ id: 'm1', providerId: 'p1', name: 'flux', upstreamModel: 'flux', kind: 'Image', features: [], isEnabled: true, currentPrice } as unknown as Model)
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'flux', kind: 'Image', alreadyAdded: true, publisher: null, baseModel: null })], unlisted: [] })
+    const wrapper = await mountDialog()
+    const field = (label: string) => wrapper.findAll('label').find((l) => l.text().startsWith(label))!
+    const input = (label: string) => wrapper.get<HTMLInputElement>(`#${field(label).attributes('for')}`)
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    expect(input('Image').element.value).toBe('0.04')
+
+    await input('Image megapixel').setValue('0.02')
+    await button(wrapper, 'Save changes').trigger('click')
+    await flushPromises()
+    expect(addPrice).toHaveBeenLastCalledWith('m1', expect.objectContaining({ perImageUsd: 0.04, perMegapixelUsd: 0.02 }))
+
+    await input('Image').setValue('0.05')
+    await button(wrapper, 'Save changes').trigger('click')
+    await flushPromises()
+    expect(addPrice).toHaveBeenLastCalledWith('m1', expect.objectContaining({ perImageUsd: 0.05 }))
+  })
+
+  it('adds a model with only a price per picture', async () => {
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'flux', kind: 'Image', publisher: null, baseModel: null })], unlisted: [] })
+    create.mockResolvedValue({ id: 'id-flux' })
+    const wrapper = await mountDialog()
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    const label = wrapper.findAll('label').find((l) => l.text().startsWith('Image'))!
+    await wrapper.get(`#${label.attributes('for')}`).setValue('0.04')
+    await select(wrapper, 'flux')
+    await button(wrapper, 'Add 1 selected').trigger('click')
+    await flushPromises()
+
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ price: expect.objectContaining({ inputPerMillionUsd: 0, perImageUsd: 0.04 }) }))
   })
 
   it('asks for the provider when it is not given one, and drops the answer of a provider the admin has left', async () => {

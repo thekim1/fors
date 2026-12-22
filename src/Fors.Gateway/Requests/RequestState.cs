@@ -34,6 +34,7 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
     public long EstimatedInputTokens { get; set; }
     public decimal EstimatedAudioSeconds { get; set; }
     public long EstimatedPages { get; set; }
+    public int EstimatedImages { get; set; }
     public decimal EstimatedMegapixels { get; set; }
     public bool Streamed { get; set; }
     public int Fallbacks { get; set; }
