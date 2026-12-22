@@ -93,7 +93,7 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
 - **Hot path:** the request handler, adapters, stores and caches are performance-critical. Run the benchmarks (`-- --filter *Pipeline*`, `*Provider*`) and the `audit` before and after changing them,
   and keep "no Postgres on the request path" and the Redis round-trip budget in [docs/performance.md](docs/performance.md) true.
 - **Where things live** (see *Code layout* in [docs/architecture.md](docs/architecture.md)):
-  - Endpoint semantics (routing name, paths, capability, model kinds, audio/realtime/streaming flags) only in `GatewayEndpoints` (Domain); do not add endpoint switches.
+  - Endpoint semantics (routing name, paths, capability, model kinds, request format, usage estimate, context check, streaming) only in `GatewayEndpoints` (Domain); do not add endpoint switches.
   - Redis keys and channels only in `RedisKeys` (all under `fors:`; the ACL in `deploy/redis/users.acl.example` depends on it).
   - Key rotation lineage and budget spend queries in `GatewayQueries` (Infrastructure), shared by gateway and admin API.
   - Data retention (ADR 016): usage before `GatewaySettings.UsageRetainedFrom` exists only in `UsageMonthlyTotals`. New code that sums
@@ -107,6 +107,7 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
     the request: never store or log it, and never let words a client can influence pause a provider (`ProviderFailureCauses`).
   - A usage record names only the last provider tried. Failures before it are in `FailedAttempts` (`FollowedCount`); provider statistics add the two.
   - Every accepted gateway request is accounted exactly once (`RequestAccounting.AccountAsync`); new failure paths must go through it.
+    Estimates of a request's usage are made only in `RequestEstimates`; a new unit of usage goes there, not in the handler.
     The HTTP, live-session and model-list entry points share their stages through `RequestStages`, not copies.
   - Admin API code is grouped by feature (`src/Fors.AdminApi/<Feature>/`, namespace per folder; see *Code layout*). Endpoints stay
     thin; logic belongs in the feature's service (`OrganisationService`, `KeyService`, `ProviderCatalogService`, `BudgetAdminService`,

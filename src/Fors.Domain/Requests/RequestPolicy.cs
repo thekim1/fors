@@ -141,7 +141,7 @@ public static class RequestPolicies
         }
 
         var info = GatewayEndpoints.Info(endpoint);
-        if (info.IsAudio || info.IsImageUpload || info.IsRealtime)
+        if (info.Format is RequestFormat.AudioUpload or RequestFormat.ImageUpload or RequestFormat.WebSocket)
         {
             return 0;
         }

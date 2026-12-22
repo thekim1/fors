@@ -65,7 +65,7 @@ public class ProviderBenchmarks
         switch (result)
         {
             case ProviderJsonResult json:
-                // Mirrors GatewayRequestHandler: the provider's bytes are written back to the client.
+                // Mirrors ProviderAttempts: the provider's bytes are written back to the client.
                 using (json)
                 {
                     await client.WriteAsync(json.Body);
@@ -77,7 +77,7 @@ public class ProviderBenchmarks
                 {
                     await foreach (var evt in events.Events)
                     {
-                        // Mirrors GatewayRequestHandler.StreamAsync: one write and one flush per event.
+                        // Mirrors ProviderAttempts.RelayStreamAsync: one write and one flush per event.
                         evt.WriteTo(client);
                         await client.FlushAsync();
                     }

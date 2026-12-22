@@ -47,6 +47,8 @@ public static class GatewayServices
         services.AddSingleton<RequestAccounting>();
         services.AddSingleton<RequestStages>();
         services.AddSingleton<ContentGuardStage>();
+        services.AddSingleton<RequestBodyReader>();
+        services.AddSingleton<ProviderAttempts>();
         services.AddSingleton<GatewayRequestHandler>();
         services.AddSingleton<RealtimeRequestHandler>();
         services.AddSingleton<ModelListEndpoint>();

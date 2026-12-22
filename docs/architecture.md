@@ -106,10 +106,13 @@ reservation). Counters are `fors:spend-tok:*`, seeded from usage records and mon
 ### Code layout
 
 - **Gateway.** `GatewayEndpoints` (Domain) is the one table of endpoint semantics: routing name, client and upstream
-  path, required capability, model kinds, and the audio, realtime and streaming flags. Each kind of client request has
+  path, required capability, model kinds, how the client sends its request (`RequestFormat`), what its usage is estimated
+  from (`UsageEstimate`), what the context window limits (`ContextCheck`) and whether it streams. Each kind of client request has
   its entry point (`GatewayRequestHandler` for HTTP, `RealtimeRequestHandler` for live sessions, `ModelListEndpoint`
   for `/v1/models`, `ContextEndpoint` for `/v1/fors/context`, see [integrations](integrations.md)); they share the pipeline stages in `RequestStages` (authentication, rate limits, routing, candidates,
-  budget reservation, credentials, circuit recording), the content guard in `ContentGuardStage` and the accounting in
+  budget reservation, credentials, circuit recording). `GatewayRequestHandler` holds the order of the HTTP pipeline only: `RequestBodyReader` reads
+  JSON bodies and uploads, `RequestEstimates` is the one place that estimates usage (for the budget, a client that leaves before the
+  answer, and an answer without usage) and `ProviderAttempts` calls the providers and relays the answer. All use the content guard in `ContentGuardStage` and the accounting in
   `RequestAccounting` (one usage record per request). All of them log under the `GatewayRequestHandler` category.
   `ProviderAuth`/`ProviderTransport` hold provider authentication and HTTP details, and `FailureKind` decides fallback
   and circuit breaking. `/v1/models` and realtime input transcription models use the same eligibility rule as routing.
