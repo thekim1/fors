@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-22
+
+**Know when a provider stops working**: failed attempts are recorded with their cause, an account that rejects its key or is out of
+credit is skipped, and alerts can go to **Teams or Slack**. **Costs can be checked and filled in** afterwards. In the admin console:
+one list of what needs attention, routing rules without code, what a change affects before you make it, and models that retire or are no
+longer offered. New users can **try Fors with one file and Docker**.
+
+**Breaking: the names from before Fors are gone.** Keys that begin with `ume-` stop working, so look for them before you upgrade
+([upgrade guide](docs/upgrade-guide.md#0160-alerts-in-teams-and-slack-and-the-names-from-before-fors-are-gone)). Additive migrations; no
+required configuration change. **Rolling update: yes** from 0.12.2 up to 0.15.1; from anything older, upgrade to 0.15.1 first.
+
 - **Alerts in Teams and Slack.** The alert webhook can write a message to a Teams or Slack channel instead of JSON, with the name of the
   department, team, key or provider and a link to the admin console: `FORS_ALERT_WEBHOOK_FORMAT=Teams` or `Slack`
   ([Alerts in Teams and Slack](docs/alerts.md)). *Settings > Alerts* shows whether alerts are on and sends a test alert. The JSON body of
