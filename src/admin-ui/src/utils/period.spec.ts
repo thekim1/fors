@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { periodRange } from './period'
+import { periodInstants, periodRange } from './period'
 
 // 10:00 in Stockholm on 25 November 2026.
 const now = new Date('2026-11-25T09:00:00Z')
@@ -21,5 +21,18 @@ describe('periodRange', () => {
 
   it('reads an unknown value as the last 30 days', () => {
     expect(periodRange('year', '', '', now)).toEqual(periodRange('30d', '', '', now))
+  })
+})
+
+describe('periodInstants', () => {
+  const day = (iso: string, time: string) => new Date(`${iso}T${time}`).toISOString()
+
+  it('is whole days, today included, so that every page counts the same', () => {
+    expect(periodInstants('7d', '', '', now)).toEqual({ from: day('2026-11-19', '00:00:00'), to: day('2026-11-25', '23:59:59.999') })
+    expect(periodInstants('custom', '2026-11-01', '2026-11-03', now)).toEqual({ from: day('2026-11-01', '00:00:00'), to: day('2026-11-03', '23:59:59.999') })
+  })
+
+  it('ends the last 24 hours now', () => {
+    expect(periodInstants('24h', '', '', now)).toEqual({ from: '2026-11-24T09:00:00.000Z', to: '2026-11-25T09:00:00.000Z' })
   })
 })

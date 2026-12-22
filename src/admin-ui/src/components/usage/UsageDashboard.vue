@@ -4,7 +4,7 @@ import { type GatewayEndpointName, type RequestOutcome, type UsageMetrics, type 
 import { useAuthStore } from '@/stores/auth'
 import { useProvidersStore } from '@/stores/providers'
 import { useUsageStore } from '@/stores/usage'
-import { periodRange } from '@/utils/period'
+import { periodInstants } from '@/utils/period'
 import { requestsLink, type RequestsOutcomeFilter } from '@/utils/requestsLink'
 import {
   formatCompact,
@@ -38,30 +38,15 @@ export interface UsageFilters {
   endpoint: string
 }
 
-const DAY_MS = 86_400_000
-/** Rolling periods, ending now; *This month* and *Custom…* are whole days (periodRange). */
-const PERIOD_DAYS: Record<string, number> = { '24h': 1, '7d': 7, '30d': 30, '90d': 90 }
-
 const props = defineProps<{ filters: UsageFilters }>()
 const usage = useUsageStore()
 const providers = useProvidersStore()
 const auth = useAuthStore()
 
-function range(): { from: string; to: string } {
-  const { period, from, to } = props.filters
-  const days = PERIOD_DAYS[period]
-  if (days) {
-    const now = Date.now()
-    return { from: new Date(now - days * DAY_MS).toISOString(), to: new Date(now).toISOString() }
-  }
-  const r = periodRange(period, from, to)
-  return { from: new Date(`${r.from}T00:00:00`).toISOString(), to: new Date(`${r.to}T23:59:59.999`).toISOString() }
-}
-
 function load(): void {
   const f = props.filters
   const query: UsageMetricsQuery = {
-    ...range(),
+    ...periodInstants(f.period, f.from, f.to),
     ...(f.departmentId && { departmentId: f.departmentId }),
     ...(f.teamId && { teamId: f.teamId }),
     ...(f.keyId && { keyId: f.keyId }),

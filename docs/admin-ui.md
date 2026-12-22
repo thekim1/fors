@@ -166,8 +166,8 @@ not found, rate limited, timeout, no connection, server error and so on (rate li
 **Monitor > Usage** opens on a **Dashboard** tab with a quick overview of how the gateway is used and how it performs. The
 summary, request list and request lookup are on the **Requests and costs** tab (`/usage?tab=requests`).
 
-*From 0.16.0*, one filter bar stands above both tabs, kept in the address: a period (the last 24 hours, 7 days (the default), 30 or 90
-days, this month or custom dates; the dashboard shows up to two days per hour, otherwise per day in Swedish time),
+*From 0.16.0*, one filter bar stands above both tabs, kept in the address: a period (the last 24 hours up to now, 7 days (the default), 30 or 90
+days, this month or custom dates, all but the first in whole days with today included; the dashboard shows up to two days per hour, otherwise per day in Swedish time),
 department, team and model, and under *Add filter* key and provider (gateway-admin). **Every filter in the bar changes
 every figure under it, and *Export CSV* too.** The dashboard can also be filtered by outcome and endpoint. On *Requests and
 costs* the outcome is chosen at the request list, because it changes only that list: the totals above it (requests, cost,

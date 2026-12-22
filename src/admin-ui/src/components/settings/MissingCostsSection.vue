@@ -5,7 +5,7 @@ import type { MissingCostModel, MissingCosts } from '@/api/types'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useUiStore } from '@/stores/ui'
 import { formatDate, formatNumber, formatUsdCost } from '@/utils/format'
-import { periodRange } from '@/utils/period'
+import { periodInstants } from '@/utils/period'
 import { problemMessage } from '@/utils/problem'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import CheckField from '@/components/ui/CheckField.vue'
@@ -44,11 +44,7 @@ async function search(): Promise<void> {
   searching.value = true
   searchError.value = null
   try {
-    const range = periodRange(query.filters.period, query.filters.from, query.filters.to)
-    found.value = await api.usage.missingCosts({
-      from: new Date(`${range.from}T00:00:00`).toISOString(),
-      to: new Date(`${range.to}T23:59:59.999`).toISOString(),
-    })
+    found.value = await api.usage.missingCosts(periodInstants(query.filters.period, query.filters.from, query.filters.to))
     chosen.value = new Set(found.value.models.map((m) => m.modelId))
   } catch (e) {
     found.value = null
