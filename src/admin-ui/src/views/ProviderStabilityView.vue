@@ -5,6 +5,7 @@ import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import type { ProviderRank, ProviderStability } from '@/api/types'
 import { formatMs, formatNumber, formatRatio, formatShortDate, formatTime, TIME_ZONE } from '@/utils/format'
 import { FAILURE_CAUSE_LABEL } from '@/utils/labels'
+import { periodInstants } from '@/utils/period'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
@@ -33,12 +34,10 @@ const error = ref<unknown>(null)
 async function load(): Promise<void> {
   loading.value = true
   error.value = null
-  const now = Date.now()
-  const span = period.value === '24h' ? DAY_MS : period.value === '7d' ? 7 * DAY_MS : 30 * DAY_MS
   try {
     data.value = await api.ops.providerStats({
-      from: new Date(now - span).toISOString(),
-      to: new Date(now).toISOString(),
+      from: periodInstants(period.value).from,
+      to: new Date().toISOString(), // not the end of today: the charts have no hours that have not been
       bucket: period.value === '30d' ? 'day' : 'hour',
     })
   } catch (e) {

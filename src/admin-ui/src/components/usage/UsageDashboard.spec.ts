@@ -6,6 +6,7 @@ import type { UsageMetrics, UsageMetricsBucket } from '@/api/types'
 import { useDepartmentsStore } from '@/stores/departments'
 import { useKeysStore } from '@/stores/keys'
 import { useTeamsStore } from '@/stores/teams'
+import { periodInstants } from '@/utils/period'
 import UsageDashboard, { type UsageFilters } from './UsageDashboard.vue'
 
 const metrics = vi.fn()
@@ -93,7 +94,7 @@ describe('UsageDashboard', () => {
     const wrapper = await mountDashboard()
 
     const query = metrics.mock.lastCall![0] as { from: string; to: string }
-    expect(new Date(query.to).getTime() - new Date(query.from).getTime()).toBe(7 * 86_400_000)
+    expect(query).toEqual(periodInstants('7d')) // whole days, like the Requests and costs tab
     const titles = wrapper.findAll('h3').map((h) => h.text())
     expect(titles).toEqual(['Cost', 'Requests', 'Tokens', 'Provider cache hit rate', 'Requests by model', 'Latency', 'Gateway overhead', 'Time to first token', 'Throughput'])
     expect(wrapper.text()).toMatch(/Total 0,30\sUS\$/)
@@ -102,7 +103,7 @@ describe('UsageDashboard', () => {
     expect(wrapper.text()).toContain('No streamed answers in this period.')
   })
 
-  it('reloads at once when the page\'s filters or period change: a rolling period ends now, a custom one is whole days', async () => {
+  it('reloads at once when the page\'s filters or period change: the last 24 hours end now, a custom period is whole days', async () => {
     metrics.mockResolvedValue(data())
     const f = filters()
     await mountDashboard(f)

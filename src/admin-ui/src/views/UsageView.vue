@@ -11,7 +11,7 @@ import { useKeysStore } from '@/stores/keys'
 import { useModelOptions } from '@/composables/useModelOptions'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { ENDPOINT_LABEL, OUTCOME_LABEL, plural } from '@/utils/labels'
-import { PERIODS, periodRange } from '@/utils/period'
+import { PERIODS, periodInstants } from '@/utils/period'
 import { problemMessage } from '@/utils/problem'
 import { formatDate, formatDateTime, formatMs, formatNumber, formatUsdCost } from '@/utils/format'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -73,7 +73,6 @@ const { filters } = query
 const endpointOptions = GATEWAY_ENDPOINTS.map((e) => ({ value: e, label: ENDPOINT_LABEL[e] }))
 const { filters: view } = useQueryFilters({ group: 'department' }, { group: ONE_OF(USAGE_GROUP_BY) })
 const group = computed(() => view.group as UsageGroupBy)
-const range = computed(() => periodRange(filters.period, filters.from, filters.to))
 const page = ref(1)
 
 const lookupId = ref('')
@@ -83,10 +82,9 @@ const lookupMessage = ref<string | null>(null)
 const selected = ref<UsageRequest | null>(null)
 const drawerOpen = ref(false)
 
-const dates = computed(() => ({
-  from: new Date(`${range.value.from}T00:00:00`).toISOString(),
-  to: new Date(`${range.value.to}T23:59:59.999`).toISOString(),
-}))
+/** When the figures were asked for: the pages of the request list and the export cover the same time as the summary. */
+const askedAt = ref(new Date())
+const dates = computed(() => periodInstants(filters.period, filters.from, filters.to, askedAt.value))
 const groupOptions = USAGE_GROUP_BY.map((value) => ({ value, label: GROUP_LABEL[value] }))
 const departmentOptions = computed(() => departments.items.map((d) => ({ value: d.id, label: d.name })))
 const teamOptions = computed(() =>
@@ -145,6 +143,7 @@ const showingErrors = computed(() => filters.outcome !== '' && filters.outcome !
 const exportUrl = computed(() => usage.exportCsvUrl({ ...dates.value, ...scope.value }))
 
 async function load(): Promise<void> {
+  askedAt.value = new Date()
   await Promise.all([
     usage.loadSummary({ ...dates.value, ...scope.value, groupBy: group.value }),
     usage.loadRequests({ ...dates.value, ...requestScope.value, page: page.value, pageSize: PAGE_SIZE }),
@@ -155,6 +154,7 @@ async function load(): Promise<void> {
 // dashboard shows, the requests tab loads when it is opened.
 watch(() => ({ ...filters, group: view.group }), () => {
   page.value = 1
+  askedAt.value = new Date()
   if (tab.value === 'requests') void load()
   else requestsLoaded = false
 })

@@ -25,6 +25,10 @@
   (`/scalar`), which lists the provider capabilities too. No API change, no migration. **Rolling update: yes.**
 - **Admin UI tooling without the postcss-selector-parser advisory** (GHSA-67xj-gfww-g738). Only the linter used it; the published admin
   UI does not contain it. **Rolling update: yes.**
+- **Fix: a period means the same on both tabs of *Usage*.** *Last 7 days* (and 30 and 90) counted back from the current time on the
+  *Dashboard* but in whole days on *Requests and costs* and in the CSV export, so the tabs showed different costs. It is now whole days,
+  today included, on both and on *Provider stability*. *Last 24 hours* is now exactly that in the request list, the export and *PII
+  incidents* too, where it was yesterday and today. No API change, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

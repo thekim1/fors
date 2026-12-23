@@ -9,7 +9,7 @@ import { useKeysStore } from '@/stores/keys'
 import { IS_DAY, IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { OUTCOME_LABEL, PII_ACTION_LABEL, PII_CATEGORY_LABEL } from '@/utils/labels'
 import { formatDateTime, formatNumber, quietZero } from '@/utils/format'
-import { PERIODS, periodRange } from '@/utils/period'
+import { PERIODS, periodInstants } from '@/utils/period'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
@@ -34,7 +34,6 @@ const query = useQueryFilters(
   },
 )
 const { filters } = query
-const range = computed(() => periodRange(filters.period, filters.from, filters.to))
 const page = ref(1)
 
 const departmentOptions = computed(() => departments.items.map((d) => ({ value: d.id, label: d.name })))
@@ -82,8 +81,7 @@ const mostFound = computed(() => {
 
 async function load(): Promise<void> {
   await usage.loadPiiIncidents({
-    from: new Date(`${range.value.from}T00:00:00`).toISOString(),
-    to: new Date(`${range.value.to}T23:59:59.999`).toISOString(),
+    ...periodInstants(filters.period, filters.from, filters.to),
     ...(filters.department && { departmentId: filters.department }),
     ...(filters.team && { teamId: filters.team }),
     ...(filters.key && { keyId: filters.key }),
