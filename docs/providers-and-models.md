@@ -348,7 +348,8 @@ missing cost per model, leave out the models that were meant to be free, and con
 ### Capabilities, context window and prompt caching
 
 Capabilities are stored on each model (`features`), shown in the Models table, and can be
-edited in the model drawer. Providers without a list price (local Ollama, vLLM and other servers) get their prices
+edited in the model drawer. *Not set* means that nobody, and no price list, has said what a chat model can do; it is
+used all the same. Providers without a list price (local Ollama, vLLM and other servers) get their prices
 under the model's price history. A model's *context window* is used for routing: a prompt clearly larger is
 not sent to it (see [routing rules](routing-rules.md)). Its *output limit* (the longest answer it can give, at most the
 context window) is not enforced by the gateway; with the context window, capabilities and price it is handed to clients
