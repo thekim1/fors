@@ -20,8 +20,8 @@ jobs:
     env:
       TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.403
       - name: Build
@@ -32,29 +32,37 @@ jobs:
           image="$(dotnet msbuild src/Fors.Gateway -getProperty:ContainerBaseImage)"
           # .trivyignore.yaml: fixed CVEs accepted until the image is rebuilt, each with an expiry date.
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro" \
-            aquasec/trivy:0.67.2 image --quiet --scanners vuln --ignorefile /trivyignore.yaml \
+            aquasec/trivy:0.67.2@sha256:e2b22eac59c02003d8749f5b8d9bd073b62e30fefaef5b7c8371204e0a4b0c08 image --quiet --scanners vuln --ignorefile /trivyignore.yaml \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
       - name: Run the tests repeatedly
         env:
           RUNS: ${{ inputs.runs || '5' }}
         run: |
-          : > failures.txt
+          : > failures.txt; : > broken.txt
           for i in $(seq "$RUNS"); do
-            dotnet test --solution Fors.slnx -c Release --no-build 2>&1 \
-              | sed -E 's/\x1b\[[0-9;]*m//g' | tee "run-$i.log" | grep -E '^failed Fors\.' | sed "s/^/run $i: /" >> failures.txt || true
+            dotnet test --solution Fors.slnx -c Release --no-build 2>&1 | sed -E 's/\x1b\[[0-9;]*m//g' > "run-$i.log"
+            status=${PIPESTATUS[0]}
+            if grep -E '^failed Fors\.' "run-$i.log" > failed.txt; then
+              sed "s/^/run $i: /" failed.txt >> failures.txt
+            elif [ "$status" != 0 ]; then
+              # No test is named, so the tests did not run or not to the end (no Docker, a crash).
+              echo "Run $i ended with exit code $status without naming a failed test." >> broken.txt
+              tail -n 30 "run-$i.log"
+            fi
           done
           {
             echo "## Flake hunt: $RUNS runs"
             if [ -s failures.txt ]; then
               echo "| Runs failed | Test |"; echo "|---:|---|"
               sed -E 's/^run [0-9]+: failed //; s/ \([0-9.]+m?s\)$//' failures.txt | sort | uniq -c | sort -rn | awk '{n=$1; $1=""; print "| " n " |" $0 " |"}'
-            else
+            elif [ ! -s broken.txt ]; then
               echo "No test failed."
             fi
+            if [ -s broken.txt ]; then echo; sed 's/^/- /' broken.txt; fi
           } >> "$GITHUB_STEP_SUMMARY"
-          cat failures.txt
-          [ ! -s failures.txt ]
-      - uses: actions/upload-artifact@v4
+          cat failures.txt broken.txt
+          [ ! -s failures.txt ] && [ ! -s broken.txt ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: flake-hunt-logs

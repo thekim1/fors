@@ -212,7 +212,7 @@ A branch without a pull request, and `main` itself, is not verified automaticall
 ready, or run *Verify* from the Actions tab on the branch.
 
 To hunt for flakes, run the workflow *Flake hunt* (Actions tab): it runs the backend tests on a CI runner several times
-and lists every test that failed. It also runs once a week.
+and lists every test that failed. It also fails when the tests could not run. It runs once a week too.
 
 **Known flakes stay out of the pull request pipeline.** A test that has failed intermittently because of timing or a race
 is marked `[Trait(TestCategory.Name, TestCategory.Flaky)]` (`tests/Fors.TestKit/TestCategory.cs`) with a comment
@@ -227,6 +227,13 @@ test, and *Flake hunt* runs the marked ones too, so they are still watched. Run 
 | `AudioTests.Pii_policy_redacts_the_prompt_field` | Reads the shared mock provider's log (failed in CI 2026-10-13 and 2026-10-16) |
 | `HotPathTests.Expired_key_is_served_while_it_refreshes_and_revocation_drops_it` | Races the background key refresh (CI, 2026-10-15) |
 | `GatewayTests.Requests_in_flight_are_limited_per_key` | Needs a slow request still in flight 300 ms later on a busy runner |
+
+**Who may call an endpoint is listed** in `EndpointAccess.txt` in the admin API's and the Data API's test projects. A test
+fails when an endpoint is added or its access rule changes. When that is intended, run `EndpointAccessTests` with the
+environment variable `UPDATE_ENDPOINT_ACCESS=1` and commit the file; `ANYONE` in it means no sign-in at all.
+
+**Actions are pinned to commits**, with the version in a comment. Dependabot proposes newer ones in one pull request a
+month (`.github/dependabot.yml`); a new action is pinned the same way.
 
 ## Browser tests
 

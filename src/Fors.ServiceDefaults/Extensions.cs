@@ -122,13 +122,14 @@ public static class Extensions
     /// <summary>
     /// Maps /health/live (process up) and /health/ready (dependencies OK). Responses contain only the
     /// aggregate status (no exception details), so they are safe to expose to orchestrators/load balancers.
+    /// /version is open too, unless <paramref name="versionNeedsSignIn"/>.
     /// </summary>
-    public static WebApplication MapDefaultEndpoints(this WebApplication app)
+    public static WebApplication MapDefaultEndpoints(this WebApplication app, bool versionNeedsSignIn = false)
     {
         app.MapHealthChecks(HealthEndpoints.LivePath, new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") })
             .DisableHttpMetrics();
         app.MapHealthChecks(HealthEndpoints.ReadyPath).DisableHttpMetrics();
-        app.MapGet("/version", () => Results.Ok(new
+        var version = app.MapGet("/version", () => Results.Ok(new
         {
             application = app.Environment.ApplicationName,
             version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(),
@@ -136,6 +137,11 @@ public static class Extensions
                 .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                 .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion,
         })).ExcludeFromDescription();
+        if (versionNeedsSignIn)
+        {
+            version.RequireAuthorization();
+        }
+
         return app;
     }
 }

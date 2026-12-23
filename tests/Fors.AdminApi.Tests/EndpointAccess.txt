@@ -1,0 +1,126 @@
+/api/alerts GET: read
+/api/alerts/{id:guid}/acknowledge POST: read + manage
+/api/attention GET: manage
+/api/audit GET: admin
+/api/budgets GET: read
+/api/budgets POST: read + manage
+/api/budgets/{id:guid} DELETE: read + manage
+/api/budgets/{id:guid} PUT: read + manage
+/api/catalog GET: signed in
+/api/data-access/ GET: admin
+/api/data-access/keys/ GET: admin
+/api/data-access/keys/ POST: admin
+/api/data-access/keys/{id:guid} DELETE: admin
+/api/data-access/keys/{id:guid} GET: admin
+/api/data-access/keys/{id:guid} PUT: admin
+/api/data-access/keys/{id:guid}/revoke POST: admin
+/api/departments GET: read
+/api/departments POST: read + admin
+/api/departments/{id:guid} DELETE: read + admin
+/api/departments/{id:guid} PUT: read + admin
+/api/integrations/ GET: manage-keys
+/api/integrations/ POST: manage-keys + admin
+/api/integrations/import POST: manage-keys + admin
+/api/integrations/import/preview POST: manage-keys + admin
+/api/integrations/options GET: manage-keys
+/api/integrations/presets GET: manage-keys + admin
+/api/integrations/{id:guid} DELETE: manage-keys + admin
+/api/integrations/{id:guid} GET: manage-keys
+/api/integrations/{id:guid} PUT: manage-keys + admin
+/api/keys/ GET: manage-keys
+/api/keys/ POST: manage-keys
+/api/keys/{id:guid} GET: manage-keys
+/api/keys/{id:guid} PUT: manage-keys
+/api/keys/{id:guid}/reveal POST: manage-keys + admin
+/api/keys/{id:guid}/revoke POST: manage-keys
+/api/keys/{id:guid}/rotate POST: manage-keys
+/api/models/ GET: admin
+/api/models/ POST: admin
+/api/models/unlisted GET: admin
+/api/models/{id:guid} DELETE: admin
+/api/models/{id:guid} PUT: admin
+/api/models/{id:guid}/acknowledge-unlisted POST: admin
+/api/models/{id:guid}/enabled POST: admin
+/api/models/{id:guid}/impact GET: admin
+/api/models/{id:guid}/prices GET: admin
+/api/models/{id:guid}/prices POST: admin
+/api/models/{id:guid}/replace POST: admin
+/api/ops/cache/invalidate-keys POST: admin
+/api/ops/config/export GET: admin
+/api/ops/config/import POST: admin
+/api/ops/health GET: admin
+/api/ops/providers/stats GET: admin
+/api/ops/providers/{id:guid}/circuit POST: admin
+/api/providers/ GET: admin
+/api/providers/ POST: admin
+/api/providers/{id:guid} DELETE: admin
+/api/providers/{id:guid} PUT: admin
+/api/providers/{id:guid}/discover-models POST: admin
+/api/providers/{id:guid}/drain POST: admin
+/api/providers/{id:guid}/impact GET: admin
+/api/routes/ GET: admin
+/api/routes/ POST: admin
+/api/routes/{id:guid} DELETE: admin
+/api/routes/{id:guid} PUT: admin
+/api/routing-rules/ GET: admin
+/api/routing-rules/ POST: admin
+/api/routing-rules/reorder POST: admin
+/api/routing-rules/test POST: admin
+/api/routing-rules/validate POST: admin
+/api/routing-rules/{id:guid} DELETE: admin
+/api/routing-rules/{id:guid} GET: admin
+/api/routing-rules/{id:guid} PUT: admin
+/api/routing-rules/{id:guid}/enabled PUT: admin
+/api/routing-rules/{id:guid}/reassign POST: admin
+/api/settings/alerts GET: admin
+/api/settings/alerts/test POST: admin
+/api/settings/branding PUT: admin
+/api/settings/branding/logo DELETE: admin
+/api/settings/branding/logo PUT: admin
+/api/settings/model-availability GET: admin
+/api/settings/model-availability/run POST: admin
+/api/settings/model-prices GET: admin
+/api/settings/model-prices/run POST: admin
+/api/settings/network GET: admin
+/api/settings/network PUT: admin
+/api/settings/request-log GET: admin
+/api/settings/request-log PUT: admin
+/api/settings/retention GET: admin
+/api/settings/retention PUT: admin
+/api/settings/retention/run POST: admin
+/api/settings/sign-in GET: admin
+/api/settings/version GET: admin
+/api/teams GET: list-teams
+/api/teams POST: read + manage
+/api/teams/{id:guid} DELETE: read + manage
+/api/teams/{id:guid} PUT: read + manage
+/api/usage/export.csv GET: read
+/api/usage/metrics GET: read
+/api/usage/missing-costs/ GET: admin
+/api/usage/missing-costs/ POST: admin
+/api/usage/pii-incidents GET: read
+/api/usage/requests GET: read
+/api/usage/requests/{requestId} GET: read
+/api/usage/summary GET: read
+/bff/branding GET: ANYONE
+/bff/branding/logo GET: ANYONE
+/bff/login GET: ANYONE
+/bff/logout POST: signed in
+/bff/session/extend POST: signed in
+/bff/setup/complete POST: ANYONE
+/bff/setup/session POST: ANYONE
+/bff/setup/state GET: ANYONE
+/bff/setup/test POST: ANYONE
+/bff/user GET: ANYONE
+/health/live ANY: ANYONE
+/health/ready ANY: ANYONE
+/integration/v1/branding/logo GET: integration
+/integration/v1/budgets GET: integration:usage.read
+/integration/v1/usage GET: integration:usage.read
+/openapi/{documentName}.json GET: admin
+/scalar/favicon.svg GET: ANYONE
+/scalar/scalar.aspnetcore.js GET: ANYONE
+/scalar/scalar.js GET: ANYONE
+/scalar/{documentName?} GET: admin
+/version GET: signed in
+/{*path:nonfile} GET,HEAD: ANYONE

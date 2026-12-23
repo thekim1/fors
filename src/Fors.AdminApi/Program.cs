@@ -66,7 +66,8 @@ app.UseRateLimiter();
 // Before antiforgery: /bff/setup answers 404 to everything while setup mode is closed.
 app.UseMiddleware<SetupGateMiddleware>();
 app.UseMiddleware<AdminAntiforgeryMiddleware>();
-app.MapDefaultEndpoints();
+// The sign-in page does not tell which version runs (/bff/user), so /version does not either.
+app.MapDefaultEndpoints(versionNeedsSignIn: true);
 app.MapAdminAuthentication();
 app.MapSetupMode();
 app.MapBranding();

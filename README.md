@@ -110,6 +110,8 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and the
 [platform comparison](docs/reports/platform-comparison.pdf).
 
+Found a vulnerability? Report it privately, see [Security](SECURITY.md).
+
 Changes per release: [Changelog](CHANGELOG.md). Making a release: [Build and release](docs/releasing.md). For maintainers (not on the website): [Handover](HANDOVER.md),
 the [Demo script](docs/demo-script.md), the
 [integrations design history](docs/integrations-design.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the

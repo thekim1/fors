@@ -14,13 +14,15 @@ fails when a request allocates 20 % more or makes another Postgres statement or 
 
 1. runs the full verify workflow (build, tests, UI, audits, SBOM, Compose validation);
 2. pushes `ghcr.io/<owner>/<repo>/gateway`, `adminapi` (with the admin UI), `migrations`, `dataapi` and `fake-llm`
-   (only for the trial stack) tagged `X.Y.Z` and `latest` (linux/amd64; a pre-release does not move `latest`);
+   (only for the trial stack) tagged `X.Y.Z` (linux/amd64);
 3. builds the deploy bundle with `deploy/build-release-bundle.sh`, which pins the image defaults in
    `compose.prod.yaml` and `compose.portainer.yaml` to those digests (the optional `deploy/keycloak` is included as is,
    and so is `docs/`, the guides the scripts and Compose files name; the build fails when one of them is missing);
 4. boots the bundle with `init-deployment.sh` and `compose.prod.yaml` (data profile included) as a smoke test, and the
    trial stack with `deploy/tests/trial-boot.sh`;
-5. creates the GitHub release with `fors-X.Y.Z.tar.gz`, `compose.portainer.yaml`, `compose.trial.yaml`, the SPDX SBOM
+5. moves the images' `latest` tag to this version, so a release that fails a smoke test never becomes `latest` (a
+   pre-release does not move it);
+6. creates the GitHub release with `fors-X.Y.Z.tar.gz`, `compose.portainer.yaml`, `compose.trial.yaml`, the SPDX SBOM
    and `SHA256SUMS`. A tag with a suffix (`v1.0.0-rc.1`) becomes a pre-release.
 
 ```bash

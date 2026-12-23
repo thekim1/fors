@@ -49,6 +49,14 @@
 - **The code for live sessions is split into its parts** (connecting, the running session, its budget, its usage and the rules for its events).
   A session that breaks inside the gateway now also has its PII findings in the usage record. No change for clients, no migration.
   **Rolling update: yes.**
+- **`:latest` moves only after a release has passed its smoke tests.** The images got the tag before the tests, so hosts that follow
+  `:latest` could pull a release that then failed. No migration. **Rolling update: yes.**
+- **The admin API's `/version` needs a signed-in user**, as the sign-in page already does not tell which version runs. The gateway's and
+  the Data API's `/version` are unchanged. A monitor that reads it on the admin API gets a redirect to the sign-in instead: use
+  `/health/ready`. No migration. **Rolling update: yes.**
+- **Vulnerabilities can be reported privately** ([SECURITY.md](https://github.com/thekim1/fors/blob/main/SECURITY.md)). For developers:
+  the CI actions are pinned to commits, a test lists who may call each endpoint of the admin API and the Data API, and *Flake hunt*
+  fails when the tests could not run. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

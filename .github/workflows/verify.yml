@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Portainer stack is up to date
         run: |
           sh deploy/build-portainer-stack.sh
@@ -113,15 +113,15 @@ jobs:
         # The Portainer bootstrap (run as the stack runs it) and init-deployment.sh: the setup secret once, a client secret
         # only with the authority, a declared sign-in and FORS_SETUP_REOPEN kept on a re-run (deploy/tests/setup-mode-deploy.sh).
         run: bash deploy/tests/setup-mode-deploy.sh
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.403
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
           restore-keys: nuget-
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -148,7 +148,7 @@ jobs:
           image="$(dotnet msbuild src/Fors.Gateway -getProperty:ContainerBaseImage)"
           # .trivyignore.yaml: fixed CVEs accepted until the image is rebuilt, each with an expiry date.
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro" \
-            aquasec/trivy:0.67.2 image --quiet --scanners vuln --ignorefile /trivyignore.yaml \
+            aquasec/trivy:0.67.2@sha256:e2b22eac59c02003d8749f5b8d9bd073b62e30fefaef5b7c8371204e0a4b0c08 image --quiet --scanners vuln --ignorefile /trivyignore.yaml \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
       - name: Verify UI
         working-directory: src/admin-ui
@@ -173,7 +173,7 @@ jobs:
           dnx Microsoft.Sbom.DotNetTool@4.1.13 -y -- generate -b /tmp/fors-release -bc src -pn Fors -pv "$(dotnet msbuild src/Fors.AdminApi -getProperty:Version)" -ps "Fors" -nsb https://github.com/thekim1/fors -V Warning
       - name: Upload release SBOM only
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fors-gateway-spdx
           path: /tmp/fors-release/_manifest

@@ -89,7 +89,8 @@ believes the `X-Forwarded-*` headers ([keycloak.md](keycloak.md#set-up)). The ga
 addresses listed under *Settings > Trusted proxies* ([client addresses](client-addresses.md)).
 
 **Health and monitoring.** `/health/live`, `/health/ready` and `/version` are on the same HTTPS listener as the API, without
-authentication; they return only an aggregate status (`src/Fors.ServiceDefaults/Extensions.cs`). There is no
+authentication; they return only an aggregate status and the version (`src/Fors.ServiceDefaults/Extensions.cs`). On the
+admin API, `/version` needs a signed-in user. There is no
 metrics scrape endpoint: telemetry is pushed over OTLP (*Outbound*); what to alert on is in the
 [runbook](runbook.md#alerting). A load balancer monitors `GET /health/ready` over
 HTTPS and expects 200 ([updates without downtime](zero-downtime-updates.md#set-it-up)).

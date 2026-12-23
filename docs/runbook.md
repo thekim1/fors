@@ -460,7 +460,7 @@ sampler and keep every trace.
 ## Health and troubleshooting
 
 Check container health and `/health/ready` with the appropriate CA. `/health/live` is
-process liveness; `/version` reports assembly metadata. Authenticated Drift/Hälsa
+process liveness; `/version` reports assembly metadata (on the admin API only when signed in). Authenticated Drift/Hälsa
 shows gateway reachability/version and usage writer queue alongside DB/Redis checks.
 An unreachable gateway must appear unhealthy/unknown, not as a fabricated version/zero queue.
 OTel is opt-in through an approved collector endpoint; the hardening override deliberately
