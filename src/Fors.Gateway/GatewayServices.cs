@@ -46,7 +46,11 @@ public static class GatewayServices
 
         // The request pipeline: shared stages and accounting, and one entry point per kind of client request.
         services.AddSingleton<RequestAccounting>();
-        services.AddSingleton<RequestStages>();
+        services.AddSingleton<RequestRefusals>();
+        services.AddSingleton<RequestAuthenticator>();
+        services.AddSingleton<RequestAdmission>();
+        services.AddSingleton<RequestRouting>();
+        services.AddSingleton<ProviderOutcomes>();
         services.AddSingleton<ContentGuardStage>();
         services.AddSingleton<RequestBodyReader>();
         services.AddSingleton<ProviderAttempts>();

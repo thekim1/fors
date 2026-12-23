@@ -21,7 +21,7 @@ namespace Fors.Gateway.Requests;
 /// (<see cref="RealtimeSessions"/>), and accounted as one usage record.
 /// </summary>
 public sealed class RealtimeRequestHandler(
-    RequestStages stages,
+    RequestAuthenticator authenticator, RequestAdmission admission, RequestRouting routes, ProviderOutcomes outcomes, RequestRefusals refusals,
     RequestAccounting accounting,
     GatewayCatalog catalog,
     IRouteResolver router,
@@ -41,7 +41,7 @@ public sealed class RealtimeRequestHandler(
         var now = time.GetUtcNow();
         var settings = options.CurrentValue.Realtime;
 
-        if (await stages.AuthenticateAsync(http, endpoint, now, ct) is not { } authenticated)
+        if (await authenticator.AuthenticateAsync(http, endpoint, now, ct) is not { } authenticated)
         {
             return;
         }
@@ -49,30 +49,30 @@ public sealed class RealtimeRequestHandler(
         state.Authenticated(http.Request, authenticated);
         // With x-fors-on-behalf-of, the request is made as the assigned key from here on (docs/integrations.md).
         var key = authenticated.Key;
-        if (RequestStages.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
+        if (RequestHeaders.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
         {
-            await stages.RejectAsync(http, state, ceilingError, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, ceilingError, RequestOutcome.Rejected);
             return;
         }
 
         state.MaxResidency = ceiling;
         if (!http.WebSockets.IsWebSocketRequest)
         {
-            await stages.RejectAsync(http, state, GatewayError.WebSocketRequired, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, GatewayError.WebSocketRequired, RequestOutcome.Rejected);
             return;
         }
 
         var model = http.Request.Query["model"].ToString();
         if (string.IsNullOrWhiteSpace(model))
         {
-            await stages.RejectAsync(http, state, GatewayError.SessionModelMissing, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, GatewayError.SessionModelMissing, RequestOutcome.Rejected);
             return;
         }
 
         state.RequestedModel = ModelNames.Truncate(model);
         if (AttachmentScanner.Disallowed(key.AttachmentPolicy, AttachmentKinds.Audio) is var refused and not AttachmentKinds.None)
         {
-            await stages.RejectAsync(http, state, GatewayError.SessionAudioNotAllowed(refused), RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, GatewayError.SessionAudioNotAllowed(refused), RequestOutcome.Rejected);
             return;
         }
 
@@ -80,12 +80,12 @@ public sealed class RealtimeRequestHandler(
         var resolution = router.ResolveModel(snapshot, key, endpoint, model);
         if (resolution.Rejection is { } modelRejection)
         {
-            await stages.RejectAsync(http, state, modelRejection, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, modelRejection, RequestOutcome.Rejected);
             return;
         }
 
         var circuitPrefetch = resolution.Model is null ? null : router.PrefetchCircuits(resolution.Model, ct);
-        if (!await stages.AcquireRateLimitAsync(http, state, key, ct, inFlight: false)) // sessions have their own limit
+        if (!await admission.AcquireRateLimitAsync(http, state, key, ct, inFlight: false)) // sessions have their own limit
         {
             return;
         }
@@ -97,9 +97,9 @@ public sealed class RealtimeRequestHandler(
             .ToList();
         var routing = snapshot.Rules.Count == 0
             ? RoutingDecision.Empty
-            : await stages.ApplyRoutingAsync(http, state, snapshot, key, model, QueryParameters(query), 0, false, ct);
+            : await routes.ApplyRoutingAsync(http, state, snapshot, key, model, QueryParameters(query), 0, false, ct);
 
-        var route = await stages.SelectRouteAsync(http, state, snapshot, key, model, resolution.Model, routing, null, false, circuitPrefetch, ct);
+        var route = await routes.SelectRouteAsync(http, state, snapshot, key, model, resolution.Model, routing, null, false, circuitPrefetch, ct);
         if (route is not { } selected)
         {
             return;
@@ -107,7 +107,7 @@ public sealed class RealtimeRequestHandler(
 
         if (!await sessions.TryOpenSlotAsync(key.Id, state.RequestId, settings, ct))
         {
-            await stages.RejectAsync(http, state, GatewayError.TooManySessions(settings.MaxSessionsPerKey), RequestOutcome.RateLimited);
+            await refusals.RejectAsync(http, state, GatewayError.TooManySessions(settings.MaxSessionsPerKey), RequestOutcome.RateLimited);
             return;
         }
 
@@ -129,7 +129,7 @@ public sealed class RealtimeRequestHandler(
         var now = time.GetUtcNow();
         var estimate = route.Candidates.Max(t => CostCalculator.Calculate(SessionBudget.Block(settings), t.ModelDeployment!.PriceAt(now)));
         var applicable = BudgetService.ApplicableBudgets(snapshot, key);
-        var reservation = await stages.TryReserveAsync(http, state, snapshot, applicable, estimate, ct, 0,
+        var reservation = await admission.TryReserveAsync(http, state, applicable, estimate, ct, 0,
             [.. route.Candidates.Select(t => t.ModelDeployment!.ProviderAccount!.Residency)]);
         if (reservation is null)
         {
@@ -153,7 +153,7 @@ public sealed class RealtimeRequestHandler(
                 return;
             }
 
-            await stages.RecordSuccessAsync(state, deployment.ProviderAccount!);
+            await outcomes.RecordSuccessAsync(state, deployment.ProviderAccount!);
             session = sessions.Create(state, key, snapshot, deployment, new SessionReservation(reservation, applicable, estimate), settings);
             var end = SessionEnd.Of(await sessions.RunAsync(session, client, upstream, ct));
             await accounting.AccountAsync(state, deployment, session.Usage, end.Status, end.Outcome, end.ErrorCode, snapshot, session.CostUsd);
@@ -161,7 +161,7 @@ public sealed class RealtimeRequestHandler(
         catch (Exception ex) when (!state.Accounted)
         {
             // Bill what the session used before it broke, then let the shared handling answer or abort.
-            if (!await stages.AccountUnexpectedAsync(http, state, snapshot, ex, session?.Usage ?? default, session?.CostUsd))
+            if (!await refusals.AccountUnexpectedAsync(http, state, snapshot, ex, session?.Usage ?? default, session?.CostUsd))
             {
                 throw;
             }
@@ -188,10 +188,10 @@ public sealed class RealtimeRequestHandler(
             var followed = i < candidates.Count - 1;
             state.Fallbacks = i;
             state.Deployment = deployment;
-            if (!stages.TryGetCredential(snapshot, provider, out var credential))
+            if (!outcomes.TryGetCredential(snapshot, provider, out var credential))
             {
                 lastFailure = ProviderFailure.CredentialUnavailable;
-                stages.RecordAttempt(deployment, lastFailure, followed);
+                outcomes.RecordAttempt(deployment, lastFailure, followed);
                 continue;
             }
 
@@ -214,24 +214,24 @@ public sealed class RealtimeRequestHandler(
 
             if (!failure.CanFallBack)
             {
-                RequestStages.SetRoutingHeaders(http, deployment, i);
+                ResponseHeaders.SetRouting(http, deployment, i);
                 await GatewayErrors.WriteAsync(http, state.Endpoint, GatewayError.SessionRejectedByProvider(failure.StatusCode), options.CurrentValue.ErrorDocsUrl);
                 await accounting.AccountAsync(state, deployment, default, failure.StatusCode, RequestOutcome.ProviderError, GatewayErrorCodes.ProviderRejected, snapshot);
                 return null;
             }
 
-            await stages.RecordFailureAsync(state, deployment, failure, followed);
+            await outcomes.RecordFailureAsync(state, deployment, failure, followed);
             lastFailure = failure;
         }
 
-        await stages.RejectAllFailedAsync(http, state, candidates.Count, route.ModelName, lastFailure);
+        await refusals.RejectAllFailedAsync(http, state, candidates.Count, route.ModelName, lastFailure);
         return null;
     }
 
     /// <summary>Accepts the client's handshake. Null when the client left meanwhile; the request is then accounted.</summary>
     private async Task<WebSocket?> AcceptAsync(HttpContext http, RequestState state, ModelDeployment deployment, CatalogSnapshot snapshot)
     {
-        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
         try
         {
             return await http.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext

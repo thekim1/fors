@@ -19,7 +19,7 @@ namespace Fors.Gateway.Requests;
 public sealed partial class ContentGuardStage(
     IEnumerable<IProviderAdapter> adapters,
     ContentGuardRules guardRules,
-    RequestStages stages,
+    ProviderOutcomes outcomes, RequestRefusals refusals,
     IOptionsMonitor<GatewayOptions> options,
     ILoggerFactory loggers,
     ILogger<GatewayRequestHandler> logger)
@@ -55,7 +55,7 @@ public sealed partial class ContentGuardStage(
                 case null when !string.IsNullOrWhiteSpace(settings.Model):
                     if (!settings.FailOpen && key.ContentGuardPolicy == ContentGuardPolicy.Block)
                     {
-                        await stages.RejectAsync(http, state, GatewayError.ContentGuardUnavailable, RequestOutcome.Rejected);
+                        await refusals.RejectAsync(http, state, GatewayError.ContentGuardUnavailable, RequestOutcome.Rejected);
                         return false;
                     }
 
@@ -74,7 +74,7 @@ public sealed partial class ContentGuardStage(
             state.RequestId, state.Endpoint.ToString(), joined, key.Id, key.Prefix, key.TeamId, key.Team?.DepartmentId ?? Guid.Empty);
         if (key.ContentGuardPolicy == ContentGuardPolicy.Block)
         {
-            await stages.RejectAsync(http, state, GatewayError.ContentBlocked(joined), RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, GatewayError.ContentBlocked(joined), RequestOutcome.Rejected);
             return false;
         }
 
@@ -149,7 +149,7 @@ public sealed partial class ContentGuardStage(
         // Only an on-prem deployment: the text must not leave the organisation to be checked.
         var onPrem = new RoutingConstraints(GatewayEndpoint.ChatCompletions, [DataResidency.OnPrem]);
         var target = snapshot.Resolve(settings.Model)?.Targets.FirstOrDefault(t => RouteSelector.IsEligible(t, onPrem));
-        if (target?.ModelDeployment is not { } deployment || !stages.TryGetCredential(snapshot, deployment.ProviderAccount!, out var credential))
+        if (target?.ModelDeployment is not { } deployment || !outcomes.TryGetCredential(snapshot, deployment.ProviderAccount!, out var credential))
         {
             LogGuardModelMissing(logger, settings.Model, requestId);
             return null;

@@ -124,7 +124,7 @@ The bound costs nothing per request: an assigned key is held in the cache once p
 list is narrowed there when it is loaded (`VirtualKey.BoundBy`), so routing, `/v1/models` and the ceiling read it as
 any key's.
 
-**In the code.** `RequestStages.AuthenticateAsync` returns an `AuthenticatedKey` (the key the request is made as,
+**In the code.** `RequestAuthenticator.AuthenticateAsync` returns an `AuthenticatedKey` (the key the request is made as,
 and `Via`, the credential key); the HTTP, live-session, model-list and context entry points all use it, so every
 endpoint honours the header. Assigned keys are loaded with their integration into the key cache (one query on a cold
 load, `Team` and `Department` included, allow-lists indexed) and held in a frozen dictionary by id

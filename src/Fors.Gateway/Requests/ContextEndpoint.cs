@@ -15,7 +15,7 @@ namespace Fors.Gateway.Requests;
 /// Answered from the key cache (a credential key carries its assigned keys), with an <c>ETag</c>. Not accounted, like
 /// <c>/v1/models</c>.
 /// </summary>
-public sealed class ContextEndpoint(RequestStages stages, GatewayCatalog catalog, IOptionsMonitor<GatewayOptions> options, TimeProvider time)
+public sealed class ContextEndpoint(RequestAuthenticator authenticator, GatewayCatalog catalog, IOptionsMonitor<GatewayOptions> options, TimeProvider time)
 {
     /// <summary>What this gateway supports, for clients to test instead of comparing versions. Values are only added.</summary>
     public static IReadOnlyList<string> Features { get; } = ["max-residency", "model-facts", "integrations", "act-as-key", "run-metadata", "stream-cost", "credential-residencies", "organisation", "member-groups", "organisation-name", "integration-api-url", "oidc-authority", "organisation-logo"];
@@ -29,7 +29,7 @@ public sealed class ContextEndpoint(RequestStages stages, GatewayCatalog catalog
         ArgumentNullException.ThrowIfNull(http);
         var ct = http.RequestAborted;
         var now = time.GetUtcNow();
-        if (await stages.AuthenticateAsync(http, GatewayEndpoint.Context, now, ct) is not { } authenticated)
+        if (await authenticator.AuthenticateAsync(http, GatewayEndpoint.Context, now, ct) is not { } authenticated)
         {
             return;
         }

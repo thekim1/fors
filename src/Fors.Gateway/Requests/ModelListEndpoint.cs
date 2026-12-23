@@ -11,22 +11,22 @@ namespace Fors.Gateway.Requests;
 /// <c>GET /v1/models</c>: what the key can use, decided by the same eligibility rule as routing, within the request's
 /// residency ceiling when it sends one (so a client can ask what it may use at that level).
 /// </summary>
-public sealed class ModelListEndpoint(RequestStages stages, GatewayCatalog catalog, TimeProvider time)
+public sealed class ModelListEndpoint(RequestAuthenticator authenticator, RequestRefusals refusals, GatewayCatalog catalog, TimeProvider time)
 {
     public async Task ListModelsAsync(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
         var ct = http.RequestAborted;
-        if (await stages.AuthenticateAsync(http, GatewayEndpoint.Models, time.GetUtcNow(), ct) is not { } authenticated)
+        if (await authenticator.AuthenticateAsync(http, GatewayEndpoint.Models, time.GetUtcNow(), ct) is not { } authenticated)
         {
             return;
         }
 
         // With x-fors-on-behalf-of, the assigned key's models: what that chatbot may use.
         var key = authenticated.Key;
-        if (RequestStages.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
+        if (RequestHeaders.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
         {
-            await stages.WriteErrorAsync(http, GatewayEndpoint.Models, ceilingError);
+            await refusals.WriteErrorAsync(http, GatewayEndpoint.Models, ceilingError);
             return;
         }
 

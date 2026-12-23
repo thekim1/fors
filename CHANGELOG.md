@@ -16,6 +16,9 @@
 - **The gateway's request handler is split into smaller parts** (reading the request, usage estimates, provider calls), and what an
   endpoint is, is described by three enums instead of seven flags. No change for clients or administrators, no migration.
   **Rolling update: yes.**
+- **The gateway's shared request stages are five classes instead of one** (for developers): `RequestAuthenticator`, `RequestAdmission`,
+  `RequestRouting`, `ProviderOutcomes` and `RequestRefusals`. The same work per request as before, measured. No change for clients or
+  administrators, no migration. **Rolling update: yes.**
 - **A price is one type in the code** (`PriceRates`, in the admin API and in the admin UI) instead of the same ten fields written out in
   each place that copies or compares prices. No change for clients or administrators, no migration. **Rolling update: yes.**
 - **The admin API resolves model names in one place** (`ModelNames`) for rules, routes, import and export, and the list of routing rules
