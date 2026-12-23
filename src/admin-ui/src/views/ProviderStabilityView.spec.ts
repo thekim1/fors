@@ -68,7 +68,7 @@ describe('ProviderStabilityView', () => {
 
   it('draws a gap where a provider had no traffic and keeps colours by provider name', async () => {
     const wrapper = await mountView()
-    const paths = wrapper.findAll('svg[role="img"]')[0]!.findAll('path')
+    const paths = wrapper.findAll('svg[role="img"]')[0]!.findAll('path').filter((p) => p.attributes('stroke') !== 'var(--surface)')
     // azure-se sorts first, so it gets the first colour although it ranks second.
     expect(paths[0]!.attributes('stroke')).toBe('var(--series-1)')
     // Two separate points (10:00 and 12:00, nothing at 11:00) give two dots, not one line.
