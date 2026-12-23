@@ -55,7 +55,7 @@ public sealed class GatewayMetrics
         _openSessions = _meter.CreateUpDownCounter<long>("fors.gateway.realtime.sessions", description: "Live audio sessions open on this instance");
         _audioSeconds = _meter.CreateCounter<double>("fors.gateway.audio", unit: "s", description: "Seconds of audio processed");
         _streamMaxGap = _meter.CreateHistogram<double>("fors.gateway.stream.max_upstream_gap", unit: "ms", description: "Streamed answers: longest wait for the provider's next event after the first");
-        _streamMaxWrite = _meter.CreateHistogram<double>("fors.gateway.stream.max_write", unit: "ms", description: "Streamed answers: longest time the gateway spent writing one event to the client");
+        _streamMaxWrite = _meter.CreateHistogram<double>("fors.gateway.stream.max_write", unit: "ms", description: "Streamed answers: longest time the gateway spent writing an event, or a burst that arrived together, to the client");
         _streamStalls = _meter.CreateCounter<long>("fors.gateway.stream.stalls", description: "Waits of a second or more for a provider's next event, mid-stream");
 
         // OpenTelemetry GenAI semantic conventions, so standard GenAI dashboards work (Gateway:GenAiMetrics, off by default:

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Fors.Domain.Entities;
 using Fors.Gateway.Requests;
 
 namespace Fors.Gateway.Realtime;
@@ -231,10 +232,12 @@ public sealed partial class RealtimeRelay(
                 }
 
                 var message = buffer.AsMemory(0, length);
+                // Read before the event is passed on: a client that has it may change the model at once, and pays the old one's price here.
+                var transcription = policy.TranscriptionDeployment;
                 await SendToClientAsync(message, received.MessageType, ct);
                 if (received.MessageType == WebSocketMessageType.Text)
                 {
-                    Meter(message.Span);
+                    Meter(message.Span, transcription);
                 }
 
                 length = 0;
@@ -258,7 +261,7 @@ public sealed partial class RealtimeRelay(
     }
 
     /// <summary>Reads the input audio format and reported usage. Runs after the event was passed on, off the latency path.</summary>
-    private void Meter(ReadOnlySpan<byte> message)
+    private void Meter(ReadOnlySpan<byte> message, ModelDeployment? transcription)
     {
         var kind = RealtimeEvents.InspectServer(message);
         if (kind == RealtimeServerEvent.AudioDelta || (kind == RealtimeServerEvent.Other && message.IndexOf("\"usage\""u8) < 0))
@@ -288,7 +291,7 @@ public sealed partial class RealtimeRelay(
 
         if (RealtimeEvents.TryReadUsage(evt, out var usage))
         {
-            meter.Add(usage, kind == RealtimeServerEvent.InputTranscriptionCompleted ? policy.TranscriptionDeployment : null);
+            meter.Add(usage, kind == RealtimeServerEvent.InputTranscriptionCompleted ? transcription : null);
         }
     }
 

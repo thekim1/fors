@@ -192,26 +192,25 @@ internal static class ProviderJson
     /// the name must not send each chunk down the full-parse path. An escaped quote inside a string value cannot form
     /// <c>"usage"</c>, so a match is always a property name.
     /// </summary>
-    public static bool HasUsageValue(string json)
+    public static bool HasUsageValue(ReadOnlySpan<byte> json)
     {
-        ArgumentNullException.ThrowIfNull(json);
-        var rest = json.AsSpan();
+        var rest = json;
         while (true)
         {
-            var at = rest.IndexOf("\"usage\"", StringComparison.Ordinal);
+            var at = rest.IndexOf("\"usage\""u8);
             if (at < 0)
             {
                 return false;
             }
 
-            rest = rest[(at + 7)..].TrimStart();
-            if (rest.IsEmpty || rest[0] != ':')
+            rest = rest[(at + 7)..].TrimStart(" \t\r\n"u8);
+            if (rest.IsEmpty || rest[0] != (byte)':')
             {
                 continue;
             }
 
-            rest = rest[1..].TrimStart();
-            if (!rest.StartsWith("null", StringComparison.Ordinal))
+            rest = rest[1..].TrimStart(" \t\r\n"u8);
+            if (!rest.StartsWith("null"u8))
             {
                 return true;
             }
@@ -219,23 +218,20 @@ internal static class ProviderJson
     }
 
     /// <summary>Characters of generated text in an OpenAI chunk: <c>choices[].delta.content</c> (chat) or a top-level <c>delta</c> string (Responses API).</summary>
-    public static long OpenAIContentLength(string json) => TextLength(json, anthropic: false);
+    public static long OpenAIContentLength(ReadOnlySpan<byte> json) => TextLength(json, anthropic: false);
 
     /// <summary>Characters of generated text in an Anthropic <c>content_block_delta</c> event: <c>delta.text</c>.</summary>
-    public static long AnthropicTextLength(string json) => TextLength(json, anthropic: true);
+    public static long AnthropicTextLength(ReadOnlySpan<byte> json) => TextLength(json, anthropic: true);
 
     /// <summary>Length in UTF-16 chars (as <see cref="string.Length"/> of the decoded value); 0 for invalid JSON.</summary>
-    private static long TextLength(string json, bool anthropic)
+    private static long TextLength(ReadOnlySpan<byte> json, bool anthropic)
     {
-        byte[]? rented = null;
-        var maxBytes = Encoding.UTF8.GetMaxByteCount(json.Length);
-        Span<byte> utf8 = maxBytes <= 1024 ? stackalloc byte[1024] : (rented = ArrayPool<byte>.Shared.Rent(maxBytes));
         Span<byte> names = stackalloc byte[MaxTrackedDepth + 1];
         Span<char> unescaped = stackalloc char[256];
+        long length = 0;
         try
         {
-            var reader = new Utf8JsonReader(utf8[..Encoding.UTF8.GetBytes(json, utf8)]);
-            long length = 0;
+            var reader = new Utf8JsonReader(json);
             while (reader.Read())
             {
                 var depth = reader.CurrentDepth;
@@ -272,12 +268,9 @@ internal static class ProviderJson
         {
             return 0;
         }
-        finally
+        catch (InvalidOperationException)
         {
-            if (rented is not null)
-            {
-                ArrayPool<byte>.Shared.Return(rented);
-            }
+            return length; // half of an escaped emoji (\ud83d): the event is passed on all the same
         }
     }
 

@@ -138,8 +138,10 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// sent to the client yet. A later error event sets <see cref="UsageAccumulator.ProviderFailed"/> and is passed on.
     /// Takes over <paramref name="response"/>. With <see cref="ProviderCall.StreamStartTimeout"/>, <paramref name="timeout"/>
     /// (which began with the request) also ends the wait for the first event.
+    /// <paramref name="transform"/> gives the events the client gets for one of the provider's, or null to pass it on as it is
+    /// (nearly every event: nothing is allocated for it). An event is valid until the next one is read (<see cref="SseEvent"/>).
     /// </summary>
-    protected static async Task<ProviderResult> OpenStreamAsync(HttpResponseMessage response, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>> transform,
+    protected static async Task<ProviderResult> OpenStreamAsync(HttpResponseMessage response, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>?> transform,
         ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(response);
@@ -203,16 +205,24 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     }
 
     /// <summary>The events from the current one (already read and checked) to the end.</summary>
-    private static async IAsyncEnumerable<SseEvent> Relay(IAsyncEnumerator<SseEvent> events, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>> transform,
+    private static async IAsyncEnumerable<SseEvent> Relay(IAsyncEnumerator<SseEvent> events, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>?> transform,
         CancellationTokenSource? limited)
     {
         try
         {
             do
             {
-                foreach (var output in transform(events.Current))
+                var outputs = transform(events.Current);
+                if (outputs is null)
                 {
-                    yield return output;
+                    yield return events.Current;
+                }
+                else
+                {
+                    foreach (var output in outputs)
+                    {
+                        yield return output;
+                    }
                 }
 
                 if (!await events.MoveNextAsync())

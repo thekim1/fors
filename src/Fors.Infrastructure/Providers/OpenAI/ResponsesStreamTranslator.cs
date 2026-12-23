@@ -20,7 +20,7 @@ public sealed class ResponsesStreamTranslator(UsageAccumulator usage, bool inclu
         JsonObject? data;
         try
         {
-            data = JsonNode.Parse(evt.Data) as JsonObject;
+            data = JsonNode.Parse(evt.Utf8.Span) as JsonObject;
         }
         catch (JsonException)
         {

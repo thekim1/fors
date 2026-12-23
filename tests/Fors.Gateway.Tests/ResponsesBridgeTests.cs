@@ -244,7 +244,7 @@ public sealed class ResponsesBridgeTests
         var events = new List<SseEvent>();
         await foreach (var evt in result.Events.WithCancellation(Ct))
         {
-            events.Add(evt);
+            events.Add(evt.Detached());
         }
 
         JsonNode.Parse(handler.Bodies[0])!["stream"]!.GetValue<bool>().ShouldBeTrue();

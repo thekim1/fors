@@ -110,21 +110,22 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         }
     }
 
-    internal static IEnumerable<SseEvent> Passthrough(SseEvent evt, UsageAccumulator acc)
+    /// <summary>Reads the usage of an event that is passed on as it is (null, see <see cref="ProviderAdapterBase.OpenStreamAsync"/>).</summary>
+    internal static IEnumerable<SseEvent>? Passthrough(SseEvent evt, UsageAccumulator acc)
     {
         // Fast paths by SSE event name (Anthropic always sends it, equal to the data's "type").
         switch (evt.EventName)
         {
             case "content_block_delta":
-                acc.OutputCharacters += ProviderJson.AnthropicTextLength(evt.Data);
-                return [evt];
+                acc.OutputCharacters += ProviderJson.AnthropicTextLength(evt.Utf8.Span);
+                return null;
             case "ping" or "content_block_start" or "content_block_stop" or "message_stop":
-                return [evt];
+                return null;
         }
 
         try
         {
-            if (JsonNode.Parse(evt.Data) is JsonObject data)
+            if (JsonNode.Parse(evt.Utf8.Span) is JsonObject data)
             {
                 var type = data["type"]?.GetValue<string>();
                 if (type == "message_start" && UsageParser.TryRead(data["message"]?["usage"], out var u))
@@ -147,6 +148,6 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         {
         }
 
-        return [evt];
+        return null;
     }
 }

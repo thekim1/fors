@@ -30,7 +30,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         {
             case "ping" or "content_block_stop":
                 return [];
-            case "content_block_delta" when TryTranslateDelta(evt.Data, out var chunk):
+            case "content_block_delta" when TryTranslateDelta(evt.Utf8.Span, out var chunk):
                 return chunk is { } c ? [c] : [];
             default:
                 return TranslateEvent(evt);
@@ -42,16 +42,13 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
     /// into a reused writer. False when the event is not shaped as expected (the general path then handles it); a delta
     /// of another kind (thinking, citations) gives no chunk.
     /// </summary>
-    private bool TryTranslateDelta(string data, out SseEvent? chunk)
+    private bool TryTranslateDelta(ReadOnlySpan<byte> data, out SseEvent? chunk)
     {
         chunk = null;
-        byte[]? rentedInput = null;
         byte[]? rentedValue = null;
-        var maxBytes = Encoding.UTF8.GetMaxByteCount(data.Length);
-        Span<byte> utf8 = maxBytes <= 1024 ? stackalloc byte[1024] : (rentedInput = ArrayPool<byte>.Shared.Rent(maxBytes));
         try
         {
-            var reader = new Utf8JsonReader(utf8[..Encoding.UTF8.GetBytes(data, utf8)]);
+            var reader = new Utf8JsonReader(data);
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             {
                 return false;
@@ -148,11 +145,6 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         }
         finally
         {
-            if (rentedInput is not null)
-            {
-                ArrayPool<byte>.Shared.Return(rentedInput);
-            }
-
             if (rentedValue is not null)
             {
                 ArrayPool<byte>.Shared.Return(rentedValue);
@@ -186,6 +178,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         return writer;
     }
 
+    /// <summary>The chunk, read from the reused buffer: valid until the next event is translated.</summary>
     private SseEvent EndChunk(Utf8JsonWriter writer)
     {
         writer.WriteEndObject(); // delta
@@ -194,7 +187,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         writer.WriteEndArray();
         writer.WriteEndObject();
         writer.Flush();
-        return new SseEvent(null, Encoding.UTF8.GetString(_buffer.WrittenSpan));
+        return new SseEvent(null, _buffer.WrittenMemory);
     }
 
     private IEnumerable<SseEvent> TranslateEvent(SseEvent evt)
@@ -202,7 +195,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         JsonObject? data;
         try
         {
-            data = JsonNode.Parse(evt.Data) as JsonObject;
+            data = JsonNode.Parse(evt.Utf8.Span) as JsonObject;
         }
         catch (JsonException)
         {

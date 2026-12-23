@@ -10,7 +10,7 @@
     "RedisCommands": 8
   },
   "chat stream (warm caches)": {
-    "AllocatedBytes": 612041.3333333334,
+    "AllocatedBytes": 189747.2,
     "PostgresOnRequestPath": 0,
     "RedisCommands": 8
   },

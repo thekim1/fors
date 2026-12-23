@@ -51,9 +51,10 @@ for a while; the switch is read from the cached catalogue snapshot. Provider tim
 three timestamp reads per request. The OpenTelemetry GenAI metrics are off by default (`Gateway:GenAiMetrics`): they
 add four histogram recordings per request, and `fors.gateway.*` already covers tokens, cost and latency.
 
-Streaming: each upstream SSE event is parsed only as far as needed (a forward-only scan for the text length; the usage
-chunk is parsed fully, and the `"usage":null` that OpenAI and Azure put in every chunk does not count as one) and written straight into the response pipe with one flush per event, so tokens reach the client
-as soon as they arrive. Non-streaming answers are passed through as the bytes the provider sent: usage is read with a
+Streaming: events are read and passed on as the bytes the provider sent, not decoded to text unless they hold invalid UTF-8 (`SseReader`, `SseEvent`). Each
+is parsed only as far as needed: a forward-only scan for the text length; the usage chunk is parsed fully, and the `"usage":null`
+that OpenAI and Azure put in every chunk does not count as one. The gateway flushes to the client whenever it has to wait for the
+provider's next event, so no token is held back, and events that arrived together leave in one write (16 KB at most). Non-streaming answers are passed through as the bytes the provider sent: usage is read with a
 forward-only scan instead of building and re-serialising a JSON tree, which matters most for embeddings. A chat
 completion routed to an Anthropic provider is translated with `Utf8JsonReader` for the text and tool-argument deltas and
 a reused `Utf8JsonWriter` for the OpenAI chunks; only the few other events of a stream build JSON trees.
@@ -117,8 +118,8 @@ writes are printed by `audit`, not gated, because they depend on how the usage w
 Run it before tagging a release, not on every pull request (Actions minutes are limited). It exits 1 and prints one
 `REGRESSION:` line per failed scenario. When the change is intended (a feature that needs another Redis command, a
 cache that now allocates), run `check --update`, commit the new `regression-baseline.json` and give the reason in the
-pull request. The baseline holds 50.6 KB per warm chat, 248.9 KB with a 64 KB prompt (2026-12-23), 597.7 KB per
-streamed chat (300 chunks), 670.9 KB per embeddings request (16×1536), 289.2 KB and 11 statements for a cache miss,
+pull request. The baseline holds 50.6 KB per warm chat, 248.9 KB with a 64 KB prompt, 185.3 KB per
+streamed chat (300 chunks; both 2026-12-23), 670.9 KB per embeddings request (16×1536), 289.2 KB and 11 statements for a cache miss,
 18.5 KB for a 401, and 8 Redis commands for every request that passes authentication.
 
 Absolute numbers depend on the machine; compare runs on the same host. In the results below, Postgres and Redis run in
@@ -720,9 +721,9 @@ it again. Figures are from the [baseline](#results-baseline-2026-11-02) (2026-11
 | 2 | **Compressed SSE.** The provider `HttpClient` decompresses automatically, so streamed calls sent `Accept-Encoding: gzip, deflate, br`. A provider, API manager or proxy that compresses `text/event-stream` holds tokens back until a compression block fills, which shows up as bursts separated by silences. | **Fixed.** Streamed calls use `ProviderHttpClient.StreamClient`, which sends no `Accept-Encoding`. A stream that arrives compressed anyway is still decoded. |
 | 3 | **Azure content filter / reasoning.** In its default streaming mode, Azure OpenAI releases output in batches after filtering. Reasoning models are silent while they reason. Neither is gateway time. | Not code. Use the *asynchronous filter* on Azure deployments. Confirm with the metrics from #4. |
 | 4 | **Gaps between chunks were not measured,** only time to first token. | **Added.** Per-stream metrics and a log line (see below). |
-| 5 | Each chunk is decoded from UTF-8 to `string` and encoded back. Passthrough could forward the original bytes. | Open: byte-level SSE reader. |
+| 5 | Each chunk is decoded from UTF-8 to `string` and encoded back. Passthrough could forward the original bytes. | **Fixed** (2026-12-23): events stay UTF-8 from the provider to the client, see below. |
 | 6 | The Anthropic→OpenAI translator built and serialised a JSON tree per token. The Responses+MCP relay does the same per delta. | **Fixed** for the translator: it reads deltas with `Utf8JsonReader` and writes chunks with a reused `Utf8JsonWriter`; a test checks both paths write identical chunks. Open for the Responses+MCP relay. |
-| 7 | One flush per event: after a stall, a burst of events goes out as many small TLS writes. Upstream uses HTTP/1.1 (one connection per concurrent stream). | Open, low priority. Benchmark before changing. |
+| 7 | One flush per event: after a stall, a burst of events goes out as many small TLS writes. Upstream uses HTTP/1.1 (one connection per concurrent stream). | **Fixed** (2026-12-23): one flush per burst, before every wait. |
 
 No blocking calls, response compression or proxy buffering were found on the stream path. `deploy/proxy/nginx.conf.example`
 has `proxy_buffering off`.
@@ -731,15 +732,27 @@ has `proxy_buffering off`.
 
 `dotnet run -c Release --project benchmarks/Fors.Benchmarks -- --filter '*ProviderBenchmarks*'`
 
-| Provider leg, 300 chunks | Time | Allocated |
+| Provider leg, 300 chunks | Before | After (2026-12-23) |
 |---|---:|---:|
-| OpenAI wire format (`"usage":null` per chunk), the real-world case | 262 µs | 433 KB |
-| Stub format (no `usage` per chunk) | 231 µs | 360 KB |
-| Anthropic passthrough (`/v1/messages`) | 161 µs | 259 KB |
-| Anthropic translated to OpenAI chunks | 259 µs | 379 KB |
+| OpenAI wire format (`"usage":null` per chunk), the real-world case | 291 µs, 433 KB | 140 µs, 10 KB |
+| Stub format (no `usage` per chunk) | 254 µs, 360 KB | 114 µs, 7 KB |
+| Anthropic passthrough (`/v1/messages`) | 169 µs, 259 KB | 77 µs, 9 KB |
+| Anthropic translated to OpenAI chunks | 267 µs, 379 KB | 179 µs (± 45), 45 KB |
+
+*After* passes events on as bytes and flushes once per burst. Through the whole gateway (`benchmarks/compare`, 4 vCPUs, three
+alternating runs each; measured before the reader checked for valid UTF-8, which adds 3–6 µs per 300 chunks):
+
+| | Before | After |
+|---|---:|---:|
+| Full load, 256 clients: gateway CPU per message | 0.233 ms (0.229–0.237) | 0.209 ms (0.195–0.221) |
+| Full load, 256 clients: median latency | 15.1 ms | 13.5 ms |
+| 1024 paced streams (200 words, 25 ms apart): gateway CPU per stream | 6.03 ms (5.99–6.07) | 5.88 ms (5.84–5.93) |
+
+Time to first token and chunk gaps of the paced streams did not change. The gain there is small because each word still needs its
+own write to the client, and those socket writes are most of the work.
 
 The OpenAI wire format stays close to the stub format, which shows the fast path runs for real chunks. On the full
-pipeline (`--filter '*PipelineBenchmarks*'`) a 300-chunk stream takes 707 µs with in-memory stores and 1.95 ms with
+pipeline (`--filter '*PipelineBenchmarks*'`, before this change) a 300-chunk stream takes 707 µs with in-memory stores and 1.95 ms with
 Redis; the gap timing is two timestamp reads per event plus one metric write per stream.
 
 ### New telemetry
@@ -749,7 +762,7 @@ Recorded once per stream that has at least two events, tagged `provider` and `en
 | Metric | Meaning |
 |---|---|
 | `fors.gateway.stream.max_upstream_gap` (ms) | Longest wait for the provider's next event after the first one. Large values point at the provider. |
-| `fors.gateway.stream.max_write` (ms) | Longest time the gateway spent writing one event to the client. Large values point at the gateway (GC, thread pool) or a slow client. |
+| `fors.gateway.stream.max_write` (ms) | Longest time the gateway spent writing an event, or a burst that arrived together, to the client. Large values point at the gateway (GC, thread pool) or a slow client. |
 | `fors.gateway.stream.stalls` | Count of mid-stream waits of 1 s or more. |
 
 Recorded once per streamed answer, tagged `outcome`, `provider` and `endpoint`: `fors.gateway.provider.time_to_first_token`
@@ -790,12 +803,8 @@ fake LLM's own jitter. See *Streaming with real-provider timing* in [the baselin
   larger. Seeding happens once per budget and period, inserts for every request, so it was left out.
 - **More than one usage writer per instance.** Not needed at the peaks above, where the gateway's own CPU is the limit
   and Postgres is mostly idle; several gateway instances each bring their own writer.
-- **Byte-level SSE passthrough** (never decoding events to strings) would save more allocations, but needs a different
-  `SseEvent` model shared with the Anthropic translator.
 - **The Responses + MCP relay** still builds a JSON tree per delta, as the Anthropic translator did before it moved to
   `Utf8JsonReader`/`Utf8JsonWriter` (streaming finding 6).
-- **One flush per event** (streaming finding 7): after a stall, a burst of events goes out as many small TLS writes.
-  Low priority; benchmark before changing.
 - **A provider ping:** a background probe in the gateway (`GET /models`, measuring DNS, connect, TLS and time to first
   byte) with results in Redis and the admin UI, plus an optional opt-in 1-token completion for a real time to first token.
 - **Rank provider stability on time to first token and `max_upstream_gap`** instead of `LatencyMs`, which for streams

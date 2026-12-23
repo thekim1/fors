@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Streamed answers cost the gateway less.** Events are passed on as the bytes the provider sent instead of being decoded and encoded
+  again, and events that arrive together are sent to the client in one write. At full load that is 10 % less CPU per message and an 11 %
+  lower median; with answers at normal speed 3 % less CPU. No token waits for another: the gateway sends what it has before it waits for
+  the provider. The metric `fors.gateway.stream.max_write` now covers such a burst, not one event. No API change, no migration.
+  **Rolling update: yes.**
+- **Fix: a stream is no longer cut off when a provider splits an emoji over two events** as `\ud83d` and `\ude00`, as some servers do.
+  The events are passed on as they are. Answers translated from Anthropic or the Responses API are not covered. No migration.
+  **Rolling update: yes.**
+- **Fix: live audio is billed at the price of the transcription model that transcribed it.** A client that changed the model right after
+  an answer could be charged the new model's price for the audio before the change. No migration. **Rolling update: yes.**
 - **Large prompts cost the gateway less.** It no longer copies the request body to new memory when it reads it and when it
   sends it. With 128 KB prompts that is 10 % less CPU per message, a 14 % lower median and almost no full garbage collections
   (0.25 per second instead of 28). Text now goes to the provider as UTF-8 (`å`) instead of escaped (`\u00e5`), which is the same JSON
