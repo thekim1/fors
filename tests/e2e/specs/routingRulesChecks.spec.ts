@@ -204,10 +204,11 @@ test('deleting a department with rules: delete them or keep them switched off, b
 test('an expired session on the routing rules page sends the user to sign in', async ({ page }) => {
   await login(page)
   await ready(page, '/routing-rules')
-  await page.context().clearCookies()
   await page.getByRole('button', { name: 'Test a request' }).click()
   const dialog = page.getByRole('dialog', { name: 'Test a request' })
   await dialog.getByLabel('Model the client asks for').fill('fors/chat-standard')
+  // Not before the dialog is filled in: any request it makes would already send the user away.
+  await page.context().clearCookies()
   await dialog.getByRole('button', { name: 'Run test' }).click()
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible()
 })

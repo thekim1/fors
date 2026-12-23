@@ -16,11 +16,12 @@ test('a discovered model with a price answers at once, and one without waits unt
   const name = `browser-add-${suffix}`
   const { teamId } = await testTeam(page)
   // The demo provider's address (the fake LLM, which lists its models without prices) and what it accepts.
+  // On-prem, since only those may have an http address, which it has on the trial stack.
   const demo = (await (await page.request.get('/api/providers')).json()).find((p: { type: string; authMode: string }) => p.type === 'OpenAICompatible' && p.authMode === 'None')
   const undo: string[] = []
   try {
     const provider = await created(page, '/api/providers', {
-      name, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: demo.residency, capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
+      name, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: 'OnPrem', capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
     })
     undo.unshift(`/api/providers/${provider.id}?deleteModels=true`)
     const key = await created(page, '/api/keys', { teamId, name, allowedProviders: [name], allowedModels: [], allowedResidencies: [], piiPolicy: 'Off' })

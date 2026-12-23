@@ -57,6 +57,9 @@
 - **Vulnerabilities can be reported privately** ([SECURITY.md](https://github.com/thekim1/fors/blob/main/SECURITY.md)). For developers:
   the CI actions are pinned to commits, a test lists who may call each endpoint of the admin API and the Data API, and *Flake hunt*
   fails when the tests could not run. **Rolling update: yes.**
+- **The browser tests run in CI** (for developers): on pull requests that change the admin console or its API, every week and before a
+  release, so a release that breaks the console is stopped. `tests/e2e/run-on-trial-stack.sh` runs them with Docker only, in about 4
+  minutes instead of 40. The actions the workflows use are updated too. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

@@ -16,9 +16,10 @@ test('a name a second provider gets is confirmed first, and rules and keys keep 
   const [first, second, model] = [`browser-a-${suffix}`, `browser-b-${suffix}`, `browser-model-${suffix}`]
   const { teamId } = await testTeam(page)
   // The demo provider's address (the fake LLM) and what it accepts.
+  // On-prem, since only those may have an http address, which it has on the trial stack.
   const demo = (await (await page.request.get('/api/providers')).json()).find((p: { type: string; authMode: string }) => p.type === 'OpenAICompatible' && p.authMode === 'None')
   const provider = (name: string) => ({
-    name, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: demo.residency, capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
+    name, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: 'OnPrem', capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
   })
   const undo: string[] = []
   try {
