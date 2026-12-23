@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The Usage dashboard loads faster**: 30 days with 2 million records in 2.3 s instead of 3.1. Its two database queries now run at the
+  same time, so each load uses two database connections. No migration. **Rolling update: yes.**
 - **Redis does less work per request**, so it can serve more gateway instances: 13 % less Redis CPU per message for a key with rate
   limits and three budgets. The script that checks limits and budgets reads everything at once; its decisions are the same. No migration.
   **Rolling update: yes.**

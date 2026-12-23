@@ -78,7 +78,7 @@ public sealed class UsageModelRow
 /// requests with output. <c>percentile_disc</c> picks an actual value (nearest rank), as the provider statistics do.
 /// </para>
 /// </summary>
-public sealed class UsageMetricsService(AdminContext ctx)
+public sealed class UsageMetricsService(AdminContext ctx, IServiceScopeFactory scopes)
 {
     public const int MaxHourBucketDays = 7;
     public const int MaxDayBucketDays = 366;
@@ -123,8 +123,13 @@ public sealed class UsageMetricsService(AdminContext ctx)
         // A parameter belongs to one command, so each query gets its own set.
         object[] Parameters() => [.. Filter(query, recordsFrom, end, departments).Parameters, Text("unit", unit), Text("zone", zone)];
         var where = Filter(query, recordsFrom, end, departments).Where;
-        var rows = await ctx.Db.Database.SqlQueryRaw<UsageMetricsRow>(MetricsSql(where), Parameters()).ToListAsync(ct);
-        var models = await ctx.Db.Database.SqlQueryRaw<UsageModelRow>(ModelsSql(where), Parameters()).ToListAsync(ct);
+        // At the same time, as each reads every record of the period. A context runs one query at a time, so the second has its own.
+        await using var scope = scopes.CreateAsyncScope();
+        var second = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
+        var metrics = ctx.Db.Database.SqlQueryRaw<UsageMetricsRow>(MetricsSql(where), Parameters()).ToListAsync(ct);
+        var perModel = second.Database.SqlQueryRaw<UsageModelRow>(ModelsSql(where), Parameters()).ToListAsync(ct);
+        await Task.WhenAll(metrics, perModel); // both have ended, also when one fails, before the scope does
+        var (rows, models) = (await metrics, await perModel);
 
         var slots = Slots(recordsFrom, end, bucket);
         var byStart = rows.Where(r => r.BucketStart is not null).ToDictionary(r => r.BucketStart!.Value.ToUniversalTime());
