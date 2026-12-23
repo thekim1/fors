@@ -31,10 +31,10 @@ internal static class RequestEstimates
             return default;
         }
 
-        if (request.Audio is { } audio)
+        if (info.Estimate == UsageEstimate.AudioLength && request.Upload is { Files: [var audio, ..] })
         {
             // From the file's playing time: both the per-minute and the per-token way of pricing speech models.
-            var transcription = CostCalculator.EstimateTranscription(audio.EstimatedSeconds);
+            var transcription = CostCalculator.EstimateTranscription(AudioDuration.Estimate(audio.Data.Span));
             return new TokenUsage(transcription.InputTokens, 0, 0, transcription.AudioSeconds);
         }
 

@@ -123,8 +123,9 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
   - Gateway code is grouped the same way (`src/Fors.Gateway/<Feature>/`: `Requests`, `Authentication`, `Routing`, `Budgets`,
     `Usage`, `Forms`, `Realtime`, `Operations`). Register new services in `GatewayServices`, not in `Program.cs`; all are singletons.
   - Gateway refusals are a `GatewayError` from the catalogue in `GatewayErrors.cs` (status, code, English message); add new ones there, not inline.
-  - A new gateway endpoint is one entry in `GatewayEndpoints` (Domain) plus its OpenAPI summary in `GatewayRoutes`; uploads go through
-    `MultipartFormReader` with their own `MultipartRules`; provider adapters read complete answers with `ReadCompleteAsync`.
+  - A new gateway endpoint is one entry in `GatewayEndpoints` (Domain) plus its OpenAPI summary in `GatewayRoutes`; an upload is
+    a `RequestFormat` with its own `UploadRules` (fields, limit, refusals), read by `MultipartFormReader` into `UploadedFiles`; provider adapters read
+    complete answers with `ReadCompleteAsync`.
   - The admin UI's API types are generated: after changing a request or response record of the admin API, run `scripts/Update-ApiTypes.ps1` and commit
     `src/admin-ui/src/api/generated.ts` (`ApiTypesTests` fails otherwise). Describe a field with `<param>` on the C# record. `types.ts` beside it holds the
     UI's names, narrower types, and what the API document leaves out (sign-in and setup, list filters, error bodies).

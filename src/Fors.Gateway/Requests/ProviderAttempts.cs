@@ -78,8 +78,8 @@ public sealed class ProviderAttempts(
             try
             {
                 result = await _adapters.Resolve(provider.Type)
-                    .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, request.Audio, request.Images,
-                        options.CurrentValue.PromptCaching, request.Documents,
+                    .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, request.Upload,
+                        options.CurrentValue.PromptCaching,
                         // Only while another provider can take over: a slow answer is better than none.
                         state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero), ct);
             }

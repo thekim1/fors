@@ -40,6 +40,9 @@
   No API change, no migration. **Rolling update: yes.**
 - **Model discovery has one class per kind of provider** (`src/Fors.AdminApi/Catalog/Discovery/`), and the *Discover models* dialog is
   split into its list, rows and editor. No change for administrators, no migration. **Rolling update: yes.**
+- **An upload with several pictures or documents takes much less of the gateway's memory.** Each file reserved a buffer for the whole form:
+  16 pictures of 3 MB reserved about 660 MB, and now 64 MB. All files of an upload share one buffer. The code for audio, picture and
+  document uploads is now the same, with one set of rules for each. No change for clients, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

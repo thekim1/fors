@@ -12,11 +12,11 @@ public class RequestEstimatesTests
 {
     private static readonly GatewayOptions Options = new() { DocumentPageEstimate = 12, DefaultOutputTokenEstimate = 500 };
 
-    private static (TokenUsage Sent, TokenUsage Expected, long Context) Estimate(GatewayEndpoint endpoint, string json, AudioUpload? audio = null)
+    private static (TokenUsage Sent, TokenUsage Expected, long Context) Estimate(GatewayEndpoint endpoint, string json, UploadedFiles? upload = null)
     {
         var info = GatewayEndpoints.Info(endpoint);
         var body = JsonNode.Parse(json)!.AsObject();
-        using var request = new RequestBody(body, json.Length, audio);
+        using var request = new RequestBody(body, json.Length, upload);
         var sent = RequestEstimates.Sent(info, request, default, Options);
         return (sent, RequestEstimates.Expected(info, sent, body, Options), RequestEstimates.ContextTokens(info, sent, body));
     }
@@ -56,8 +56,9 @@ public class RequestEstimatesTests
     [Fact]
     public void Audio_is_estimated_from_its_playing_time()
     {
-        var audio = new AudioUpload(ArrayPool<byte>.Shared.Rent(64_000), 64_000, "a.bin", null);
-        var transcription = CostCalculator.EstimateTranscription(audio.EstimatedSeconds);
+        var pooled = ArrayPool<byte>.Shared.Rent(64_000);
+        var audio = new UploadedFiles(AttachmentKinds.Audio, [new UploadedFile("file", pooled.AsMemory(0, 64_000), "a.bin", null)], pooled);
+        var transcription = CostCalculator.EstimateTranscription(AudioDuration.Estimate(audio.Files[0].Data.Span));
         var (sent, expected, context) = Estimate(GatewayEndpoint.AudioTranscriptions, """{"model":"m"}""", audio);
 
         sent.ShouldBe(new TokenUsage(transcription.InputTokens, 0, 0, transcription.AudioSeconds));
