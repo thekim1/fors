@@ -108,6 +108,9 @@
   ignore the column. **Rolling update: yes.**
 - **A cost too small for four decimals shows as `<0,0001 US$`** in the admin console, not as 0,00 US$, and counts in text are written like
   the others ("1 186 requests"). **Rolling update: yes.**
+- **Models of a provider that is switched off say *Provider disabled*** instead of *Enabled*, *Capabilities* says *Not set* for a chat model
+  without any (and a dash for other kinds) instead of *Unknown*, and *Health & operations* lists the providers that need attention first
+  and those switched off last. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

@@ -11,10 +11,11 @@ const provider = (id: string, name: string, type: Provider['type']) =>
 const model = (id: string, name: string, kind: Model['kind']) =>
   ({ id, name, publicName: name, upstreamModel: name, providerId: 'p1', providerName: 'eu', kind, residency: 'Eu', features: [], contextWindow: null, currentPrice: null, priceMode: 'Manual', isEnabled: true }) as unknown as Model
 
+const listProviders = vi.fn(() => Promise.resolve([provider('p1', 'eu', 'OpenAICompatible'), provider('p2', 'claude', 'Anthropic')]))
 const listModels = vi.fn(() => Promise.resolve([model('m1', 'eu/chat', 'Chat'), model('m2', 'eu/embed', 'Embedding')]))
 vi.mock('@/api', () => ({
   api: {
-    providers: { list: () => Promise.resolve([provider('p1', 'eu', 'OpenAICompatible'), provider('p2', 'claude', 'Anthropic')]) },
+    providers: { list: () => listProviders() },
     models: { list: () => listModels() },
   },
 }))
@@ -56,6 +57,20 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
     await flushPromises()
     expect(rows(wrapper)).toBe(1)
     expect(router.currentRoute.value.query).toEqual({ q: 'e', type: 'Anthropic' })
+  })
+
+  it('says when a model that is on cannot be used because its provider is off, and what no capabilities mean', async () => {
+    listProviders.mockResolvedValueOnce([{ ...provider('p1', 'eu', 'OpenAICompatible'), isEnabled: false }, provider('p2', 'claude', 'Anthropic')])
+    listModels.mockResolvedValueOnce([
+      { ...model('m1', 'a-off', 'Chat'), isEnabled: false },
+      model('m2', 'b-provider-off', 'Embedding'),
+      { ...model('m3', 'c-on', 'Chat'), providerId: 'p2' },
+    ])
+    const { wrapper } = await mountView('/providers?tab=models')
+    const rowsText = wrapper.findAll('tbody tr').map((r) => r.text())
+    const statuses = ['Provider disabled', 'Disabled', 'Enabled']
+    expect(rowsText.map((t) => statuses.find((status) => t.includes(status)))).toEqual(['Disabled', 'Provider disabled', 'Enabled'])
+    expect(rowsText.map((t) => t.includes('Not set'))).toEqual([true, false, true])
   })
 
   it('marks models with a retirement date and finds them with the Retiring filter, which Providers does not have', async () => {

@@ -203,6 +203,8 @@ const filteredModels = computed(() => {
     return !q || includes(q, m.name, m.upstreamModel, m.providerName, ...m.features)
   })
 })
+/** Their models get no requests, whatever the model's own switch says. */
+const offProviders = computed(() => new Set(providers.items.filter((p) => !p.isEnabled).map((p) => p.id)))
 const modelView = useSortedPage(
   filteredModels,
   {
@@ -211,7 +213,7 @@ const modelView = useSortedPage(
     kind: (m) => m.kind,
     context: (m) => m.contextWindow,
     price: (m) => m.currentPrice?.inputPerMillionUsd,
-    status: (m) => (m.isEnabled ? 0 : 1),
+    status: (m) => (!m.isEnabled ? 2 : offProviders.value.has(m.providerId) ? 1 : 0),
   },
   { key: 'name' },
   { restartOn: () => ({ ...filters }) },
@@ -346,7 +348,8 @@ onMounted(load)
         <template #cell-kind="{ row }">{{ KIND_LABEL[row.kind] }}</template>
         <template #cell-features="{ row }">
           <span v-if="row.features.length" class="flex flex-wrap gap-1"><UiBadge v-for="f in row.features" :key="f" tone="neutral" :label="featureLabel(f)" /></span>
-          <span v-else class="text-fg-3">Unknown</span>
+          <!-- Another kind of model says what it does by its kind; a chat model without them has none set. -->
+          <span v-else class="text-fg-3">{{ row.kind === 'Chat' ? 'Not set' : '—' }}</span>
         </template>
         <template #cell-context="{ row }">{{ row.contextWindow == null ? '—' : formatNumber(row.contextWindow) }}</template>
         <template #cell-price="{ row }">
@@ -356,7 +359,9 @@ onMounted(load)
         </template>
         <template #cell-status="{ row }">
           <span class="flex flex-wrap gap-1.5">
-            <span v-if="row.isEnabled" class="text-small text-fg-2">Enabled</span><UiBadge v-else tone="neutral" label="Disabled" />
+            <UiBadge v-if="!row.isEnabled" tone="neutral" label="Disabled" />
+            <UiBadge v-else-if="offProviders.has(row.providerId)" tone="neutral" label="Provider disabled" />
+            <span v-else class="text-small text-fg-2">Enabled</span>
             <UiBadge v-if="row.unlistedSince && !row.unlistedAcknowledged" tone="warn" :label="`Not offered since ${formatDate(row.unlistedSince)}`" />
             <UiBadge v-else-if="row.unlistedSince" tone="neutral" label="Not listed, kept" />
             <UiBadge v-if="retirement(row)" :tone="retirement(row)!.tone" :label="retirement(row)!.label" />

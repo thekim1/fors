@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import type { OpsProviderHealth } from '@/api/types'
+import { computed } from 'vue'
+import type { OpsProviderHealth, ProviderStatus } from '@/api/types'
 import { MENU, PROVIDER_STATUS } from '@/utils/labels'
 import { formatMs, formatNumber, formatRatio } from '@/utils/format'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 
-defineProps<{ providers: OpsProviderHealth[] }>()
+const props = defineProps<{ providers: OpsProviderHealth[] }>()
 defineEmits<{ (e: 'toggle', provider: OpsProviderHealth): void }>()
+
+/** What needs someone first, then the ones in use; the server's order (by name) within each. */
+const ORDER: ProviderStatus[] = ['CircuitOpen', 'Unhealthy', 'Degraded', 'Healthy', 'NoRecentTraffic', 'Disabled']
+const rows = computed(() => [...props.providers].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)))
 
 const columns: Column[] = [
   { key: 'name', label: 'Provider' },
@@ -22,7 +27,7 @@ const columns: Column[] = [
 </script>
 
 <template>
-  <DataTable :columns="columns" :rows="providers" :row-key="(p) => p.id" caption="Provider circuit state and time to first token" empty-text="No providers configured.">
+  <DataTable :columns="columns" :rows="rows" :row-key="(p) => p.id" caption="Provider circuit state and time to first token" empty-text="No providers configured.">
     <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
     <template #cell-status="{ row }">
       <UiBadge :tone="PROVIDER_STATUS[row.status].tone">{{ PROVIDER_STATUS[row.status].label }}</UiBadge>
