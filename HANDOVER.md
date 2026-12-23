@@ -51,6 +51,12 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
 `ProviderConfig` failure that falls back to the route's next target. Not yet done: a notification outside the console
 (the budget `AlertNotifier`) and an e2e test of the review dialog.
 
+## Scheduled jobs in the admin API
+
+A new one derives from `ScheduledJob` (own times, like `RetentionService`) or `DailyJob` (every 24 hours, one instance at a time, last run
+in memory) in `src/Fors.AdminApi/Common/Jobs/`: they own the loop, *Run now*, the lock and failures. An exception that leaves a
+background service stops the admin API. In the admin UI `useBackgroundRun.ts` shows and follows a run.
+
 ## Model discovery
 
 A provider that lists its models in its own way gets a class in `src/Fors.AdminApi/Catalog/Discovery/` that overrides only its

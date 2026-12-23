@@ -60,6 +60,10 @@
 - **The browser tests run in CI** (for developers): on pull requests that change the admin console or its API, every week and before a
   release, so a release that breaks the console is stopped. `tests/e2e/run-on-trial-stack.sh` runs them with Docker only, in about 4
   minutes instead of 40. The actions the workflows use are updated too. **Rolling update: yes.**
+- **Fix: a database that is down at the nightly clean-up no longer stops the admin API.** The clean-up could not save its outcome, and
+  that error stopped the whole admin API until it was restarted. It is now logged and the clean-up runs the next night. In *Settings*,
+  *Run now* also says when the clean-up failed instead of *Old data removed*, and *Check now* follows a check that takes more than two
+  minutes. The admin API's three scheduled jobs share one base (`ScheduledJob`). No API change, no migration. **Rolling update: yes.**
 - **The key form in the admin console is split into its parts** (`src/admin-ui/src/components/keys/`): `keyDraft.ts` holds the rules without
   state, `useKeyChoices.ts` the providers and models to choose from. No change for administrators, no migration. **Rolling update: yes.**
 

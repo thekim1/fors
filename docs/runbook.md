@@ -528,7 +528,8 @@ How long data is kept is set by a gateway admin under *Settings > Data retention
   on these tables, so the audit log stays append-only for recent entries even if the admin API's credentials leak.
 - **Check it ran:** *Settings > Data retention* shows the last run, rows removed, an error if it failed, the oldest kept
   usage and the next run; *Run now* starts one (audited as `run Settings`). The admin API logs
-  `Data retention run removed N rows` or `Data retention run failed ...`. A failed run continues the next night.
+  `Data retention run removed N rows` or `Data retention run failed ...`. A failed run continues the next night. If the
+  database was down, *Settings* still shows the run before, and only the log tells (`RetentionService failed`).
 - **Configuration** (admin API, `Retention__*`): `Enabled` (true; false stops the nightly run, *Run now* still works),
   `RunAt` (`03:00`, local time), `BatchSize` (5 000 rows per transaction, 100–50 000).
 - **Large first run:** an existing database with years of usage removes it at the first run, in batches of `BatchSize`;

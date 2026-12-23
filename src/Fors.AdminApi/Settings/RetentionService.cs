@@ -1,6 +1,6 @@
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Fors.AdminApi.Common.Jobs;
 using Fors.Domain.Budgets;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Persistence;
@@ -13,13 +13,8 @@ namespace Fors.AdminApi.Settings;
 /// admin API instances may run it at the same time: the function serialises them on the settings row.
 /// </summary>
 public sealed partial class RetentionService(IServiceScopeFactory scopes, IOptions<RetentionOptions> options, TimeProvider time, ILogger<RetentionService> logger)
-    : BackgroundService
+    : ScheduledJob(scopes, time, logger)
 {
-    private readonly SemaphoreSlim _trigger = new(0, 1);
-    private int _running;
-
-    public bool IsRunning => Volatile.Read(ref _running) == 1;
-
     public bool Enabled => options.Value.Enabled;
 
     /// <summary>The next scheduled run after <paramref name="now"/>, or null when the nightly run is off.</summary>
@@ -45,93 +40,36 @@ public sealed partial class RetentionService(IServiceScopeFactory scopes, IOptio
         return now.AddDays(1);
     }
 
-    /// <summary>Starts a run now unless one is running or already requested.</summary>
-    public bool TryTrigger()
-    {
-        if (IsRunning)
-        {
-            return false;
-        }
+    protected override DateTimeOffset? Schedule(DateTimeOffset now) => NextRunAt(now);
 
+    /// <summary>One complete run. Its outcome is saved for every instance to show, also when it failed.</summary>
+    protected override async Task RunAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var db = services.GetRequiredService<GatewayDbContext>();
+        var batch = options.Value.BatchSize;
+        long removed = 0;
+        string? error = null;
         try
         {
-            _trigger.Release();
-            return true;
-        }
-        catch (SemaphoreFullException)
-        {
-            return false;
-        }
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            var now = time.GetUtcNow();
-            var wait = NextRunAt(now) is { } next ? next - now : Timeout.InfiniteTimeSpan;
-            try
+            long step;
+            do
             {
-                await _trigger.WaitAsync(wait, stoppingToken);
+                step = await db.Database.SqlQuery<long>($"""SELECT fors_retention_step({batch}) AS "Value" """).SingleAsync(ct);
+                removed += step;
             }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            await RunOnceAsync(stoppingToken);
+            while (step > 0);
+            LogRun(logger, removed);
         }
-    }
-
-    /// <summary>One complete run; never throws except on shutdown. Returns the rows removed.</summary>
-    public async Task<long> RunOnceAsync(CancellationToken cancellationToken)
-    {
-        if (Interlocked.Exchange(ref _running, 1) == 1)
+        catch (Exception ex) when (!IsShutdown(ex, ct))
         {
-            return 0;
+            error = Describe(ex);
+            LogRunFailed(logger, ex, removed);
         }
 
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
-            var batch = options.Value.BatchSize;
-            long removed = 0;
-            string? error = null;
-            try
-            {
-                long step;
-                do
-                {
-                    step = await db.Database.SqlQuery<long>($"""SELECT fors_retention_step({batch}) AS "Value" """).SingleAsync(cancellationToken);
-                    removed += step;
-                }
-                while (step > 0);
-                LogRun(logger, removed);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Shown in the admin UI: the type and SQL state only, never a message that could hold connection details.
-                error = ex is DbException { SqlState: { } state } ? $"{ex.GetType().Name} (SQL state {state})" : ex.GetType().Name;
-                LogRunFailed(logger, ex, removed);
-            }
-
-            await db.Settings.Where(s => s.Id == GatewaySettings.SingletonId).ExecuteUpdateAsync(set => set
-                .SetProperty(s => s.RetentionLastRunAt, time.GetUtcNow())
-                .SetProperty(s => s.RetentionLastRunDeleted, removed)
-                .SetProperty(s => s.RetentionLastRunError, error), cancellationToken);
-            return removed;
-        }
-        finally
-        {
-            Volatile.Write(ref _running, 0);
-        }
-    }
-
-    public override void Dispose()
-    {
-        _trigger.Dispose();
-        base.Dispose();
+        await db.Settings.Where(s => s.Id == GatewaySettings.SingletonId).ExecuteUpdateAsync(set => set
+            .SetProperty(s => s.RetentionLastRunAt, Now)
+            .SetProperty(s => s.RetentionLastRunDeleted, removed)
+            .SetProperty(s => s.RetentionLastRunError, error), ct);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Data retention run removed {Removed} rows")]

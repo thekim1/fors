@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { ModelPriceSync } from '@/api/types'
-import { useUiStore } from '@/stores/ui'
+import { useBackgroundRun } from '@/composables/useBackgroundRun'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -10,60 +9,11 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
-const ui = useUiStore()
-const status = ref<ModelPriceSync | null>(null)
-const loading = ref(true)
-const loadError = ref<unknown>(null)
-const runError = ref<unknown>(null)
-const starting = ref(false)
-let poll: ReturnType<typeof setTimeout> | undefined
-
-async function load(): Promise<void> {
-  loading.value = true
-  loadError.value = null
-  try {
-    status.value = await api.settings.modelPrices()
-  } catch (e) {
-    loadError.value = e
-  } finally {
-    loading.value = false
-  }
-}
-
-// A run starts in the background; check every few seconds until it has finished (at most two minutes).
-function watchRun(since: string | null, tries = 40): void {
-  clearTimeout(poll)
-  if (tries === 0) return
-  poll = setTimeout(async () => {
-    try {
-      status.value = await api.settings.modelPrices()
-      if (!status.value.running && status.value.lastRunAt !== since) {
-        ui.notify(status.value.error ? 'Price list check failed' : 'Model prices checked')
-        return
-      }
-    } catch {
-      // The next look at the page shows the state.
-    }
-    watchRun(since, tries - 1)
-  }, 3000)
-}
-
-async function runNow(): Promise<void> {
-  runError.value = null
-  starting.value = true
-  const since = status.value?.lastRunAt ?? null
-  try {
-    status.value = { ...(await api.settings.runModelPrices()), running: true }
-    watchRun(since)
-  } catch (e) {
-    runError.value = e
-  } finally {
-    starting.value = false
-  }
-}
-
-onMounted(load)
-onBeforeUnmount(() => clearTimeout(poll))
+const { status, loading, loadError, load, runNow, runError, starting } = useBackgroundRun<ModelPriceSync>({
+  read: () => api.settings.modelPrices(),
+  start: () => api.settings.runModelPrices(),
+  finished: (s) => (s.error ? 'Price list check failed' : 'Model prices checked'),
+})
 </script>
 
 <template>
