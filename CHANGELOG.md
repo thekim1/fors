@@ -106,6 +106,8 @@
 - **A key shows who created it by name**, not by an id. The name is stored with the key (`createdByName` in the admin API); the migration
   `KeyCreatorName` adds a nullable column and fills it for existing keys from the audit log, where it has their creator. Earlier versions
   ignore the column. **Rolling update: yes.**
+- **A cost too small for four decimals shows as `<0,0001 US$`** in the admin console, not as 0,00 US$, and counts in text are written like
+  the others ("1 186 requests"). **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

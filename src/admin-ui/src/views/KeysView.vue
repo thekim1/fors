@@ -8,7 +8,7 @@ import { useKeysStore } from '@/stores/keys'
 import { useTeamsStore } from '@/stores/teams'
 import { useUiStore } from '@/stores/ui'
 import { INTEGRATION_ROLE, KEY_STATUS, modelsLabel, matches, plural } from '@/utils/labels'
-import { formatDate, formatDateTime, formatRelative } from '@/utils/format'
+import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/utils/format'
 import { EXPIRING_SOON_DAYS, UNUSED_DAYS, endsAt, expiresSoon, isUnused } from '@/utils/keyExpiry'
 import KeyDetailDrawer from '@/components/keys/KeyDetailDrawer.vue'
 import KeyFormDrawer from '@/components/keys/KeyFormDrawer.vue'
@@ -283,7 +283,7 @@ onBeforeUnmount(() => {
       <template #cell-lastUsed="{ row }"><span :class="row.lastUsedAt ? 'text-fg-2' : 'text-fg-3'">{{ row.lastUsedAt ? formatRelative(row.lastUsedAt) : 'Never used' }}</span></template>
     </DataTable>
     <Pagination v-if="sorted.length > pageSize" v-model:page="page" :page-size="pageSize" :total="sorted.length" label="Key pages" />
-    <p v-else-if="filtering && filtered.length > 0" class="mt-3 text-small text-fg-3">Showing {{ filtered.length }} of {{ keys.items.length }}.</p>
+    <p v-else-if="filtering && filtered.length > 0" class="mt-3 text-small text-fg-3">Showing {{ formatNumber(filtered.length) }} of {{ formatNumber(keys.items.length) }}.</p>
   </AsyncState>
 
   <KeyDetailDrawer v-model:open="detailOpen" :key-data="selected" @rotate="rotateOpen = true" @edit="openEdit" @duplicate="openDuplicate" @revoke="revokeOpen = true" />
