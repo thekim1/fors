@@ -115,7 +115,7 @@ public sealed class RetentionTests(AdminFixture fixture)
                 save.EnsureSuccessStatusCode();
             }
 
-            (await fixture.Services.GetRequiredService<RetentionService>().RunOnceAsync(Ct)).ShouldBeGreaterThanOrEqualTo(6);
+            await fixture.Services.GetRequiredService<RetentionService>().RunOnceAsync(Ct);
 
             using (var scope = fixture.Services.CreateScope())
             {
@@ -141,6 +141,7 @@ public sealed class RetentionTests(AdminFixture fixture)
                 var dto = await AdminFixture.ReadAsync(status);
                 dto["lastRunAt"].ShouldNotBeNull();
                 dto["lastRunError"].ShouldBeNull();
+                dto["lastRunDeleted"]!.GetValue<long>().ShouldBeGreaterThanOrEqualTo(6);
                 dto["usageRetainedFrom"].ShouldNotBeNull();
             }
 

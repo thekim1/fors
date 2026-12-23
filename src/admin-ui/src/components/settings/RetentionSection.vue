@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { RetentionSettings } from '@/api/types'
+import { useBackgroundRun } from '@/composables/useBackgroundRun'
 import { useDirty } from '@/composables/useDirty'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useUiStore } from '@/stores/ui'
@@ -25,17 +26,20 @@ const ui = useUiStore()
 const ids = { usageRetentionDays: 'retention-usage', auditRetentionDays: 'retention-audit' } as const
 const { errors, validate } = useFormErrors(ids)
 
-const settings = ref<RetentionSettings | null>(null)
-const loading = ref(true)
-const loadError = ref<unknown>(null)
+const { status: settings, loading, loadError, load, runNow, runError, starting } = useBackgroundRun<RetentionSettings>({
+  read: () => api.settings.retention(),
+  start: () => api.settings.runRetention(),
+  finished: (s) => (s.lastRunError ? 'Removing old data failed' : 'Old data removed'),
+  // While a run is followed, the form keeps what is being edited.
+  onRead: (s) => {
+    if (!dirty.value) fill(s)
+  },
+})
 const usageDays = ref('365')
 const auditDays = ref('365')
 const auditForever = ref(false)
 const pending = ref<{ usage: number; audit: number | null }>({ usage: 365, audit: 365 })
 const confirmOpen = ref(false)
-const runError = ref<unknown>(null)
-const starting = ref(false)
-let poll: ReturnType<typeof setTimeout> | undefined
 
 // Layout rule 7. Keeping the audit log for ever and its days are one answer, so they count as one change.
 const { changes, dirty, reset } = useDirty(() => ({ usage: usageDays.value.trim(), audit: auditForever.value ? 'forever' : auditDays.value.trim() }))
@@ -56,27 +60,9 @@ function fill(value: RetentionSettings): void {
   reset()
 }
 
-/** A run's state only: the form keeps what is being edited. */
-function update(value: RetentionSettings): void {
-  if (dirty.value) settings.value = value
-  else fill(value)
-}
-
 function discard(): void {
   if (settings.value) fill(settings.value)
   validate({ usageRetentionDays: null, auditRetentionDays: null })
-}
-
-async function load(): Promise<void> {
-  loading.value = true
-  loadError.value = null
-  try {
-    fill(await api.settings.retention())
-  } catch (e) {
-    loadError.value = e
-  } finally {
-    loading.value = false
-  }
 }
 
 function daysError(value: string): string | null {
@@ -97,38 +83,6 @@ async function save(): Promise<void> {
   fill(await api.settings.updateRetention(pending.value.usage, pending.value.audit))
   ui.notify('Data retention saved')
 }
-
-// While a run is going, check its state every few seconds.
-function watchRun(): void {
-  clearTimeout(poll)
-  if (!settings.value?.running) return
-  poll = setTimeout(async () => {
-    try {
-      const wasRunning = settings.value?.running
-      update(await api.settings.retention())
-      if (wasRunning && !settings.value?.running) ui.notify('Old data removed')
-    } catch {
-      // The next look at the page shows the state.
-    }
-    watchRun()
-  }, 3000)
-}
-
-async function runNow(): Promise<void> {
-  runError.value = null
-  starting.value = true
-  try {
-    update({ ...(await api.settings.runRetention()), running: true })
-    watchRun()
-  } catch (e) {
-    runError.value = e
-  } finally {
-    starting.value = false
-  }
-}
-
-onMounted(load)
-onBeforeUnmount(() => clearTimeout(poll))
 </script>
 
 <template>
