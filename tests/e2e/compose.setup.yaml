@@ -1,0 +1,18 @@
+# On top of compose.e2e.yaml for the setup wizard's tests: an empty database and no sign-in values, so the admin API
+# starts in setup mode.
+services:
+  # The wizard requires that the provider calls itself by the address it is reached at. So the browser and the admin API use
+  # the same one, http://keycloak:<port>, which the browser finds on this computer (E2E_LOCAL_HOST).
+  keycloak:
+    environment:
+      KC_HOSTNAME: http://keycloak:${FORS_TRIAL_LOGIN_PORT}
+      KC_HTTP_PORT: ${FORS_TRIAL_LOGIN_PORT}
+    ports: !override ["127.0.0.1:${FORS_TRIAL_LOGIN_PORT}:${FORS_TRIAL_LOGIN_PORT}"]
+  migrations:
+    environment:
+      Seed__Enabled: "false"
+  adminapi:
+    environment:
+      Oidc__Authority: ""
+      Oidc__ClientSecret: ""
+      Setup__Secret: only-for-the-browser-tests-only-for-the-browser-tests-only-for-the-browser-tests

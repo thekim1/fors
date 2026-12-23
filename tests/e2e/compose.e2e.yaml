@@ -1,0 +1,8 @@
+# On top of deploy/compose.trial.yaml for the browser tests (run-on-trial-stack.sh).
+services:
+  adminapi:
+    environment:
+      # One person's limit is 120; the tests sign in as the same few people and would have to wait for it.
+      Admin__RequestsPerMinute: "10000"
+      Admin__CheckForReleases: "false"
+      Admin__CheckModelAvailability: "false"

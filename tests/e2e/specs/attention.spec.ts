@@ -23,11 +23,12 @@ test('a route whose requests fail is on the Overview, links to the route, and is
   await login(page)
   const suffix = crypto.randomUUID().slice(0, 8)
   const routeName = `browser/attention-${suffix}`
+  // On-prem below, since only those may have an http address, which the demo provider has on the trial stack.
   const demo = (await (await page.request.get('/api/providers')).json()).find((p: { type: string; authMode: string }) => p.type === 'OpenAICompatible' && p.authMode === 'None')
   const undo: string[] = []
   try {
     const provider = await created(page, '/api/providers', {
-      name: `browser-a-${suffix}`, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: demo.residency, capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
+      name: `browser-a-${suffix}`, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: 'OnPrem', capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
     })
     undo.unshift(`/api/providers/${provider.id}?deleteModels=true`)
     const model = await created(page, '/api/models', { providerId: provider.id, name: `browser-attention-${suffix}`, upstreamModel: 'demo', kind: 'Chat', parameterProfile: 'Standard', isEnabled: false })

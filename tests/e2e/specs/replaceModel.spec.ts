@@ -16,11 +16,12 @@ test('a model is replaced after a preview, and a key limited to it can call the 
   const [oldModel, newModel, routeName, keyName] = [`browser-old-${suffix}`, `browser-new-${suffix}`, `browser/replace-${suffix}`, `Browser replace ${suffix}`]
   const { teamId } = await testTeam(page)
   // The demo provider's address (the fake LLM) and what it accepts.
+  // On-prem, since only those may have an http address, which it has on the trial stack.
   const demo = (await (await page.request.get('/api/providers')).json()).find((p: { type: string; authMode: string }) => p.type === 'OpenAICompatible' && p.authMode === 'None')
   const undo: string[] = []
   try {
     const provider = await created(page, '/api/providers', {
-      name: `browser-r-${suffix}`, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: demo.residency, capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
+      name: `browser-r-${suffix}`, type: demo.type, baseUrl: demo.baseUrl, authMode: demo.authMode, residency: 'OnPrem', capabilities: demo.capabilities, timeoutSeconds: 30, isEnabled: true,
     })
     undo.unshift(`/api/providers/${provider.id}?deleteModels=true`)
     const model = (name: string) => created(page, '/api/models', { providerId: provider.id, name, upstreamModel: 'demo', kind: 'Chat', parameterProfile: 'Standard', isEnabled: true })

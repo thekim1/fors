@@ -97,7 +97,8 @@ which the AppHost passes on. In the wizard, the bundled Keycloak's realm (`http:
 allowed over http in Development), the client `fors-admin` and the `oidc-client-secret` parameter are the values to test.
 Remove both settings to go back.
 
-The wizard's browser test is `tests/e2e/specs/setup.spec.ts`: on a stack in setup mode with a fresh database
+The wizard's browser test is `tests/e2e/specs/setup.spec.ts`. The simplest way to run it is
+`tests/e2e/run-on-trial-stack.sh --setup` ([Browser tests](#browser-tests)). With Aspire: on a stack in setup mode with a fresh database
 (`Setup__Try=true`, `Seed__Enabled=false`, `DevelopmentVolumes__Postgres=<a throwaway volume>`, then `aspire start` and
 `aspire wait admin-ui`), run `npx playwright test specs/setup.spec.ts` in `tests/e2e`. It reads the setup code with
 `aspire logs adminapi` and the provider's address with `aspire describe` (both need `aspire` on the `PATH`), enters the
@@ -185,10 +186,11 @@ already verified on its merge with `main`; a merge followed by a tag therefore r
 
 | Workflow | Runs on | Not on |
 |---|---|---|
-| *Verify* (about 3 min) | ready pull requests (their merge with `main`), release tags | draft pull requests; pushes to `main`; changes to Markdown, `docs/`, `site/`, `benchmarks/compare/` or the design prototype only |
+| *Verify* (about 6 min) | ready pull requests (their merge with `main`), release tags | draft pull requests; pushes to `main`; changes to Markdown, `docs/`, `site/`, `benchmarks/compare/` or the design prototype only |
 | *Deploy end to end* (about 7 min) | ready pull requests that change `deploy/` or ServiceDefaults | drafts |
+| *Browser tests* (about 7 min) | ready pull requests that change the admin UI, the admin API or `tests/e2e`; Mondays; release tags; or by hand | drafts |
 | *Website* (1 min) | pull requests and pushes to `main` that change the site, `docs/`, the CHANGELOG or the design tokens (on `main` it builds and publishes in one job) | drafts |
-| *Release* | `v*.*.*` tags: verifies the tag again, then builds and publishes | |
+| *Release* | `v*.*.*` tags: runs *Verify* and *Browser tests* on the tag, then builds and publishes | |
 | *Flake hunt* | Mondays, or by hand (also scans the base image for new CVEs) | |
 
 Within *Verify*, the SPDX SBOM is only generated for releases; the base image scan runs every time. A newer push to a
@@ -251,7 +253,20 @@ Set-Location ..\..
 .\scripts\Start-E2E.ps1 -Stop    # stops the stack and removes the test database
 ```
 
-The test stack uses the same ports as the dev stack, so stop the dev stack first. The tests cover sign-in, keys
+The test stack uses the same ports as the dev stack, so stop the dev stack first.
+
+**As CI runs them**, with Docker only and much faster (about 4 minutes instead of 40, because the stack accepts more admin
+requests a minute): build the images, then run the script, which starts a stack of its own on other ports and removes it
+afterwards. It takes Playwright's arguments, such as `specs/keyForm.spec.ts`. The setup wizard needs a stack in setup mode:
+`--setup`.
+
+```bash
+deploy/tests/build-images.sh gateway adminapi migrations fake-llm     # again after a change
+tests/e2e/run-on-trial-stack.sh
+tests/e2e/run-on-trial-stack.sh --setup
+```
+
+The tests cover sign-in, keys
 (show-once secret, rotation, revocation), organisation, usage, audit, budgets, the demo scenario, routing
 rules (create, validate, test, reorder, disable, delete, team and department deletion and reassignment, key rotation, `budget_used`/`tokens_used`, with real gateway
 requests) and accessibility (axe at WCAG 2.2 AA on every page and tab in the three themes at 1 280 and 390 px, with no

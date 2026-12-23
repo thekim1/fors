@@ -1,0 +1,58 @@
+name: Browser tests
+# The Playwright tests (tests/e2e) in a real browser against the released images' stack (deploy/compose.trial.yaml): the
+# admin console with sign-in, real gateway requests and accessibility, then the setup wizard on a stack in setup mode.
+# About 7 minutes a run: on pull requests that change the admin console, its API or the tests (not drafts), before every
+# release (release.yml), and weekly, since other changes can break them too.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/admin-ui/**
+      - src/Fors.AdminApi/**
+      - tests/e2e/**
+      - deploy/compose.trial.yaml
+      - deploy/tests/build-images.sh
+      - .github/workflows/browser-tests.yml
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: browser-tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser-tests:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.403
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
+          restore-keys: nuget-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            src/admin-ui/package-lock.json
+            tests/e2e/package-lock.json
+      - name: Build service images
+        run: deploy/tests/build-images.sh gateway adminapi migrations fake-llm
+      - name: Install the browser
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Admin console
+        run: tests/e2e/run-on-trial-stack.sh
+      - name: Setup wizard
+        if: ${{ !cancelled() }}
+        run: tests/e2e/run-on-trial-stack.sh --setup

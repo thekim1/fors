@@ -12,7 +12,8 @@ notes under `## X.Y.Z - date`, which become the release notes. Also run the perf
 fails when a request allocates 20 % more or makes another Postgres statement or Redis call
 ([details](performance.md#regression-guard-check)). The workflow:
 
-1. runs the full verify workflow (build, tests, UI, audits, SBOM, Compose validation);
+1. runs the full verify workflow (build, tests, UI, audits, SBOM, Compose validation) and the
+   [browser tests](local-development.md#browser-tests);
 2. pushes `ghcr.io/<owner>/<repo>/gateway`, `adminapi` (with the admin UI), `migrations`, `dataapi` and `fake-llm`
    (only for the trial stack) tagged `X.Y.Z` (linux/amd64);
 3. builds the deploy bundle with `deploy/build-release-bundle.sh`, which pins the image defaults in

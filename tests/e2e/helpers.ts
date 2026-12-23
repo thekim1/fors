@@ -7,11 +7,12 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 type Role = 'gateway-admin' | 'department-admin' | 'viewer'
 const sessions = new Map<Role, Awaited<ReturnType<BrowserContext['cookies']>>>()
 let nextAdminRequest = 0
+// Keeps the single browser worker below the real 120 requests/minute limit. A stack with a higher limit needs no pause.
+const adminPauseMs = Number(process.env.E2E_ADMIN_PAUSE_MS ?? 600)
 
 async function paceAdminRequest(): Promise<void> {
-  // Keep the single browser worker below the real 120 requests/minute limit.
   const slot = Math.max(Date.now(), nextAdminRequest)
-  nextAdminRequest = slot + 600
+  nextAdminRequest = slot + adminPauseMs
   await new Promise(resolve => setTimeout(resolve, Math.max(0, slot - Date.now())))
 }
 

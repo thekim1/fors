@@ -1,6 +1,6 @@
 name: Release
 # Push a tag vX.Y.Z (matching <Version> in Directory.Build.props) to release:
-#   1. the full verify workflow runs;
+#   1. the full verify workflow and the browser tests run;
 #   2. the service images are pushed to ghcr.io/<owner>/<repo>/{gateway,adminapi,migrations,dataapi,fake-llm}:X.Y.Z;
 #      fake-llm is only for the trial stack;
 #   3. the deploy bundle, pinned to those image digests, is booted with compose.prod.yaml as a smoke test, and so is the trial stack;
@@ -18,8 +18,11 @@ jobs:
   verify:
     uses: ./.github/workflows/verify.yml
 
+  browser-tests:
+    uses: ./.github/workflows/browser-tests.yml
+
   release:
-    needs: verify
+    needs: [verify, browser-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

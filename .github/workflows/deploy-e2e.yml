@@ -40,18 +40,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: src/admin-ui/package-lock.json
-      - name: Build admin UI
-        working-directory: src/admin-ui
-        run: |
-          npm ci
-          npm run build
       - name: Build service images
-        run: |
-          for entry in gateway:Gateway adminapi:AdminApi migrations:MigrationService dataapi:DataApi fake-llm:FakeLlm; do
-            name="${entry%%:*}"; project="${entry#*:}"
-            extra=""; [ "$name" = adminapi ] && extra="-p:PublishAdminUi=true"
-            dotnet publish "src/Fors.$project" -c Release -t:PublishContainer --os linux --arch x64 --nologo $extra
-          done
+        run: deploy/tests/build-images.sh
       - name: Docker Compose rolling update under load
         run: deploy/tests/compose-rolling-e2e.sh
       - name: Setup mode on a new Portainer stack

@@ -14,6 +14,8 @@ export default defineConfig({
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
     ignoreHTTPSErrors: true,
+    // A host name of the stack's own network that the browser finds on this computer (run-on-trial-stack.sh --setup).
+    launchOptions: { args: process.env.E2E_LOCAL_HOST ? [`--host-resolver-rules=MAP ${process.env.E2E_LOCAL_HOST} 127.0.0.1`] : [] },
     // Artifacts could capture show-once keys, credentials or request content.
     trace: 'off',
     screenshot: 'off',

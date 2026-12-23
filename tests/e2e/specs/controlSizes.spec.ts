@@ -6,14 +6,18 @@ test.afterEach(async ({ page }) => { await page.close() })
 // The UI kit (docs/admin-ui.md): controls that stand together are equally high, and at least 44 px on a phone.
 const widths = [{ width: 1280, height: 900 }, { width: 390, height: 844 }]
 
+// Read again until it holds: some pages build another layout when the window gets narrow, and the controls of the old one
+// can disappear while they are measured.
+const settled = expect.configure({ soft: true, timeout: 3_000 })
+
 async function check(page: Page, label: string): Promise<void> {
   for (const size of widths) {
     await page.setViewportSize(size)
-    expect.soft(await mixedRows(page), `${label} at ${size.width} px`).toEqual([])
+    await settled.poll(() => mixedRows(page), `${label} at ${size.width} px`).toEqual([])
     if (size.width > 400) continue
-    const low = await page.locator('main .btn:visible, main .field-input:visible, main [data-control]:visible')
-      .evaluateAll(all => all.filter(e => !e.closest('.sr-only') && e.getBoundingClientRect().height < 43.5).map(e => (e.textContent ?? '').trim().slice(0, 30) || e.id))
-    expect.soft(low, `${label}: lower than 44 px on a phone`).toEqual([])
+    await settled.poll(() => page.locator('main .btn:visible, main .field-input:visible, main [data-control]:visible')
+      .evaluateAll(all => all.filter(e => !e.closest('.sr-only') && e.getBoundingClientRect().height < 43.5).map(e => (e.textContent ?? '').trim().slice(0, 30) || e.id)),
+    `${label}: lower than 44 px on a phone`).toEqual([])
   }
   await page.setViewportSize(widths[0]!)
 }
