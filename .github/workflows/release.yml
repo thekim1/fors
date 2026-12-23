@@ -1,10 +1,11 @@
 name: Release
 # Push a tag vX.Y.Z (matching <Version> in Directory.Build.props) to release:
 #   1. the full verify workflow runs;
-#   2. the service images are pushed to ghcr.io/<owner>/<repo>/{gateway,adminapi,migrations,dataapi,fake-llm}:X.Y.Z (and
-#      :latest, unless X.Y.Z is a pre-release such as 1.0.0-rc.1); fake-llm is only for the trial stack;
+#   2. the service images are pushed to ghcr.io/<owner>/<repo>/{gateway,adminapi,migrations,dataapi,fake-llm}:X.Y.Z;
+#      fake-llm is only for the trial stack;
 #   3. the deploy bundle, pinned to those image digests, is booted with compose.prod.yaml as a smoke test, and so is the trial stack;
-#   4. a GitHub release is created with the bundle, the Portainer stack, the trial stack, the SBOM and checksums.
+#   4. :latest is moved to the tested images, unless X.Y.Z is a pre-release such as 1.0.0-rc.1;
+#   5. a GitHub release is created with the bundle, the Portainer stack, the trial stack, the SBOM and checksums.
 on:
   push:
     tags: ['v*.*.*']
@@ -25,11 +26,11 @@ jobs:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.403
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
       - name: Resolve version
@@ -38,7 +39,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "repository=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -61,8 +62,6 @@ jobs:
               -p:ContainerRegistry=ghcr.io -p:ContainerRepository="$REPOSITORY/$name" -p:PublishRepositoryUrl=true $extra
             ref="ghcr.io/$REPOSITORY/$name:$VERSION"
             digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')"
-            # :latest follows the newest release (not pre-releases) for hosts that pull by tag, such as Portainer stacks.
-            case "$VERSION" in *-*) ;; *) docker buildx imagetools create -t "ghcr.io/$REPOSITORY/$name:latest" "$ref@$digest" ;; esac
             var="${name//-/}"; echo "${var^^}_IMAGE=$ref@$digest" | tee -a images.env
           done
       - name: Build deploy bundle
@@ -92,10 +91,17 @@ jobs:
           $compose down -v
       - name: Smoke test the trial stack
         run: deploy/tests/trial-boot.sh dist/compose.trial.yaml
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: fors-gateway-spdx
           path: sbom
+      - name: Move latest to the tested images
+        # For hosts that pull by tag, such as Portainer stacks, so only after the smoke tests. Not for pre-releases.
+        if: ${{ !contains(steps.version.outputs.version, '-') }}
+        run: |
+          while IFS='=' read -r _ image; do
+            docker buildx imagetools create -t "${image%:*@*}:latest" "$image"
+          done < images.env
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
