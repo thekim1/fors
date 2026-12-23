@@ -12,7 +12,8 @@ import UnlistedModelsDialog from '@/components/providers/UnlistedModelsDialog.vu
 import { formatAudioPrice } from '@/components/providers/priceDraft'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -150,9 +151,9 @@ const providerView = useSortedPage(
 const providerPage = providerView.page
 const providersFiltering = computed(() => active.value.length > 0)
 const providerChips = computed<BarFilter[]>(() => [
-  { key: 'type', label: 'Type', any: 'All types', options: providerTypeOptions.value },
-  { key: 'residency', label: 'Residency', any: 'All residencies', options: residencyOptions.value },
-  { key: 'status', label: 'Status', any: 'All statuses', options: statusOptions },
+  { key: 'type', label: 'Type', plural: 'Types', any: 'All types', options: providerTypeOptions.value },
+  { key: 'residency', label: 'Residency', plural: 'Residencies', any: 'All residencies', options: residencyOptions.value },
+  { key: 'status', label: 'Status', plural: 'Statuses', any: 'All statuses', options: statusOptions },
 ])
 
 // Models: search, filters, sorting
@@ -216,11 +217,11 @@ const modelView = useSortedPage(
 const modelPage = modelView.page
 const modelsFiltering = computed(() => active.value.length > 0)
 const modelChips = computed<BarFilter[]>(() => [
-  { key: 'provider', label: 'Provider', any: 'All providers', options: modelProviderOptions.value },
-  { key: 'kind', label: 'Kind', any: 'All kinds', options: kindOptions },
-  { key: 'status', label: 'Status', any: 'All statuses', options: modelStatusOptions },
-  { key: 'capability', label: 'Capability', any: 'Any capability', options: featureOptions.value, more: true },
-  { key: 'price', label: 'Price', any: 'Any price', options: priceOptions, more: true },
+  { key: 'provider', label: 'Provider', plural: 'Providers', any: 'All providers', options: modelProviderOptions.value },
+  { key: 'kind', label: 'Kind', plural: 'Kinds', any: 'All kinds', options: kindOptions },
+  { key: 'status', label: 'Status', plural: 'Statuses', any: 'All statuses', options: modelStatusOptions },
+  { key: 'capability', label: 'Capability', plural: 'Capabilities', any: 'Any capability', options: featureOptions.value },
+  { key: 'price', label: 'Price', any: 'Any price', options: priceOptions },
 ])
 
 async function load(): Promise<void> {

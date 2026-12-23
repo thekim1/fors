@@ -77,10 +77,16 @@ describe('useQueryFilters (layout rule 2)', () => {
     api.filters.period = '7d' // leaving Custom… takes its range along
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ period: '7d' })
-    expect(api.active.value).toEqual(['period'])
+    expect(api.active.value).toEqual([]) // a period is always chosen: it is not cleared with the filters
+    api.filters.state = 'all'
+    await flushPromises()
+    expect(api.active.value).toEqual(['state'])
+    api.clear()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ period: '7d' })
   })
 
-  it('moves focus to the first chip of the row on Clear filters, never to the body', async () => {
+  it('moves focus to the filters on Clear filters, never to the body', async () => {
     let api!: ReturnType<typeof useQueryFilters<'rating'>>
     const Page = defineComponent({ setup: () => { api = useQueryFilters({ rating: '' }); return () => h('p') } })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/f', component: Page }] })
@@ -88,11 +94,11 @@ describe('useQueryFilters (layout rule 2)', () => {
     mount(RouterView, { global: { plugins: [router] } })
     await flushPromises()
     const row = document.createElement('form')
-    row.innerHTML = '<button>x</button><select data-test="chip-select"><option>a</option></select>'
+    row.innerHTML = '<button>x</button><input data-test="filter-input">'
     document.body.append(row)
     api.clear(row)
     await nextTick()
-    expect(document.activeElement).toBe(row.querySelector('select'))
+    expect(document.activeElement).toBe(row.querySelector('input'))
     row.remove()
   })
 })

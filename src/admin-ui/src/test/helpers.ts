@@ -51,3 +51,27 @@ export async function pageRouter(name: string, params: Record<string, string> = 
   await router.isReady()
   return router
 }
+
+/** Chooses a filter in the filter bar's box as a user does: the filter in the list, then its choice ('' is "All …"), or types its text. */
+export async function chooseFilter(wrapper: VueWrapper, key: string, value: string, typed = false): Promise<void> {
+  await filterChoices(wrapper, key)
+  if (typed) await wrapper.get('[data-test=filter-input]').setValue(value)
+  await wrapper.get(`[data-option="${typed ? `${key}-text` : `${key}-${value}`}"]`).trigger('click')
+  await flushPromises()
+}
+/** Opens the choices of one filter in the box and says what they are. */
+export async function filterChoices(wrapper: VueWrapper, key: string): Promise<string[]> {
+  const input = wrapper.get('[data-test=filter-input]')
+  await input.trigger('keydown', { key: 'Escape' })
+  await input.trigger('keydown', { key: 'Escape' })
+  await input.trigger('click')
+  await wrapper.get(`[data-option="filter-${key}"]`).trigger('click')
+  return wrapper.findAll('[data-test=filter-popup] [role=option]').map((o) => o.text().replace(/check|\(chosen\)/g, '').trim())
+}
+
+/** Chooses one of the period button's periods. */
+export async function choosePeriod(wrapper: VueWrapper, period: string): Promise<void> {
+  await wrapper.get('[data-test=period]').trigger('click')
+  await wrapper.get(`[data-test=period-${period}]`).trigger('click')
+  await flushPromises()
+}

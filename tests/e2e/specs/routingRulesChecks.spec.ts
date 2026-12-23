@@ -192,7 +192,9 @@ test('deleting a department with rules: delete them or keep them switched off, b
     expect(actions(remover.ruleId)).toEqual(expect.arrayContaining(['create', 'delete']))
     expect(actions(keeper.ruleId)).toEqual(expect.arrayContaining(['create', 'deactivate']))
     await ready(page, '/audit')
-    await page.getByRole('search').getByRole('combobox', { name: 'Type:' }).selectOption('RoutingRule')
+    await page.locator('[data-test=filter-input]').click()
+    await page.locator('[data-option=filter-type]').click()
+    await page.locator('[data-option=type-RoutingRule]').click()
     await expect(page.locator('main')).toContainText('deactivate')
   } finally {
     await remove(page, `/api/routing-rules/${keeper.ruleId}`)

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { chooseFilter } from '@/test/helpers'
 import type { AuditEntry } from '@/api/types'
 import AuditView from './AuditView.vue'
 
@@ -46,7 +47,7 @@ describe('AuditView', () => {
       await flushPromises()
       expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ entityType: 'Team', actor: undefined }))
 
-      await wrapper.get('[data-test="chip-Who"] input').setValue('anna')
+      await chooseFilter(wrapper, 'actor', 'anna', true)
       await flushPromises()
       expect(list).not.toHaveBeenLastCalledWith(expect.objectContaining({ actor: 'anna' }))
       await vi.advanceTimersByTimeAsync(300)

@@ -17,7 +17,7 @@ Everything in the original scope and the routing rules feature is implemented, t
 | Admin UI (`src/admin-ui`) | Done: Vue 3, Pinia, Reka UI, Tailwind v4, English, light/dark/Lumen. Follows Källa's [layout rules](docs/admin-ui.md#layout-rules); the design system and its shared components are copied by Källa (*Shared with Källa* there), so offer a change to them to Källa too |
 | Aspire AppHost, Compose publish with mandatory hardening, backup/restore | Done; `deploy/Test-Deployment.ps1` passes |
 | Data-plane performance | Benchmarked and optimised, see [docs/performance.md](docs/performance.md) (`benchmarks/Fors.Benchmarks`) |
-| Tests | Domain, gateway, admin API, integration (Testcontainers), UI (Vitest) and Playwright e2e (44 tests, own test database via `scripts/Start-E2E.ps1`) all pass |
+| Tests | Domain, gateway, admin API, integration (Testcontainers), UI (Vitest) and Playwright e2e (72 tests, five of them only on a stack in setup mode, own test database via `scripts/Start-E2E.ps1`) all pass |
 
 The project is not a production approval, legal attestation or WCAG certification (see the release gates in
 [docs/security-and-compliance.md](docs/security-and-compliance.md)).
@@ -55,9 +55,9 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
 
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open
-   menus, sheets, chips and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
+   menus, sheets, filter box and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
    who needs that evidence (for example before public use) has to arrange it. Untested areas most likely to need it: `<datalist>` model-name inputs, the
-   live regions, focus after drawers and dialogs, the user menu (a menu button), the segmented controls, the `<details>` disclosures and `aria-disabled` move buttons.
+   live regions, the filter box (a combobox whose choice is announced through `aria-activedescendant`), focus after drawers and dialogs, the user menu (a menu button), the segmented controls, the `<details>` disclosures and `aria-disabled` move buttons.
 2. **Decide:** a duplicate rule name (409) is shown as a form-level message, not on the *Name* field.
 3. **Decide:** the "Skip to main content" link is hidden from 768 px (`md:hidden`); the sidebar has about 15 tab stops before `main`. Landmarks are sufficient, but a skip link is cheap.
 4. **Test gap:** `DiscoverModelsDialog.vue` has UI tests only for adding and updating Foundry models (`DiscoverModelsDialog.spec.ts`); filters, sorting and price editing are untested (the backend `ModelDiscovery` is covered by `ModelDiscoveryTests`).

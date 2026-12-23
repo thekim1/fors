@@ -39,6 +39,10 @@ export interface UsageFilters {
 }
 
 const props = defineProps<{ filters: UsageFilters }>()
+/** A name in a chart's legend sets the filter it stands for. */
+const emit = defineEmits<{ (e: 'filter', key: string, value: string): void }>()
+defineSlots<{ 'no-requests'?: () => unknown }>()
+const setFilter = (key: string, value: string) => emit('filter', key, value)
 const usage = useUsageStore()
 const providers = useProvidersStore()
 const auth = useAuthStore()
@@ -85,16 +89,17 @@ function modelSeries(values: (m: UsageMetrics['models'][number]) => number[]): C
     name: m.model ?? 'Other models',
     color: m.model === null ? 'var(--border-input)' : (modelColors.value.get(m.model) ?? 'var(--border-input)'),
     values: values(m),
+    ...(m.model !== null && { filter: { key: 'model', value: m.model } }),
   }))
 }
 const costSeries = computed(() => modelSeries((m) => m.costUsdPerBucket))
 const modelRequestSeries = computed(() => modelSeries((m) => m.requestsPerBucket))
 
 const requestSeries = computed<ChartSeries[]>(() => [
-  { id: 'success', name: 'Success', color: 'var(--ok)', values: pick((b) => b.successes) },
-  { id: 'provider', name: 'Provider error', color: 'var(--danger)', values: pick((b) => b.providerErrors) },
+  { id: 'success', name: 'Success', color: 'var(--ok)', values: pick((b) => b.successes), filter: { key: 'outcome', value: 'Success' } },
+  { id: 'provider', name: 'Provider error', color: 'var(--danger)', values: pick((b) => b.providerErrors), filter: { key: 'outcome', value: 'ProviderError' } },
   { id: 'refused', name: 'Refused', color: 'var(--warn)', values: pick((b) => b.refused) },
-  { id: 'cancelled', name: 'Cancelled', color: 'var(--border-input)', values: pick((b) => b.cancelled) },
+  { id: 'cancelled', name: 'Cancelled', color: 'var(--border-input)', values: pick((b) => b.cancelled), filter: { key: 'outcome', value: 'ClientCancelled' } },
 ])
 const tokenSeries = computed<ChartSeries[]>(() => [
   { id: 'input', name: 'Input', color: 'var(--series-1)', values: pick((b) => b.inputTokens - b.cachedInputTokens) },
@@ -157,7 +162,8 @@ const percentiles = (s: { p95: number | null; p99?: number | null } | undefined)
     </p>
 
     <AsyncState :loading="usage.metricsLoading" :error="usage.metricsError" :empty="!data" @retry="load">
-      <div v-if="data && totals" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" :class="{ 'opacity-60 transition-opacity': usage.metricsLoading }" :aria-busy="usage.metricsLoading">
+      <slot v-if="totals?.requests === 0 && $slots['no-requests']" name="no-requests" />
+      <div v-else-if="data && totals" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" :class="{ 'opacity-60 transition-opacity': usage.metricsLoading }" :aria-busy="usage.metricsLoading">
         <MetricChartCard
           title="Cost"
           total-label="Total"
@@ -169,6 +175,7 @@ const percentiles = (s: { p95: number | null; p99?: number | null } | undefined)
           :format="formatUsdCost"
           :format-slot="formatSlot"
           empty-text="No cost in this period."
+          @filter="setFilter"
         />
         <MetricChartCard
           title="Requests"
@@ -182,10 +189,11 @@ const percentiles = (s: { p95: number | null; p99?: number | null } | undefined)
           :format-tick="formatCompact"
           :format-slot="formatSlot"
           empty-text="No requests in this period."
+          @filter="setFilter"
         >
           <template #context>
             {{ errorShare }}
-            <router-link v-if="failedRequests" :to="failedRequests" class="ml-1 whitespace-nowrap font-medium text-accent-ink underline">Show failed requests</router-link>
+            <router-link v-if="failedRequests" :to="failedRequests" class="ml-1 inline-flex min-h-6 items-center whitespace-nowrap font-medium text-accent-ink underline max-md:min-h-11">Show failed requests</router-link>
           </template>
         </MetricChartCard>
         <MetricChartCard
@@ -213,6 +221,7 @@ const percentiles = (s: { p95: number | null; p99?: number | null } | undefined)
           :format-tick="formatCompact"
           :format-slot="formatSlot"
           empty-text="No requests in this period."
+          @filter="setFilter"
         />
         <MetricChartCard
           title="Latency"

@@ -12,7 +12,8 @@ import { formatDateTime, formatNumber, quietZero } from '@/utils/format'
 import { PERIODS, periodInstants } from '@/utils/period'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import SummaryTile from '@/components/ui/SummaryTile.vue'
@@ -38,21 +39,21 @@ const page = ref(1)
 
 const departmentOptions = computed(() => departments.items.map((d) => ({ value: d.id, label: d.name })))
 const teamOptions = computed(() =>
-  teams.items.filter((t) => !filters.department || t.departmentId === filters.department).map((t) => ({ value: t.id, label: t.name })),
+  teams.items.filter((t) => !filters.department || t.departmentId === filters.department).map((t) => ({ value: t.id, label: t.name, hint: t.departmentName ?? undefined })),
 )
 const keyOptions = computed(() =>
   keys.items
     .filter((k) => (!filters.department || k.departmentId === filters.department) && (!filters.team || k.teamId === filters.team))
-    .map((k) => ({ value: k.id, label: k.name })),
+    .map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.departmentName].filter(Boolean).join(' · ') })),
 )
 const categoryOptions = PII_CATEGORIES.map((c) => ({ value: c, label: PII_CATEGORY_LABEL[c] }))
 const actionOptions = ACTIONS.map((a) => ({ value: a, label: PII_ACTION_LABEL[a].label }))
 const chips = computed<BarFilter[]>(() => [
-  { key: 'department', label: 'Department', any: 'All departments', options: departmentOptions.value },
-  { key: 'category', label: 'Category', any: 'All categories', options: categoryOptions },
-  { key: 'action', label: 'Action', any: 'All actions', options: actionOptions },
-  { key: 'team', label: 'Team', any: 'All teams', options: teamOptions.value, more: true },
-  { key: 'key', label: 'Key', any: 'All keys', options: keyOptions.value, more: true },
+  { key: 'department', label: 'Department', plural: 'Departments', any: 'All departments', options: departmentOptions.value },
+  { key: 'category', label: 'Category', plural: 'Categories', any: 'All categories', options: categoryOptions },
+  { key: 'action', label: 'Action', plural: 'Actions', any: 'All actions', options: actionOptions },
+  { key: 'team', label: 'Team', plural: 'Teams', any: 'All teams', options: teamOptions.value },
+  { key: 'key', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value },
 ])
 
 // A team or key outside the chosen department (or team) no longer applies.

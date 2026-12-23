@@ -9,7 +9,8 @@ import CodeBlock from '@/components/keys/CodeBlock.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -37,7 +38,7 @@ const matches = (row: { name: string; description?: string | null; kind: ModelKi
 const routes = computed(() => allRoutes.value.filter(matches))
 const models = computed(() => allModels.value.filter(matches))
 /** Only the kinds the catalogue has, each with its count of aliases and models. */
-const chips = computed<BarFilter[]>(() => [{ key: 'kind', label: 'Kind', any: 'All kinds', options: kindOptions.value }])
+const chips = computed<BarFilter[]>(() => [{ key: 'kind', label: 'Kind', plural: 'Kinds', any: 'All kinds', options: kindOptions.value }])
 const kindOptions = computed(() =>
   MODEL_KINDS.filter((k) => allRoutes.value.some((r) => r.kind === k) || allModels.value.some((m) => m.kind === k)).map((k) => ({
     value: k,

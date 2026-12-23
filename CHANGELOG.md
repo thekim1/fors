@@ -25,6 +25,12 @@
   (`/scalar`), which lists the provider capabilities too. No API change, no migration. **Rolling update: yes.**
 - **Admin UI tooling without the postcss-selector-parser advisory** (GHSA-67xj-gfww-g738). Only the linter used it; the published admin
   UI does not contain it. **Rolling update: yes.**
+- **New filters in the admin console: type to find them.** One box finds keys, models, teams, endpoints and every other filter by part of
+  their name, and shows the ones that are set; before, each was a drop-down that could not be searched. Keys and teams show where they
+  belong. On a phone the filters are in a sheet and the ones that are set stay on the page. Custom dates apply when you press *Use these
+  dates*, and *Clear filters* leaves the period. On *Usage*, names in the summary table and in chart legends filter by themselves, and
+  filters that leave nothing are named with a button to take each away. Addresses with filters work as before. UI kit 2.0.0. No API change,
+  no migration. **Rolling update: yes.**
 - **Fix: a period means the same on both tabs of *Usage*.** *Last 7 days* (and 30 and 90) counted back from the current time on the
   *Dashboard* but in whole days on *Requests and costs* and in the CSV export, so the tabs showed different costs. It is now whole days,
   today included, on both and on *Provider stability*. *Last 24 hours* is now exactly that in the request list, the export and *PII

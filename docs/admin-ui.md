@@ -36,14 +36,22 @@ saving does. *Discard* asks once. Leaving the page, or closing a drawer by ×, E
 first. **Rare and destructive actions** (*Delete…*, *Revoke…*, *Change owners*) are on a **⋯** menu beside the page's
 or the row's buttons, *Delete* last and red, each behind its confirmation.
 
-**Filters** on *Usage › Requests and costs*, *PII incidents*, *Keys*, *Providers & models* (each tab its own, the search
-and status shared), *Budgets & alerts*, *Provider stability* and the *Audit log* (*Type*, and *Who*: part of a name or
-e-mail, applied when you stop typing) are
-one row of chips: a period (*Last 7 days*, *Last 30 days*, *This month*, *Custom…*; *Last 24 hours*, *7* or *30 days* on
-Provider stability) and one chip per filter, coloured with an × of its own when set, and *Clear filters* while any is.
-A chip that picks from a list shows each choice's count (*Revoked (2)*). They apply as they change, and the address keeps
-them with the search (`/pii-incidents?period=7d&category=Email`, `/keys?status=Revoked&q=chat`), so a filtered view can be
-bookmarked or sent, and survives a reload.
+**Filters** look and work the same on *Usage*, *PII incidents*, *Keys*, *Providers & models* (each tab its own, the search
+and status shared), *Budgets & alerts*, *Catalogue* and the *Audit log*:
+
+- **One box holds every filter.** Type part of a name and it lists what matches, whatever kind it is: "chat" finds the keys,
+  models and endpoints with it. Keys and teams show their team and department, since names repeat. Without typing it lists
+  the filters, to choose one first. In the *Audit log*, *Who* is free text: part of a name or e-mail.
+- **A filter that is set** stands in the box with its value. Click it to change it, or × to take it away. *Clear filters*
+  takes them all away and leaves the period.
+- **The period** is a button of its own that shows its dates. Custom dates apply when you press *Use these dates*.
+- **Keyboard:** ↓ opens the list, ↑ and ↓ move, Enter chooses, Esc goes back and then closes, and Backspace in the empty
+  box takes the last filter away.
+- **On a phone** the filters open in a sheet with one line each and the same search. The ones that are set also show on the page.
+
+A list's own search is a separate field beside the box. Filters apply at once, and the address keeps them with the search
+(`/pii-incidents?period=7d&category=Email`, `/keys?status=Revoked&q=chat`), so a filtered view can be bookmarked or sent, and
+survives a reload. *Provider stability* has only a period.
 
 **On a phone** the bar at the bottom has Overview, Alerts, Keys and Health, plus **Menu**. Menu opens every page (same groups
 as the side menu), search, your session and the same user card; there the user menu opens as a sheet from the bottom, with
@@ -168,10 +176,13 @@ summary, request list and request lookup are on the **Requests and costs** tab (
 
 *From 0.16.0*, one filter bar stands above both tabs, kept in the address: a period (the last 24 hours up to now, 7 days (the default), 30 or 90
 days, this month or custom dates, all but the first in whole days with today included; the dashboard shows up to two days per hour, otherwise per day in Swedish time),
-department, team and model, and under *Add filter* key and provider (gateway-admin). **Every filter in the bar changes
+department, team, model, key and provider (gateway-admin). **Every filter in the bar changes
 every figure under it, and *Export CSV* too.** The dashboard can also be filtered by outcome and endpoint. On *Requests and
 costs* the outcome is chosen at the request list, because it changes only that list: the totals above it (requests, cost,
 tokens and errors) always count every request. Department admins and viewers see only their own departments.
+
+**A name is a filter too:** click a department, team, key, model, provider or day in the summary table, or a model or outcome in a
+chart's legend, to see only that. When the filters leave no requests, the dashboard names each one with a button that takes it away.
 
 The dashboard has nine cards, each with a bar, line and table view:
 
@@ -346,10 +357,9 @@ radius, colour or icon set.
 1. **One primary action per view.** A filled button only for the one thing the page is for. Other frequent actions are
    outlined; rare and destructive ones go on a ⋯ menu (`MenuButton`), *Delete* last and red, behind its confirmation.
 2. **Data first, controls second.** A list shows on the first screen. Every page filters with `FilterBar`, in one order:
-   search, period, the page's few main filters as chips, *Add filter* with the others, *Clear filters*, and the number of
-   matches when something is left out. A page gives it a list of filters and its `useQueryFilters`, which keeps them in the
-   address; a set filter is coloured and always shown. On a phone the search or period stays and the rest is in a sheet
-   behind *Filters (n)*. With nothing set the bar is one line, and at most two on a phone.
+   search, period, one box with all filters (`FilterBox`, an editable combobox), and the number of matches. A page gives it a list of filters and its `useQueryFilters`, which keeps them in the
+   address; a set filter is coloured and always shown. On a phone the search or period stays, the filters are in a sheet
+   (`FilterSheet`), and the ones that are set are in a row under it. With nothing set the bar is one line, and at most two on a phone.
 3. **A field is as wide as its answer.** Numbers 8 to 12 characters (`TextField short`), names and selects about 320 to
    400 px (`max-w-sm`), free text up to the form's width. A form column is at most 680 px.
 4. **Group by the question people ask** ("Is it working?", "What does it cost?"), not by the data model.
@@ -373,12 +383,12 @@ radius, colour or icon set.
 11. **One scrollbar.** A list does not scroll inside something that scrolls. A dialog with a long list is `UiDialog fill`: always the
     same height, title and buttons in place, and one scrolling area between them.
 12. **Accessible by construction:** WCAG 2.2 AA in the three themes and at phone width. Fors checks this automatically
-    (`tests/e2e/specs/accessibility.spec.ts`: axe on every page and on the menus, sheets, filter chips and save bar while
+    (`tests/e2e/specs/accessibility.spec.ts`: axe on every page and on the menus, sheets, filter box and save bar while
     open, at 1 280 and 390 px; reflow at 320 px; target size; keyboard and focus), and does not plan a manual
     screen-reader pass (see the [accessibility statement](accessibility-statement.md)).
 
 12. **One size.** Controls that stand together are equally high: `--ctl` (36 px, 44 px on a phone) in `styles/tokens.css`
-    is the height of buttons, fields, selects, chips, search boxes and segmented controls. `size="sm"` (32 px) is only for
+    is the height of buttons, fields, selects, filter boxes, search boxes and segmented controls. `size="sm"` (32 px) is only for
     a button alone in a table row, a card or a notice. A page never sets a control's height itself.
 
 Also: a page under another has a breadcrumb above its title (`PageBreadcrumb`) and the menu keeps its parent lit; a

@@ -19,7 +19,8 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 import InlineError from '@/components/ui/InlineError.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -68,7 +69,7 @@ const { errors, formError, clear, validate, applyServerError } = useFormErrors({
 
 const openAlerts = computed(() => budgets.alerts.filter((a) => !a.acknowledged))
 const filtered = computed(() => (filters.scope ? budgets.items.filter((b) => b.scope === filters.scope) : budgets.items))
-const chips = computed<BarFilter[]>(() => [{ key: 'scope', label: 'Owner', any: `All (${budgets.items.length})`, options: filterOptions.value }])
+const chips = computed<BarFilter[]>(() => [{ key: 'scope', label: 'Owner', plural: 'Owners', any: `All (${budgets.items.length})`, options: filterOptions.value }])
 const filterOptions = computed(() => [
   ...BUDGET_SCOPES.map((s) => ({ value: s as string, label: `${SCOPE_LABEL[s]} (${budgets.items.filter((b) => b.scope === s).length})` })),
 ])

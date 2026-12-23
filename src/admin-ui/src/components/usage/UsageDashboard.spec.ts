@@ -67,6 +67,24 @@ describe('UsageDashboard', () => {
     expect(metrics.mock.lastCall![0]).toMatchObject({ outcome: 'ProviderError' })
   })
 
+  it("sets a filter from the name in a chart's legend, but not for models or outcomes that are several", async () => {
+    metrics.mockResolvedValue(data({ models: [...data().models, { model: null, requests: 1, costUsd: 0, requestsPerBucket: [1, 0], costUsdPerBucket: [0, 0] }] }))
+    const wrapper = await mountDashboard()
+    const names = wrapper.findAll('[data-test=legend-filter]').map((b) => b.text())
+    expect(names.map((n) => n.replace(': show only this', '').trim())).toEqual(['eu/gpt', 'Success', 'Provider error', 'Cancelled', 'eu/gpt'])
+    await wrapper.findAll('[data-test=legend-filter]')[0]!.trigger('click')
+    await wrapper.findAll('[data-test=legend-filter]')[2]!.trigger('click')
+    expect(wrapper.emitted('filter')).toEqual([['model', 'eu/gpt'], ['outcome', 'ProviderError']])
+  })
+
+  it('shows what the page has for filters that leave nothing, instead of empty charts', async () => {
+    metrics.mockResolvedValue(data({ totals: { ...data().totals, requests: 0 } }))
+    setActivePinia(createPinia())
+    const wrapper = mount(UsageDashboard, { props: { filters: filters({ model: 'x' }) }, slots: { 'no-requests': 'Nothing here' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(wrapper.text()).toBe('Nothing here')
+  })
+
   it('says it is loading until the first answer, then keeps the cards while a filter reloads them', async () => {
     let answer!: (value: UsageMetrics) => void
     metrics.mockReturnValue(new Promise<UsageMetrics>((resolve) => (answer = resolve)))
