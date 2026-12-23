@@ -49,7 +49,10 @@ public sealed class RealtimeUpstream : IAsyncDisposable
         Url = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
     }
 
-    /// <summary>The newest session opened at <paramref name="provider"/>.</summary>
+    /// <summary>
+    /// The newest session opened at <paramref name="provider"/>. Test classes run in parallel, so all tests that open one at the same
+    /// provider belong in one class (<c>live</c>: <see cref="RealtimeTests"/>, <c>gdm</c>: <see cref="GdmTypeTests"/>).
+    /// </summary>
     public Connection Last(string provider) => Connections.Last(c => c.Provider == provider);
 
     private async Task HandleAsync(HttpContext http, string provider, bool translations)

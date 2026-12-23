@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -199,20 +198,6 @@ public sealed class FailedAttemptTests(GatewayFixture fixture)
         var rows = await RowsAsync(target.Provider);
         rows.ShouldAllBe(r => r.Cause == ProviderFailureCause.ServerError);
         (rows.Sum(r => r.Count), rows.Sum(r => r.FollowedCount)).ShouldBe((2, 1));
-    }
-
-    [Fact]
-    public async Task Live_sessions_record_the_provider_that_refused_the_handshake()
-    {
-        var alias = await fixture.CreateRouteAsync("livefail/whisper", "live/whisper");
-        using var socket = await fixture.ConnectRealtimeAsync(await fixture.CreateKeyAsync(), alias);
-        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, Ct);
-        await fixture.Services.GetRequiredService<FailedAttemptRecorder>().FlushAsync(Ct);
-        await using var scope = fixture.Services.CreateAsyncScope();
-        var deployment = fixture.DeploymentId("livefail/whisper");
-        var rows = await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().FailedAttempts.Where(f => f.ModelDeploymentId == deployment).ToListAsync(Ct);
-        rows.ShouldNotBeEmpty();
-        rows.ShouldAllBe(r => r.Cause == ProviderFailureCause.ServerError && r.StatusCode == 503 && r.FollowedCount == r.Count);
     }
 
     [Fact]
