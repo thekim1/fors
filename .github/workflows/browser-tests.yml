@@ -1,7 +1,7 @@
 name: Browser tests
 # The Playwright tests (tests/e2e) in a real browser against the released images' stack (deploy/compose.trial.yaml): the
 # admin console with sign-in, real gateway requests and accessibility, then the setup wizard on a stack in setup mode.
-# About 7 minutes a run: on pull requests that change the admin console, its API or the tests (not drafts), before every
+# About 9 minutes a run: on pull requests that change the admin console, its API or the tests (not drafts), before every
 # release (release.yml), and weekly, since other changes can break them too.
 on:
   pull_request:

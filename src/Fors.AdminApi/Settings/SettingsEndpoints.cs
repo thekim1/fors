@@ -1,5 +1,6 @@
 using Fors.AdminApi.Catalog.Availability;
 using Fors.AdminApi.Catalog.Pricing;
+using Fors.AdminApi.Common;
 using Fors.AdminApi.Security;
 
 namespace Fors.AdminApi.Settings;
@@ -38,11 +39,11 @@ public static class SettingsEndpoints
                 ? TypedResults.Accepted("/api/settings/model-prices", sync.Status())
                 : throw new ApiFaultException(409, sync.Enabled ? "A price list check is already running." : "Price list updates are turned off (Admin:AutoUpdatePrices, Admin:PriceListUrl)."))
             .WithName("RunModelPriceSync").WithSummary("Downloads the models.dev list and updates prices and empty model details now (in the background)");
-        settings.MapGet("/model-availability", async (ModelAvailabilityCheck check, CancellationToken ct) => TypedResults.Ok(await check.StatusAsync(ct)))
+        settings.MapGet("/model-availability", async (ModelAvailabilityCheck check, AdminContext ctx, CancellationToken ct) => TypedResults.Ok(await check.StatusAsync(ctx, ct)))
             .WithName("GetModelAvailabilityCheck").WithSummary("The nightly check of the providers' model lists: this instance's last run, and each provider's last listing");
-        settings.MapPost("/model-availability/run", async (ModelAvailabilityCheck check, CancellationToken ct) =>
+        settings.MapPost("/model-availability/run", async (ModelAvailabilityCheck check, AdminContext ctx, CancellationToken ct) =>
             check.TryTrigger()
-                ? TypedResults.Accepted("/api/settings/model-availability", await check.StatusAsync(ct))
+                ? TypedResults.Accepted("/api/settings/model-availability", await check.StatusAsync(ctx, ct))
                 : throw new ApiFaultException(409, check.Enabled ? "A model availability check is already running." : "The nightly model availability check is turned off (Admin:CheckModelAvailability)."))
             .WithName("RunModelAvailabilityCheck").WithSummary("Reads every provider's model list now and flags the models it no longer holds (in the background)");
         settings.MapGet("/alerts", (AlertSettingsService service, CancellationToken ct) => service.GetAsync(ct))
