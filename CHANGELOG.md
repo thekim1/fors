@@ -60,6 +60,9 @@
 - **The browser tests run in CI** (for developers): on pull requests that change the admin console or its API, every week and before a
   release, so a release that breaks the console is stopped. `tests/e2e/run-on-trial-stack.sh` runs them with Docker only, in about 4
   minutes instead of 40. The actions the workflows use are updated too. **Rolling update: yes.**
+- **The gateway's shared request stages are five classes instead of one** (for developers): `RequestAuthenticator`, `RequestAdmission`,
+  `RequestRouting`, `ProviderOutcomes` and `RequestRefusals`. The same work per request as before, measured. No change for clients or
+  administrators, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

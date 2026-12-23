@@ -26,7 +26,7 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
     {
         Key = key.Key;
         ViaKey = key.Via;
-        (RunId, Step) = RequestStages.ReadRunMetadata(request);
+        (RunId, Step) = RequestHeaders.ReadRunMetadata(request);
     }
     public string? RequestedModel { get; set; }
 

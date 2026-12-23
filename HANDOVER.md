@@ -113,7 +113,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
   - A usage record names only the last provider tried. Failures before it are in `FailedAttempts` (`FollowedCount`); provider statistics add the two.
   - Every accepted gateway request is accounted exactly once (`RequestAccounting.AccountAsync`); new failure paths must go through it.
     Estimates of a request's usage are made only in `RequestEstimates`; a new unit of usage goes there, not in the handler.
-    The HTTP, live-session and model-list entry points share their stages through `RequestStages`, not copies.
+    The HTTP, live-session and model-list entry points share their stages (`RequestAuthenticator`, `RequestAdmission`,
+    `RequestRouting`, `ProviderOutcomes`, `RequestRefusals`), not copies.
   - Admin API code is grouped by feature (`src/Fors.AdminApi/<Feature>/`, namespace per folder; see *Code layout*). Endpoints stay
     thin; logic belongs in the feature's service (`OrganisationService`, `KeyService`, `ProviderCatalogService`, `BudgetAdminService`,
     `RoutingRuleService`, `ReportService`, `OperationsService`, `GatewaySettingsService`, ...), request and response records in its

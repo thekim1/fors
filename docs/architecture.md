@@ -109,8 +109,9 @@ reservation). Counters are `fors:spend-tok:*`, seeded from usage records and mon
   path, required capability, model kinds, how the client sends its request (`RequestFormat`), what its usage is estimated
   from (`UsageEstimate`), what the context window limits (`ContextCheck`) and whether it streams. Each kind of client request has
   its entry point (`GatewayRequestHandler` for HTTP, `RealtimeRequestHandler` for live sessions, `ModelListEndpoint`
-  for `/v1/models`, `ContextEndpoint` for `/v1/fors/context`, see [integrations](integrations.md)); they share the pipeline stages in `RequestStages` (authentication, rate limits, routing, candidates,
-  budget reservation, credentials, circuit recording). `GatewayRequestHandler` holds the order of the HTTP pipeline only: `RequestBodyReader` reads
+  for `/v1/models`, `ContextEndpoint` for `/v1/fors/context`, see [integrations](integrations.md)); they share the
+  pipeline stages: `RequestAuthenticator` (the key), `RequestAdmission` (rate limits and budget reservation), `RequestRouting` (routing rules and
+  candidates), `ProviderOutcomes` (circuits, failed attempts, credentials) and `RequestRefusals` (error answers and their accounting). `GatewayRequestHandler` holds the order of the HTTP pipeline only: `RequestBodyReader` reads
   JSON bodies and uploads, `RequestEstimates` is the one place that estimates usage (for the budget, a client that leaves before the
   answer, and an answer without usage) and `ProviderAttempts` calls the providers and relays the answer. `RealtimeRequestHandler` does the same for a live session up to the point where both sides are
   connected; `RealtimeSessions` then runs it (`RealtimeRelay` passes the events on, `RealtimeEventPolicy` holds the rules for them, `RealtimeMeter`

@@ -18,8 +18,8 @@ namespace Fors.Gateway.Requests;
 /// The provider part of the pipeline: calls the selected candidates in order, relays the first answer (complete or streamed)
 /// to the client, and accounts the outcome.
 /// </summary>
-public sealed class ProviderAttempts(
-    RequestStages stages,
+public sealed partial class ProviderAttempts(
+    ProviderOutcomes outcomes, RequestRefusals refusals,
     RequestAccounting accounting,
     ContentGuardStage guard,
     DeploymentLoad load,
@@ -53,10 +53,10 @@ public sealed class ProviderAttempts(
             state.Fallbacks = attempt++;
             state.Deployment = deployment;
 
-            if (!stages.TryGetCredential(snapshot, provider, out var credential))
+            if (!outcomes.TryGetCredential(snapshot, provider, out var credential))
             {
                 lastFailure = ProviderFailure.CredentialUnavailable;
-                stages.RecordAttempt(deployment, lastFailure, followed: i < candidates.Count - 1);
+                outcomes.RecordAttempt(deployment, lastFailure, followed: i < candidates.Count - 1);
                 continue;
             }
 
@@ -100,13 +100,13 @@ public sealed class ProviderAttempts(
                 case ProviderFailure failure when failure.CanFallBack:
                     var last = i == candidates.Count - 1;
                     var again = last && failure.IsRetryable && retriesLeft > 0;
-                    await stages.RecordFailureAsync(state, deployment, failure, followed: !last || again);
+                    await outcomes.RecordFailureAsync(state, deployment, failure, followed: !last || again);
                     lastFailure = failure;
                     if (again)
                     {
-                        var delay = RequestStages.RetryDelay(retry, retry.MaxRetries - retriesLeft);
+                        var delay = RetryDelay(retry, retry.MaxRetries - retriesLeft);
                         retriesLeft--;
-                        RequestStages.LogRetrying(logger, state.RequestId, provider.Name, (long)delay.TotalMilliseconds);
+                        LogRetrying(logger, state.RequestId, provider.Name, (long)delay.TotalMilliseconds);
                         await Task.Delay(delay, time, ct);
                         i--; // the same candidate again
                     }
@@ -130,7 +130,7 @@ public sealed class ProviderAttempts(
                     using (streamResult)
                     {
                         state.ProviderFirstEventTimestamp = answered;
-                        await stages.RecordSuccessAsync(state, provider);
+                        await outcomes.RecordSuccessAsync(state, provider);
                         await RelayStreamAsync(http, state, deployment, streamResult, snapshot, ct);
                     }
 
@@ -139,13 +139,13 @@ public sealed class ProviderAttempts(
         }
 
         // 10. Every candidate failed.
-        await stages.RejectAllFailedAsync(http, state, attempt, route.ModelName, lastFailure);
+        await refusals.RejectAllFailedAsync(http, state, attempt, route.ModelName, lastFailure);
     }
 
     /// <summary>A request the provider refused (e.g. an invalid parameter): retrying elsewhere would fail the same way.</summary>
     private async Task RelayClientErrorAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderFailure failure, CatalogSnapshot snapshot, CancellationToken ct)
     {
-        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
         // Only the provider's message, type, code and param are passed on (ProviderErrors).
         http.Response.StatusCode = failure.StatusCode;
         http.Response.ContentType = "application/json; charset=utf-8";
@@ -158,22 +158,22 @@ public sealed class ProviderAttempts(
     private async Task RelayAnswerAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderJsonResult json, CatalogSnapshot snapshot, CancellationToken ct)
     {
         var usage = RequestEstimates.OrUnreported(json.Usage, GatewayEndpoints.Info(state.Endpoint), state.Sent);
-        await stages.RecordSuccessAsync(state, deployment.ProviderAccount!);
+        await outcomes.RecordSuccessAsync(state, deployment.ProviderAccount!);
         if (await guard.GuardAnswerAsync(http, state, snapshot, state.Key!, json.Body, ct) is { } withheld)
         {
             // The provider answered (and is paid); the client gets the refusal instead of the answer.
-            RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+            ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
             await GatewayErrors.WriteAsync(http, state.Endpoint, withheld, options.CurrentValue.ErrorDocsUrl);
             await accounting.AccountAsync(state, deployment, usage, withheld.StatusCode, RequestOutcome.Rejected, withheld.Code, snapshot);
             return;
         }
 
         var cost = CostCalculator.Calculate(usage, deployment.PriceAt(time.GetUtcNow()));
-        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
         http.Response.Headers[GatewayHeaders.CostUsd] = cost.ToString("0.00000000", CultureInfo.InvariantCulture);
         if (state.Reservation?.RemainingUsd is { } rem)
         {
-            RequestStages.SetBudgetRemainingHeaders(http, Math.Max(0, rem - cost));
+            ResponseHeaders.SetBudgetRemaining(http, Math.Max(0, rem - cost));
         }
 
         // The answer goes out first (complete, thanks to Content-Length); accounting then runs off the
@@ -195,7 +195,7 @@ public sealed class ProviderAttempts(
     /// <summary>Passes the provider's events on as they arrive, and accounts what was used when the stream ends, however it ends.</summary>
     private async Task RelayStreamAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderStreamResult result, CatalogSnapshot snapshot, CancellationToken ct)
     {
-        RequestStages.SetRoutingHeaders(http, deployment, state.Fallbacks);
+        ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
         http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
         http.Response.StatusCode = 200;
         http.Response.ContentType = "text/event-stream; charset=utf-8";
@@ -249,7 +249,7 @@ public sealed class ProviderAttempts(
         catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException)
         {
             // Upstream broke mid-stream (or sent what a translator cannot read); headers are already sent, so no fallback is possible.
-            RequestStages.LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, ex.GetType().Name);
+            LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, ex.GetType().Name);
             status = 502;
             outcome = RequestOutcome.ProviderError;
             errorCode = "stream_interrupted";
@@ -272,14 +272,14 @@ public sealed class ProviderAttempts(
         if (outcome == RequestOutcome.Success && result.Usage.ProviderFailed)
         {
             // The provider's own error event ended the answer; the client has it.
-            RequestStages.LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, "error_event");
+            LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, "error_event");
             status = 502;
             outcome = RequestOutcome.ProviderError;
             errorCode = "stream_interrupted";
         }
 
         state.AddUpstreamTime(time.GetTimestamp() - streaming);
-        stages.RecordStreamGaps(state, deployment, gaps);
+        outcomes.RecordStreamGaps(state, deployment, gaps);
         // The cost in the comment is the one the usage record gets.
         await accounting.AccountAsync(state, deployment, result.Usage.ToTokenUsage(state.Sent.InputTokens, state.Sent.AudioSeconds), status, outcome, errorCode, snapshot,
             costUsd);
@@ -296,4 +296,14 @@ public sealed class ProviderAttempts(
         System.Text.EncodingExtensions.GetBytes(System.Text.Encoding.UTF8, line, writer);
         return cost;
     }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Retry jitter, not a security decision.")]
+    private static TimeSpan RetryDelay(RetryOptions retry, int retryIndex) =>
+        TimeSpan.FromMilliseconds(retry.BaseDelayMs * (1 << retryIndex) * (0.5 + Random.Shared.NextDouble()));
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request {RequestId}: retrying provider {Provider} in {DelayMs} ms")]
+    private static partial void LogRetrying(ILogger logger, string requestId, string provider, long delayMs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId}: stream from {Provider} interrupted ({Error})")]
+    private static partial void LogStreamBroken(ILogger logger, string requestId, string provider, string error);
 }

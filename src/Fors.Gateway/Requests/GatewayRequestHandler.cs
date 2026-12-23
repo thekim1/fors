@@ -16,14 +16,15 @@ namespace Fors.Gateway.Requests;
 /// The data-plane pipeline: authenticate → parse → resolve model → rate limit → PII guard → route →
 /// reserve budget → call provider(s) with fallback → account. When no routing rule can apply to the key, the budget is
 /// reserved together with the rate limit, in one round trip to Redis. Request and response content is only held
-/// in memory for the duration of the call and is never logged or persisted. The stages shared with live sessions
-/// (<see cref="RealtimeRequestHandler"/>) are in <see cref="RequestStages"/>, reading the request in
+/// in memory for the duration of the call and is never logged or persisted. Live sessions
+/// (<see cref="RealtimeRequestHandler"/>) share the stages: the key in <see cref="RequestAuthenticator"/>, rate limits and budgets in
+/// <see cref="RequestAdmission"/>, the models in <see cref="RequestRouting"/>, refusals in <see cref="RequestRefusals"/>. Reading the request is in
 /// <see cref="RequestBodyReader"/>, the usage and budget estimates in <see cref="RequestEstimates"/>, the content guard in
 /// <see cref="ContentGuardStage"/>, the provider calls in <see cref="ProviderAttempts"/> and accounting in
 /// <see cref="RequestAccounting"/>. Once a budget is reserved, every path accounts exactly once.
 /// </summary>
 public sealed class GatewayRequestHandler(
-    RequestStages stages,
+    RequestAuthenticator authenticator, RequestAdmission admission, RequestRouting routes, RequestRefusals refusals,
     RequestBodyReader bodies,
     ContentGuardStage guard,
     ProviderAttempts attempts,
@@ -58,7 +59,7 @@ public sealed class GatewayRequestHandler(
         var now = time.GetUtcNow();
 
         // 1. Authenticate the virtual key.
-        if (await stages.AuthenticateAsync(http, endpoint, now, ct) is not { } authenticated)
+        if (await authenticator.AuthenticateAsync(http, endpoint, now, ct) is not { } authenticated)
         {
             return;
         }
@@ -68,9 +69,9 @@ public sealed class GatewayRequestHandler(
         var key = authenticated.Key;
 
         // 1b. The request's residency ceiling (optional; required by keys with RequireMaxResidency), before the body is read.
-        if (RequestStages.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
+        if (RequestHeaders.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
         {
-            await stages.RejectAsync(http, state, ceilingError, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, ceilingError, RequestOutcome.Rejected);
             return;
         }
 
@@ -81,14 +82,14 @@ public sealed class GatewayRequestHandler(
         using var request = read;
         if (request is null)
         {
-            await stages.RejectAsync(http, state, readError!, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, readError!, RequestOutcome.Rejected);
             return;
         }
 
         var body = request.Body;
         if (body["model"] is not JsonValue modelValue || !modelValue.TryGetValue<string>(out var model) || string.IsNullOrWhiteSpace(model))
         {
-            await stages.RejectAsync(http, state, GatewayError.MissingModel, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, GatewayError.MissingModel, RequestOutcome.Rejected);
             return;
         }
 
@@ -96,7 +97,7 @@ public sealed class GatewayRequestHandler(
         var attachments = request.FindAttachments(key.AttachmentPolicy);
         if (NotAllowed(info, key, body, attachments) is { } notAllowed)
         {
-            await stages.RejectAsync(http, state, notAllowed, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, notAllowed, RequestOutcome.Rejected);
             return;
         }
 
@@ -105,7 +106,7 @@ public sealed class GatewayRequestHandler(
         var resolution = router.ResolveModel(snapshot, key, endpoint, model);
         if (resolution.Rejection is { } modelRejection)
         {
-            await stages.RejectAsync(http, state, modelRejection, RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, modelRejection, RequestOutcome.Rejected);
             return;
         }
 
@@ -119,8 +120,8 @@ public sealed class GatewayRequestHandler(
         // The team's and key's request policy, applied in 7b; needed now when the budget estimate is made here.
         var policy = info.Format is RequestFormat.AudioUpload or RequestFormat.ImageUpload ? null : RequestPolicy.Merge(key.Team?.RequestPolicy, key.RequestPolicy);
         var applicable = BudgetService.ApplicableBudgets(snapshot, key);
-        var admission = await AdmitAsync(http, state, info, snapshot, key, requested, body, stream, policy, applicable, now, ct);
-        if (admission == Admission.Refused)
+        var admitted = await AdmitAsync(http, state, info, snapshot, key, requested, body, stream, policy, applicable, now, ct);
+        if (admitted == Admission.Refused)
         {
             return;
         }
@@ -133,7 +134,7 @@ public sealed class GatewayRequestHandler(
             var decision = ScanForPii(http, state, key.PiiPolicy, body);
             if (decision == PiiDecision.Block)
             {
-                await stages.RejectAsync(http, state, GatewayError.PiiBlocked(state.PiiCategories), RequestOutcome.PiiBlocked);
+                await refusals.RejectAsync(http, state, GatewayError.PiiBlocked(state.PiiCategories), RequestOutcome.PiiBlocked);
                 return;
             }
 
@@ -155,12 +156,12 @@ public sealed class GatewayRequestHandler(
             piiDetected = PiiJsonScanner.Scan(body, redact: false).HasPii; // signal only: no policy action is taken
         }
 
-        var routing = await stages.ApplyRoutingAsync(http, state, snapshot, key, model, body, state.Sent.InputTokens, piiDetected, ct);
+        var routing = await routes.ApplyRoutingAsync(http, state, snapshot, key, model, body, state.Sent.InputTokens, piiDetected, ct);
 
         // 7. Candidate providers in attempt order.
         state.Streamed = stream;
-        var route = await stages.SelectRouteAsync(http, state, snapshot, key, model, requested, routing, restrictTo, stream, circuitPrefetch, ct,
-            RequestEstimates.ContextTokens(info, state.Sent, body), RequestStages.SessionAffinity(http, body, key));
+        var route = await routes.SelectRouteAsync(http, state, snapshot, key, model, requested, routing, restrictTo, stream, circuitPrefetch, ct,
+            RequestEstimates.ContextTokens(info, state.Sent, body), RequestRouting.SessionAffinity(http, body, key));
         if (route is not { } selected)
         {
             return;
@@ -169,7 +170,7 @@ public sealed class GatewayRequestHandler(
         // 7a. GDM bills quality=advanced as docling-advanced: a plain docling deployment would be charged the standard price.
         if (endpoint == GatewayEndpoint.DocumentConversion && selected.Candidates.Any(c => GdmDocumentQuality.BillsAdvancedAsStandard(c.ModelDeployment!, body)))
         {
-            await stages.RejectAsync(http, state, GatewayError.DocumentQualityAdvanced(GdmDocumentQuality.AdvancedModel), RequestOutcome.Rejected);
+            await refusals.RejectAsync(http, state, GatewayError.DocumentQualityAdvanced(GdmDocumentQuality.AdvancedModel), RequestOutcome.Rejected);
             return;
         }
 
@@ -181,11 +182,11 @@ public sealed class GatewayRequestHandler(
         }
 
         // 8. Budget reservation across key, team and förvaltning, unless it was made in step 4.
-        if (admission == Admission.RateLimitOnly)
+        if (admitted == Admission.RateLimitOnly)
         {
             var expected = RequestEstimates.Expected(info, state.Sent, body, options.CurrentValue);
             var budget = RequestEstimates.ForBudget(selected.Candidates, expected, applicable, now);
-            if (await stages.TryReserveAsync(http, state, snapshot, applicable, budget.Usd, ct, budget.Tokens, budget.Residencies) is null)
+            if (await admission.TryReserveAsync(http, state, applicable, budget.Usd, ct, budget.Tokens, budget.Residencies) is null)
             {
                 return;
             }
@@ -198,7 +199,7 @@ public sealed class GatewayRequestHandler(
         }
         catch (Exception ex) when (!state.Accounted)
         {
-            if (!await stages.AccountUnexpectedAsync(http, state, snapshot, ex))
+            if (!await refusals.AccountUnexpectedAsync(http, state, snapshot, ex))
             {
                 throw;
             }
@@ -233,17 +234,17 @@ public sealed class GatewayRequestHandler(
     private async Task<Admission> AdmitAsync(HttpContext http, RequestState state, GatewayEndpointInfo info, CatalogSnapshot snapshot, VirtualKey key,
         ResolvedModel? requested, JsonObject body, bool stream, RequestPolicy? policy, IReadOnlyList<Budget> applicable, DateTimeOffset now, CancellationToken ct)
     {
-        if (requested is not null && applicable.Count > 0 && RequestStages.HasRateLimit(key)
+        if (requested is not null && applicable.Count > 0 && RequestAdmission.HasRateLimit(key)
             && !snapshot.Rules.AnyFor(key.Id, snapshot.KeyLineage(key.Id), key.TeamId, key.Team?.DepartmentId)
             && router.EligibleTargets(requested, key, info.Endpoint, stream, state.MaxResidency) is { Count: > 0 } eligible)
         {
             var (promptCharacters, counts) = RequestPolicies.Preview(body, info.Endpoint, policy);
             var expected = RequestEstimates.Expected(info, RequestEstimates.WithPolicyPrompt(state.Sent, info, promptCharacters), counts, options.CurrentValue);
             var budget = RequestEstimates.ForBudget(eligible, expected, applicable, now);
-            return await stages.AdmitAsync(http, state, key, applicable, budget.Usd, budget.Tokens, budget.Residencies, ct) ? Admission.WithBudget : Admission.Refused;
+            return await admission.AdmitAsync(http, state, key, applicable, budget.Usd, budget.Tokens, budget.Residencies, ct) ? Admission.WithBudget : Admission.Refused;
         }
 
-        return await stages.AcquireRateLimitAsync(http, state, key, ct) ? Admission.RateLimitOnly : Admission.Refused;
+        return await admission.AcquireRateLimitAsync(http, state, key, ct) ? Admission.RateLimitOnly : Admission.Refused;
     }
 
     /// <summary>
