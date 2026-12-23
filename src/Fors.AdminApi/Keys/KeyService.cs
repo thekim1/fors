@@ -42,7 +42,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         var key = new VirtualKey
         {
             Team = team, TeamId = team.Id, Name = input.Name.Trim(), Prefix = generated.Prefix,
-            KeyHash = generated.Hash, EncryptedSecret = assigned ? null : protector.Protect(generated.PlainText), CreatedAt = ctx.Now, CreatedBy = ctx.Subject,
+            KeyHash = generated.Hash, EncryptedSecret = assigned ? null : protector.Protect(generated.PlainText), CreatedAt = ctx.Now, CreatedBy = ctx.Subject, CreatedByName = ctx.ActorName,
             Integration = integration, IntegrationId = integration?.Id, IntegrationRole = role,
         };
         Apply(key, input);
@@ -82,7 +82,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         }
         var before = KeyAudit.Of(old);
         var generated = hasher.Generate();
-        var replacement = KeyRotation.Rotate(old, generated, input.Mode, ctx.Now, ctx.Subject);
+        var replacement = KeyRotation.Rotate(old, generated, input.Mode, ctx.Now, ctx.Subject, ctx.ActorName);
         replacement.ExpiresAt = expiresAt;
         replacement.Team = old.Team;
         replacement.EncryptedSecret = protector.Protect(generated.PlainText);

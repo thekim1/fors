@@ -35,6 +35,16 @@ function mountDrawer(role: string, data: VirtualKey) {
   })
 }
 
+describe('KeyDetailDrawer details', () => {
+  it('says who created the key by name, and by id only when no name was recorded', async () => {
+    const wrapper = mountDrawer('gateway-admin', key({ createdBy: '7f3c', createdByName: 'Astrid Berg' }))
+    expect(wrapper.text()).toContain('Created byAstrid Berg')
+    expect(wrapper.text()).not.toContain('7f3c')
+    await wrapper.setProps({ keyData: key({ createdBy: '7f3c', createdByName: null }) })
+    expect(wrapper.text()).toContain('Created by7f3c')
+  })
+})
+
 describe('KeyDetailDrawer secret', () => {
   beforeEach(() => {
     reveal.mockReset()

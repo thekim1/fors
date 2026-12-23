@@ -78,6 +78,9 @@ public sealed partial class AdminContext
     /// <summary>Who made a change, as written to the audit log: the OIDC subject, else the name.</summary>
     public string Actor => Subject ?? User.Identity?.Name ?? "unknown";
 
+    /// <summary>The user's display name or e-mail as audit entries record it, cut to what a key's <c>CreatedByName</c> holds.</summary>
+    public string? ActorName => _http.HttpContext is { } http && AdminActor.Of(http).Name is { } name ? name[..Math.Min(name.Length, 200)] : null;
+
     public IQueryable<Department> Departments()
     {
         if (IsAdmin)

@@ -102,6 +102,8 @@ public sealed record RevealRequest([property: EnumDataType(typeof(RevealPurpose)
 /// <param name="AttachmentPolicy">Which file parts (images, documents, audio, video) requests may carry.</param>
 /// <param name="CanReveal">True when the full key is stored encrypted and a gateway-admin can reveal it.</param>
 /// <param name="AllowedIpRanges">Client addresses (single IPs or CIDR networks) the key may be used from. Empty = any address.</param>
+/// <param name="CreatedBy">The creator's id at the sign-in provider.</param>
+/// <param name="CreatedByName">The creator's name or e-mail when the key was made; null when it was not known.</param>
 /// <param name="AllowProviderTools">Tools the provider runs itself (web search, MCP, ...). False: only function tools.</param>
 /// <param name="AllowProviderStorage">Conversations kept at the provider (store, background, conversations). False: refused, Responses get store: false.</param>
 /// <param name="MaxConcurrentRequests">Requests in flight at once across all gateway instances; null = no limit.</param>
@@ -112,7 +114,7 @@ public sealed record RevealRequest([property: EnumDataType(typeof(RevealPurpose)
 /// <param name="IntegrationScopes">What a credential key may do on the Integration API.</param>
 public sealed record KeyDto(
     Guid Id, Guid TeamId, string? TeamName, Guid? DepartmentId, string? DepartmentName, string Name, string? Description, string Prefix,
-    KeyStatus Status, bool IsEnabled, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt,
+    KeyStatus Status, bool IsEnabled, DateTimeOffset CreatedAt, string? CreatedBy, string? CreatedByName, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt,
     DateTimeOffset? GraceUntil, DateTimeOffset? LastUsedAt, IReadOnlyList<string> AllowedModels, IReadOnlyList<DataResidency> AllowedResidencies,
     IReadOnlyList<string> AllowedProviders, PiiPolicy PiiPolicy, AttachmentPolicy AttachmentPolicy, int? RequestsPerMinute, int? TokensPerMinute,
     Guid? RotatedToKeyId, bool CanReveal, IReadOnlyList<string> AllowedIpRanges, bool AllowProviderTools, bool AllowProviderStorage,
@@ -127,7 +129,7 @@ public sealed record KeyDto(
     /// </summary>
     public static KeyDto Of(VirtualKey k, DateTimeOffset now) => new(
         k.Id, k.TeamId, k.Team?.Name, k.Team?.DepartmentId, k.Team?.Department?.Name, k.Name, k.Description, k.Prefix,
-        k.GetStatus(now), k.IsEnabled, k.CreatedAt, k.CreatedBy, k.ExpiresAt, k.RevokedAt, k.GraceUntil, k.LastUsedAt,
+        k.GetStatus(now), k.IsEnabled, k.CreatedAt, k.CreatedBy, k.CreatedByName, k.ExpiresAt, k.RevokedAt, k.GraceUntil, k.LastUsedAt,
         k.AllowedModels, k.AllowedResidencies, k.AllowedProviders, k.PiiPolicy, k.AttachmentPolicy, k.RequestsPerMinute, k.TokensPerMinute,
         k.RotatedToKeyId, k.EncryptedSecret is not null, k.AllowedIpRanges, k.AllowProviderTools, k.AllowProviderStorage, k.MaxConcurrentRequests,
         k.RequestPolicy, k.ContentGuardPolicy, k.RequireMaxResidency, k.IntegrationId, k.Integration?.Name, k.IntegrationRole, k.IntegrationScopes);

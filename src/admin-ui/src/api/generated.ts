@@ -562,7 +562,10 @@ export interface KeyDto {
   status: KeyStatus
   isEnabled: boolean
   createdAt: IsoDateTime
+  /** The creator's id at the sign-in provider. */
   createdBy: string | null
+  /** The creator's name or e-mail when the key was made; null when it was not known. */
+  createdByName: string | null
   expiresAt: IsoDateTime | null
   revokedAt: IsoDateTime | null
   graceUntil: IsoDateTime | null

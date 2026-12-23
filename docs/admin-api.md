@@ -178,11 +178,12 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
 
 ## Virtual keys
 `VirtualKey = { id, teamId, teamName, departmentId, departmentName, name, description, prefix, status: KeyStatus,
-isEnabled, createdAt, createdBy, expiresAt, revokedAt, graceUntil, lastUsedAt, allowedModels: string[],
+isEnabled, createdAt, createdBy, createdByName, expiresAt, revokedAt, graceUntil, lastUsedAt, allowedModels: string[],
 allowedResidencies: DataResidency[], allowedProviders: string[] (provider names, empty = all; omitted on update = unchanged), canReveal, piiPolicy, attachmentPolicy: AttachmentPolicy, requestsPerMinute, tokensPerMinute, rotatedToKeyId,
 allowedIpRanges: string[], allowProviderTools: boolean, allowProviderStorage: boolean, maxConcurrentRequests: number|null,
 requestPolicy: RequestPolicy|null, requireMaxResidency: boolean, integrationId: string|null, integrationName: string|null,
 integrationRole: "None"|"Credential"|"Assigned", integrationScopes: string[] }`
+(`createdBy`: the creator's id at the sign-in provider; `createdByName`: their name or e-mail when the key was made, null when it was not known.)
 (`contentGuardPolicy`: `Off` (default), `Record` or `Block`, see [content guard](content-guard.md); omitted on update = unchanged.
 `maxConcurrentRequests`, 1–100 000 or null: requests of the key in progress at once across all gateway instances; more
 get 429 `rate_limited`. Live audio sessions have their own limit. `requestPolicy`: see *Organisation*; omitted on update =

@@ -44,6 +44,22 @@ public sealed class KeyRotationTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task A_key_says_who_made_it_by_name_and_so_does_the_one_that_replaces_it()
+    {
+        using var client = await fixture.ClientAsync();
+        var (id, _) = await KeyAsync(client);
+        var recorded = (await client.GetFromJsonAsync<JsonNode>("/api/audit?pageSize=200", Ct))!["items"]!.AsArray()
+            .First(e => e!["entityId"]?.GetValue<string>() == id.ToString())!["actorName"]!.GetValue<string>();
+
+        var key = await client.GetFromJsonAsync<JsonNode>($"/api/keys/{id}", Ct);
+        key!["createdByName"]!.GetValue<string>().ShouldBe(recorded);
+        key["createdBy"]!.GetValue<string>().ShouldNotBe(recorded);
+
+        var rotated = await RotateAsync(client, id, new { mode = "Grace7Days" });
+        rotated["key"]!["createdByName"]!.GetValue<string>().ShouldBe(recorded);
+    }
+
+    [Fact]
     public async Task Scripts_that_send_only_a_mode_or_nothing_get_what_they_did_before()
     {
         using var client = await fixture.ClientAsync();

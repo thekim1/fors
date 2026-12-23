@@ -30,6 +30,9 @@ public sealed class VirtualKey
     public bool IsEnabled { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
     public string? CreatedBy { get; set; }
+
+    /// <summary>The creator's display name or e-mail when the key was made; <see cref="CreatedBy"/> is their id at the sign-in provider.</summary>
+    public string? CreatedByName { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
 
