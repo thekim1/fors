@@ -91,6 +91,8 @@ export interface AuditEntryDto {
   sessionId: string | null
   requestId: string | null
   userAgent: string | null
+  /** The name of what was changed: as recorded with the entry, else as it is now; for a budget or alert its owner's. Null when it has none. */
+  entityName: string | null
 }
 
 /** What the admin console shows as its owner. `LogoUrl`: where to load the logo from (changes with the logo, so it can be cached); null = the built-in icon. */

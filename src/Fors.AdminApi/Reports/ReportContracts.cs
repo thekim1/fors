@@ -34,8 +34,10 @@ public sealed record UsageSummaryDto(
     long TotalErrors, IReadOnlyList<UsageSummaryRow> Rows, DateTimeOffset? MonthlyTotalsBefore = null);
 
 /// <param name="ActorName">Who and from where, as recorded with the entry (older entries have none of these).</param>
+/// <param name="EntityName">The name of what was changed: as recorded with the entry, else as it is now; for a budget or alert its owner's. Null when it has none.</param>
 public sealed record AuditEntryDto(long Id, DateTimeOffset Timestamp, string Actor, string Action, string EntityType, string? EntityId, string? Details,
-    string? ActorName, string? ActorRoles, string? ActorDepartments, string? SourceAddress, string? SessionId, string? RequestId, string? UserAgent);
+    string? ActorName, string? ActorRoles, string? ActorDepartments, string? SourceAddress, string? SessionId, string? RequestId, string? UserAgent,
+    string? EntityName);
 
 /// <summary>Free requests per model that would have cost something, from <c>From</c> (never before the oldest kept usage record) to <c>To</c>.</summary>
 public sealed record MissingCostsDto(DateTimeOffset From, DateTimeOffset To, IReadOnlyList<MissingCostModelDto> Models);

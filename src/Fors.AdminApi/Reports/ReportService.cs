@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Common;
 using Fors.Domain;
 using Fors.Domain.Budgets;
@@ -25,7 +26,7 @@ public enum UsageGrouping
 }
 
 /// <summary>Usage requests, totals and the cost export in the user's departments, and the audit log.</summary>
-public sealed class ReportService(AdminContext ctx)
+public sealed class ReportService(AdminContext ctx, AuditNames auditNames)
 {
     private const char CsvDelimiter = ';';
 
@@ -143,10 +144,11 @@ public sealed class ReportService(AdminContext ctx)
             var pattern = LikePattern.Containing(who);
             query = query.Where(a => a.Actor == who || (a.ActorName != null && EF.Functions.ILike(a.ActorName, pattern, LikePattern.Escape)));
         }
-        var items = await query.OrderByDescending(a => a.Id).Skip(skip).Take(take)
-            .Select(a => new AuditEntryDto(a.Id, a.Timestamp, a.Actor, a.Action, a.EntityType, a.EntityId, a.Details,
-                a.ActorName, a.ActorRoles, a.ActorDepartments, a.SourceAddress, a.SessionId, a.RequestId, a.UserAgent)).ToListAsync(ct);
-        return new PageDto<AuditEntryDto>(items, await query.CountAsync(ct));
+        var entries = await query.OrderByDescending(a => a.Id).Skip(skip).Take(take).ToListAsync(ct);
+        var names = await auditNames.OfAsync([.. entries.Select(a => new AuditSubject(a.EntityType, a.EntityId, a.Details))], ct);
+        return new PageDto<AuditEntryDto>([.. entries.Select((a, i) => new AuditEntryDto(a.Id, a.Timestamp, a.Actor, a.Action, a.EntityType, a.EntityId,
+            a.Details, a.ActorName, a.ActorRoles, a.ActorDepartments, a.SourceAddress, a.SessionId, a.RequestId, a.UserAgent, names[i]))],
+            await query.CountAsync(ct));
     }
 
     /// <summary>A cell of the semicolon-separated export (see <see cref="CsvCell"/>).</summary>

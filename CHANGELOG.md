@@ -91,6 +91,9 @@
 - **Lists can be sorted on a phone.** *Keys*, *Providers* and *Models* have a *Sort by* field and a direction button above the rows, where
   the column headers do not fit. The keyboard no longer stops at the hidden headers. No API change, no migration.
   **Rolling update: yes.**
+- **The audit log names what was changed.** It showed an id and internal types such as *VirtualKey*. It now shows the name the key, team,
+  model or rule had when the entry was made (today's name when the entry has none), and a budget's owner. Ids, also the actor's, are under
+  *Show*. The admin API's `GET /api/audit` has a new field `entityName`. No migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

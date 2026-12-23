@@ -23,9 +23,16 @@ import type {
   RoutingScope,
   SignInValueSource,
   TargetProblem,
+  AUDIT_ENTITIES,
 } from '@/api/types'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral' | 'accent'
+
+/** What an audit entry is about, as the console calls it. */
+export const AUDIT_ENTITY_LABEL: Record<(typeof AUDIT_ENTITIES)[number], string> = {
+  Department: 'Department', Team: 'Team', VirtualKey: 'Key', Integration: 'Integration', DataApiKey: 'Data API key', Provider: 'Provider', Model: 'Model',
+  Route: 'Route', RoutingRule: 'Routing rule', Budget: 'Budget', Alert: 'Budget alert', Settings: 'Settings', Config: 'Configuration', Keys: 'All keys', Usage: 'Usage',
+}
 
 export const KEY_STATUS: Record<KeyStatus, { label: string; tone: Tone }> = {
   Active: { label: 'Active', tone: 'ok' },

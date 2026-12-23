@@ -5,6 +5,7 @@ import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { AUDIT_ENTITIES, type AuditEntry } from '@/api/types'
 import { useOpsStore } from '@/stores/ops'
 import { formatDateTime } from '@/utils/format'
+import { AUDIT_ENTITY_LABEL } from '@/utils/labels'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -13,13 +14,13 @@ import FilterBar from '@/components/ui/FilterBar.vue'
 import type { BarFilter } from '@/components/ui/filterBox'
 
 const PAGE_SIZE = 50
-const entityOptions = AUDIT_ENTITIES.map((t) => ({ value: t, label: t }))
+const entityOptions = AUDIT_ENTITIES.map((t) => ({ value: t, label: AUDIT_ENTITY_LABEL[t] }))
 
 const columns: Column[] = [
   { key: 'timestamp', label: 'Time' },
   { key: 'actor', label: 'Actor' },
   { key: 'action', label: 'Action' },
-  { key: 'entity', label: 'Entity' },
+  { key: 'entity', label: 'What' },
   { key: 'details', label: 'Details' },
 ]
 
@@ -50,9 +51,15 @@ function setPage(next: number): void {
   void load()
 }
 
+const typeLabel = (entry: AuditEntry) => (AUDIT_ENTITY_LABEL as Record<string, string>)[entry.entityType] ?? entry.entityType
+/** What was changed, by name. An id says nothing here, so it is in the details; a word such as a file's name or a scope is shown. */
+const subject = (entry: AuditEntry) => entry.entityName ?? (entry.entityId && !/^(\d+|[0-9a-f-]{36})$/i.test(entry.entityId) ? entry.entityId : null)
+
 /** Where and in which session the entry was made, for the details panel. */
 function context(entry: AuditEntry): { label: string; value: string }[] {
   const rows: [string, string | null | undefined][] = [
+    ['Id', entry.entityId],
+    ['Actor', entry.actorName ? entry.actor : null],
     ['Roles', [entry.actorRoles, entry.actorDepartments].filter(Boolean).join(' · ')],
     ['Address', entry.sourceAddress],
     ['Session', entry.sessionId],
@@ -82,12 +89,12 @@ onMounted(load)
     >
       <template #cell-timestamp="{ row }"><span class="tabular">{{ formatDateTime(row.timestamp, true) }}</span></template>
       <template #cell-actor="{ row }">
-        <template v-if="row.actorName">{{ row.actorName }}<span class="block font-mono text-small text-fg-3">{{ row.actor }}</span></template>
-        <template v-else>{{ row.actor }}</template>
+        {{ row.actorName ?? row.actor }}
       </template>
       <template #cell-action="{ row }">{{ row.action }}</template>
       <template #cell-entity="{ row }">
-        {{ row.entityType }}<span v-if="row.entityId" class="font-mono text-small text-fg-3"> · {{ row.entityId }}</span>
+        <span class="block">{{ subject(row) ?? typeLabel(row) }}</span>
+        <span v-if="subject(row)" class="block text-caption text-fg-3">{{ typeLabel(row) }}</span>
       </template>
       <template #cell-details="{ row }">
         <details v-if="row.details || context(row).length">

@@ -43,7 +43,8 @@ and status shared), *Budgets & alerts*, *Catalogue* and the *Audit log*:
 
 - **One box holds every filter.** Type part of a name and it lists what matches, whatever kind it is: "chat" finds the keys,
   models and endpoints with it. Keys and teams show their team and department, since names repeat. Without typing it lists
-  the filters, to choose one first. In the *Audit log*, *Who* is free text: part of a name or e-mail.
+  the filters, to choose one first. In the *Audit log*, *Who* is free text: part of a name or e-mail. Its entries have the
+  name that a key, team or model had at the time; ids and the full change are under *Show*.
 - **A filter that is set** stands in the box with its value. Click it to change it, or × to take it away. *Clear filters*
   takes them all away and leaves the period.
 - **The period** is a button of its own that shows its dates. Custom dates apply when you press *Use these dates*.
