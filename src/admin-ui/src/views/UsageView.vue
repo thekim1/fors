@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { GATEWAY_ENDPOINTS, REQUEST_OUTCOMES, USAGE_GROUP_BY, type RequestOutcome, type UsageGroupBy, type UsageRequest, type UsageSummaryRow } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useProvidersStore } from '@/stores/providers'
+import { useUiStore } from '@/stores/ui'
 import { useUsageStore } from '@/stores/usage'
 import { useDepartmentsStore } from '@/stores/departments'
 import { useTeamsStore } from '@/stores/teams'
@@ -19,8 +20,10 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import DetailSection from '@/components/ui/DetailSection.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 import InlineError from '@/components/ui/InlineError.vue'
+import NoMatches from '@/components/ui/NoMatches.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import FilterSelect from '@/components/ui/FilterSelect.vue'
@@ -53,6 +56,7 @@ const router = useRouter()
 const tab = ref<Tab>(route.query.tab === 'requests' || typeof route.query.request === 'string' ? 'requests' : 'dashboard')
 let requestsLoaded = false
 const usage = useUsageStore()
+const ui = useUiStore()
 const departments = useDepartmentsStore()
 const teams = useTeamsStore()
 const keys = useKeysStore()
@@ -69,7 +73,8 @@ const query = useQueryFilters(
   { period: '7d', from: '', to: '', departmentId: '', teamId: '', keyId: '', model: '', provider: '', outcome: '', endpoint: '' },
   { period: ONE_OF(PERIODS), from: IS_DAY, to: IS_DAY, outcome: ONE_OF(OUTCOMES), endpoint: ONE_OF(GATEWAY_ENDPOINTS) },
 )
-const { filters } = query
+const { filters, active } = query
+const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const endpointOptions = GATEWAY_ENDPOINTS.map((e) => ({ value: e, label: ENDPOINT_LABEL[e] }))
 const { filters: view } = useQueryFilters({ group: 'department' }, { group: ONE_OF(USAGE_GROUP_BY) })
 const group = computed(() => view.group as UsageGroupBy)
@@ -88,12 +93,12 @@ const dates = computed(() => periodInstants(filters.period, filters.from, filter
 const groupOptions = USAGE_GROUP_BY.map((value) => ({ value, label: GROUP_LABEL[value] }))
 const departmentOptions = computed(() => departments.items.map((d) => ({ value: d.id, label: d.name })))
 const teamOptions = computed(() =>
-  teams.items.filter((t) => !filters.departmentId || t.departmentId === filters.departmentId).map((t) => ({ value: t.id, label: t.name })),
+  teams.items.filter((t) => !filters.departmentId || t.departmentId === filters.departmentId).map((t) => ({ value: t.id, label: t.name, hint: t.departmentName ?? undefined })),
 )
 const keyOptions = computed(() =>
   keys.items
     .filter((k) => (!filters.departmentId || k.departmentId === filters.departmentId) && (!filters.teamId || k.teamId === filters.teamId))
-    .map((k) => ({ value: k.id, label: k.name })),
+    .map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.departmentName].filter(Boolean).join(' · ') })),
 )
 const modelChipOptions = computed(() => {
   const names = new Set(modelOptions.value.map((m) => m.name))
@@ -108,15 +113,15 @@ const providerChipOptions = computed(() => {
 })
 const outcomeOptions = [{ value: 'errors', label: 'All errors' }, ...REQUEST_OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABEL[o].label }))]
 const chips = computed<BarFilter[]>(() => [
-  { key: 'departmentId', label: 'Department', any: 'All departments', options: departmentOptions.value },
-  { key: 'teamId', label: 'Team', any: 'All teams', options: teamOptions.value },
-  { key: 'model', label: 'Model', any: 'All models', options: modelChipOptions.value },
-  { key: 'keyId', label: 'Key', any: 'All keys', options: keyOptions.value, more: true },
-  ...(auth.isGatewayAdmin || filters.provider ? [{ key: 'provider', label: 'Provider', any: 'All providers', options: providerChipOptions.value, more: true }] : []),
+  { key: 'departmentId', label: 'Department', plural: 'Departments', any: 'All departments', options: departmentOptions.value },
+  { key: 'teamId', label: 'Team', plural: 'Teams', any: 'All teams', options: teamOptions.value },
+  { key: 'model', label: 'Model', plural: 'Models', any: 'All models', options: modelChipOptions.value },
+  { key: 'keyId', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value },
+  ...(auth.isGatewayAdmin || filters.provider ? [{ key: 'provider', label: 'Provider', plural: 'Providers', any: 'All providers', options: providerChipOptions.value }] : []),
   ...(tab.value === 'dashboard'
     ? [
-        { key: 'outcome', label: 'Outcome', any: 'All requests', options: outcomeOptions, more: true },
-        { key: 'endpoint', label: 'Endpoint', any: 'All endpoints', options: endpointOptions, more: true },
+        { key: 'outcome', label: 'Outcome', plural: 'Outcomes', any: 'All requests', options: outcomeOptions },
+        { key: 'endpoint', label: 'Endpoint', plural: 'Endpoints', any: 'All endpoints', options: endpointOptions },
       ]
     : []),
 ])
@@ -140,6 +145,11 @@ const requestScope = computed(() => ({
   ...(filters.outcome === 'errors' ? { errors: true } : filters.outcome ? { outcome: filters.outcome as RequestOutcome } : {}),
 }))
 const showingErrors = computed(() => filters.outcome !== '' && filters.outcome !== 'Success')
+/** How many requests the filters leave, whichever tab counts them. The last count stays while a new one is read, as the figures do. */
+const count = computed(() => {
+  const total = tab.value === 'dashboard' ? usage.metrics?.totals.requests : usage.summary?.totalRequests
+  return total === undefined ? '' : plural(total, 'request')
+})
 const exportUrl = computed(() => usage.exportCsvUrl({ ...dates.value, ...scope.value }))
 
 async function load(): Promise<void> {
@@ -190,8 +200,14 @@ async function lookup(): Promise<void> {
 /** Summary rows by day before the oldest kept record are monthly totals (yyyy-mm): there are no requests to list. */
 const canListErrors = (row: UsageSummaryRow) => row.errors > 0 && !(group.value === 'day' && row.key.length === 7)
 
-/** Lists the failed requests of one summary row: its department, team, key, model, provider or day. */
-function showErrors(row: UsageSummaryRow): void {
+/** A row of whole requests can be filtered by; a month of totals cannot (as above), nor a name the row does not have. */
+const canFilter = (row: UsageSummaryRow) => row.key !== '' && !(group.value === 'day' && row.key.length === 7)
+function set(key: string, value: string): void {
+  if (key in filters) filters[key as keyof typeof filters] = value
+}
+
+/** Filters by one summary row: its department, team, key, model, provider or day. */
+function filterBy(row: UsageSummaryRow): void {
   if (group.value === 'department') {
     filters.departmentId = row.key
     filters.teamId = ''
@@ -210,6 +226,9 @@ function showErrors(row: UsageSummaryRow): void {
     filters.from = row.key.slice(0, 10)
     filters.to = row.key.slice(0, 10)
   }
+}
+function showErrors(row: UsageSummaryRow): void {
+  filterBy(row)
   showAllErrors()
 }
 
@@ -243,7 +262,10 @@ watch(() => route.query.tab, (value) => {
   const next: Tab = value === 'requests' ? 'requests' : 'dashboard'
   if (next !== tab.value) tab.value = next
   // The request list has no endpoint filter: dropped once the address shows that tab.
-  if (next === 'requests' && filters.endpoint) filters.endpoint = ''
+  if (next === 'requests' && filters.endpoint) {
+    filters.endpoint = ''
+    ui.notify('Endpoint filter removed: requests and costs cannot be filtered by endpoint.')
+  }
 })
 
 watch(tab, (value) => {
@@ -274,11 +296,13 @@ onMounted(() => {
   <UiTabs id="usage" v-model="tab" :tabs="tabs" label="Usage views" class="mb-6" />
 
   <FilterBar
-    class="mb-6" label="Filter usage" :query="query" :period="{ idPrefix: 'usage', presets: ['24h', '7d', '30d', '90d', 'month', 'custom'] }" :filters="chips"
+    ref="bar" class="mb-6" label="Filter usage" :count="count" :query="query" :period="{ idPrefix: 'usage', presets: ['24h', '7d', '30d', '90d', 'month', 'custom'] }" :filters="chips"
   />
 
   <div v-if="tab === 'dashboard'" id="usage-panel-dashboard" role="tabpanel" aria-labelledby="usage-tab-dashboard">
-    <UsageDashboard :filters="filters" />
+    <UsageDashboard :filters="filters" @filter="set">
+      <template v-if="active.length" #no-requests><NoMatches what="requests" :filters="chips" :query="query" longest="90d" /></template>
+    </UsageDashboard>
   </div>
 
   <div v-else id="usage-panel-requests" role="tabpanel" aria-labelledby="usage-tab-requests">
@@ -303,7 +327,12 @@ onMounted(() => {
           Usage before {{ formatDate(usage.summary.monthlyTotalsBefore) }} is only kept as monthly totals (data retention, see Settings). Those months count in full, and by day they show as one row per month.
         </p>
         <DataTable :columns="summaryColumns" :rows="usage.summary?.rows ?? []" :row-key="(r) => r.key" caption="Usage summary" empty-text="No usage in this period.">
-          <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span></template>
+          <template #cell-label="{ row }">
+            <button v-if="canFilter(row)" type="button" class="inline-flex min-h-6 items-center text-left font-medium underline decoration-border-strong underline-offset-4 hover:text-accent-ink hover:decoration-current max-md:min-h-11" data-test="filter-by" @click.stop="filterBy(row)">
+              {{ row.label }}<span class="sr-only">: show only this</span>
+            </button>
+            <span v-else class="font-medium">{{ row.label }}</span>
+          </template>
           <template #cell-requests="{ row }">{{ formatNumber(row.requests) }}</template>
           <template #cell-tokens="{ row }">{{ formatNumber(row.inputTokens + row.outputTokens) }}</template>
           <template #cell-costUsd="{ row }">{{ formatUsdCost(row.costUsd) }}</template>
@@ -347,7 +376,9 @@ onMounted(() => {
           :row-key="(r) => r.requestId"
           caption="Requests in this period"
           :empty-text="showingErrors ? 'No failed requests in this period.' : 'No requests in this period.'"
+          :clearable="active.length > 0"
           clickable
+          @clear="bar?.clear()"
           @row-click="openRequest"
         >
           <template #cell-requestId="{ row }"><span class="font-mono text-small">{{ row.requestId }}</span></template>

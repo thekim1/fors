@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useUiStore } from '@/stores/ui'
 import { requestsLink } from '@/utils/requestsLink'
 import UsageView from './UsageView.vue'
 
@@ -101,6 +102,24 @@ describe('UsageView requests and costs', () => {
     expect(router.currentRoute.value.query).toEqual({ tab: 'requests', outcome: 'errors' })
   })
 
+  it("filters by a summary row's name, and says how many requests are left", async () => {
+    const row = { key: 'eu', label: 'eu', requests: 7, inputTokens: 0, outputTokens: 0, costUsd: 0, errors: 0 }
+    summary.mockResolvedValue({ ...emptySummary, totalRequests: 7, rows: [row] })
+    const { wrapper, router } = await mountView('/usage?tab=requests&group=provider')
+    expect(wrapper.get('[data-test=filter-count]').text()).toBe('7 requests')
+    await wrapper.get('[data-test=filter-by]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'requests', group: 'provider', provider: 'eu' })
+    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'eu' }))
+  })
+
+  it('cannot filter by a month of totals, which has no days', async () => {
+    const row = { key: '2025-01', label: '2025-01', requests: 7, inputTokens: 0, outputTokens: 0, costUsd: 0, errors: 1 }
+    summary.mockResolvedValue({ ...emptySummary, rows: [row] })
+    const { wrapper } = await mountView('/usage?tab=requests&group=day')
+    expect(wrapper.find('[data-test=filter-by]').exists()).toBe(false)
+  })
+
   it('has one filter row for both tabs: the dashboard gets the filters, and the request list drops the endpoint', async () => {
     const { wrapper, router } = await mountView('/usage?departmentId=00000000-0000-4000-8000-000000000001&endpoint=Embeddings')
     expect(wrapper.find('[data-test="chip-Endpoint"]').exists()).toBe(true)
@@ -110,6 +129,7 @@ describe('UsageView requests and costs', () => {
     await wrapper.findAll('[role=tab]')[1]!.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="chip-Endpoint"]').exists()).toBe(false)
+    expect(useUiStore().toasts.map((t) => t.message)).toEqual([expect.stringContaining('Endpoint filter removed')])
     expect(router.currentRoute.value.query).toEqual({ tab: 'requests', departmentId: '00000000-0000-4000-8000-000000000001' })
   })
 })

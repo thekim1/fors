@@ -18,7 +18,8 @@ import KeyStatusBadge from '@/components/shared/KeyStatusBadge.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import SecretDialog from '@/components/ui/SecretDialog.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
@@ -104,7 +105,7 @@ const summary = computed(() => {
 })
 
 const chips = computed<BarFilter[]>(() => [
-  { key: 'status', label: 'Status', any: `All (${keys.items.length})`, options: statusOptions.value },
+  { key: 'status', label: 'Status', plural: 'Statuses', any: `All (${keys.items.length})`, options: statusOptions.value },
   { key: 'expiry', label: 'Expires', any: 'Any time', options: expiryOptions.value },
   { key: 'used', label: 'Used', any: 'Any time', options: usedOptions.value },
 ])

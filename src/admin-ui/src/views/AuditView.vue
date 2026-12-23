@@ -9,7 +9,8 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import Pagination from '@/components/ui/Pagination.vue'
-import FilterBar, { type BarFilter } from '@/components/ui/FilterBar.vue'
+import FilterBar from '@/components/ui/FilterBar.vue'
+import type { BarFilter } from '@/components/ui/filterBox'
 
 const PAGE_SIZE = 50
 const ENTITY_TYPES = ['Department', 'Team', 'VirtualKey', 'DataApiKey', 'Provider', 'Model', 'Route', 'RoutingRule', 'Budget', 'Settings', 'Config', 'Usage']
@@ -30,7 +31,7 @@ const query = useQueryFilters({ type: '', actor: '' }, { type: ONE_OF(ENTITY_TYP
 const { filters, active } = query
 const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const chips: BarFilter[] = [
-  { key: 'type', label: 'Type', any: 'All types', options: entityOptions },
+  { key: 'type', label: 'Type', plural: 'Types', any: 'All types', options: entityOptions },
   { key: 'actor', label: 'Who', any: 'Anyone', hint: 'A name, e-mail or sign-in subject' },
 ]
 

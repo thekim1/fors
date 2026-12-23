@@ -1,6 +1,6 @@
 {
   "$comment": "The UI kit Fors and Källa share (docs/admin-ui.md, \"The UI kit\"). Källa copies these files with scripts/ui-kit-sync.mjs. `provided`: modules each application has under the same name; the kit reads its texts and toasts from them. Checked by src/components/ui/uiKit.spec.ts.",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "files": [
     "scripts/ui-kit-sync.mjs",
     "tailwind.config.cjs",
@@ -22,6 +22,6 @@
     "src/composables/useTabQuery.spec.ts",
     "src/composables/useUnsavedGuard.ts"
   ],
-  "provided": ["@/utils/labels", "@/utils/format", "@/utils/problem", "@/stores/ui", "@/test/helpers", "@/test/fixtures"],
+  "provided": ["@/utils/labels", "@/utils/format", "@/utils/period", "@/utils/problem", "@/stores/ui", "@/test/helpers", "@/test/fixtures"],
   "packages": ["vue", "vue-router", "pinia", "vitest", "@vue/test-utils"]
 }

@@ -113,7 +113,7 @@ for (const theme of themes) {
     expect(csp, 'Content-Security-Policy violations').toEqual([])
   })
 
-  // The shared components in their open states: the ⋯ menu and its phone sheet, filter chips with a custom period, and
+  // The shared components in their open states: the ⋯ menu and its phone sheet, the filter box, the period, and
   // the save bar.
   test(`menus, filter chips and the save bar pass axe while open in ${theme}`, async ({ page }) => {
     await login(page)
@@ -136,16 +136,24 @@ for (const theme of themes) {
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
 
-    // Filter chips set on the pages that took them in step 3 of the layout audit.
-    for (const path of ['/keys?status=Revoked&q=key', '/budgets?scope=Team', '/operations/stability?period=7d', '/audit?type=Team&actor=admin', '/providers?tab=models&kind=Chat&q=fake', '/usage?period=90d&endpoint=Embeddings', '/catalog?kind=Chat&q=fors']) {
+    // Filters set on each kind of page that has them.
+    for (const path of ['/keys?status=Revoked&q=key', '/budgets?scope=Team', '/audit?type=Team&actor=admin', '/providers?tab=models&kind=Chat&q=fake', '/usage?period=90d&endpoint=Embeddings', '/catalog?kind=Chat&q=fors']) {
       await ready(page, path)
       await expect(page.getByRole('search').getByRole('button', { name: /^Remove the .* filter$/ }).first()).toBeVisible()
       await scan(page, `${theme}: the filter row of ${path}`)
     }
 
     await ready(page, '/pii-incidents?period=custom&category=Email')
+    await page.locator('[data-test=period]').click()
     await expect(page.getByLabel('From')).toBeVisible()
-    await scan(page, `${theme}: filter chips with a custom period`)
+    await scan(page, `${theme}: the period's list with custom dates`)
+    await page.keyboard.press('Escape')
+    await page.locator('[data-test=filter-input]').click()
+    await expect(page.getByRole('listbox')).toBeVisible()
+    await scan(page, `${theme}: the filter box with its list of filters`)
+    await page.keyboard.type('e')
+    await expect(page.getByRole('option').first()).toBeVisible()
+    await scan(page, `${theme}: the filter box with matches`)
 
     await ready(page, '/settings/branding')
     const name = page.getByLabel('Organisation name')
@@ -178,7 +186,11 @@ for (const theme of themes) {
     await ready(page, '/keys?status=Revoked')
     await scan(page, `${theme}, 390 px: the filter row of /keys`)
     await ready(page, '/usage?tab=requests&outcome=errors')
-    await scan(page, `${theme}, 390 px: filter chips`)
+    await scan(page, `${theme}, 390 px: the filter row of /usage`)
+    await page.locator('[data-test=filters-open]').click()
+    await scan(page, `${theme}, 390 px: the sheet of filters`)
+    await page.locator('[data-option=filter-teamId]').click()
+    await scan(page, `${theme}, 390 px: the choices of a filter`)
   })
 }
 

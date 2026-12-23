@@ -8,6 +8,14 @@ export const IS_ID = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 /** One of these values. */
 export const ONE_OF = (values: readonly string[]) => (v: string) => values.includes(v)
 
+/**
+ * Focus on the filters' first control: a button that goes away with what it cleared must not leave focus on the body
+ * (WCAG 2.4.3).
+ */
+export function focusFilters(within: ParentNode | null | undefined = document): void {
+  void nextTick(() => within?.querySelector<HTMLElement>('[data-test=filter-input], [data-test=filters-open]')?.focus())
+}
+
 /** What `useQueryFilters` returns, for the filter bar (FilterBar). */
 export interface QueryFilters {
   filters: Record<string, string>
@@ -70,15 +78,13 @@ export function useQueryFilters<K extends string>(defaults: Record<K, string>, v
     for (const k of keys) if (filters[k] !== next[k]) filters[k] = next[k]
   })
 
-  /** The filters that are set (not at their default). */
-  const active = computed(() => keys.filter((k) => filters[k] !== defaults[k]))
-  /**
-   * Clear filters: every key back to its default. The button goes with the last set filter, so focus moves to the first
-   * chip of `row` (the filter bar; on a phone its *Filters* button), never to the body (WCAG 2.4.3).
-   */
+  /** The filters that are set (not at their default). The period is no filter to take away: something is always chosen. */
+  const isPeriod = (k: K) => k === 'period' || rangeKey(k)
+  const active = computed(() => keys.filter((k) => !isPeriod(k) && filters[k] !== defaults[k]))
+  /** Clear filters: every filter back to its default, the period left as it is; focus goes to `row`'s filters. */
   function clear(row?: HTMLElement | null): void {
-    for (const k of keys) filters[k] = defaults[k]
-    if (row) void nextTick(() => row.querySelector<HTMLElement>('[data-test=chip-select], [data-test=chip-input], [data-test=filters-open]')?.focus())
+    for (const k of keys) if (!isPeriod(k)) filters[k] = defaults[k]
+    if (row) focusFilters(row)
   }
   return { filters, active, clear, defaults: { ...defaults } as Record<K, string> }
 }

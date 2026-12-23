@@ -541,12 +541,38 @@ export const FILTERS = {
   } as Record<string, string>,
   from: 'From',
   to: 'To',
+  /** The button of the custom dates: nothing is read before both are chosen. */
+  useDates: 'Use these dates',
+  upToNow: 'up to now',
   remove: (filter: string) => `Remove the ${filter.toLowerCase()} filter`,
+  change: (filter: string, value: string) => `${filter}: ${value}. Change`,
   clear: 'Clear filters',
-  add: 'Add filter',
-  /** The phone's sheet of filters: its button, with how many are set, and its title. */
-  open: (n: number) => (n ? `Filters (${n})` : 'Filters'),
+  add: 'Add a filter',
+  /** What can be filtered, as the empty box says it: "Filter by team, model or key". */
+  by: (filters: readonly string[]) => {
+    const names = filters.map((f) => f.toLowerCase())
+    return `Filter by ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names.join('')}`
+  },
+  /** The heading of the list of filters, and of a filter's choices: "Keys · 48", or "Keys · 3 of 48" for a search. */
+  list: 'Filter by',
+  found: (heading: string, found: number, of: number) => `${heading} · ${found === of ? of : `${found} of ${of}`}`,
+  search: (heading: string) => `Search ${heading.toLowerCase()}`,
+  searchAll: 'Search all filters',
+  showAll: (found: number, heading: string, text: string) => `Show all ${found} ${heading.toLowerCase()} with “${text}”`,
+  contains: (filter: string, text: string) => `${filter} contains “${text}”`,
+  none: (text: string) => `Nothing is called “${text}”.`,
+  type: 'Type what to look for.',
+  tooMany: (shown: number) => `Only the first ${shown} are shown. Type to find the others.`,
+  choices: (n: number) => (n === 1 ? '1 choice' : `${n} choices`),
+  chosen: '(chosen)',
+  /** The phone's button and its sheet: the title, the way back to all filters, and the button that closes it. */
   title: 'Filters',
+  all: 'All filters',
+  inUse: 'Filters in use',
+  show: (count: string) => (count ? `Show ${count}` : 'Done'),
+  noMatches: (what: string) => `No ${what} match these filters`,
+  noMatchesHint: 'Take one away, or choose a longer period.',
+  showPeriod: (period: string) => `Show the ${period.toLowerCase()}`,
 } as const
 
 /** The ⋯ menu of a header or a row (layout rule 1); its name says whose actions they are. */

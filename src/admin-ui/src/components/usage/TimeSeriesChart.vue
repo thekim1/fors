@@ -8,6 +8,8 @@ export interface ChartSeries {
   color: string
   /** One value per slot; null where there is nothing to show. */
   values: (number | null)[]
+  /** The page's filter that leaves only this series; the legend's name then sets it. */
+  filter?: { key: string; value: string }
 }
 
 const props = withDefaults(

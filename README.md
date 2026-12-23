@@ -49,7 +49,7 @@ application ([error codes](docs/errors.md)).
 
 In the admin UI, search (Ctrl K) finds any page or setting by name or topic, and on a phone **Menu** in the bottom bar opens
 every page ([Admin UI](docs/admin-ui.md#finding-your-way)). Forms save through one save bar and ask before unsaved changes
-are lost, rare actions sit on a ⋯ menu, and the Usage and PII filters are chips kept in the address, so a filtered view
+are lost, rare actions sit on a ⋯ menu, and filters are found by typing in one box and kept in the address, so a filtered view
 can be linked ([layout rules](docs/admin-ui.md#layout-rules), shared with Källa's admin UI). *Usage > Requests and costs* with *Outcome: All errors* lists the
 failed requests, and every error count links there ([Finding failed requests](docs/admin-ui.md#finding-failed-requests)). *Settings > Version* shows the running version and says when a newer release is out (the admin API checks
 GitHub; set `Admin__CheckForReleases=false` without internet access). Model prices for Anthropic, Ollama Cloud, OpenAI and

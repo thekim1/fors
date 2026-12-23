@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ProviderStability } from '@/api/types'
-import { button } from '@/test/helpers'
+import { button, choosePeriod } from '@/test/helpers'
 import { periodInstants } from '@/utils/period'
 import ProviderStabilityView from './ProviderStabilityView.vue'
 
@@ -87,7 +87,7 @@ describe('ProviderStabilityView', () => {
 
   it('asks for day buckets for 30 days, and keeps the period in the address (layout rule 2)', async () => {
     const wrapper = await mountView()
-    await wrapper.get('[data-test="chip-Period"] select').setValue('30d')
+    await choosePeriod(wrapper, '30d')
     await flushPromises()
     expect(providerStats).toHaveBeenLastCalledWith(expect.objectContaining({ bucket: 'day', from: periodInstants('30d').from })) // whole days
     expect(new Date(providerStats.mock.lastCall![0].to).getTime()).toBeLessThanOrEqual(Date.now())

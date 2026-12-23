@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { chooseFilter } from '@/test/helpers'
 import type { Model, Provider } from '@/api/types'
 import ProvidersView from './ProvidersView.vue'
 
@@ -39,7 +40,7 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
 
   it('filters with chips kept in the address, and the other tab drops the filters it does not have, keeping the search', async () => {
     const { wrapper, router } = await mountView('/providers?tab=models')
-    await wrapper.get('[data-test="chip-Kind"] select').setValue('Embedding')
+    await chooseFilter(wrapper, 'kind', 'Embedding')
     await flushPromises()
     expect(rows(wrapper)).toBe(1)
     expect(router.currentRoute.value.query).toEqual({ tab: 'models', kind: 'Embedding' })
@@ -51,7 +52,7 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
     expect(router.currentRoute.value.query).toEqual({ q: 'e' })
     expect(rows(wrapper)).toBe(2)
 
-    await wrapper.get('[data-test="chip-Type"] select').setValue('Anthropic')
+    await chooseFilter(wrapper, 'type', 'Anthropic')
     await flushPromises()
     expect(rows(wrapper)).toBe(1)
     expect(router.currentRoute.value.query).toEqual({ q: 'e', type: 'Anthropic' })
@@ -65,7 +66,7 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
       { ...model('m3', 'passed', 'Chat'), retiresOn: '2020-05-20' },
     ])
     const { wrapper, router } = await mountView('/providers?tab=models')
-    await wrapper.get('[data-test="chip-Status"] select').setValue('retiring')
+    await chooseFilter(wrapper, 'status', 'retiring')
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ tab: 'models', status: 'retiring' })

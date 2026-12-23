@@ -49,7 +49,7 @@ describe('the UI kit', () => {
   it('is the only place that decides how high a control is', () => {
     const own: string[] = []
     for (const path of files.filter((f) => f.endsWith('.vue') && !listed(f) && !f.includes('/components/layout/'))) {
-      for (const [tag] of sources[path]!.matchAll(/<(?:UiButton|MenuButton|FilterChip|FilterSelect|FilterTextChip|SegmentedControl|TextField|SelectField|input|select)\b(?:[^>"]|"[^"]*")*>/g)) {
+      for (const [tag] of sources[path]!.matchAll(/<(?:UiButton|MenuButton|FilterSelect|SegmentedControl|TextField|SelectField|input|select)\b(?:[^>"]|"[^"]*")*>/g)) {
         if (/[\s"'](?:max-md:|md:|sm:)?!?(?:min-|max-)?(?:h|size)-(?!auto|full)[\w[\]().%-]+/.test(/\bclass="([^"]*)"/.exec(tag)?.[0] ?? '')) own.push(`${path}: ${tag.replace(/\s+/g, ' ').slice(0, 120)}`)
       }
     }
@@ -58,7 +58,7 @@ describe('the UI kit', () => {
 
   it('is the only place that draws filters: a page gives FilterBar its list', () => {
     const own = files.filter((f) => f.endsWith('.vue') && !listed(f) && !f.includes('/components/layout/'))
-      .filter((f) => /<(?:FilterChip|FilterTextChip|PeriodPicker)\b|role="search"[^>]*aria-label="Filter|aria-label="Search|placeholder="Search/.test(sources[f]!.replace(/<SearchField\b[^>]*>/g, '')))
+      .filter((f) => /<(?:FilterBox|FilterSheet|PeriodPicker)\b|role="search"[^>]*aria-label="Filter|aria-label="Search|placeholder="Search/.test(sources[f]!.replace(/<SearchField\b[^>]*>/g, '')))
     expect(own).toEqual([])
     expect(files.filter((f) => sources[f]!.includes('<FilterBar')).length).toBeGreaterThan(0)
   })

@@ -3,7 +3,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { PiiIncident, PiiIncidentReport } from '@/api/types'
-import { button } from '@/test/helpers'
+import { button, chooseFilter, choosePeriod } from '@/test/helpers'
 import PiiIncidentsView from './PiiIncidentsView.vue'
 
 // Ids are Guids: the filters in the address take nothing else (vi.hoisted, since vi.mock runs before the module body).
@@ -77,7 +77,6 @@ async function mountView(address = '/pii') {
 }
 
 /** The select inside the filter chip named `label`. */
-const chip = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.get(`[data-test="chip-${label}"] select`)
 
 beforeEach(() => piiIncidents.mockReset())
 
@@ -108,8 +107,8 @@ describe('PiiIncidentsView', () => {
     const { wrapper } = await mountView(`/pii?key=${K1}`)
     expect(piiIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 50 }))
 
-    await chip(wrapper, 'Category').setValue('Personnummer')
-    await chip(wrapper, 'Action').setValue('Block')
+    await chooseFilter(wrapper, 'category', 'Personnummer')
+    await chooseFilter(wrapper, 'action', 'Block')
     await flushPromises()
 
     expect(piiIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ keyId: K1, category: 'Personnummer', action: 'Block', page: 1 }))
@@ -127,7 +126,7 @@ describe('PiiIncidentsView', () => {
   it('offers to clear the category and action filters when they hide everything', async () => {
     piiIncidents.mockResolvedValue(report([], { totalIncidents: 2 }))
     const { wrapper } = await mountView()
-    await chip(wrapper, 'Action').setValue('RerouteToOnPrem')
+    await chooseFilter(wrapper, 'action', 'RerouteToOnPrem')
     await flushPromises()
     expect(wrapper.text()).toContain('No incidents match these filters.')
 
@@ -142,9 +141,9 @@ describe('PiiIncidentsView', () => {
     expect(piiIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'Email' }))
     expect(piiIncidents.mock.lastCall![0]).not.toHaveProperty('action') // a value it does not know reads as unset
     expect(new Date(piiIncidents.mock.lastCall![0].from).getDate()).toBe(1)
-    expect(wrapper.get('[data-test="chip-Category"]').classes()).toContain('bg-accent-soft')
+    expect(wrapper.get('[data-test="chip-Category"]').text()).toContain('Category: E')
 
-    await chip(wrapper, 'Period').setValue('7d')
+    await choosePeriod(wrapper, '7d')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ period: '7d', category: 'Email' })
   })

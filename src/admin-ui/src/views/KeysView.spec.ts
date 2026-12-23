@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { chooseFilter, filterChoices } from '@/test/helpers'
 import type { VirtualKey } from '@/api/types'
 import KeysView from './KeysView.vue'
 
@@ -26,17 +27,16 @@ async function mountView(address = '/keys', items = THREE) {
 const names = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) => wrapper.findAll('tbody tr').map((r) => r.find('th').text().replace(/fors-sk-\w+$/, ''))
 
 describe('KeysView filters (layout rule 2)', () => {
-  it('filters by a Status chip with the counts in its options, kept in the address with the search', async () => {
+  it('filters by Status with the counts in its choices, kept in the address with the search', async () => {
     const { wrapper, router } = await mountView()
-    const status = wrapper.get('[data-test="chip-Status"] select')
-    expect(status.findAll('option').map((o) => o.text())).toEqual(['All (3)', 'Active (2)', 'Grace period (0)', 'Expired (0)', 'Revoked (1)'])
+    expect(await filterChoices(wrapper, 'status')).toEqual(['All (3)', 'Active (2)', 'Grace period (0)', 'Expired (0)', 'Revoked (1)'])
 
-    await status.setValue('Revoked')
+    await chooseFilter(wrapper, 'status', 'Revoked')
     await flushPromises()
     expect(names(wrapper)).toEqual(['Old bot'])
     expect(router.currentRoute.value.query).toEqual({ status: 'Revoked' })
 
-    await status.setValue('')
+    await chooseFilter(wrapper, 'status', '')
     await wrapper.get('#key-search').setValue('chat')
     await flushPromises()
     expect(names(wrapper)).toEqual(['Chat app'])
@@ -97,14 +97,14 @@ describe('KeysView expiry and use', () => {
   it('filters the keys that expire within 14 days and those not used for 90, from the address too', async () => {
     const { wrapper, router } = await mountView('/keys?expiry=soon', items)
     expect(names(wrapper)).toEqual(['Tomorrow'])
-    expect(wrapper.findAll('[data-test="chip-Expires"] option').map((o) => o.text())).toEqual(['Any time', 'Within 14 days (1)', 'No expiry (1)'])
+    expect(await filterChoices(wrapper, 'expiry')).toEqual(['Any time', 'Within 14 days (1)', 'No expiry (1)'])
 
-    await wrapper.get('[data-test="chip-Expires"] select').setValue('none')
+    await chooseFilter(wrapper, 'expiry', 'none')
     await flushPromises()
     expect(names(wrapper)).toEqual(['Never'])
 
-    await wrapper.get('[data-test="chip-Expires"] select').setValue('')
-    await wrapper.get('[data-test="chip-Used"] select').setValue('unused')
+    await chooseFilter(wrapper, 'expiry', '')
+    await chooseFilter(wrapper, 'used', 'unused')
     await flushPromises()
     expect(names(wrapper)).toEqual(['Tomorrow']) // never used since it was created a year ago
     expect(router.currentRoute.value.query).toEqual({ used: 'unused' })
