@@ -526,6 +526,20 @@ about 70 % throughput; the third only 16 %, about what going from 4 to 6 vCPUs g
 the CPU cost per message at that size and not the number of instances. Look at Redis CPU (and the usage writer's
 batches) before adding the fourth.
 
+### A leaner admission script (2026-12-23)
+
+Redis is shared by every instance, so its time per message decides how far you can scale out. The script that admits a request (rate
+limit and budgets) now reads everything with one `MGET` and sets an expiry only on a counter it creates: 7 fewer commands for a key
+with both per-minute limits and three budgets. Three runs each, 256 clients, the whole gateway on 4 vCPUs:
+
+| | Before | After |
+|---|---:|---:|
+| The script alone, in Redis | 10.5 µs (10.4–10.7) | 8.2 µs (8.2–8.3) |
+| Redis CPU per message, all commands | 25.9 µs (25.6–26.1) | 22.6 µs (22.5–22.6) |
+
+`RedisAdmissionTests` compares the scripts with the in-memory stores over random requests, so a change to them cannot quietly let
+someone through.
+
 ### Usage writer batch window (2026-11-03)
 
 `Gateway:UsageBatchWindowMs` (default 50, 0–5000): after the first record arrives, the usage writer waits this long
