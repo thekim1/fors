@@ -572,6 +572,7 @@ export const FILTERS = {
   contains: (filter: string, text: string) => `${filter} contains “${text}”`,
   none: (text: string) => `Nothing is called “${text}”.`,
   type: 'Type what to look for.',
+  nothing: 'Nothing to choose from yet.',
   tooMany: (shown: number) => `Only the first ${shown} are shown. Type to find the others.`,
   choices: (n: number) => (n === 1 ? '1 choice' : `${n} choices`),
   chosen: '(chosen)',

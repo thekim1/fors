@@ -69,7 +69,7 @@ export function marked(label: string, text: string): { text: string; hit: boolea
   ].filter((p) => p.text)
 }
 
-const valueItem = (filter: BarFilter, option: FilterOption): FilterItem => ({ kind: 'value', key: `${filter.key}-${option.value}`, filter, option })
+export const valueItem = (filter: BarFilter, option: FilterOption): FilterItem => ({ kind: 'value', key: `${filter.key}-${option.value}`, filter, option })
 
 /**
  * What the box lists: the filters while nothing is typed; the matches of every filter for a text; or, with `one`, that

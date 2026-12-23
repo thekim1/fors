@@ -20,10 +20,11 @@ import CheckField from '@/components/ui/CheckField.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterBar from '@/components/ui/FilterBar.vue'
-import type { BarFilter } from '@/components/ui/filterBox'
+import type { BarFilter, FilterOption } from '@/components/ui/filterBox'
 import InlineError from '@/components/ui/InlineError.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
+import PickField from '@/components/ui/PickField.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import TextField from '@/components/ui/TextField.vue'
@@ -83,10 +84,10 @@ const residencyOptions = [
   { value: '', label: 'All models' },
   ...DATA_RESIDENCIES.map((r) => ({ value: r, label: `${RESIDENCY[r].label} models only` })),
 ]
-const ownerOptions = computed(() => {
+const ownerOptions = computed<FilterOption[]>(() => {
   if (form.scope === 'Department') return departments.items.map((d) => ({ value: d.id, label: d.name }))
-  if (form.scope === 'Team') return teams.items.map((t) => ({ value: t.id, label: `${t.name} · ${t.departmentName}` }))
-  return keys.items.map((k) => ({ value: k.id, label: `${k.name} · ${k.prefix}` }))
+  if (form.scope === 'Team') return teams.items.map((t) => ({ value: t.id, label: t.name, hint: t.departmentName ?? undefined }))
+  return keys.items.map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.prefix].filter(Boolean).join(' · ') }))
 })
 const ownerLabel = computed(() => SCOPE_LABEL[form.scope])
 
@@ -293,7 +294,7 @@ async function remove(): Promise<void> {
       <InlineError v-if="formError" :message="formError" />
       <SegmentedControl :model-value="form.scope" :options="scopeOptions" label="Applies to" mode="radio" @update:model-value="setScope" />
       <InlineError v-if="optionsError" :message="problemMessage(optionsError)" />
-      <SelectField v-model="form.scopeId" :label="ownerLabel" :options="ownerOptions" placeholder="Choose…" :error="errors.scopeId" />
+      <PickField :key="form.scope" v-model="form.scopeId" :label="ownerLabel" :options="ownerOptions" :placeholder="`Search ${ownerLabel.toLowerCase()}s`" :error="errors.scopeId" />
       <SegmentedControl v-model="form.unit" :options="unitOptions" label="Counts" mode="radio" />
       <TextField v-model="form.limit"
         short

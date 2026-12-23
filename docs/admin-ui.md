@@ -370,7 +370,8 @@ radius, colour or icon set.
    address; a set filter is coloured and always shown. On a phone the search or period stays, the filters are in a sheet
    (`FilterSheet`), and the ones that are set are in a row under it. With nothing set the bar is one line, and at most two on a phone.
 3. **A field is as wide as its answer.** Numbers 8 to 12 characters (`TextField short`), names and selects about 320 to
-   400 px (`max-w-sm`), free text up to the form's width. A form column is at most 680 px.
+   400 px (`max-w-sm`), free text up to the form's width. A form column is at most 680 px. One choice
+   among many (a budget's owner) is a `PickField`, which finds it by typing; a short list is a `SelectField`.
 4. **Group by the question people ask** ("Is it working?", "What does it cost?"), not by the data model.
 5. **Say it once.** Text that repeats on every row goes into a summary or onto the row's menu.
 6. **At most six tabs**, each a noun people recognise; the tab is in the address (`?tab=`, `useTabQuery`; an open drawer's item with `useQueryItem`), the first tab
