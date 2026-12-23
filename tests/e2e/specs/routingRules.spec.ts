@@ -36,6 +36,11 @@ test('create, validate, test, reorder, disable and delete a rule, and see it app
     await expect(drawer).toBeHidden()
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
 
+    // A new rule starts switched off; Enable puts it to work.
+    expect(rule.isEnabled).toBe(false)
+    await page.getByRole('button', { name: 'Enable', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeVisible()
+
     // Test a request: the rule applies to a request with the marker header and is not chosen without it.
     await page.getByRole('button', { name: 'Test a request' }).click()
     const test = page.getByRole('dialog', { name: 'Test a request' })

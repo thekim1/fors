@@ -237,7 +237,8 @@ Open **Models & routing > Routing rules** (gateway-admin only).
 - **Detail.** The selected rule's owners, condition, its targets with each one's share of the traffic, its fallbacks and its place in the
   order, and a warning listing models that do not exist. You can edit, enable or disable, **move it earlier or later** (buttons,
   keyboard accessible), change its owners or scope, delete it, and for a template create a new rule from it.
-- **New rule / Edit.** Optionally *Start from a template*, then **Title**, **Short description**, the **Enabled** switch, who it applies to
+- **New rule / Edit.** A new rule starts switched off: test it, then switch it on. The form warns when it is on without an owner or a
+  condition, since it then applies to every request. Optionally *Start from a template*, then **Title**, **Short description**, the **Enabled** switch, who it applies to
   (global, or any number of departments, teams or keys, picked from a filterable checkbox list), the condition, the targets with weights, the
   fallbacks and **Chain**. **Build** (*From 0.16.0*) the condition from rows, for example *Prompt size (tokens)* *is over* *20000*; all rows must be true, and
   no row means every request. **Write as code** shows the same condition as text, for what rows cannot say (`||`, lists, request parameters);

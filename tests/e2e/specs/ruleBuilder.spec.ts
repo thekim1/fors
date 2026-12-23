@@ -17,6 +17,7 @@ test('build a rule from rows, test it unsaved, save it, and open it again unchan
     await page.getByRole('button', { name: 'New rule', exact: true }).click()
     const drawer = page.getByRole('dialog', { name: 'New rule', exact: true })
     await drawer.getByLabel('Title', { exact: true }).fill(name)
+    await drawer.getByRole('switch', { name: 'Enabled' }).click()
     await drawer.getByRole('radio', { name: 'Team', exact: true }).click()
     await drawer.getByRole('checkbox', { name: new RegExp(team.teamName) }).check()
     await drawer.getByRole('button', { name: 'Add condition' }).click()

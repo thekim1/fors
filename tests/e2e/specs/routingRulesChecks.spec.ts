@@ -23,6 +23,9 @@ test('server errors land on the right fields', async ({ page }) => {
   const drawer = page.getByRole('dialog', { name: 'New rule' })
   const create = drawer.getByRole('button', { name: 'Create rule' })
 
+  // Switched on, so that the models are checked too.
+  await drawer.getByRole('switch', { name: 'Enabled' }).click()
+
   // Duplicate name for the same owner: the 409 is shown at the top of the form and the drawer stays open.
   await drawer.getByLabel('Title', { exact: true }).fill('Premium via header')
   await drawer.locator('#rule-target-0').fill('fors/chat-onprem')

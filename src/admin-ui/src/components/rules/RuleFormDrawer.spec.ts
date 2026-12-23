@@ -71,20 +71,31 @@ describe('RuleFormDrawer', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('creates a global rule with trimmed values, placed first, enabled', async () => {
+  it('creates a global rule with trimmed values, placed first, switched off', async () => {
     const { wrapper } = mountForm()
     await flushPromises()
     await fillBasics(wrapper, '  Premium  ', ' fors/chat-advanced ')
-    create.mockResolvedValue(rule({ name: 'Premium' }))
+    create.mockResolvedValue(rule({ name: 'Premium', isEnabled: false }))
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(create).toHaveBeenCalledWith({
-      name: 'Premium', description: null, scope: 'Global', scopeIds: [], isEnabled: true, priority: 0, condition: '', chain: false,
+      name: 'Premium', description: null, scope: 'Global', scopeIds: [], isEnabled: false, priority: 0, condition: '', chain: false,
       targets: [{ model: 'fors/chat-advanced', weight: 1 }], fallbacks: [],
     })
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
-    expect(useUiStore().toasts.map((t) => t.message)).toContain('Rule saved')
+    expect(useUiStore().toasts.map((t) => t.message)).toContain('Rule created, switched off')
+  })
+
+  it('says that a rule switched on without owner or condition applies to every request', async () => {
+    const { wrapper } = mountForm()
+    await flushPromises()
+    const warning = () => wrapper.find('[data-test=every-request]').exists()
+    expect(warning()).toBe(false)
+    await wrapper.get('[role=switch]').trigger('click')
+    expect(warning()).toBe(true)
+    await wrapper.findAll('[role="radio"]').find((r) => r.text() === 'Team')!.trigger('click')
+    expect(warning()).toBe(false)
   })
 
   it('needs an owner for a team rule and puts the new rule after that team’s existing ones', async () => {
