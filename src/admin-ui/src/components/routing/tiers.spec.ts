@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OpsProviderHealth, Route, TargetProblem } from '@/api/types'
-import { routeHasNoWorkingTarget, routeHasUnhealthyTarget, targetStatus } from './tiers'
+import { buildTiers, landingTiers, routeHasNoWorkingTarget, routeHasUnhealthyTarget, targetStatus } from './tiers'
 
 const route = (problems: (TargetProblem | null)[], isEnabled = true): Route => ({
   id: 'r', name: 'fors/chat', description: null, kind: 'Chat', isEnabled,
@@ -20,5 +20,15 @@ describe('what a route says about its targets', () => {
     expect(routeHasNoWorkingTarget(route(['ModelDisabled', 'ProviderDrained']))).toBe(true)
     expect(routeHasNoWorkingTarget(route(['ModelDisabled', null]))).toBe(false)
     expect(routeHasNoWorkingTarget(route(['ModelDisabled'], false))).toBe(false)
+  })
+
+  it('gives no share to a target the gateway skips, and leaves it out of where requests land', () => {
+    const r = route(['ProviderDisabled', null, 'NotListed'])
+    r.targets.forEach((t) => (t.priority = 0))
+    expect(buildTiers(r)[0]!.targets.map((t) => t.share)).toEqual([0, 50, 50])
+    // One the provider no longer lists still gets its requests.
+    expect(landingTiers(r)[0]!.targets.map((t) => t.target.modelName)).toEqual(['m1', 'm2'])
+    expect(landingTiers(route(['ProviderDisabled', 'ProviderDrained']))).toEqual([])
+    expect(landingTiers(route(['ModelDisabled', null]))).toMatchObject([{ position: 1, targets: [{ target: { modelName: 'm1' }, share: 100 }] }])
   })
 })

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { DataResidency, Route } from '@/api/types'
 import DataTable, { type Column } from '../ui/DataTable.vue'
 import AppIcon from '../ui/AppIcon.vue'
-import { buildTiers } from './tiers'
+import { landingTiers } from './tiers'
 
 const props = defineProps<{ route: Route }>()
 
@@ -18,7 +18,7 @@ const scenarios: { id: string; label: string; allowed: DataResidency[] | null }[
   { id: 'onprem', label: 'On-prem only', allowed: ['OnPrem'] },
 ]
 
-const rows = computed(() => scenarios.map((s) => ({ ...s, tiers: buildTiers(props.route, s.allowed) })))
+const rows = computed(() => scenarios.map((s) => ({ ...s, tiers: landingTiers(props.route, s.allowed) })))
 </script>
 
 <template>

@@ -28,6 +28,21 @@ public record PriceRates(
             (tolerance > 0 && pair is { First: { } a and not 0, Second: { } b } && Math.Abs(b - a) / Math.Abs(a) < tolerance));
     }
 
+    /// <summary>Of every rate the higher one, e.g. for the most a route's targets cost.</summary>
+    public PriceRates Highest(PriceRates other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return new(
+            Math.Max(InputPerMillionUsd, other.InputPerMillionUsd), Math.Max(CachedInputPerMillionUsd, other.CachedInputPerMillionUsd),
+            Math.Max(OutputPerMillionUsd, other.OutputPerMillionUsd), Math.Max(AudioInputPerMillionUsd, other.AudioInputPerMillionUsd),
+            Math.Max(AudioOutputPerMillionUsd, other.AudioOutputPerMillionUsd), Math.Max(PerImageUsd, other.PerImageUsd),
+            CacheWriteInputPerMillionUsd is null && other.CacheWriteInputPerMillionUsd is null
+                ? null
+                : Math.Max(CacheWriteInputPerMillionUsd ?? InputPerMillionUsd, other.CacheWriteInputPerMillionUsd ?? other.InputPerMillionUsd),
+            Math.Max(AudioPerMinuteUsd, other.AudioPerMinuteUsd), Math.Max(PerPageUsd, other.PerPageUsd),
+            Math.Max(PerMegapixelUsd, other.PerMegapixelUsd));
+    }
+
     private decimal?[] Values() =>
     [
         InputPerMillionUsd, CachedInputPerMillionUsd, OutputPerMillionUsd, AudioInputPerMillionUsd, AudioOutputPerMillionUsd, PerImageUsd,

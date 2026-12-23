@@ -5,8 +5,9 @@ import { BUDGET_PERIODS, type Budget, type BudgetPeriod } from '@/api/types'
 import { PERIOD_LABEL } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 import { formatPercent } from '@/utils/format'
-import { budgetSpentOf } from '@/utils/budgets'
+import { budgetSpentOf, isTokenQuota } from '@/utils/budgets'
 import { parseDecimal } from '@/utils/validation'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiMeter from '@/components/ui/UiMeter.vue'
 import SelectField from '@/components/ui/SelectField.vue'
@@ -24,8 +25,8 @@ const busy = ref(false)
 
 const periodRank = (p: BudgetPeriod): number => BUDGET_PERIODS.indexOf(p)
 const sorted = computed(() => [...budgets.value].sort((a, b) => periodRank(a.period) - periodRank(b.period)))
-// One budget per period: only offer periods the key does not have yet.
-const freePeriods = computed(() => BUDGET_PERIODS.filter((p) => !budgets.value.some((b) => b.period === p)))
+// One cost budget per period: only offer periods the key does not have yet. A token quota is counted apart.
+const freePeriods = computed(() => BUDGET_PERIODS.filter((p) => !budgets.value.some((b) => b.period === p && !isTokenQuota(b))))
 const periodOptions = computed(() => freePeriods.value.map((p) => ({ value: p, label: PERIOD_LABEL[p] })))
 
 async function load(): Promise<void> {
@@ -61,17 +62,20 @@ async function add(): Promise<void> {
   }
 }
 
-async function remove(budget: Budget): Promise<void> {
-  busy.value = true
-  error.value = null
-  try {
-    await api.budgets.remove(budget.id)
-    await load()
-  } catch (e) {
-    error.value = problemMessage(e)
-  } finally {
-    busy.value = false
-  }
+const deleting = ref<Budget | null>(null)
+const deleteOpen = ref(false)
+const nameOf = (b: Budget): string => `${PERIOD_LABEL[b.period]} ${isTokenQuota(b) ? 'token quota' : 'budget'}`
+
+function askDelete(budget: Budget): void {
+  deleting.value = budget
+  deleteOpen.value = true
+}
+
+/** A failure shows in the dialog, which stays open. */
+async function remove(): Promise<void> {
+  if (!deleting.value) return
+  await api.budgets.remove(deleting.value.id)
+  await load()
 }
 
 watch(() => props.keyId, load, { immediate: true })
@@ -88,9 +92,9 @@ watch(() => props.keyId, load, { immediate: true })
           <span class="tabular">{{ budgetSpentOf(b).spent }} <span class="text-fg-3">/ {{ budgetSpentOf(b).limit }}</span></span>
         </div>
         <div class="flex items-center gap-2">
-          <UiMeter :value="b.percentUsed" :label="`${PERIOD_LABEL[b.period]} budget used`" :ticks="b.alertThresholds" thin class="flex-1" />
+          <UiMeter :value="b.percentUsed" :label="`${nameOf(b)} used`" :ticks="b.alertThresholds" thin class="flex-1" />
           <span class="tabular w-12 text-right text-small">{{ formatPercent(b.percentUsed) }}</span>
-          <UiButton v-if="editable" size="sm" icon="delete" :disabled="busy" :aria-label="`Delete ${PERIOD_LABEL[b.period]} budget`" @click="remove(b)" />
+          <UiButton v-if="editable" size="sm" icon="delete" :disabled="busy" :aria-label="`Delete ${nameOf(b)}…`" @click="askDelete(b)" />
         </div>
       </li>
     </ul>
@@ -100,5 +104,13 @@ watch(() => props.keyId, load, { immediate: true })
       <UiButton type="submit" icon="add" :loading="busy">Add budget</UiButton>
     </form>
     <p v-if="error" class="mt-2 text-small text-danger" role="alert">{{ error }}</p>
+    <ConfirmDialog
+      v-model:open="deleteOpen"
+      :title="deleting ? `Delete the ${nameOf(deleting).toLowerCase()}?` : ''"
+      consequence="The key is no longer limited by it, and its open alerts stop. Recorded usage is kept."
+      confirm-label="Delete"
+      danger
+      :action="remove"
+    />
   </div>
 </template>

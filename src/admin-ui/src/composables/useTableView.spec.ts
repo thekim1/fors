@@ -30,10 +30,23 @@ describe('useSortedPage', () => {
 
   it('pages the result and clamps the page when the list shrinks', async () => {
     const many = ref<Row[]>(Array.from({ length: 5 }, (_, i) => ({ name: `m${i}`, price: i })))
-    const view = useSortedPage(many, sorters, { key: 'name' }, 2)
+    const view = useSortedPage(many, sorters, { key: 'name' }, { pageSize: 2 })
     view.page.value = 3
     expect(view.paged.value.map((r) => r.name)).toEqual(['m4'])
     many.value = many.value.slice(0, 2)
+    await nextTick()
+    expect(view.page.value).toBe(1)
+  })
+
+  it('starts from the first page when a filter changes, but not when the rows are only read again', async () => {
+    const filter = ref('')
+    const many = ref<Row[]>(Array.from({ length: 5 }, (_, i) => ({ name: `m${i}`, price: i })))
+    const view = useSortedPage(many, sorters, { key: 'name' }, { pageSize: 2, restartOn: () => filter.value })
+    view.page.value = 2
+    many.value = [...many.value]
+    await nextTick()
+    expect(view.page.value).toBe(2)
+    filter.value = 'm'
     await nextTick()
     expect(view.page.value).toBe(1)
   })

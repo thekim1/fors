@@ -6,7 +6,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useBudgetsStore } from '@/stores/budgets'
 import { useOpsStore } from '@/stores/ops'
 import { PROVIDER_STATUS } from '@/utils/labels'
-import { formatMs, formatNumber, formatPercent, formatUsdCost, lastDaysIso, startOfMonthIso, todayIso, toIsoDate } from '@/utils/format'
+import { formatMs, formatNumber, formatPercent, formatUsdCost, lastDaysIso } from '@/utils/format'
+import { periodInstants } from '@/utils/period'
 import { requestsLink } from '@/utils/requestsLink'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
@@ -22,7 +23,6 @@ const auth = useAuthStore()
 const budgets = useBudgetsStore()
 const ops = useOpsStore()
 
-const DAY_MS = 86_400_000
 const month = ref<UsageSummary | null>(null)
 const daily = ref<UsageSummary | null>(null)
 const last24h = ref<UsageSummary | null>(null)
@@ -31,12 +31,11 @@ const error = ref<unknown>(null)
 async function load(): Promise<void> {
   loading.value = true
   error.value = null
-  const now = Date.now()
   try {
     const [m, d, h] = await Promise.all([
-      api.usage.summary({ from: `${startOfMonthIso()}T00:00:00`, groupBy: 'department' }),
-      api.usage.summary({ from: new Date(now - 29 * DAY_MS).toISOString(), groupBy: 'day' }),
-      api.usage.summary({ from: new Date(now - DAY_MS).toISOString(), groupBy: 'day' }),
+      api.usage.summary({ from: periodInstants('month').from, groupBy: 'department' }),
+      api.usage.summary({ from: periodInstants('30d').from, groupBy: 'day' }),
+      api.usage.summary({ from: periodInstants('24h').from, groupBy: 'day' }),
     ])
     month.value = m
     daily.value = d
@@ -56,14 +55,14 @@ async function load(): Promise<void> {
 onMounted(load)
 
 const budgetPercent = computed(() => {
-  const active = budgets.items.filter((b) => b.isActive && b.scope === 'Department')
+  // Beside this month's spend, so only monthly budgets: another period's limit and spend cannot be added to them.
+  const active = budgets.items.filter((b) => b.isActive && b.scope === 'Department' && b.period === 'Monthly')
   const limit = active.reduce((sum, b) => sum + b.limitUsd, 0) // token quotas have a USD limit of 0: they do not count here
   if (limit <= 0) return null
   return (active.reduce((sum, b) => sum + b.spentUsd, 0) / limit) * 100
 })
 
-// The list works in whole days: yesterday and today cover the last 24 hours.
-const failedLast24h = computed(() => requestsLink({ from: toIsoDate(new Date(Date.now() - DAY_MS)), to: todayIso(), outcome: 'errors' }))
+const failedLast24h = requestsLink({ period: '24h', outcome: 'errors' })
 const errorRate = computed(() => {
   const total = last24h.value?.totalRequests ?? 0
   return total > 0 ? ((last24h.value?.totalErrors ?? 0) / total) * 100 : null
@@ -72,7 +71,7 @@ const errorRate = computed(() => {
 const budgetAttention = computed(() => {
   const used = budgetPercent.value
   if (used === null || used < 80) return null
-  return used >= 100 ? 'Department budgets are used up' : 'Over 80 % of department budgets used'
+  return used >= 100 ? 'Monthly department budgets are used up' : 'Over 80 % of monthly department budgets used'
 })
 const p95 = computed(() => {
   const values = (ops.health?.providers ?? []).map((p) => p.p95FirstTokenMs).filter((v): v is number => v !== null)
@@ -117,10 +116,10 @@ const providerRows = computed(() => ops.health?.providers.filter((p) => p.isEnab
         <SummaryTile
           title="Spend this month"
           :value="formatUsdCost(month?.totalCostUsd)"
-          :detail="budgetPercent === null ? 'Estimate, not an invoice' : `${formatPercent(budgetPercent)} of department budgets`"
+          :detail="budgetPercent === null ? 'Estimate, not an invoice' : `${formatPercent(budgetPercent)} of monthly department budgets`"
           :attention="budgetAttention"
         >
-          <UiMeter v-if="budgetPercent !== null" :value="budgetPercent" label="Share of department budgets used" thin />
+          <UiMeter v-if="budgetPercent !== null" :value="budgetPercent" label="Share of monthly department budgets used" thin />
         </SummaryTile>
         <SummaryTile title="Requests, 24 h" :value="formatNumber(last24h?.totalRequests)" :quiet="!last24h?.totalRequests">
           <router-link v-if="(last24h?.totalErrors ?? 0) > 0" :to="failedLast24h" class="inline-flex min-h-6 items-center font-medium text-accent-ink underline">

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { KEY_STATUSES, type CreateKeyResponse, type KeyStatus, type RotateKeyResponse, type VirtualKey } from '@/api/types'
-import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
+import { IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useSortedPage } from '@/composables/useTableView'
 import { useKeysStore } from '@/stores/keys'
+import { useTeamsStore } from '@/stores/teams'
 import { useUiStore } from '@/stores/ui'
 import { INTEGRATION_ROLE, KEY_STATUS, modelsLabel, matches, plural } from '@/utils/labels'
 import { formatDate, formatDateTime, formatRelative } from '@/utils/format'
@@ -24,13 +25,15 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
 const keys = useKeysStore()
+const teams = useTeamsStore()
 const ui = useUiStore()
 
-// Layout rule 2: the search and the chips, kept in the address (?q=chat&status=Revoked, ?expiry=soon, ?used=unused); the
+// Layout rule 2: the search and the chips, kept in the address (?q=chat&status=Revoked, ?expiry=soon, ?used=unused, and
+// ?team=<id> from Organisation); the
 // counts are in the chips' options (Q2 of the layout audit).
 const query = useQueryFilters(
-  { q: '', status: '', expiry: '', used: '' },
-  { status: ONE_OF(KEY_STATUSES), expiry: ONE_OF(['soon', 'none']), used: ONE_OF(['unused']) },
+  { q: '', team: '', status: '', expiry: '', used: '' },
+  { team: IS_ID, status: ONE_OF(KEY_STATUSES), expiry: ONE_OF(['soon', 'none']), used: ONE_OF(['unused']) },
 )
 const { filters, active } = query
 const bar = ref<InstanceType<typeof FilterBar> | null>(null)
@@ -74,9 +77,20 @@ const expiryOptions = computed(() => [
 ])
 const usedOptions = computed(() => [{ value: 'unused', label: `Not for ${UNUSED_DAYS} days (${keys.items.filter((k) => isUnused(k)).length})` }])
 
+/** The teams that have keys, and the chosen one: Organisation links here for a team without keys too. */
+const teamOptions = computed(() => {
+  const options = new Map(keys.items.map((k) => [k.teamId, { value: k.teamId, label: k.teamName ?? k.teamId, hint: k.departmentName ?? undefined }]))
+  if (filters.team && !options.has(filters.team)) {
+    const team = teams.items.find((t) => t.id === filters.team)
+    options.set(filters.team, { value: filters.team, label: team?.name ?? 'Team without keys', hint: team?.departmentName ?? undefined })
+  }
+  return [...options.values()].sort((a, b) => a.label.localeCompare(b.label, 'sv'))
+})
+
 const filtered = computed(() => {
   const query = filters.q.trim().toLowerCase()
   return keys.items.filter((k) => {
+    if (filters.team && k.teamId !== filters.team) return false
     if (filters.status && k.status !== filters.status) return false
     if (filters.expiry === 'soon' && !expiresSoon(k)) return false
     if (filters.expiry === 'none' && !withoutExpiry(k)) return false
@@ -106,6 +120,7 @@ const summary = computed(() => {
 
 const chips = computed<BarFilter[]>(() => [
   { key: 'status', label: 'Status', plural: 'Statuses', any: `All (${keys.items.length})`, options: statusOptions.value },
+  { key: 'team', label: 'Team', plural: 'Teams', any: 'All teams', options: teamOptions.value },
   { key: 'expiry', label: 'Expires', any: 'Any time', options: expiryOptions.value },
   { key: 'used', label: 'Used', any: 'Any time', options: usedOptions.value },
 ])

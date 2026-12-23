@@ -366,14 +366,19 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         var routes = await Routes().Where(r => r.IsEnabled).ToListAsync(ct);
         return new CatalogDto(
             gatewayBaseUrl,
-            [.. models.Select(m => new CatalogModelDto(names.Public(m), m.Kind, m.EffectiveResidency(m.ProviderAccount!), Capabilities(FoundryEndpoint.Capabilities(m.ProviderAccount!, m)),
-                m.PriceAt(now)?.InputPerMillionUsd, m.PriceAt(now)?.OutputPerMillionUsd, m.Description, m.Features))],
+            [.. models.Select(m => new CatalogModelDto(names.Public(m), m.Kind, m.EffectiveResidency(m.ProviderAccount!), Capabilities(Callable(m)),
+                m.PriceAt(now)?.InputPerMillionUsd, m.PriceAt(now)?.OutputPerMillionUsd, m.Description, m.Features, m.PriceAt(now)?.Rates()))],
             [.. routes.Where(r => r.Targets.Any(t => byId.ContainsKey(t.ModelDeploymentId))).Select(r =>
             {
                 var targets = r.Targets.Where(t => byId.ContainsKey(t.ModelDeploymentId)).Select(t => byId[t.ModelDeploymentId]).ToArray();
                 return new CatalogRouteDto(r.Name, r.Description, r.Kind, [.. targets.Select(m => m.EffectiveResidency(m.ProviderAccount!)).Distinct()],
-                    Capabilities(targets.Aggregate(ProviderCapabilities.None, (a, m) => a | FoundryEndpoint.Capabilities(m.ProviderAccount!, m))),
-                    targets.Max(m => m.PriceAt(now)?.InputPerMillionUsd), targets.Max(m => m.PriceAt(now)?.OutputPerMillionUsd));
+                    Capabilities(targets.Aggregate(ProviderCapabilities.None, (a, m) => a | Callable(m))),
+                    targets.Max(m => m.PriceAt(now)?.InputPerMillionUsd), targets.Max(m => m.PriceAt(now)?.OutputPerMillionUsd),
+                    targets.Select(m => m.PriceAt(now)?.Rates()).OfType<PriceRates>().Aggregate((PriceRates?)null, (highest, p) => highest?.Highest(p) ?? p));
             })]);
     }
+
+    /// <summary>What the model can be called for: its provider may serve more than the model's kind does.</summary>
+    private static ProviderCapabilities Callable(ModelDeployment m) =>
+        FoundryEndpoint.Capabilities(m.ProviderAccount!, m) & GatewayEndpoints.CapabilitiesFor(m.Kind);
 }

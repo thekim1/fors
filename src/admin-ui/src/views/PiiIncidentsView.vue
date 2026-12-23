@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { PII_CATEGORIES, type PiiAction, type PiiCategory } from '@/api/types'
+import { KEY_ROLES } from '@/router/nav'
+import { useAuthStore } from '@/stores/auth'
 import { useUsageStore } from '@/stores/usage'
 import { useDepartmentsStore } from '@/stores/departments'
 import { useTeamsStore } from '@/stores/teams'
@@ -22,6 +24,7 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 const PAGE_SIZE = 50
 const ACTIONS = Object.keys(PII_ACTION_LABEL) as PiiAction[]
 
+const auth = useAuthStore()
 const usage = useUsageStore()
 const departments = useDepartmentsStore()
 const teams = useTeamsStore()
@@ -41,11 +44,15 @@ const departmentOptions = computed(() => departments.items.map((d) => ({ value: 
 const teamOptions = computed(() =>
   teams.items.filter((t) => !filters.department || t.departmentId === filters.department).map((t) => ({ value: t.id, label: t.name, hint: t.departmentName ?? undefined })),
 )
-const keyOptions = computed(() =>
-  keys.items
+// A viewer may not list keys, so the filter is not offered; one that a link sets still shows, to be taken away.
+const canListKeys = computed(() => auth.hasAnyRole(KEY_ROLES))
+const keyOptions = computed(() => {
+  const options: { value: string; label: string; hint?: string }[] = keys.items
     .filter((k) => (!filters.department || k.departmentId === filters.department) && (!filters.team || k.teamId === filters.team))
-    .map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.departmentName].filter(Boolean).join(' · ') })),
-)
+    .map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.departmentName].filter(Boolean).join(' · ') }))
+  if (!canListKeys.value && filters.key) options.push({ value: filters.key, label: report.value?.items.find((i) => i.keyId === filters.key)?.keyName ?? 'One key' })
+  return options
+})
 const categoryOptions = PII_CATEGORIES.map((c) => ({ value: c, label: PII_CATEGORY_LABEL[c] }))
 const actionOptions = ACTIONS.map((a) => ({ value: a, label: PII_ACTION_LABEL[a].label }))
 const chips = computed<BarFilter[]>(() => [
@@ -53,7 +60,7 @@ const chips = computed<BarFilter[]>(() => [
   { key: 'category', label: 'Category', plural: 'Categories', any: 'All categories', options: categoryOptions },
   { key: 'action', label: 'Action', plural: 'Actions', any: 'All actions', options: actionOptions },
   { key: 'team', label: 'Team', plural: 'Teams', any: 'All teams', options: teamOptions.value },
-  { key: 'key', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value },
+  ...(canListKeys.value || filters.key ? [{ key: 'key', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value }] : []),
 ])
 
 // A team or key outside the chosen department (or team) no longer applies.
@@ -122,7 +129,7 @@ const columns: Column[] = [
 onMounted(() => {
   void departments.load()
   void teams.load()
-  void keys.load()
+  if (canListKeys.value) void keys.load()
   void load()
 })
 </script>
@@ -135,7 +142,7 @@ onMounted(() => {
 
   <FilterBar
     class="mb-6" label="Filter incidents" :query="query" :period="{ idPrefix: 'pii' }" :filters="chips"
-    :count="report ? `${formatNumber(report.totalIncidents)} ${report.totalIncidents === 1 ? 'request' : 'requests'} with PII` : ''"
+    :count="report ? `${formatNumber(report.total)} ${report.total === 1 ? 'request' : 'requests'} with PII` : ''"
   />
 
   <AsyncState :loading="usage.piiIncidentsLoading" :error="usage.piiIncidentsError" :empty="!report" @retry="load">
@@ -219,7 +226,7 @@ onMounted(() => {
             <span class="ml-2 text-caption text-fg-3">{{ row.statusCode }}</span>
           </template>
           <template #cell-requestId="{ row }">
-            <RouterLink :to="{ name: 'usage', query: { request: row.requestId } }" class="font-mono text-small text-accent-ink underline">
+            <RouterLink :to="{ name: 'usage', query: { request: row.requestId } }" class="inline-block max-w-36 truncate align-bottom font-mono text-small text-accent-ink underline" :title="row.requestId">
               {{ row.requestId }}
             </RouterLink>
           </template>

@@ -261,8 +261,8 @@ async function remove(): Promise<void> {
         :row-key="(r) => r.id"
         caption="Budgets"
         clickable
-        clearable
-        empty-text="No budgets match this filter."
+        :clearable="filters.scope !== ''"
+        :empty-text="filters.scope ? 'No budgets match this filter.' : 'No budgets yet. Add one to limit what a department, team or key can spend.'"
         @row-click="openForm"
         @clear="bar?.clear()"
       >
@@ -272,7 +272,8 @@ async function remove(): Promise<void> {
         </template>
         <template #cell-period="{ row }">{{ PERIOD_LABEL[row.period] }}</template>
         <template #cell-usage="{ row }">
-          <span class="flex items-center gap-2">
+          <!-- On a phone the cell is as wide as its content, and a meter has no width of its own. -->
+          <span class="flex items-center gap-2 max-md:w-48">
             <UiMeter :value="row.percentUsed" :label="`${row.scopeName} budget used`" :ticks="row.alertThresholds" class="flex-1" />
             <span class="tabular w-12 text-right text-small font-medium" :class="quietZero(row.percentUsed)">{{ formatPercent(row.percentUsed) }}</span>
           </span>

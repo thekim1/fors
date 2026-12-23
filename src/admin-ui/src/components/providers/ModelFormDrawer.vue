@@ -13,6 +13,7 @@ import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, NO_PRICE, PARAMETER_
 import { sharedNameProblem } from '@/utils/problem'
 import { retirement } from '@/utils/retirement'
 import { toggled } from '@/utils/toggled'
+import { parseInteger } from '@/utils/validation'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import DataTable, { type Column } from '../ui/DataTable.vue'
@@ -230,15 +231,15 @@ function requestUrlProblem(): string | false {
 
 function contextProblem(): string | false {
   if (contextWindow.value.trim() === '') return false
-  const value = Number(contextWindow.value)
+  const value = parseInteger(contextWindow.value) ?? NaN
   return Number.isInteger(value) && value >= 1 ? false : 'Enter a whole number of tokens, 1 or higher.'
 }
 
 function outputProblem(): string | false {
   if (maxOutputTokens.value.trim() === '') return false
-  const value = Number(maxOutputTokens.value)
+  const value = parseInteger(maxOutputTokens.value) ?? NaN
   if (!Number.isInteger(value) || value < 1) return 'Enter a whole number of tokens, 1 or higher.'
-  const window = Number(contextWindow.value)
+  const window = parseInteger(contextWindow.value) ?? NaN
   return contextWindow.value.trim() !== '' && Number.isInteger(window) && value > window ? 'The output limit cannot be larger than the context window.' : false
 }
 
@@ -279,8 +280,8 @@ async function submit(confirmed: { impactSeen?: boolean; sharedName?: boolean } 
       upstreamModel: upstreamModel.value.trim(),
       kind: kind.value,
       parameterProfile: parameterProfile.value,
-      contextWindow: contextWindow.value.trim() === '' ? null : Number(contextWindow.value),
-      maxOutputTokens: maxOutputTokens.value.trim() === '' ? null : Number(maxOutputTokens.value),
+      contextWindow: parseInteger(contextWindow.value),
+      maxOutputTokens: parseInteger(maxOutputTokens.value),
       isEnabled: isEnabled.value,
       features: features.value,
       autoUpdatePrice: autoUpdatePrice.value,

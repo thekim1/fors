@@ -10,7 +10,7 @@ export function useSortedPage<T>(
   rows: Ref<readonly T[]>,
   sorters: Record<string, (row: T) => SortValue>,
   initial: { key: string; dir?: SortDir },
-  pageSize = 25,
+  { pageSize = 25, restartOn }: { pageSize?: number; /** The list's filters: a change of them starts from page 1. */ restartOn?: () => unknown } = {},
 ) {
   const sortKey = ref(initial.key)
   const sortDir = ref<SortDir>(initial.dir ?? 'asc')
@@ -41,7 +41,8 @@ export function useSortedPage<T>(
 
   const paged = computed(() => sorted.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 
-  // Re-sorting starts from page 1; a shrinking result set (filters, deletes) must not leave the page out of range.
+  // Re-sorting and other filters start from page 1; a shorter list (a delete) must not leave the page out of range.
+  if (restartOn) watch(restartOn, () => (page.value = 1))
   watch([sortKey, sortDir], () => (page.value = 1))
   watch(
     () => sorted.value.length,

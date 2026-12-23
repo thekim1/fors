@@ -84,13 +84,27 @@ describe('KeyBudgets', () => {
     expect(wrapper.find('[role=alert]').exists()).toBe(true)
   })
 
-  it('deletes a budget', async () => {
+  it('asks before it deletes a budget', async () => {
     list.mockResolvedValueOnce([budget('Daily', 100)]).mockResolvedValueOnce([])
     remove.mockResolvedValue(undefined)
     const wrapper = mount(KeyBudgets, { props: { keyId: 'k1', editable: true } })
     await flushPromises()
-    await wrapper.find('button[aria-label="Delete Daily budget"]').trigger('click')
+    await wrapper.find('button[aria-label="Delete Daily budget…"]').trigger('click')
+    await flushPromises()
+    expect(remove).not.toHaveBeenCalled()
+    const dialog = wrapper.getComponent({ name: 'ConfirmDialog' })
+    expect(dialog.props()).toMatchObject({ open: true, title: 'Delete the daily budget?' })
+    await (dialog.props('action') as () => Promise<void>)()
     await flushPromises()
     expect(remove).toHaveBeenCalledWith('b-Daily')
+    expect(wrapper.find('[data-testid="key-budgets"]').exists()).toBe(false)
+  })
+
+  it('still offers a cost budget for the period of a token quota', async () => {
+    list.mockResolvedValue([{ ...budget('Monthly', 0), unit: 'Tokens', limitTokens: 1000 }])
+    const wrapper = mount(KeyBudgets, { props: { keyId: 'k1', editable: true } })
+    await flushPromises()
+    expect(wrapper.findAll('select option').map((o) => o.text())).toContain('Monthly')
+    expect(wrapper.find('button[aria-label="Delete Monthly token quota…"]').exists()).toBe(true)
   })
 })

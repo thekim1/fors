@@ -123,7 +123,7 @@ onMounted(load)
         <div class="flex flex-col gap-3">
           <div>
             <h3 class="text-heading">Where requests land, by key data residency</h3>
-            <p class="text-small text-fg-3">Targets outside a key's allowed residencies are skipped before routing.</p>
+            <p class="text-small text-fg-3">Targets outside a key's allowed residencies, and targets that are disabled or drained, are skipped before routing.</p>
           </div>
           <ResidencyPaths :route="selected" />
         </div>

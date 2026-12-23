@@ -155,4 +155,14 @@ describe('UsageDashboard', () => {
     await wrapper.findAll('button[aria-label="Table"]')[0]!.trigger('click')
     expect(wrapper.find('table caption').text()).toBe('Cost')
   })
+
+  it('links to the failed requests of exactly the same period', async () => {
+    metrics.mockResolvedValue(data())
+    const link = async (f: UsageFilters) => {
+      const wrapper = await mountDashboard(f)
+      return wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Show failed requests'))!.props('to')
+    }
+    expect(await link(filters({ period: '24h' }))).toEqual({ name: 'usage', query: { tab: 'requests', period: '24h', outcome: 'errors' } })
+    expect(await link(filters({ period: 'custom', from: '2026-10-06', to: '2026-10-13' }))).toMatchObject({ query: { period: 'custom', from: '2026-10-06', to: '2026-10-13' } })
+  })
 })

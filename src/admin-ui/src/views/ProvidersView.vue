@@ -9,7 +9,7 @@ import DiscoverModelsDialog from '@/components/providers/DiscoverModelsDialog.vu
 import ModelFormDrawer from '@/components/providers/ModelFormDrawer.vue'
 import ProviderFormDrawer from '@/components/providers/ProviderFormDrawer.vue'
 import UnlistedModelsDialog from '@/components/providers/UnlistedModelsDialog.vue'
-import { formatAudioPrice } from '@/components/providers/priceDraft'
+import { formatUnitPrice } from '@/components/providers/priceDraft'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterBar from '@/components/ui/FilterBar.vue'
@@ -147,6 +147,7 @@ const providerView = useSortedPage(
     models: (p) => p.deploymentCount,
   },
   { key: 'name' },
+  { restartOn: () => ({ ...filters }) },
 )
 const providerPage = providerView.page
 const providersFiltering = computed(() => active.value.length > 0)
@@ -213,6 +214,7 @@ const modelView = useSortedPage(
     status: (m) => (m.isEnabled ? 0 : 1),
   },
   { key: 'name' },
+  { restartOn: () => ({ ...filters }) },
 )
 const modelPage = modelView.page
 const modelsFiltering = computed(() => active.value.length > 0)
@@ -348,11 +350,7 @@ onMounted(load)
         </template>
         <template #cell-context="{ row }">{{ row.contextWindow == null ? '—' : formatNumber(row.contextWindow) }}</template>
         <template #cell-price="{ row }">
-          <span v-if="row.currentPrice?.audioPerMinuteUsd">{{ formatAudioPrice(row.currentPrice.audioPerMinuteUsd) }}</span>
-          <span v-else-if="row.currentPrice?.perMegapixelUsd">{{ formatUsd(row.currentPrice.perMegapixelUsd) }} per MP</span>
-          <span v-else-if="row.currentPrice?.perImageUsd">{{ formatUsd(row.currentPrice.perImageUsd) }} per image</span>
-          <span v-else-if="row.currentPrice?.perPageUsd">{{ formatUsd(row.currentPrice.perPageUsd) }} per page</span>
-          <span v-else-if="row.currentPrice">{{ formatUsd(row.currentPrice.inputPerMillionUsd) }} / {{ formatUsd(row.currentPrice.outputPerMillionUsd) }}</span>
+          <span v-if="row.currentPrice">{{ formatUnitPrice(row.currentPrice) ?? `${formatUsd(row.currentPrice.inputPerMillionUsd)} / ${formatUsd(row.currentPrice.outputPerMillionUsd)}` }}</span>
           <span v-else class="text-fg-3">No price</span>
           <span class="block text-caption text-fg-3">{{ PRICE_MODE_LABEL[row.priceMode] }}</span>
         </template>

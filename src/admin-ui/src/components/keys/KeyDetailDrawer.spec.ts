@@ -121,3 +121,10 @@ describe('KeyDetailDrawer duplicate', () => {
     expect(await offered('gateway-admin')).toBe(true)
   })
 })
+
+describe('KeyDetailDrawer residency header', () => {
+  it('says what the setting of this key means', () => {
+    expect(mountDrawer('gateway-admin', key({ requireMaxResidency: false })).text().replace(/\s+/g, ' ')).toMatch(/Optional ?A request may send/)
+    expect(mountDrawer('gateway-admin', key({ requireMaxResidency: true })).text().replace(/\s+/g, ' ')).toMatch(/Required ?Every request must send/)
+  })
+})

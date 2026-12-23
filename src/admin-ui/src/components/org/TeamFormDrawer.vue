@@ -9,6 +9,7 @@ import { useTeamsStore } from '@/stores/teams'
 import { useUiStore } from '@/stores/ui'
 import { formatUsdCost } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
+import { parseDecimal } from '@/utils/validation'
 import { emptyPolicyDraft, fromPolicyDraft, toPolicyDraft, type PolicyErrors } from '../policy/policyDraft'
 import RequestPolicyFields from '../policy/RequestPolicyFields.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -84,8 +85,7 @@ watch(
 
 function budgetProblem(): string | false {
   if (props.team || budget.value.trim() === '') return false
-  const value = Number(budget.value.replace(',', '.'))
-  return Number.isFinite(value) && value > 0 ? false : 'Enter a budget above 0, or leave it empty.'
+  return (parseDecimal(budget.value) ?? 0) > 0 ? false : 'Enter a budget above 0, or leave it empty.'
 }
 
 async function submit(): Promise<void> {
@@ -113,7 +113,7 @@ async function submit(): Promise<void> {
     emit('saved', team)
     ui.notify('Team created')
     if (budget.value.trim() !== '') {
-      const limit = Number(budget.value.replace(',', '.'))
+      const limit = parseDecimal(budget.value) ?? 0
       try {
         await api.budgets.create({ scope: 'Team', scopeId: team.id, limitUsd: limit, period: 'Monthly', alertThresholds: [50, 80, 100], isActive: true })
         budgetLimit.value = limit

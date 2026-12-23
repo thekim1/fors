@@ -3,7 +3,7 @@ import { CIRCUIT_LABEL, TARGET_PROBLEM_LABEL, type Tone } from '@/utils/labels'
 
 export interface TierTarget {
   target: RouteTarget
-  /** Share of this tier's traffic, 0-100. */
+  /** Share of this tier's traffic, 0-100: 0 for a target the gateway skips. */
   share: number
 }
 
@@ -14,9 +14,13 @@ export interface Tier {
   targets: TierTarget[]
 }
 
+/** The gateway sends the target nothing. One the provider no longer lists still gets its requests (and fails). */
+const isSkipped = (t: RouteTarget): boolean => t.problem === 'ModelDisabled' || t.problem === 'ProviderDisabled' || t.problem === 'ProviderDrained'
+
 function withShares(targets: RouteTarget[]): TierTarget[] {
-  const total = targets.reduce((sum, t) => sum + t.weight, 0)
-  return targets.map((target) => ({ target, share: total > 0 ? Math.round((target.weight / total) * 100) : 0 }))
+  const weight = (t: RouteTarget) => (isSkipped(t) ? 0 : t.weight)
+  const total = targets.reduce((sum, t) => sum + weight(t), 0)
+  return targets.map((target) => ({ target, share: total > 0 ? Math.round((weight(target) / total) * 100) : 0 }))
 }
 
 /** Lower priority number is tried first; targets with the same priority split traffic by weight. */
@@ -30,6 +34,10 @@ export function buildTiers(route: Route, allowed: readonly DataResidency[] | nul
     .sort(([a], [b]) => a - b)
     .map(([priority, targets], index) => ({ priority, position: index + 1, targets: withShares(targets) }))
 }
+
+/** The tiers requests land on now: without the targets the gateway skips. */
+export const landingTiers = (route: Route, allowed: readonly DataResidency[] | null = null): Tier[] =>
+  buildTiers({ ...route, targets: route.targets.filter((t) => !isSkipped(t)) }, allowed)
 
 export interface TargetStatus {
   label: string

@@ -287,6 +287,7 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 
 - **Keys** shows in *Expires* when each key stops working: its expiry date, or the end of its grace period after a
   rotation. A key that expires within 14 days is marked. Every column but *Access* sorts.
+- The filter **Team** shows one team's keys; *Keys* on a team in *Organisation* opens it.
 - The filter **Expires** finds keys that expire within 14 days and keys without an expiry; **Used** finds working keys
   without a request for 90 days (a key never used counts from when it was created). *Status › Expired* lists the expired.
 - **Rotate** keeps the old key working for 24 hours unless you choose 7 days or *Revoke old key now*, and says when the
@@ -380,7 +381,8 @@ radius, colour or icon set.
     sheets; touch targets are at least 44 × 44 px on a phone (the size tokens see to it); summary tiles are two by two. A page's
     primary action spans the header, beside a ⋯ that holds its secondary actions (`MenuButton` with `phoneOnly` items:
     *Test a request* on Routing rules, *Add from manifest* on Integrations); a segmented control scrolls in one row.
-11. **One scrollbar.** A list does not scroll inside something that scrolls. A dialog with a long list is `UiDialog fill`: always the
+11. **One scrollbar.** A list does not scroll inside something that scrolls. Only a table wider than its place scrolls
+    sideways, inside its card, so that no column is out of reach. A dialog with a long list is `UiDialog fill`: always the
     same height, title and buttons in place, and one scrolling area between them.
 12. **Accessible by construction:** WCAG 2.2 AA in the three themes and at phone width. Fors checks this automatically
     (`tests/e2e/specs/accessibility.spec.ts`: axe on every page and on the menus, sheets, filter box and save bar while

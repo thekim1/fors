@@ -9,4 +9,8 @@ describe('requestsLink', () => {
     })
     expect(requestsLink({ keyId: 'k1' })).toEqual({ name: 'usage', query: { tab: 'requests', keyId: 'k1' } })
   })
+
+  it('keeps a preset period, so the list covers the same time as the figure it is linked from', () => {
+    expect(requestsLink({ period: '24h', outcome: 'errors' })).toEqual({ name: 'usage', query: { tab: 'requests', period: '24h', outcome: 'errors' } })
+  })
 })

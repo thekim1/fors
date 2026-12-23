@@ -53,6 +53,24 @@ describe('KeysView filters (layout rule 2)', () => {
   })
 })
 
+describe('KeysView team filter', () => {
+  const T1 = '00000000-0000-4000-8000-0000000000b1'
+  const T2 = '00000000-0000-4000-8000-0000000000b2'
+
+  it('shows only the keys of the team that Organisation links to', async () => {
+    const { wrapper } = await mountView(`/keys?team=${T1}`, [key('a', 'Chat app', 'Active', { teamId: T1 }), key('b', 'Other', 'Active', { teamId: T2, teamName: 'Skola' })])
+    expect(names(wrapper)).toEqual(['Chat app'])
+    expect(wrapper.get('[data-test=filters]').text()).toContain('Mottagning')
+    expect(await filterChoices(wrapper, 'team')).toEqual(['All teams', expect.stringContaining('Mottagning'), expect.stringContaining('Skola')])
+  })
+
+  it('shows no keys, and the filter that is set, for a team without keys', async () => {
+    const { wrapper } = await mountView(`/keys?team=${T2}`, [key('a', 'Chat app', 'Active', { teamId: T1 })])
+    expect(wrapper.text()).toContain('No keys match your filters.')
+    expect(wrapper.get('[data-test=filters]').text()).toContain('Team without keys')
+  })
+})
+
 describe('KeysView duplicate', () => {
   it('opens the form with the key to copy, and New key afterwards starts empty', async () => {
     const { wrapper } = await mountView()

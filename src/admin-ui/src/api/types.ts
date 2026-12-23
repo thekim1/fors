@@ -440,6 +440,11 @@ export type ProviderBucket = Api.ProviderBucketDto
 export type ProviderStability = Api.ProviderStabilityDto
 export type OpsHealth = Narrow<Api.OpsHealthDto, { components: HealthComponent[] }>
 export type AuditEntry = Api.AuditEntryDto
+/** What an audit entry can be about: AuditEntities in the backend, which a test there compares with this list. */
+export const AUDIT_ENTITIES = [
+  'Department', 'Team', 'VirtualKey', 'Integration', 'DataApiKey', 'Provider', 'Model', 'Route', 'RoutingRule', 'Budget', 'Alert', 'Settings', 'Config',
+  'Keys', 'Usage',
+] as const
 
 export interface ProviderStatsQuery {
   from?: IsoDateTime

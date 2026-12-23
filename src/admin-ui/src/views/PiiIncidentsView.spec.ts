@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { PiiIncident, PiiIncidentReport } from '@/api/types'
-import { button, chooseFilter, choosePeriod } from '@/test/helpers'
+import type { PiiIncident, PiiIncidentReport, Role } from '@/api/types'
+import { button, chooseFilter, choosePeriod, filterChoices, signIn } from '@/test/helpers'
 import PiiIncidentsView from './PiiIncidentsView.vue'
 
 // Ids are Guids: the filters in the address take nothing else (vi.hoisted, since vi.mock runs before the module body).
@@ -67,8 +67,9 @@ function report(items: PiiIncident[], overrides: Partial<PiiIncidentReport> = {}
   }
 }
 
-async function mountView(address = '/pii') {
+async function mountView(address = '/pii', role: Role = 'gateway-admin') {
   setActivePinia(createPinia())
+  signIn(role)
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/pii', component: { render: () => null } }] })
   await router.push(address)
   const wrapper = mount(PiiIncidentsView, { global: { plugins: [router], stubs: { RouterLink: RouterLinkStub } } })
@@ -113,6 +114,20 @@ describe('PiiIncidentsView', () => {
 
     expect(piiIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ keyId: K1, category: 'Personnummer', action: 'Block', page: 1 }))
     expect(wrapper.get('[data-test=filter-count]').text()).toBe('1 request with PII')
+  })
+
+  it('counts what the category and action filters leave', async () => {
+    piiIncidents.mockResolvedValue(report([incident()], { total: 41, totalIncidents: 446 }))
+    const { wrapper } = await mountView('/pii?category=Email&action=Block')
+    expect(wrapper.get('[data-test=filter-count]').text()).toBe('41 requests with PII')
+  })
+
+  it('does not offer a viewer the key filter, whose keys they may not list', async () => {
+    piiIncidents.mockResolvedValue(report([incident()]))
+    const { wrapper } = await mountView('/pii', 'viewer')
+    await expect(filterChoices(wrapper, 'key')).rejects.toThrow()
+    const linked = await mountView(`/pii?key=${K1}`, 'viewer')
+    expect(linked.wrapper.get('[data-test=filters]').text()).toContain('Chat app')
   })
 
   it('explains that scanning is per key when nothing was found', async () => {

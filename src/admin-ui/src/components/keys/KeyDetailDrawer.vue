@@ -4,7 +4,7 @@ import { api } from '@/api'
 import type { VirtualKey } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { ATTACHMENT_HINT, ATTACHMENT_LABEL, ATTACHMENT_LIMIT_NOTE, CONTENT_GUARD_HINT, CONTENT_GUARD_LABEL, INTEGRATION_ROLE, PII_HINT, PII_LABEL, PROVIDER_STORAGE_HINT, PROVIDER_TOOLS_HINT, REQUIRE_MAX_RESIDENCY_HINT, MENU, integrationScopeLabel, modelsLabel } from '@/utils/labels'
+import { ATTACHMENT_HINT, ATTACHMENT_LABEL, ATTACHMENT_LIMIT_NOTE, CONTENT_GUARD_HINT, CONTENT_GUARD_LABEL, INTEGRATION_ROLE, PII_HINT, PII_LABEL, PROVIDER_STORAGE_HINT, PROVIDER_TOOLS_HINT, OPTIONAL_MAX_RESIDENCY_HINT, REQUIRE_MAX_RESIDENCY_HINT, MENU, integrationScopeLabel, modelsLabel } from '@/utils/labels'
 import { formatDateTime, formatNumber, formatRelative } from '@/utils/format'
 import KeyBudgets from '@/components/keys/KeyBudgets.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -130,7 +130,7 @@ const reason = computed(() => {
         </DetailRow>
         <DetailRow label="Residency header">
           {{ keyData.requireMaxResidency ? 'Required' : 'Optional' }}
-          <span class="block text-small text-fg-3">{{ REQUIRE_MAX_RESIDENCY_HINT }}</span>
+          <span class="block text-small text-fg-3">{{ keyData.requireMaxResidency ? REQUIRE_MAX_RESIDENCY_HINT : OPTIONAL_MAX_RESIDENCY_HINT }}</span>
         </DetailRow>
         <DetailRow label="Providers">
           <span v-if="!keyData.allowedProviders?.length">Any provider</span>

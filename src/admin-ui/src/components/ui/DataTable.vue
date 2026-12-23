@@ -55,7 +55,8 @@ function open(row: Row, event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="material overflow-hidden rounded-card">
+  <!-- A table wider than its place scrolls sideways inside the card. `relative` keeps its sr-only texts in it. -->
+  <div class="material relative overflow-x-auto rounded-card" data-test="table-scroll">
     <table class="data-table w-full text-body max-md:block">
       <caption class="sr-only">{{ caption }}</caption>
       <thead class="bg-surface-2 text-caption text-fg-3 max-md:sr-only">

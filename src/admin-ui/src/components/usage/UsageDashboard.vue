@@ -4,7 +4,7 @@ import { type GatewayEndpointName, type RequestOutcome, type UsageMetrics, type 
 import { useAuthStore } from '@/stores/auth'
 import { useProvidersStore } from '@/stores/providers'
 import { useUsageStore } from '@/stores/usage'
-import { periodInstants } from '@/utils/period'
+import { periodInstants, type Period } from '@/utils/period'
 import { requestsLink, type RequestsOutcomeFilter } from '@/utils/requestsLink'
 import {
   formatCompact,
@@ -137,8 +137,8 @@ const failedRequests = computed(() => {
   const f = props.filters
   if (!d || d.totals.requests === d.totals.successes || f.outcome === 'Success') return null
   return requestsLink({
-    from: toIsoDate(new Date(d.from)),
-    to: toIsoDate(new Date(d.to)),
+    period: f.period as Period,
+    ...(f.period === 'custom' && { from: toIsoDate(new Date(d.from)), to: toIsoDate(new Date(d.to)) }),
     departmentId: f.departmentId,
     teamId: f.teamId,
     keyId: f.keyId,

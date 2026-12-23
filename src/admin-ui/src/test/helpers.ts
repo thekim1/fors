@@ -1,6 +1,21 @@
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { routes as appRoutes } from '@/router'
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils'
+import type { PriceRates, Role } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+
+/** Every rate at nothing. */
+export const emptyRates: PriceRates = {
+  inputPerMillionUsd: 0, cachedInputPerMillionUsd: 0, outputPerMillionUsd: 0, cacheWriteInputPerMillionUsd: null, audioInputPerMillionUsd: 0,
+  audioOutputPerMillionUsd: 0, audioPerMinuteUsd: 0, perImageUsd: 0, perPageUsd: 0, perMegapixelUsd: 0,
+}
+
+/** Signs a user with this role in; call it after setActivePinia. */
+export function signIn(role: Role): void {
+  const auth = useAuthStore()
+  auth.user = { isAuthenticated: true, name: 'Test', email: null, roles: [role], departmentCodes: [], sessionExpiresAt: null }
+  auth.status = 'authenticated'
+}
 
 /** The first button whose visible text contains `text` (icon buttons also carry the icon’s name as text). */
 export function button(wrapper: VueWrapper, text: string) {
