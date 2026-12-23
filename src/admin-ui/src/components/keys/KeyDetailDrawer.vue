@@ -118,7 +118,7 @@ const reason = computed(() => {
       <DetailSection title="Owner">
         <DetailRow label="Team"><span lang="sv">{{ keyData.teamName }}</span></DetailRow>
         <DetailRow label="Department"><span lang="sv">{{ keyData.departmentName }}</span></DetailRow>
-        <DetailRow label="Created by">{{ keyData.createdBy ?? dash }}</DetailRow>
+        <DetailRow label="Created by">{{ keyData.createdByName ?? keyData.createdBy ?? dash }}</DetailRow>
       </DetailSection>
       <DetailSection title="Access">
         <DetailRow label="Models"><span :class="keyData.allowedModels.length ? 'font-mono text-small' : ''">{{ modelsLabel(keyData.allowedModels) }}</span></DetailRow>

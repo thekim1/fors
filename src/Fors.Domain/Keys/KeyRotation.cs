@@ -57,7 +57,7 @@ public static class KeyRotation
     /// Creates the replacement key (copying all policy settings and the expiry) and retires the old key according to
     /// <paramref name="mode"/>. The caller persists both entities and shows <c>generated.PlainText</c> once.
     /// </summary>
-    public static VirtualKey Rotate(VirtualKey oldKey, GeneratedKey generated, KeyRotationMode mode, DateTimeOffset now, string? actor)
+    public static VirtualKey Rotate(VirtualKey oldKey, GeneratedKey generated, KeyRotationMode mode, DateTimeOffset now, string? actor, string? actorName = null)
     {
         ArgumentNullException.ThrowIfNull(oldKey);
         ArgumentNullException.ThrowIfNull(generated);
@@ -76,6 +76,7 @@ public static class KeyRotation
             KeyHash = generated.Hash,
             CreatedAt = now,
             CreatedBy = actor,
+            CreatedByName = actorName,
             ExpiresAt = oldKey.ExpiresAt,
             AllowedModels = [.. oldKey.AllowedModels],
             AllowedResidencies = [.. oldKey.AllowedResidencies],

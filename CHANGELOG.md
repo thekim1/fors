@@ -103,6 +103,9 @@
 - **The owner of a budget is found by typing** a part of its name, department, team or key prefix, instead of scrolling a drop-down with
   every key. The UI kit is version 2.1.0 (`PickField`, sorting on a phone, `reveal` in `useTableView`). No API change, no migration.
   **Rolling update: yes.**
+- **A key shows who created it by name**, not by an id. The name is stored with the key (`createdByName` in the admin API); the migration
+  `KeyCreatorName` adds a nullable column and fills it for existing keys from the audit log, where it has their creator. Earlier versions
+  ignore the column. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
