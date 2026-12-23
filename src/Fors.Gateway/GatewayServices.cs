@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Fors.Domain.ContentGuard;
 using Fors.Gateway.Authentication;
 using Fors.Gateway.Budgets;
+using Fors.Gateway.Realtime;
 using Fors.Gateway.Requests;
 using Fors.Gateway.Routing;
 using Fors.Gateway.Usage;
@@ -50,6 +51,7 @@ public static class GatewayServices
         services.AddSingleton<RequestBodyReader>();
         services.AddSingleton<ProviderAttempts>();
         services.AddSingleton<GatewayRequestHandler>();
+        services.AddSingleton<RealtimeSessions>();
         services.AddSingleton<RealtimeRequestHandler>();
         services.AddSingleton<ModelListEndpoint>();
         services.AddSingleton<ContextEndpoint>();

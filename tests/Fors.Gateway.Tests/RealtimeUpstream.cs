@@ -15,7 +15,7 @@ namespace Fors.Gateway.Tests;
 
 /// <summary>
 /// A scripted Realtime provider on a loopback port (WireMock has no WebSockets). Each provider in the fixture has its
-/// own base path; <c>livefail</c> refuses the handshake with 503. Sessions answer like OpenAI's:
+/// own base path; <c>livefail</c> and <c>livedown</c> refuse the handshake with 503, <c>liverefuse</c> with 400. Sessions answer like OpenAI's:
 /// <list type="bullet">
 /// <item>commit → transcription completed, billed by duration (bytes / 48 000);</item>
 /// <item>response.create → response.done with token usage (<c>response.metadata.input_tokens</c> overrides the count);</item>
@@ -54,9 +54,9 @@ public sealed class RealtimeUpstream : IAsyncDisposable
 
     private async Task HandleAsync(HttpContext http, string provider, bool translations)
     {
-        if (provider == "livefail")
+        if (provider is "livefail" or "livedown" or "liverefuse")
         {
-            http.Response.StatusCode = 503;
+            http.Response.StatusCode = provider == "liverefuse" ? 400 : 503;
             return;
         }
 

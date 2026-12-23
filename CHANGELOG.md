@@ -43,6 +43,12 @@
 - **An upload with several pictures or documents takes much less of the gateway's memory.** Each file reserved a buffer for the whole form:
   16 pictures of 3 MB reserved about 660 MB, and now 64 MB. All files of an upload share one buffer. The code for audio, picture and
   document uploads is now the same, with one set of rules for each. No change for clients, no migration. **Rolling update: yes.**
+- **Fix: a live session that changes its input transcription model is charged each model's own price.** All transcription in the session was
+  charged at the price of the model chosen last, so changing to a cheaper one also made the earlier transcription cheaper. No migration.
+  **Rolling update: yes.**
+- **The code for live sessions is split into its parts** (connecting, the running session, its budget, its usage and the rules for its events).
+  A session that breaks inside the gateway now also has its PII findings in the usage record. No change for clients, no migration.
+  **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

@@ -3,7 +3,10 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Fors.Domain;
+using Fors.Gateway.Budgets;
+using Fors.Gateway.Routing;
 using Fors.TestKit;
 
 namespace Fors.Gateway.Tests;
@@ -135,6 +138,35 @@ public sealed class RealtimeTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public async Task Each_input_transcription_model_of_a_session_is_billed_at_its_own_price()
+    {
+        var key = await fixture.CreateKeyAsync();
+        string[] models = [await fixture.CreateRouteAsync("live/whisper-large"), await fixture.CreateRouteAsync("live/whisper")];
+        using var socket = await fixture.ConnectRealtimeAsync(key, await fixture.CreateRouteAsync("live/realtime"));
+        await ReceiveAsync(socket);
+
+        foreach (var model in models)
+        {
+            await SendAsync(socket, new JsonObject
+            {
+                ["type"] = "session.update",
+                ["session"] = new JsonObject { ["input_audio_transcription"] = new JsonObject { ["model"] = model } },
+            });
+            (await ReceiveAsync(socket))["type"]!.GetValue<string>().ShouldBe("session.updated");
+            await AppendAudioAsync(socket, seconds: 1);
+            await SendAsync(socket, new JsonObject { ["type"] = "input_audio_buffer.commit" });
+            await ReceiveAsync(socket);
+        }
+
+        await CloseAsync(socket);
+
+        // One second at 0.06 and one at 0.006 USD per minute.
+        var usage = await fixture.UsageForKeyAsync(key.Id);
+        usage.CostUsd.ShouldBe(0.0011m);
+        usage.AudioSeconds.ShouldBe(2m);
+    }
+
+    [Fact]
     public async Task Pii_in_text_events_follows_the_keys_policy()
     {
         var blocked = await fixture.CreateKeyAsync(k => k.PiiPolicy = PiiPolicy.Block);
@@ -189,6 +221,54 @@ public sealed class RealtimeTests(GatewayFixture fixture)
         var usage = await fixture.UsageForKeyAsync(key.Id);
         usage.FallbackCount.ShouldBe(1);
         usage.ProviderName.ShouldBe("live");
+    }
+
+    [Fact]
+    public async Task A_session_no_provider_opens_is_answered_and_recorded_as_a_provider_error()
+    {
+        var key = await fixture.CreateKeyAsync();
+        var alias = await fixture.CreateRouteAsync("livedown/whisper");
+        (await Should.ThrowAsync<Exception>(() => fixture.ConnectRealtimeAsync(key, alias))).Message.ShouldContain("502");
+
+        var usage = await fixture.UsageForKeyAsync(key.Id);
+        (usage.Outcome, usage.StatusCode, usage.ProviderName, usage.CostUsd).ShouldBe((RequestOutcome.ProviderError, 502, "livedown", 0m));
+    }
+
+    [Fact]
+    public async Task A_session_the_provider_refuses_is_not_tried_at_the_next_one()
+    {
+        var key = await fixture.CreateKeyAsync();
+        var alias = await fixture.CreateRouteAsync("liverefuse/whisper", "live/whisper");
+        (await Should.ThrowAsync<Exception>(() => fixture.ConnectRealtimeAsync(key, alias))).Message.ShouldContain("400");
+
+        var usage = await fixture.UsageForKeyAsync(key.Id);
+        (usage.Outcome, usage.StatusCode, usage.ProviderName, usage.FallbackCount).ShouldBe((RequestOutcome.ProviderError, 400, "liverefuse", 0));
+        usage.ErrorCode.ShouldBe("provider_rejected");
+    }
+
+    [Fact]
+    public async Task What_a_session_reserved_while_it_ran_is_released_when_it_ends()
+    {
+        var key = await fixture.CreateKeyAsync();
+        await fixture.AddBudgetAsync(BudgetScope.VirtualKey, key.Id, 100m);
+        using var socket = await fixture.ConnectRealtimeAsync(key, await fixture.CreateRouteAsync("live/realtime"));
+        await ReceiveAsync(socket);
+        await SendAsync(socket, new JsonObject { ["type"] = "response.create", ["response"] = new JsonObject { ["metadata"] = new JsonObject { ["input_tokens"] = 1_000_000 } } });
+        (await ReceiveAsync(socket))["type"]!.GetValue<string>().ShouldBe("response.done");
+
+        // The session costs more than was reserved at connect, so the checks (every second) reserve more.
+        await WaitForAsync(async () => await SpentUsdAsync() > 0.5m);
+        await CloseAsync(socket);
+
+        var usage = await fixture.UsageForKeyAsync(key.Id);
+        usage.CostUsd.ShouldBeGreaterThan(4m);
+        (await SpentUsdAsync()).ShouldBe(usage.CostUsd, 0.0001m);
+
+        async Task<decimal> SpentUsdAsync()
+        {
+            var budgets = (await fixture.Services.GetRequiredService<GatewayCatalog>().GetAsync(Cancellation)).Budgets[(BudgetScope.VirtualKey, key.Id)].ToList();
+            return (decimal)(await fixture.Services.GetRequiredService<BudgetService>().PeekUsedPercentAsync(budgets, Cancellation))!.Value;
+        }
     }
 
     [Fact]

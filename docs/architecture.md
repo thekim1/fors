@@ -112,7 +112,9 @@ reservation). Counters are `fors:spend-tok:*`, seeded from usage records and mon
   for `/v1/models`, `ContextEndpoint` for `/v1/fors/context`, see [integrations](integrations.md)); they share the pipeline stages in `RequestStages` (authentication, rate limits, routing, candidates,
   budget reservation, credentials, circuit recording). `GatewayRequestHandler` holds the order of the HTTP pipeline only: `RequestBodyReader` reads
   JSON bodies and uploads, `RequestEstimates` is the one place that estimates usage (for the budget, a client that leaves before the
-  answer, and an answer without usage) and `ProviderAttempts` calls the providers and relays the answer. All use the content guard in `ContentGuardStage` and the accounting in
+  answer, and an answer without usage) and `ProviderAttempts` calls the providers and relays the answer. `RealtimeRequestHandler` does the same for a live session up to the point where both sides are
+  connected; `RealtimeSessions` then runs it (`RealtimeRelay` passes the events on, `RealtimeEventPolicy` holds the rules for them, `RealtimeMeter`
+  counts the usage, `SessionBudget` reserves more on the way). All use the content guard in `ContentGuardStage` and the accounting in
   `RequestAccounting` (one usage record per request). All of them log under the `GatewayRequestHandler` category.
   `ProviderAuth`/`ProviderTransport` hold provider authentication and HTTP details, and `FailureKind` decides fallback
   and circuit breaking. `/v1/models` and realtime input transcription models use the same eligibility rule as routing.
