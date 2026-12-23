@@ -17,7 +17,7 @@ try {
         Push-Location "$repo\src\admin-ui"
         try { npm run build; Check-Exit } finally { Pop-Location }
         foreach ($service in @('Gateway', 'AdminApi', 'MigrationService')) {
-            dotnet publish "$repo\src\Fors.$service\Fors.$service.csproj" -c Release /t:PublishContainer /p:PublishAdminUi=true -v q -nologo
+            dotnet publish "$repo\src\Fors.$service\Fors.$service.csproj" -c Release /t:PublishContainer --os linux --arch x64 /p:PublishAdminUi=true -v q -nologo
             Check-Exit
         }
     }

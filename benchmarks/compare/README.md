@@ -123,8 +123,8 @@ pulled as published (`docker pull maximhq/bifrost:v2.5.1`). Build the other imag
 
 ```bash
 # from the repository root
-dotnet publish src/Fors.Gateway -c Release /t:PublishContainer -p:ContainerImageTag=compare
-dotnet publish src/Fors.FakeLlm -c Release /t:PublishContainer -p:ContainerImageTag=compare
+dotnet publish src/Fors.Gateway -c Release /t:PublishContainer --os linux --arch x64 -p:ContainerImageTag=compare
+dotnet publish src/Fors.FakeLlm -c Release /t:PublishContainer --os linux --arch x64 -p:ContainerImageTag=compare
 
 # eneo, from a clone of https://github.com/eneo-ai/eneo. Export with LF line endings: a Windows checkout
 # (core.autocrlf) gives run.sh CRLF endings and the container exits with "./run.sh: not found".

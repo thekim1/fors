@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Containers start faster.** The images are now precompiled. On 1 vCPU the gateway is ready in 0.98 s instead of 1.33 s and answers its
+  first request in 248 ms instead of 405; the admin API and the migration job also start faster. Speed once warm is the same. Each
+  image is about 30 MB larger unpacked. If you build the images yourself, add `--os linux --arch x64` (`docs/releasing.md`).
+  No migration. **Rolling update: yes.**
 - **Streamed answers cost the gateway less.** Events are passed on as the bytes the provider sent instead of being decoded and encoded
   again, and events that arrive together are sent to the client in one write. At full load that is 10 % less CPU per message and an 11 %
   lower median; with answers at normal speed 3 % less CPU. No token waits for another: the gateway sends what it has before it waits for

@@ -9,4 +9,11 @@
     <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8</ContainerBaseImage>
     <ContainerUser>1654</ContainerUser>
   </PropertyGroup>
+  <!--
+    Precompiled (ReadyToRun): a container starts faster, and the runtime still optimises hot code as before (docs/performance.md).
+    Needs a runtime identifier: publish with "os linux, arch x64" as release.yml does. Without one the image is built without it.
+  -->
+  <PropertyGroup Condition="'$(ForsServiceContainer)' == 'true' And '$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
 </Project>
