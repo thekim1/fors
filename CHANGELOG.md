@@ -115,6 +115,8 @@
   *Budgets* is as wide as on other pages; the phone's *Filters* button and *Health & operations* in the menu are no longer cut; a
   residency's symbol has a space after it; and why a department or team cannot be deleted is in its ⋯ menu, not always on the page.
   The UI kit is version 2.2.0 (`hint` on a `MenuItem`). **Rolling update: yes.**
+- **The charts of *Provider stability* are easier to read:** a single hour or day with traffic is a clear dot, and choosing a provider in the
+  legend brings its line to the front when lines cover each other. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

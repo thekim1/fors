@@ -38,12 +38,16 @@ const max = computed(() => {
 const x = (i: number) => (props.slots.length <= 1 ? W / 2 : (i / (props.slots.length - 1)) * W)
 const y = (v: number) => H - (v / max.value) * H
 
-/** Lines break where a provider had no traffic; a lone point becomes a dot (a zero-length round-capped segment). */
-function path(values: (number | null)[]): string {
+/**
+ * Lines break where a provider had no traffic. A lone point has no line, so it is a dot: a zero-length segment with round caps,
+ * which stays round when the drawing is stretched to the card's width.
+ */
+function paths(values: (number | null)[]): { line: string; dots: string } {
   const parts: string[] = []
+  const dots: string[] = []
   let run: string[] = []
   const flush = () => {
-    if (run.length === 1) parts.push(`${run[0]} l 0.01 0`)
+    if (run.length === 1) dots.push(`${run[0]} l 0.01 0`)
     else if (run.length > 1) parts.push(run.join(' '))
     run = []
   }
@@ -52,10 +56,20 @@ function path(values: (number | null)[]): string {
     run.push(`${run.length === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`)
   })
   flush()
-  return parts.join(' ')
+  return { line: parts.join(' '), dots: dots.join(' ') }
 }
 
-const lines = computed(() => props.series.map((s) => ({ ...s, d: path(s.values) })))
+/** The provider brought to the front: the one chosen in the legend, or for the moment the one pointed at. Lines can lie on each other. */
+const chosen = ref<string | null>(null)
+const pointed = ref<string | null>(null)
+const front = computed(() => [pointed.value, chosen.value].find((id) => id !== null && props.series.some((s) => s.id === id)) ?? null)
+function choose(id: string): void {
+  chosen.value = chosen.value === id ? null : id
+  if (chosen.value === null) pointed.value = null // let go at once, though the pointer or focus is still there
+}
+const lines = computed(() =>
+  props.series.map((s) => ({ ...s, ...paths(s.values), faded: front.value !== null && s.id !== front.value })).sort((a, b) => Number(b.faded) - Number(a.faded)),
+)
 const hasData = computed(() => props.series.some((s) => s.values.some((v) => v !== null)))
 
 const summary = computed(() => {
@@ -94,8 +108,14 @@ const hoverLeft = computed(() => (hover.value === null ? 0 : (x(hover.value) / W
 <template>
   <div class="flex flex-col gap-3">
     <ul v-if="series.length > 1" class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small text-fg-2" :aria-label="`${label} legend`">
-      <li v-for="s in series" :key="s.id" class="inline-flex items-center gap-1.5">
-        <span class="inline-block h-0.5 w-4 rounded-full" :style="{ background: s.color }" aria-hidden="true" />{{ s.name }}
+      <li v-for="s in series" :key="s.id">
+        <button
+          type="button" class="inline-flex min-h-6 items-center gap-1.5 rounded-chip px-1 hover:bg-hover hover:text-fg aria-pressed:bg-hover aria-pressed:font-semibold aria-pressed:text-fg max-md:min-h-11"
+          :aria-pressed="chosen === s.id" :title="`Bring ${s.name} to the front`"
+          @click="choose(s.id)" @mouseenter="pointed = s.id" @mouseleave="pointed = null" @focus="pointed = s.id" @blur="pointed = null"
+        >
+          <span class="inline-block h-1 w-4 rounded-full" :style="{ background: s.color }" aria-hidden="true" />{{ s.name }}
+        </button>
       </li>
     </ul>
 
@@ -111,17 +131,17 @@ const hoverLeft = computed(() => (hover.value === null ? 0 : (x(hover.value) / W
         <div class="relative h-48 min-w-0 flex-1" @mousemove="onMove" @mouseleave="hover = null">
           <svg role="img" :aria-label="summary" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="block h-full w-full overflow-visible">
             <line v-for="g in [0, 0.5, 1]" :key="g" x1="0" :x2="W" :y1="H * g" :y2="H * g" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke" />
-            <path
-              v-for="s in lines"
-              :key="s.id"
-              :d="s.d"
-              fill="none"
-              :stroke="s.color"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              vector-effect="non-scaling-stroke"
-            />
+            <!-- The one in front comes last. Under each line and dot is an edge in the card's colour, so that crossings can be told apart. -->
+            <g v-for="s in lines" :key="s.id" fill="none" stroke-linecap="round" stroke-linejoin="round" :opacity="s.faded ? 0.2 : 1" :data-series="s.id">
+              <template v-if="s.line">
+                <path :d="s.line" stroke="var(--surface)" stroke-width="5" vector-effect="non-scaling-stroke" />
+                <path :d="s.line" :stroke="s.color" :stroke-width="s.id === front ? 3 : 2" vector-effect="non-scaling-stroke" />
+              </template>
+              <template v-if="s.dots">
+                <path :d="s.dots" stroke="var(--surface)" stroke-width="12" vector-effect="non-scaling-stroke" />
+                <path :d="s.dots" :stroke="s.color" stroke-width="8" vector-effect="non-scaling-stroke" data-test="dots" />
+              </template>
+            </g>
           </svg>
           <template v-if="hover !== null">
             <div class="pointer-events-none absolute inset-y-0 w-px bg-fg-3" :style="{ left: `${hoverLeft}%` }" aria-hidden="true" />
@@ -143,7 +163,7 @@ const hoverLeft = computed(() => (hover.value === null ? 0 : (x(hover.value) / W
         <span>{{ formatSlot(slots[0]!) }}</span>
         <span>{{ formatSlot(slots[slots.length - 1]!) }}</span>
       </div>
-      <p class="mt-2 text-small text-fg-3">{{ hasData ? 'Gaps mean the provider had no traffic in that period.' : 'No traffic in this period.' }}</p>
+      <p class="mt-2 text-small text-fg-3">{{ !hasData ? 'No traffic in this period.' : `Gaps mean the provider had no traffic then; a dot is a single period with traffic.${series.length > 1 ? ' Choose a provider above to bring its line to the front.' : ''}` }}</p>
     </div>
     <div v-else class="max-h-80 overflow-auto">
       <table class="w-full text-body">

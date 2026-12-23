@@ -172,7 +172,8 @@ record per request, on the provider that answered or failed last, and counts the
 **Health & operations › Provider stability** shows the p95 time to first token and the provider error rate per provider over the
 last 24 hours or 7 days (per hour) or 30 days (per day, Swedish time; whole days, today included), plus a ranking with the most stable provider first
 (availability, then p95 time to first token) and **why** each provider failed: credential rejected, out of credit, access denied, model
-not found, rate limited, timeout, no connection, server error and so on (rate limits too, although a fallback absorbing one is not an error). Each chart has a text summary and a table view. The data comes from `GET /api/ops/providers/stats`
+not found, rate limited, timeout, no connection, server error and so on (rate limits too, although a fallback absorbing one is not an error). Choose a provider in a chart's
+legend to bring its line to the front when lines cover each other; a dot is a single hour or day with traffic. Each chart has a text summary and a table view. The data comes from `GET /api/ops/providers/stats`
 ([docs/admin-api.md](admin-api.md)).
 
 ## Usage dashboard
