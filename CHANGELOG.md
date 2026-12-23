@@ -80,6 +80,9 @@
   changed filter on *Providers & models* starts from the first page, budgets show their meter on a phone, and the texts of the residency
   header and of an empty budget list say what applies. The admin API's `GET /api/catalog` has a new field `price` with every rate, and its
   `capabilities` are those of the model's kind. No migration. **Rolling update: yes.**
+- **Search in the admin console finds keys, teams, models, routes and rules**, not only pages and settings. Type part of a name, or a
+  key's prefix, in the search box (Ctrl K) and open the match. Only what your role may open is searched. No API change, no migration.
+  **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

@@ -46,7 +46,8 @@ test('keyboard: find a filter by typing, choose it, change it and take it away, 
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/endpoint=ChatCompletions/)
   await page.keyboard.press('Shift+Tab')
-  await expect(page.getByRole('button', { name: 'Remove the endpoint filter' })).toBeFocused()
+  // In the filter box: a filter without matches is also named, with its own button, where the figures would be.
+  await expect(page.getByRole('search').getByRole('button', { name: 'Remove the endpoint filter' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).not.toHaveURL(/endpoint=/)
   await expect(field).toBeFocused()
