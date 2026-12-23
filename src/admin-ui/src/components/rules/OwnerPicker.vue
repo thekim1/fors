@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { OwnerOption } from '@/composables/useRuleOwners'
+import { toggled } from '@/utils/toggled'
 import AppIcon from '../ui/AppIcon.vue'
 
 /**
@@ -31,7 +32,7 @@ const visible = computed(() => {
 const describedBy = computed(() => [props.error ? `${props.id}-err` : null, props.hint ? `${props.id}-hint` : null, `${props.id}-count`].filter(Boolean).join(' '))
 
 function toggle(value: string, on: boolean): void {
-  emit('update:modelValue', on ? [...props.modelValue, value] : props.modelValue.filter((v) => v !== value))
+  emit('update:modelValue', toggled(props.modelValue, value, on))
 }
 </script>
 

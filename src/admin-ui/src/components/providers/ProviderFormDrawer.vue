@@ -12,6 +12,7 @@ import { useUiStore } from '@/stores/ui'
 import { AUTH_MODE_LABEL, CAPABILITY_LABEL, MENU, PROVIDER_TYPE_LABEL, RESIDENCY, TYPE_CAPABILITIES, plural } from '@/utils/labels'
 import { formatDateTime } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
+import { toggled } from '@/utils/toggled'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import InlineError from '../ui/InlineError.vue'
@@ -158,7 +159,7 @@ function fill(p: Provider | null): void {
 }
 
 function toggleCapability(capability: ProviderCapability, on: boolean): void {
-  capabilities.value = on ? [...capabilities.value, capability] : capabilities.value.filter((c) => c !== capability)
+  capabilities.value = toggled(capabilities.value, capability, on)
 }
 
 function urlProblem(): string | false {

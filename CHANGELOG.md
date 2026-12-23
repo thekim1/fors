@@ -60,6 +60,8 @@
 - **The browser tests run in CI** (for developers): on pull requests that change the admin console or its API, every week and before a
   release, so a release that breaks the console is stopped. `tests/e2e/run-on-trial-stack.sh` runs them with Docker only, in about 4
   minutes instead of 40. The actions the workflows use are updated too. **Rolling update: yes.**
+- **The key form in the admin console is split into its parts** (`src/admin-ui/src/components/keys/`): `keyDraft.ts` holds the rules without
+  state, `useKeyChoices.ts` the providers and models to choose from. No change for administrators, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

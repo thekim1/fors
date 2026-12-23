@@ -5,8 +5,9 @@ import { DATA_PERMISSIONS, type CreateDataApiKeyResponse, type DataApiKey, type 
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useDataAccessStore } from '@/stores/dataAccess'
 import { DATA_PERMISSION } from '@/utils/labels'
-import { dateInputToIso, isBlank, isoToDateInput } from '@/utils/validation'
+import { dateInputToIso, expiryError, isBlank, isoToDateInput } from '@/utils/validation'
 import { todayIso } from '@/utils/format'
+import { toggled } from '@/utils/toggled'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
 import InlineError from '@/components/ui/InlineError.vue'
@@ -53,13 +54,7 @@ watch(
 )
 
 function togglePermission(permission: DataPermission, on: boolean): void {
-  values.permissions = on ? [...values.permissions, permission] : values.permissions.filter((p) => p !== permission)
-}
-
-function expiryError(): string | null {
-  if (isBlank(values.expiresAt)) return null
-  if (!dateInputToIso(values.expiresAt)) return 'Enter a valid expiry date.'
-  return values.expiresAt < todayIso() ? 'Choose an expiry date that is today or later.' : null
+  values.permissions = toggled(values.permissions, permission, on)
 }
 
 async function submit(): Promise<void> {
@@ -67,7 +62,7 @@ async function submit(): Promise<void> {
   const ok = validate({
     name: isBlank(values.name) && 'Name the integration that will use this key, for example “Power BI finance”.',
     permissions: values.permissions.length === 0 && 'Choose at least one kind of data.',
-    expiresAt: expiryError(),
+    expiresAt: expiryError(values.expiresAt),
   })
   if (!ok) return
   const body = {

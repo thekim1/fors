@@ -12,6 +12,7 @@ import { formatDate, formatDateTime, formatUsd } from '@/utils/format'
 import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, NO_PRICE, PARAMETER_PROFILE_LABEL, RESIDENCY, featureLabel } from '@/utils/labels'
 import { sharedNameProblem } from '@/utils/problem'
 import { retirement } from '@/utils/retirement'
+import { toggled } from '@/utils/toggled'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import DataTable, { type Column } from '../ui/DataTable.vue'
@@ -99,7 +100,7 @@ async function askDelete(): Promise<void> {
 
 const featureOptions = computed(() => [...new Set([...MODEL_FEATURES, ...features.value])])
 function toggleFeature(f: string, on: boolean): void {
-  features.value = on ? [...features.value, f] : features.value.filter((x) => x !== f)
+  features.value = toggled(features.value, f, on)
 }
 const providerOptions = computed(() => props.providers.map((p) => ({ value: p.id, label: p.displayName ?? p.name })))
 const kindOptions = MODEL_KINDS.map((v) => ({ value: v, label: KIND_LABEL[v] }))
