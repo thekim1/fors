@@ -1,6 +1,7 @@
 import { computed, reactive, ref, type Ref } from 'vue'
 import type { DiscoveredModel, Model, PriceRates, Provider } from '@/api/types'
 import { useModelsStore } from '@/stores/models'
+import { toggled } from '@/utils/toggled'
 import { pendingUpdate, readPrice, unchanged, upstreamName } from './discoveredModels'
 import { isPriceDraftEmpty, priceToDraft, samePrice, type PriceDraft, type PriceErrors, type PriceField } from './priceDraft'
 
@@ -86,7 +87,7 @@ export function useDiscoveredModels(provider: Ref<Provider | null>) {
   }
   function setFeature(m: DiscoveredModel, feature: string, on: boolean): void {
     const draft = edit(m)
-    draft.features = on ? [...draft.features, feature] : draft.features.filter((f) => f !== feature)
+    draft.features = toggled(draft.features, feature, on)
   }
   function setPrice(m: DiscoveredModel, field: PriceField, value: string): void {
     edit(m).price[field] = value

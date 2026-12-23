@@ -1,3 +1,5 @@
+import { todayIso } from './format'
+
 /** Parsing helpers for text inputs (inputmode numeric/decimal; accepts Swedish decimal comma). */
 
 export function isBlank(value: string | null | undefined): boolean {
@@ -33,6 +35,13 @@ export function dateInputToIso(value: string): string | null {
   if (isBlank(value)) return null
   const date = new Date(`${value}T23:59:59`)
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+/** What is wrong with an optional expiry date from a date input. */
+export function expiryError(value: string): string | null {
+  if (isBlank(value)) return null
+  if (!dateInputToIso(value)) return 'Enter a valid expiry date.'
+  return value < todayIso() ? 'Choose an expiry date that is today or later.' : null
 }
 
 export function isoToDateInput(value: string | null | undefined): string {

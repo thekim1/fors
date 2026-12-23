@@ -67,6 +67,8 @@
   that error stopped the whole admin API until it was restarted. It is now logged and the clean-up runs the next night. In *Settings*,
   *Run now* also says when the clean-up failed instead of *Old data removed*, and *Check now* follows a check that takes more than two
   minutes. The admin API's three scheduled jobs share one base (`ScheduledJob`). No API change, no migration. **Rolling update: yes.**
+- **The key form in the admin console is split into its parts** (`src/admin-ui/src/components/keys/`): `keyDraft.ts` holds the rules without
+  state, `useKeyChoices.ts` the providers and models to choose from. No change for administrators, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
