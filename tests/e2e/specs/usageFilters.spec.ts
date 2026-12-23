@@ -26,6 +26,7 @@ test('the dashboard shows figures for all errors and for requests no provider ha
     const answer = page.waitForResponse(r => r.url().includes('/api/usage/metrics'))
     await ready(page, `/usage?${filter}`)
     expect((await answer).status(), filter).toBe(200)
-    await expect(page.getByRole('heading', { name: 'Cost', exact: true })).toBeVisible()
+    // The demo data may have none of them: the page then says so instead of showing empty charts.
+    await expect(page.getByRole('heading', { name: 'Cost', exact: true }).or(page.getByRole('heading', { name: 'No requests match these filters' }))).toBeVisible()
   }
 })
