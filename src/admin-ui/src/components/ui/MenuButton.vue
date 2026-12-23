@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { COMMON } from '@/utils/labels'
 import AppIcon from './AppIcon.vue'
+import MenuItemText from './MenuItemText.vue'
 import UiButton from './UiButton.vue'
 import UiDialog from './UiDialog.vue'
 
@@ -12,6 +13,8 @@ export interface MenuItem {
   /** Red, and last by convention (layout rule 1); the caller keeps its own confirmation dialog. */
   danger?: boolean
   disabled?: boolean
+  /** Under the label: why the item is disabled, or what it does. */
+  hint?: string
   /** Only in the phone's sheet: an action that is a button of its own on a wider screen (layout rule 10). */
   phoneOnly?: boolean
   /** A choice of one (with the items of the same `group`): a menuitemradio with aria-checked, a pressed button in the sheet. */
@@ -246,13 +249,12 @@ const itemClass = (item: MenuItem) => (item.danger ? 'text-danger' : 'text-fg')
                   :aria-checked="item.checked === undefined ? undefined : item.checked ? 'true' : 'false'"
                   tabindex="-1"
                   :aria-disabled="item.disabled ? 'true' : undefined"
-                  class="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left hover:bg-hover focus-visible:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                  class="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left hover:bg-hover focus-visible:bg-hover aria-disabled:cursor-not-allowed aria-disabled:!opacity-100"
                   :class="itemClass(item)"
                   :data-test="`menu-${item.key}`"
                   @click="choose(item)"
                 >
-                  <AppIcon v-if="item.icon" :name="item.icon" :size="18" /><span class="flex-1">{{ item.label }}</span>
-                  <AppIcon v-if="item.checked" name="check" :size="18" />
+                  <MenuItemText :item="item" />
                 </button>
               </li>
             </ul>
@@ -265,13 +267,12 @@ const itemClass = (item: MenuItem) => (item.danger ? 'text-danger' : 'text-fg')
                 :aria-checked="item.checked === undefined ? undefined : item.checked ? 'true' : 'false'"
                 tabindex="-1"
                 :aria-disabled="item.disabled ? 'true' : undefined"
-                class="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left hover:bg-hover focus-visible:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                class="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left hover:bg-hover focus-visible:bg-hover aria-disabled:cursor-not-allowed aria-disabled:!opacity-100"
                 :class="itemClass(item)"
                 :data-test="`menu-${item.key}`"
                 @click="choose(item)"
               >
-                <AppIcon v-if="item.icon" :name="item.icon" :size="18" /><span class="flex-1">{{ item.label }}</span>
-                <AppIcon v-if="item.checked" name="check" :size="18" />
+                <MenuItemText :item="item" />
               </button>
             </li>
           </template>
@@ -290,13 +291,12 @@ const itemClass = (item: MenuItem) => (item.danger ? 'text-danger' : 'text-fg')
                   type="button"
                   :aria-pressed="item.checked === undefined ? undefined : item.checked ? 'true' : 'false'"
                   :aria-disabled="item.disabled ? 'true' : undefined"
-                  class="flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:shadow-1"
+                  class="flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:!opacity-100 aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:shadow-1"
                   :class="itemClass(item)"
                   :data-test="`menu-${item.key}`"
                   @click="choose(item)"
                 >
-                  <AppIcon v-if="item.icon" :name="item.icon" :size="20" /><span class="flex-1">{{ item.label }}</span>
-                  <AppIcon v-if="item.checked" name="check" :size="20" />
+                  <MenuItemText :item="item" :icon-size="20" />
                 </button>
               </li>
             </ul>
@@ -307,13 +307,12 @@ const itemClass = (item: MenuItem) => (item.danger ? 'text-danger' : 'text-fg')
                 type="button"
                 :aria-pressed="item.checked === undefined ? undefined : item.checked ? 'true' : 'false'"
                 :aria-disabled="item.disabled ? 'true' : undefined"
-                class="flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                class="flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:!opacity-100"
                 :class="itemClass(item)"
                 :data-test="`menu-${item.key}`"
                 @click="choose(item)"
               >
-                <AppIcon v-if="item.icon" :name="item.icon" :size="20" /><span class="flex-1">{{ item.label }}</span>
-                <AppIcon v-if="item.checked" name="check" :size="20" />
+                <MenuItemText :item="item" :icon-size="20" />
               </button>
             </li>
           </ul>

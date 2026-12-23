@@ -111,6 +111,10 @@
 - **Models of a provider that is switched off say *Provider disabled*** instead of *Enabled*, *Capabilities* says *Not set* for a chat model
   without any (and a dash for other kinds) instead of *Unknown*, and *Health & operations* lists the providers that need attention first
   and those switched off last. **Rolling update: yes.**
+- **Small layout fixes in the admin console:** times in *Requests*, *PII incidents* and the audit log take two lines at most; the filter of
+  *Budgets* is as wide as on other pages; the phone's *Filters* button and *Health & operations* in the menu are no longer cut; a
+  residency's symbol has a space after it; and why a department or team cannot be deleted is in its ⋯ menu, not always on the page.
+  The UI kit is version 2.2.0 (`hint` on a `MenuItem`). **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

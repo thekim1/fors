@@ -253,7 +253,7 @@ async function remove(): Promise<void> {
   <section aria-labelledby="budgets-h">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 id="budgets-h" class="text-heading">Budgets</h2>
-      <FilterBar ref="bar" label="Filter budgets" :query="query" :filters="chips" />
+      <FilterBar ref="bar" class="flex-1 md:max-w-md" label="Filter budgets" :query="query" :filters="chips" />
     </div>
     <AsyncState :loading="budgets.loading" :error="budgets.error" :empty="!budgets.loaded" @retry="load">
       <DataTable
@@ -280,7 +280,7 @@ async function remove(): Promise<void> {
           </span>
         </template>
         <template #cell-amount="{ row }"><span :class="quietZero(row.percentUsed)">{{ budgetSpentOf(row).spent }}</span> <span class="text-fg-3">/ {{ budgetSpentOf(row).limit }}</span></template>
-        <template #cell-resets="{ row }">{{ formatDate(row.periodEnd) }}</template>
+        <template #cell-resets="{ row }"><span class="whitespace-nowrap">{{ formatDate(row.periodEnd) }}</span></template>
       </DataTable>
     </AsyncState>
     <p class="mt-3 text-small text-fg-3">Amounts are estimates from recorded usage, not invoices. Ticks on the meters mark the alert levels.</p>

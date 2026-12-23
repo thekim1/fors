@@ -92,6 +92,23 @@ describe('MenuButton (APG menu button)', () => {
     wrapper.unmount()
   })
 
+  it('says why an item is disabled under its label, in the menu and in the phone sheet', async () => {
+    const why: MenuItem[] = [{ key: 'delete', label: 'Delete team…', danger: true, disabled: true, hint: 'It still has 2 keys.' }]
+    phone(false)
+    const wide = mount(MenuButton, { props: { label: 'More actions', items: why }, attachTo: document.body })
+    await wide.get('[data-test=menu-button]').trigger('click')
+    expect(openMenu().get('[data-test=menu-delete]').text()).toBe('Delete team…. It still has 2 keys.')
+    wide.unmount()
+
+    phone(true)
+    dialogs()
+    const sheet = mount(MenuButton, { props: { label: 'More actions', items: why }, attachTo: document.body })
+    await sheet.get('[data-test=menu-button]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=menu-sheet]')!.textContent).toContain('It still has 2 keys.')
+    sheet.unmount()
+  })
+
   it('closes on Tab with focus on the button (Tab goes on from there), and on a click outside', async () => {
     phone(false)
     const wrapper = mount(MenuButton, { props: { label: 'More actions', items }, attachTo: document.body })

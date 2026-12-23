@@ -17,6 +17,7 @@ import { ENDPOINT_LABEL, OUTCOME_LABEL, plural } from '@/utils/labels'
 import { PERIODS, periodInstants } from '@/utils/period'
 import { problemMessage } from '@/utils/problem'
 import { formatDate, formatDateTime, formatMs, formatNumber, formatUsdCost } from '@/utils/format'
+import DateTimeText from '@/components/shared/DateTimeText.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
@@ -403,7 +404,7 @@ onMounted(() => {
           @row-click="openRequest"
         >
           <template #cell-requestId="{ row }"><span class="font-mono text-small">{{ row.requestId }}</span></template>
-          <template #cell-timestamp="{ row }">{{ formatDateTime(row.timestamp) }}</template>
+          <template #cell-timestamp="{ row }"><DateTimeText :value="row.timestamp" /></template>
           <template #cell-keyName="{ row }">
             <span class="font-medium">{{ row.keyName }}</span>
             <span class="block text-caption text-fg-3"><span lang="sv">{{ row.teamName }}</span> · <span lang="sv">{{ row.departmentName }}</span></span>

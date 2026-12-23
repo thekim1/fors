@@ -70,7 +70,7 @@ function remove(key: string): void {
     ref="button" type="button" class="btn h-ctl min-w-0 bg-surface px-4 text-small shadow-inset-input" :class="compact ? 'shrink-0' : 'flex-1 justify-start font-normal text-fg-2'"
     aria-haspopup="dialog" data-control data-test="filters-open" @click="show('')"
   >
-    <span class="truncate">{{ compact ? FILTERS.title : FILTERS.by(filters.map((f) => f.label)) }}</span>
+    <span class="truncate">{{ FILTERS.title }}</span>
   </button>
   <!-- The last one is cut at the edge, which shows that there are more. -->
   <ul
