@@ -225,23 +225,24 @@ public sealed class RedisRateLimiter(IConnectionMultiplexer redis, TimeProvider 
 {
     // KEYS: requests this minute, tokens this minute, requests last minute, tokens last minute, in-flight set.
     // ARGV: rpm, tpm, counter TTL (s), weight of last minute, max in flight, now (ms), lease expiry (ms), lease id, set TTL (ms).
-    // rate() returns {status, this minute's count, last minute's count}: status -1 requests, -2 tokens, -3 in flight, else
-    // the request count including this one. Only an admitted request is counted. A function, so the admission script
-    // (RedisAdmissionStore) can run it before the budget reservation.
+    // rate(v) decides from v, the values of the first four keys, read with one MGET: every command a script calls costs Redis
+    // time that all gateway instances share. It returns {status, this minute's count, last minute's count}: status -1
+    // requests, -2 tokens, -3 in flight, else the request count including this one. Only an admitted request is counted. A
+    // function, so the admission script (RedisAdmissionStore) can run it before the budget reservation.
     internal const string RateFunction = """
-        local function rate()
+        local function rate(v)
           local w = tonumber(ARGV[4])
           local tpm = tonumber(ARGV[2])
           if tpm > 0 then
-            local tok = tonumber(redis.call('GET', KEYS[2]) or '0')
-            local prevTok = tonumber(redis.call('GET', KEYS[4]) or '0')
+            local tok = tonumber(v[2] or '0')
+            local prevTok = tonumber(v[4] or '0')
             if tok + prevTok * w >= tpm then return {-2, tok, prevTok} end
           end
           local rpm = tonumber(ARGV[1])
           local prevReq = 0
           if rpm > 0 then
-            local req = tonumber(redis.call('GET', KEYS[1]) or '0')
-            prevReq = tonumber(redis.call('GET', KEYS[3]) or '0')
+            local req = tonumber(v[1] or '0')
+            prevReq = tonumber(v[3] or '0')
             if req + prevReq * w + 1 > rpm then return {-1, req, prevReq} end
           end
           local max = tonumber(ARGV[5])
@@ -261,7 +262,7 @@ public sealed class RedisRateLimiter(IConnectionMultiplexer redis, TimeProvider 
     /// <summary>The number of keys and arguments <see cref="RateFunction"/> takes, before any that follow them.</summary>
     internal const int KeyCount = 5, ArgCount = 9;
 
-    private const string Script = RateFunction + "return rate()";
+    private const string Script = RateFunction + "return rate(redis.call('MGET', KEYS[1], KEYS[2], KEYS[3], KEYS[4]))";
 
     public async Task<RateLimitDecision> AcquireAsync(Guid keyId, int? requestsPerMinute, int? tokensPerMinute, int? maxConcurrent, string? leaseId,
         CancellationToken cancellationToken)

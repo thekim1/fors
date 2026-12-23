@@ -41,12 +41,13 @@ public sealed class SequentialAdmissionStore(IRateLimiter limiter, ISpendLedger 
 /// </summary>
 public sealed class RedisAdmissionStore(IConnectionMultiplexer redis, IRateLimiter limiter, ISpendLedger ledger, TimeProvider time) : IAdmissionStore
 {
-    // Keys: the rate limiter's, then the counters. Arguments: the rate limiter's, then the ledger's.
+    // Everything is read with one MGET. Keys: the rate limiter's, then the counters. Arguments: the rate limiter's, then the ledger's.
     // Returns {rate} when the rate limit refused (nothing reserved), else {rate, reservation}.
     private const string Script = RedisRateLimiter.RateFunction + RedisSpendLedger.ReserveFunction + """
-        local r = rate()
+        local v = redis.call('MGET', KEYS[1], KEYS[2], KEYS[3], KEYS[4], unpack(KEYS, 6))
+        local r = rate(v)
         if r[1] < 0 then return {r} end
-        return {r, reserve(5, 9)}
+        return {r, reserve(5, 9, v, 4)}
         """;
 
     private readonly SequentialAdmissionStore _sequential = new(limiter, ledger);

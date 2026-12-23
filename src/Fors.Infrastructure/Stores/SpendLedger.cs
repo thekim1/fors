@@ -141,39 +141,40 @@ public sealed class InMemorySpendLedger : ISpendLedger
 
 public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedger
 {
-    // reserve(ko, ao) reads the counters from KEYS[ko + 1] on and its arguments from ARGV[ao + 1] on: missing-as-zero,
-    // then per counter: amount, limit, TTL (s). Returns {-2, missing indexes} | {exhausted index, values before} |
-    // {-1, values before}. A function with offsets, so the admission script (RedisAdmissionStore) can run it after the
-    // rate limit's keys and arguments.
+    // reserve(ko, ao, v, vo) takes the counters from KEYS[ko + 1] on, their values from v[vo + 1] on and its arguments from
+    // ARGV[ao + 1] on: missing-as-zero, then per counter: amount, limit, TTL (s). Returns {-2, missing indexes} | {exhausted
+    // index, values before} | {-1, values before}. A function with offsets, so the admission script (RedisAdmissionStore) can
+    // run it after the rate limit's keys and arguments. Only a counter it creates gets its TTL here: the others have one
+    // from InitializeAsync or AddAsync, and it always ends at the same time (a day after the budget period).
     internal const string ReserveFunction = """
-        local function reserve(ko, ao)
-          local keys = {}
-          for i = ko + 1, #KEYS do keys[#keys + 1] = KEYS[i] end
-          local values = redis.call('MGET', unpack(keys))
-          local missing = {}
-          for i = 1, #keys do
-            if not values[i] then
-              if ARGV[ao + 1] == '1' then values[i] = 0 else missing[#missing + 1] = i - 1 end
+        local function reserve(ko, ao, v, vo)
+          local values, missing, count = {}, {}, #KEYS - ko
+          for i = 1, count do
+            local value = v[vo + i]
+            if value then
+              values[i] = tonumber(value)
+            elseif ARGV[ao + 1] == '1' then
+              values[i] = 0
             else
-              values[i] = tonumber(values[i])
+              missing[#missing + 1] = i - 1
             end
           end
           if #missing > 0 then return {-2, missing} end
-          for i = 1, #keys do
+          for i = 1, count do
             local amount = tonumber(ARGV[ao + i * 3 - 1])
             local limit = tonumber(ARGV[ao + i * 3])
             if values[i] >= limit or amount > limit - values[i] then return {i - 1, values} end
           end
-          for i = 1, #keys do
-            redis.call('INCRBY', keys[i], ARGV[ao + i * 3 - 1])
-            redis.call('EXPIRE', keys[i], ARGV[ao + i * 3 + 1])
+          for i = 1, count do
+            redis.call('INCRBY', KEYS[ko + i], ARGV[ao + i * 3 - 1])
+            if not v[vo + i] then redis.call('EXPIRE', KEYS[ko + i], ARGV[ao + i * 3 + 1]) end
           end
           return {-1, values}
         end
 
         """;
 
-    private const string ReserveScript = ReserveFunction + "return reserve(0, 0)";
+    private const string ReserveScript = ReserveFunction + "return reserve(0, 0, redis.call('MGET', unpack(KEYS)), 0)";
 
     public async Task<IReadOnlyList<long?>> GetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken)
     {
@@ -211,7 +212,7 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
         {
             args[1 + (i * 3)] = amounts[i];
             args[2 + (i * 3)] = counters[i].Limit;
-            args[3 + (i * 3)] = (long)Math.Max(60, counters[i].TimeToLive.TotalSeconds);
+            args[3 + (i * 3)] = (long)Expiry(counters[i]).TotalSeconds;
         }
 
         return args;
@@ -231,6 +232,19 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
     {
         // Issued together so they are pipelined: one round trip however many budgets apply.
         var db = redis.GetDatabase();
-        return await Task.WhenAll(counters.Select((c, i) => db.StringIncrementAsync(c.Key, deltas[i])));
+        var values = await Task.WhenAll(counters.Select((c, i) => db.StringIncrementAsync(c.Key, deltas[i])));
+        for (var i = 0; i < values.Length; i++)
+        {
+            // The counter was gone (expired, or Redis was emptied) and INCRBY created it, which gives it no expiry: without one it
+            // would stay forever. A counter that stood at zero looks the same and gets the expiry it already has.
+            if (values[i] == deltas[i])
+            {
+                db.KeyExpire(counters[i].Key, Expiry(counters[i]), CommandFlags.FireAndForget);
+            }
+        }
+
+        return values;
     }
+
+    private static TimeSpan Expiry(SpendCounter counter) => TimeSpan.FromSeconds(Math.Max(60, Math.Floor(counter.TimeToLive.TotalSeconds)));
 }

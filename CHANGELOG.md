@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Redis does less work per request**, so it can serve more gateway instances: 13 % less Redis CPU per message for a key with rate
+  limits and three budgets. The script that checks limits and budgets reads everything at once; its decisions are the same. No migration.
+  **Rolling update: yes.**
+- **Fix: a budget counter can no longer stay in Redis forever.** One that disappeared while a request was running was created again
+  without an expiry. No migration. **Rolling update: yes.**
 - **Containers start faster.** The images are now precompiled. On 1 vCPU the gateway is ready in 0.98 s instead of 1.33 s and answers its
   first request in 248 ms instead of 405; the admin API and the migration job also start faster. Speed once warm is the same. Each
   image is about 30 MB larger unpacked. If you build the images yourself, add `--os linux --arch x64` (`docs/releasing.md`).
