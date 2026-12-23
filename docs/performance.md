@@ -465,6 +465,25 @@ The p99 difference is within the noise of such short runs. Short streamed chats 
 64 KB prompt allocates 249 KB per request instead of 426 KB, test client included (`check`). A body translated for Anthropic or
 the Responses API (87 KB with 20 tools) takes 175 µs instead of 225 µs.
 
+## Precompiled images (2026-12-23)
+
+The service images are published precompiled (ReadyToRun, `Directory.Build.targets`), so a new container does less compiling before it
+can answer. Medians of three starts on the same host, image without and with it:
+
+| | Without | Precompiled |
+|---|---:|---:|
+| Gateway, 1 vCPU: ready | 1.33 s | 0.98 s |
+| Gateway, 1 vCPU: first request after that | 405 ms | 248 ms |
+| Gateway, 4 vCPUs: ready | 1.31 s | 0.92 s |
+| Gateway, 4 vCPUs: first request after that | 372 ms | 246 ms |
+| Admin API, 1 vCPU: ready | 1.88 s | 1.41 s |
+| Migration job on an empty database, 1 vCPU | 1.84 s | 1.19 s |
+| Gateway image, unpacked | 263 MB | 294 MB |
+
+The runtime still recompiles hot code with what it learned while running, so a warm gateway is as fast as before: 0.128 and 0.129 ms
+CPU per message at full load (256 clients, 4 vCPUs, three alternating runs of 8 s after a 25 s warm-up). Measure it with a long
+warm-up: after only 6 s the precompiled image looked about 3 % worse.
+
 ## Several instances (2026-11-03)
 
 `benchmarks/compare/scale-out.sh` runs R gateway instances ("RxV": R instances of V vCPUs each) against one shared

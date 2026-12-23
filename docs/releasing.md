@@ -46,11 +46,13 @@ Set-Location src\admin-ui
 npm ci
 npm run build
 Set-Location ..\..
-dotnet publish src\Fors.Gateway -c Release /t:PublishContainer
-dotnet publish src\Fors.AdminApi -c Release /t:PublishContainer /p:PublishAdminUi=true
-dotnet publish src\Fors.MigrationService -c Release /t:PublishContainer
-dotnet publish src\Fors.DataApi -c Release /t:PublishContainer   # optional Data API
+dotnet publish src\Fors.Gateway -c Release /t:PublishContainer --os linux --arch x64
+dotnet publish src\Fors.AdminApi -c Release /t:PublishContainer --os linux --arch x64 /p:PublishAdminUi=true
+dotnet publish src\Fors.MigrationService -c Release /t:PublishContainer --os linux --arch x64
+dotnet publish src\Fors.DataApi -c Release /t:PublishContainer --os linux --arch x64   # optional Data API
 ```
+
+`--os linux --arch x64` precompiles the images as in a release, so they start faster. Without it they work the same but start slower.
 
 Locally built images are tagged with `<Version>` from `Directory.Build.props`. Push to the approved private registry and deploy
 by immutable digest, not `latest`. .NET base and Postgres/Redis image digests are pinned (the .NET base digest in `Directory.Build.targets`).
