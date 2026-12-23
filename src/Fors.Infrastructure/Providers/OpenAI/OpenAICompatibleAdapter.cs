@@ -277,27 +277,29 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         return form;
     }
 
-    internal static IEnumerable<SseEvent> TransformChunk(SseEvent evt, UsageAccumulator acc, bool clientWantsUsage)
+    /// <summary>
+    /// Reads the usage and the text length of a chunk. Null passes it on as it is (see <see cref="ProviderAdapterBase.OpenStreamAsync"/>);
+    /// a usage chunk that only the gateway asked for becomes nothing.
+    /// </summary>
+    internal static IEnumerable<SseEvent>? TransformChunk(SseEvent evt, UsageAccumulator acc, bool clientWantsUsage)
     {
-        if (evt.Data == SseEvent.Done)
+        if (evt.IsDone)
         {
-            yield return evt;
-            yield break;
+            return null;
         }
 
         // Fast path for the content chunks that make up nearly the whole stream: only the text length is needed.
         // Real OpenAI/Azure chunks carry "usage":null, which counts as no usage.
-        if (!ProviderJson.HasUsageValue(evt.Data))
+        if (!ProviderJson.HasUsageValue(evt.Utf8.Span))
         {
-            acc.OutputCharacters += ProviderJson.OpenAIContentLength(evt.Data);
-            yield return evt;
-            yield break;
+            acc.OutputCharacters += ProviderJson.OpenAIContentLength(evt.Utf8.Span);
+            return null;
         }
 
         JsonNode? node;
         try
         {
-            node = JsonNode.Parse(evt.Data);
+            node = JsonNode.Parse(evt.Utf8.Span);
         }
         catch (JsonException)
         {
@@ -313,7 +315,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
                 if (!clientWantsUsage && obj["choices"] is JsonArray { Count: 0 })
                 {
                     // Usage-only chunk injected by the gateway; the client did not ask for it.
-                    yield break;
+                    return [];
                 }
             }
 
@@ -339,6 +341,6 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
             }
         }
 
-        yield return evt;
+        return null;
     }
 }

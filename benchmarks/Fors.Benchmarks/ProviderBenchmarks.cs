@@ -75,11 +75,28 @@ public class ProviderBenchmarks
             case ProviderStreamResult events:
                 using (events)
                 {
-                    await foreach (var evt in events.Events)
+                    // Mirrors ProviderAttempts.RelayStreamAsync: events that arrived together are flushed together.
+                    await using var reader = events.Events.GetAsyncEnumerator();
+                    var unflushed = 0;
+                    while (true)
                     {
-                        // Mirrors ProviderAttempts.RelayStreamAsync: one write and one flush per event.
-                        evt.WriteTo(client);
-                        await client.FlushAsync();
+#pragma warning disable CA2012 // consumed once, as in RelayStreamAsync
+                        var next = reader.MoveNextAsync();
+#pragma warning restore CA2012
+                        bool? more = next.IsCompletedSuccessfully ? next.Result : null;
+                        if (unflushed > 0 && (more != true || unflushed >= 16 * 1024))
+                        {
+                            await client.FlushAsync();
+                            unflushed = 0;
+                        }
+
+                        if (!(more ?? await next))
+                        {
+                            break;
+                        }
+
+                        reader.Current.WriteTo(client);
+                        unflushed += reader.Current.Utf8.Length;
                     }
                 }
 

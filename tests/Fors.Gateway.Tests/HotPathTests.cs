@@ -41,10 +41,10 @@ public sealed class HotPathTests(GatewayFixture fixture)
     [InlineData("""not json""")]
     public void Openai_chunk_text_length_matches_a_full_parse(string data)
     {
-        ProviderJson.OpenAIContentLength(data).ShouldBe(ReferenceOpenAILength(data));
+        ProviderJson.OpenAIContentLength(Encoding.UTF8.GetBytes(data)).ShouldBe(ReferenceOpenAILength(data));
 
         var acc = new UsageAccumulator();
-        OpenAICompatibleAdapter.TransformChunk(new SseEvent(null, data), acc, clientWantsUsage: false).ToList().ShouldHaveSingleItem();
+        OpenAICompatibleAdapter.TransformChunk(new SseEvent(null, data), acc, clientWantsUsage: false).ShouldBeNull(); // passed on as it is
         acc.OutputCharacters.ShouldBe(ReferenceOpenAILength(data));
     }
 
@@ -53,7 +53,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
     {
         var text = string.Concat(Enumerable.Repeat("rad\n\"å\"\t", 400));
         var data = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["delta"] = new JsonObject { ["content"] = text } }) }.ToJsonString();
-        ProviderJson.OpenAIContentLength(data).ShouldBe(text.Length);
+        ProviderJson.OpenAIContentLength(Encoding.UTF8.GetBytes(data)).ShouldBe(text.Length);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
     {
         var usage = """{"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3}}""";
         var acc = new UsageAccumulator();
-        OpenAICompatibleAdapter.TransformChunk(new SseEvent(null, usage), acc, clientWantsUsage: false).ShouldBeEmpty();
+        OpenAICompatibleAdapter.TransformChunk(new SseEvent(null, usage), acc, clientWantsUsage: false).ShouldNotBeNull().ShouldBeEmpty();
         acc.Reported.ShouldBeTrue();
         acc.ToTokenUsage(0).ShouldBe(new TokenUsage(7, 0, 3));
     }
@@ -76,7 +76,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
     [InlineData("""{"type":"response.completed","response":{"usage":null,"x":{"usage":{"input_tokens":1}}}}""", true)]
     [InlineData("""{"choices":[]}""", false)]
     public void Usage_value_detection_ignores_null_usage(string data, bool expected) =>
-        ProviderJson.HasUsageValue(data).ShouldBe(expected);
+        ProviderJson.HasUsageValue(Encoding.UTF8.GetBytes(data)).ShouldBe(expected);
 
     [Fact]
     public void Openai_wire_chunks_with_null_usage_take_the_fast_path_and_still_count_text()
@@ -84,7 +84,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
         // OpenAI and Azure send "usage":null in every chunk once include_usage is set (the gateway always sets it).
         var data = """{"id":"c","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Hej "},"finish_reason":null}],"usage":null,"obfuscation":"q7"}""";
         var acc = new UsageAccumulator();
-        OpenAICompatibleAdapter.TransformChunk(new SseEvent(null, data), acc, clientWantsUsage: false).ToList().ShouldHaveSingleItem().Data.ShouldBe(data);
+        OpenAICompatibleAdapter.TransformChunk(new SseEvent(null, data), acc, clientWantsUsage: false).ShouldBeNull(); // passed on as it is
         acc.OutputCharacters.ShouldBe(4);
         acc.Reported.ShouldBeFalse();
     }
@@ -111,7 +111,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
         var events = new List<SseEvent>();
         await foreach (var evt in SseReader.ReadAsync(ProviderAdapterBase.Decoded(compressed, [encoding]), Ct))
         {
-            events.Add(evt);
+            events.Add(evt.Detached());
         }
 
         events.Select(e => e.Data).ShouldBe(["""{"choices":[{"delta":{"content":"Hej"}}]}""", SseEvent.Done]);
@@ -124,13 +124,13 @@ public sealed class HotPathTests(GatewayFixture fixture)
         var gaps = new StreamGaps(time);
         var second = time.TimestampFrequency;
         gaps.Upstream(second / 100);
-        gaps.Write(second / 1000);
+        gaps.Write(second / 1000, 1);
         gaps.Upstream(second * 3);
-        gaps.Write(second / 500);
+        gaps.Write(second / 500, 1);
         gaps.Upstream(second);
-        gaps.Write(1);
+        gaps.Write(1, 2);
 
-        gaps.Events.ShouldBe(3);
+        gaps.Events.ShouldBe(4);
         gaps.Stalls.ShouldBe(2);
         gaps.MaxUpstream.ShouldBe(TimeSpan.FromSeconds(3));
         gaps.MaxWrite.ShouldBe(TimeSpan.FromMilliseconds(2));
@@ -185,7 +185,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
     public void Anthropic_passthrough_counts_text_by_event_name(string name, string data, long expected)
     {
         var acc = new UsageAccumulator();
-        AnthropicAdapter.Passthrough(new SseEvent(name, data), acc).ShouldHaveSingleItem();
+        AnthropicAdapter.Passthrough(new SseEvent(name, data), acc).ShouldBeNull(); // passed on as it is
         acc.OutputCharacters.ShouldBe(expected);
     }
 

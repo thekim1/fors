@@ -30,12 +30,12 @@ internal static class StreamErrors
     /// </summary>
     public static ProviderFailure? Read(SseEvent evt) => evt.EventName switch
     {
-        null => evt.Data.Contains("\"error\"", StringComparison.Ordinal) ? Parse(evt.Data) : null,
-        "error" or "response.failed" => Parse(evt.Data) ?? ProviderFailure.FromStatus(502),
+        null => evt.Utf8.Span.IndexOf("\"error\""u8) >= 0 ? Parse(evt.Utf8) : null,
+        "error" or "response.failed" => Parse(evt.Utf8) ?? ProviderFailure.FromStatus(502),
         _ => null,
     };
 
-    private static ProviderFailure? Parse(string data)
+    private static ProviderFailure? Parse(ReadOnlyMemory<byte> data)
     {
         try
         {

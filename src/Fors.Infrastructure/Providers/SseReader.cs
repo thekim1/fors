@@ -1,12 +1,46 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Unicode;
 
 namespace Fors.Infrastructure.Providers;
 
-public readonly record struct SseEvent(string? EventName, string Data)
+/// <summary>
+/// One server-sent event, its data as UTF-8 the way providers send it and clients get it, so an event that is passed on is never
+/// decoded. An event of a stream reads from the stream's buffer: it is valid until the next event is read
+/// (<see cref="Detached"/> keeps one longer).
+/// </summary>
+/// <param name="EventName">The <c>event</c> field, or null.</param>
+/// <param name="Utf8">The <c>data</c> field; several data lines are joined with <c>\n</c>.</param>
+public readonly record struct SseEvent(string? EventName, ReadOnlyMemory<byte> Utf8)
 {
     public const string Done = "[DONE]";
+
+    public SseEvent(string? eventName, string data)
+        : this(eventName, Encoding.UTF8.GetBytes(data))
+    {
+    }
+
+    /// <summary>The data as text, decoded on each call.</summary>
+    public string Data => Encoding.UTF8.GetString(Utf8.Span);
+
+    /// <summary>The marker that ends an OpenAI-style stream.</summary>
+    public bool IsDone => Utf8.Span.SequenceEqual("[DONE]"u8);
+
+    /// <summary>A copy that does not depend on the stream's buffer.</summary>
+    public SseEvent Detached() => this with { Utf8 = Utf8.ToArray() };
+
+    public bool Equals(SseEvent other) => EventName == other.EventName && Utf8.Span.SequenceEqual(other.Utf8.Span);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(EventName, StringComparer.Ordinal);
+        hash.AddBytes(Utf8.Span);
+        return hash.ToHashCode();
+    }
+
+    public override string ToString() => Format();
 
     public string Format()
     {
@@ -15,7 +49,7 @@ public readonly record struct SseEvent(string? EventName, string Data)
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    /// <summary>Writes the event in SSE wire format as UTF-8 straight into <paramref name="writer"/> (no intermediate string).</summary>
+    /// <summary>Writes the event in SSE wire format.</summary>
     public void WriteTo(IBufferWriter<byte> writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -26,88 +60,237 @@ public readonly record struct SseEvent(string? EventName, string Data)
             writer.Write("\n"u8);
         }
 
-        var data = Data.AsSpan();
-        while (true)
+        var data = Utf8.Span;
+        for (var newline = data.IndexOf((byte)'\n'); newline >= 0; newline = data.IndexOf((byte)'\n'))
         {
-            var newline = data.IndexOf('\n');
-            writer.Write("data: "u8);
-            Encoding.UTF8.GetBytes(newline < 0 ? data : data[..newline], writer);
-            writer.Write("\n"u8);
-            if (newline < 0)
-            {
-                break;
-            }
-
+            WriteLine(writer, data[..newline], "\n"u8);
             data = data[(newline + 1)..];
         }
 
-        writer.Write("\n"u8);
+        WriteLine(writer, data, "\n\n"u8);
+    }
+
+    private static void WriteLine(IBufferWriter<byte> writer, ReadOnlySpan<byte> data, ReadOnlySpan<byte> end)
+    {
+        writer.Write("data: "u8);
+        writer.Write(data);
+        writer.Write(end);
     }
 }
 
 public static class SseReader
 {
+    /// <summary>
+    /// The events of <paramref name="stream"/>, which is closed at the end. Each is valid until the next one is read. Comments and
+    /// fields other than <c>event</c> and <c>data</c> are left out.
+    /// </summary>
     public static async IAsyncEnumerable<SseEvent> ReadAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        string? eventName = null;
-        // Almost every event has a single data line: keep it as one substring and only use the builder for more.
-        string? data = null;
-        StringBuilder? multiline = null;
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        ArgumentNullException.ThrowIfNull(stream);
+        await using var owned = stream;
+        var parser = new Parser();
+        try
         {
-            if (line.Length == 0)
+            while (true)
             {
-                if (data is not null)
+                while (parser.TryRead(out var evt))
                 {
-                    yield return new SseEvent(eventName, multiline is { Length: > 0 } ? multiline.ToString() : data);
+                    yield return evt;
                 }
 
-                eventName = null;
-                data = null;
-                multiline?.Clear();
-                continue;
-            }
-
-            if (line[0] == ':')
-            {
-                continue;
-            }
-
-            var colon = line.IndexOf(':', StringComparison.Ordinal);
-            var field = colon < 0 ? line.AsSpan() : line.AsSpan(0, colon);
-            var valueStart = colon < 0 ? line.Length : colon + 1;
-            if (valueStart < line.Length && line[valueStart] == ' ')
-            {
-                valueStart++;
-            }
-
-            if (field.SequenceEqual("data"))
-            {
-                if (data is null)
+                var read = await stream.ReadAsync(parser.Free(), cancellationToken);
+                if (read == 0)
                 {
-                    data = line[valueStart..];
+                    break;
                 }
-                else
+
+                parser.Received(read);
+            }
+
+            if (parser.TryReadLast(out var last))
+            {
+                yield return last;
+            }
+        }
+        finally
+        {
+            parser.Return();
+        }
+    }
+
+    /// <summary>Finds the events in a pooled buffer, which grows to the largest event and is moved only when more is read.</summary>
+    private sealed class Parser
+    {
+        private byte[] _buffer = ArrayPool<byte>.Shared.Rent(4096);
+
+        /// <summary>The end of the bytes received, the start of the line being read, and how far it has been searched for its end.</summary>
+        private int _end, _line, _searched;
+
+        /// <summary>The last line ended with \r: a \n that follows, perhaps in the next read, belongs to it.</summary>
+        private bool _skipLineFeed;
+        private bool _started;
+
+        // The event so far. Nearly every event has one data line, which stays in the buffer.
+        private string? _name;
+        private int _data, _dataLength = -1;
+        private ArrayBufferWriter<byte>? _lines;
+        private bool _severalLines;
+
+        /// <summary>A stream repeats a few event names; the last one is reused instead of decoded again.</summary>
+        private string? _lastName;
+
+        public bool TryRead(out SseEvent evt)
+        {
+            while (true)
+            {
+                if (_skipLineFeed && _line < _end)
                 {
-                    multiline ??= new StringBuilder();
-                    if (multiline.Length == 0)
+                    _skipLineFeed = false;
+                    if (_buffer[_line] == '\n')
                     {
-                        multiline.Append(data);
+                        _line++;
+                        _searched = _line;
                     }
-
-                    multiline.Append('\n').Append(line, valueStart, line.Length - valueStart);
                 }
-            }
-            else if (field.SequenceEqual("event"))
-            {
-                eventName = line[valueStart..];
+
+                var at = _buffer.AsSpan(_searched, _end - _searched).IndexOfAny((byte)'\r', (byte)'\n');
+                if (at < 0)
+                {
+                    _searched = _end;
+                    evt = default;
+                    return false;
+                }
+
+                var start = _line;
+                var end = _searched + at;
+                _skipLineFeed = _buffer[end] == '\r';
+                _line = _searched = end + 1;
+                if (!ReadLine(start, end) && TryTake(out evt))
+                {
+                    return true;
+                }
             }
         }
 
-        if (data is not null)
+        /// <summary>At the end of the stream: an event whose last line or closing empty line is missing.</summary>
+        public bool TryReadLast(out SseEvent evt)
         {
-            yield return new SseEvent(eventName, multiline is { Length: > 0 } ? multiline.ToString() : data);
+            if (_line < _end)
+            {
+                ReadLine(_line, _end);
+                _line = _searched = _end;
+            }
+
+            return TryTake(out evt);
+        }
+
+        /// <summary>Room for more bytes. Invalidates the events read so far.</summary>
+        public Memory<byte> Free()
+        {
+            var keep = _dataLength >= 0 && !_severalLines ? _data : _line;
+            if (keep > 0)
+            {
+                _buffer.AsSpan(keep, _end - keep).CopyTo(_buffer);
+                _data -= keep;
+                _line -= keep;
+                _searched -= keep;
+                _end -= keep;
+            }
+
+            if (_end == _buffer.Length)
+            {
+                var larger = ArrayPool<byte>.Shared.Rent(checked(_buffer.Length * 2));
+                _buffer.AsSpan(0, _end).CopyTo(larger);
+                ArrayPool<byte>.Shared.Return(_buffer);
+                _buffer = larger;
+            }
+
+            return _buffer.AsMemory(_end);
+        }
+
+        public void Received(int count) => _end += count;
+
+        public void Return()
+        {
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = [];
+        }
+
+        /// <summary>Takes in one line; false for the empty line that ends an event.</summary>
+        private bool ReadLine(int start, int end)
+        {
+            if (!_started)
+            {
+                _started = true;
+                if (_buffer.AsSpan(start, end - start).StartsWith("\uFEFF"u8))
+                {
+                    start += 3; // a byte order mark
+                }
+            }
+
+            var line = _buffer.AsSpan(start, end - start);
+            if (line.IsEmpty)
+            {
+                return false;
+            }
+
+            var colon = line.IndexOf((byte)':');
+            var field = colon < 0 ? line : line[..colon];
+            var value = colon < 0 ? line.Length : colon + 1;
+            if (value < line.Length && line[value] == ' ')
+            {
+                value++;
+            }
+
+            if (field.SequenceEqual("data"u8))
+            {
+                AddData(start + value, line[value..]);
+            }
+            else if (field.SequenceEqual("event"u8))
+            {
+                _name = _lastName is not null && Ascii.Equals(line[value..], _lastName) ? _lastName : _lastName = Encoding.UTF8.GetString(line[value..]);
+            }
+
+            return true;
+        }
+
+        private void AddData(int start, ReadOnlySpan<byte> value)
+        {
+            if (_dataLength < 0)
+            {
+                _data = start;
+                _dataLength = value.Length;
+                return;
+            }
+
+            _lines ??= new ArrayBufferWriter<byte>();
+            if (!_severalLines)
+            {
+                _severalLines = true;
+                _lines.ResetWrittenCount();
+                _lines.Write(_buffer.AsSpan(_data, _dataLength));
+            }
+
+            _lines.Write("\n"u8);
+            _lines.Write(value);
+        }
+
+        /// <summary>The event read so far, if it has data, and starts the next.</summary>
+        private bool TryTake(out SseEvent evt)
+        {
+            var found = _dataLength >= 0;
+            evt = default;
+            if (found)
+            {
+                var data = _severalLines ? _lines!.WrittenMemory : _buffer.AsMemory(_data, _dataLength);
+                // A server that cuts a character in two: clients and the JSON reader need valid UTF-8, so it is replaced.
+                evt = Utf8.IsValid(data.Span) ? new SseEvent(_name, data) : new SseEvent(_name, Encoding.UTF8.GetString(data.Span));
+            }
+
+            _name = null;
+            _dataLength = -1;
+            _severalLines = false;
+            return found;
         }
     }
 }

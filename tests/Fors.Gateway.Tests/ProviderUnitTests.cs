@@ -135,7 +135,7 @@ public sealed class ProviderUnitTests
         var translator = new AnthropicStreamTranslator(acc, includeUsage: false, created: 1);
         foreach (var evt in events)
         {
-            _ = (passthrough ? AnthropicAdapter.Passthrough(evt, acc) : translator.Translate(evt)).ToList();
+            _ = (passthrough ? AnthropicAdapter.Passthrough(evt, acc) : translator.Translate(evt))?.ToList();
         }
 
         acc.ToTokenUsage(0).ShouldBe(new TokenUsage(17, 5, 40, CacheWriteInputTokens: 2, ReasoningTokens: 25));
@@ -316,7 +316,7 @@ public sealed class ProviderUnitTests
         var events = new List<SseEvent>();
         await foreach (var evt in SseReader.ReadAsync(stream, TestContext.Current.CancellationToken))
         {
-            events.Add(evt);
+            events.Add(evt.Detached());
         }
         events.ShouldBe([new SseEvent("delta", "first\nsecond"), new SseEvent(null, "[DONE]")]);
         events[0].Format().ShouldBe("event: delta\ndata: first\ndata: second\n\n");
@@ -329,7 +329,7 @@ public sealed class ProviderUnitTests
         var events = new List<SseEvent>();
         await foreach (var evt in SseReader.ReadAsync(stream, TestContext.Current.CancellationToken))
         {
-            events.Add(evt);
+            events.Add(evt.Detached());
         }
         events.ShouldBe([new SseEvent(null, "\nnext"), new SseEvent(null, "")]);
     }

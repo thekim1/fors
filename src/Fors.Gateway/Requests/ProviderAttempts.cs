@@ -29,6 +29,9 @@ public sealed partial class ProviderAttempts(
     TimeProvider time,
     ILogger<GatewayRequestHandler> logger)
 {
+    /// <summary>A burst larger than this is sent in parts, so a provider that never pauses does not fill the memory.</summary>
+    private const int MaxUnflushedBytes = 16 * 1024;
+
     // Logs under the GatewayRequestHandler category, like the other stages (docs/runbook.md).
     private readonly ProviderAdapterLookup _adapters = new(adapters);
 
@@ -212,7 +215,6 @@ public sealed partial class ProviderAttempts(
         // Reading the stream is provider time: the gateway only relays events as they arrive.
         var streaming = time.GetTimestamp();
         var gaps = new StreamGaps(time);
-        long written = 0;
         // x-fors-stream-cost: 1 asks for the answer's cost at the end of the stream (docs/integrations.md).
         var streamCost = http.Request.Headers[GatewayHeaders.StreamCost] == "1";
         decimal? costUsd = null;
@@ -220,29 +222,66 @@ public sealed partial class ProviderAttempts(
         {
             await http.Response.StartAsync(ct);
             var writer = http.Response.BodyWriter;
-            await foreach (var evt in result.Events.WithCancellation(ct))
+            await using var events = result.Events.GetAsyncEnumerator(ct);
+            var unflushed = 0; // events written since the last flush, their size, and when the first of them arrived
+            var unflushedBytes = 0;
+            long burst = 0;
+            long idle = 0; // since when the gateway has waited for the provider
+            while (true)
             {
-                var arrived = time.GetTimestamp();
-                if (state.FirstEventTimestamp != 0)
+                // Events that arrived together leave together: flushed as soon as the next one has to be waited for, so a token
+                // never waits for another, and a burst is one write to the client instead of one per event.
+#pragma warning disable CA2012 // Consumed once: by Result when it has completed, else by one of the awaits below. AsTask would allocate per event.
+                var next = events.MoveNextAsync();
+#pragma warning restore CA2012
+                bool? more = next.IsCompletedSuccessfully ? next.Result : null;
+                if (unflushed > 0 && (more != true || unflushedBytes >= MaxUnflushedBytes))
                 {
-                    gaps.Upstream(arrived - written);
+                    try
+                    {
+                        await writer.FlushAsync(ct);
+                    }
+                    catch when (more is null)
+                    {
+                        await SettleAsync(next);
+                        throw;
+                    }
+
+                    idle = time.GetTimestamp();
+                    gaps.Write(idle - burst, unflushed);
+                    unflushed = unflushedBytes = 0;
+                    if (state.FirstEventTimestamp == 0)
+                    {
+                        state.FirstEventTimestamp = idle;
+                    }
+                }
+
+                if (!(more ?? await next))
+                {
+                    break;
+                }
+
+                var arrived = time.GetTimestamp();
+                if (idle != 0)
+                {
+                    gaps.Upstream(arrived - idle);
+                }
+
+                idle = arrived;
+                if (unflushed++ == 0)
+                {
+                    burst = arrived;
                 }
 
                 // The cost comment goes before the closing [DONE]: OpenAI-style clients stop reading there.
-                if (streamCost && evt.Data == SseEvent.Done)
+                var evt = events.Current;
+                if (streamCost && evt.IsDone)
                 {
                     costUsd = WriteCostComment(writer, deployment, result, state);
                 }
 
-                // Encoded straight into the response pipe; one flush per event keeps tokens flowing immediately.
                 evt.WriteTo(writer);
-                await writer.FlushAsync(ct);
-                written = time.GetTimestamp();
-                gaps.Write(written - arrived);
-                if (state.FirstEventTimestamp == 0)
-                {
-                    state.FirstEventTimestamp = written;
-                }
+                unflushedBytes += evt.Utf8.Length;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -287,6 +326,22 @@ public sealed partial class ProviderAttempts(
         // The cost in the comment is the one the usage record gets.
         await accounting.AccountAsync(state, deployment, result.Usage.ToTokenUsage(state.Sent.InputTokens, state.Sent.AudioSeconds), status, outcome, errorCode, snapshot,
             costUsd);
+    }
+
+    /// <summary>
+    /// Waits for a read that was under way when writing to the client failed: an enumerator cannot be disposed before. The failure
+    /// is a client that left, which cancels the read too.
+    /// </summary>
+    private static async Task SettleAsync(ValueTask<bool> read)
+    {
+        try
+        {
+            await read;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or JsonException)
+        {
+            // The caller reports the write that failed.
+        }
     }
 
     /// <summary>
