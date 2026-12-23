@@ -100,6 +100,9 @@
 - **An open key, an open request and the scope chosen in *Routing rules* are in the address**, so they can be shared and are still there
   after a reload (`/keys?key=…`, `/usage?tab=requests&request=…`, `/routing-rules?scope=Team`). The search, *Needs attention* and links to
   a key open that key instead of a list filtered by its name. No API change, no migration. **Rolling update: yes.**
+- **The owner of a budget is found by typing** a part of its name, department, team or key prefix, instead of scrolling a drop-down with
+  every key. The UI kit is version 2.1.0 (`PickField`, sorting on a phone, `reveal` in `useTableView`). No API change, no migration.
+  **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
