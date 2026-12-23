@@ -86,6 +86,8 @@
 - **The list of keys has pages of 25**, like models and providers. With hundreds of keys it was one long page, above all on a phone. The
   search, the filters and the counts still cover every key, and a new key's page opens by itself. In every list, the next page starts at
   its top. No API change, no migration. **Rolling update: yes.**
+- **A pull request marked ready right after it was made keeps its CI runs** (for developers). The skipped run of the draft could cancel
+  the real one, so the browser tests did not run. No change for clients or administrators.
 
 ## 0.16.0 - 2026-12-22
 

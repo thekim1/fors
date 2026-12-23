@@ -17,7 +17,7 @@ function mountUnder(top: number) {
 describe('Pagination', () => {
   it('goes to the top of the list after a click, when the top is out of view', async () => {
     const { list, wrapper, next } = mountUnder(-900)
-    await next.trigger('click', { detail: 1 })
+    next.element.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
     await flushPromises()
     expect(wrapper.emitted('update:page')).toEqual([[2]])
     expect(list.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
@@ -25,9 +25,9 @@ describe('Pagination', () => {
 
   it('stays where it is with the keyboard, and when the top is in view', async () => {
     const keyboard = mountUnder(-900)
-    await keyboard.next.trigger('click', { detail: 0 })
+    keyboard.next.element.dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }))
     const inView = mountUnder(80)
-    await inView.next.trigger('click', { detail: 1 })
+    inView.next.element.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
     await flushPromises()
     expect(keyboard.list.scrollIntoView).not.toHaveBeenCalled()
     expect(inView.list.scrollIntoView).not.toHaveBeenCalled()
