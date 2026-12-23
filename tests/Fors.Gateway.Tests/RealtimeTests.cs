@@ -3,10 +3,13 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Fors.Domain;
 using Fors.Gateway.Budgets;
 using Fors.Gateway.Routing;
+using Fors.Gateway.Usage;
+using Fors.Infrastructure.Persistence;
 using Fors.TestKit;
 
 namespace Fors.Gateway.Tests;
@@ -221,6 +224,20 @@ public sealed class RealtimeTests(GatewayFixture fixture)
         var usage = await fixture.UsageForKeyAsync(key.Id);
         usage.FallbackCount.ShouldBe(1);
         usage.ProviderName.ShouldBe("live");
+    }
+
+    [Fact]
+    public async Task Live_sessions_record_the_provider_that_refused_the_handshake()
+    {
+        var alias = await fixture.CreateRouteAsync("livefail/whisper", "live/whisper");
+        using var socket = await fixture.ConnectRealtimeAsync(await fixture.CreateKeyAsync(), alias);
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, Cancellation);
+        await fixture.Services.GetRequiredService<FailedAttemptRecorder>().FlushAsync(Cancellation);
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var deployment = fixture.DeploymentId("livefail/whisper");
+        var rows = await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().FailedAttempts.Where(f => f.ModelDeploymentId == deployment).ToListAsync(Cancellation);
+        rows.ShouldNotBeEmpty();
+        rows.ShouldAllBe(r => r.Cause == ProviderFailureCause.ServerError && r.StatusCode == 503 && r.FollowedCount == r.Count);
     }
 
     [Fact]
