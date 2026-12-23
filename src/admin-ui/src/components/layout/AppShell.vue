@@ -126,7 +126,7 @@ async function signOut(): Promise<void> {
               {{ badgeCount(item) }}<span class="sr-only"> need attention</span>
             </span>
             <template v-if="item.badge === 'update' && updateAvailable">
-              <span class="hidden h-badge items-center rounded-chip bg-accent-soft px-1.5 text-caption font-semibold text-accent-ink lg:flex">
+              <span class="-ml-2.5 hidden h-badge items-center rounded-chip bg-accent-soft px-1.5 text-caption font-semibold text-accent-ink lg:flex">
                 New<span class="sr-only"> version available</span>
               </span>
               <span class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent lg:hidden" aria-hidden="true" />

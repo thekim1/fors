@@ -364,7 +364,8 @@ from its UX pass of 2026-11-23); both admin UIs follow them so they look and beh
 radius, colour or icon set.
 
 1. **One primary action per view.** A filled button only for the one thing the page is for. Other frequent actions are
-   outlined; rare and destructive ones go on a ⋯ menu (`MenuButton`), *Delete* last and red, behind its confirmation.
+   outlined; rare and destructive ones go on a ⋯ menu (`MenuButton`), *Delete* last and red, behind its confirmation. An item that
+   cannot be used says why under its label (`hint`).
 2. **Data first, controls second.** A list shows on the first screen. Every page filters with `FilterBar`, in one order:
    search, period, one box with all filters (`FilterBox`, an editable combobox), and the number of matches. A page gives it a list of filters and its `useQueryFilters`, which keeps them in the
    address; a set filter is coloured and always shown. On a phone the search or period stays, the filters are in a sheet

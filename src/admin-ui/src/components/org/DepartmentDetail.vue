@@ -42,8 +42,12 @@ const columns = computed<Column[]>(() => [
 
 const deleteBlocked = computed(() => props.department.teamCount > 0)
 // Layout rule 1: Edit stays a button; deleting is on the ⋯ menu (and on each team row's), behind its confirmation.
-const departmentMenu = computed<MenuItem[]>(() => [{ key: 'delete', label: 'Delete department…', icon: 'delete', danger: true, disabled: deleteBlocked.value }])
-const teamMenu = (team: Team): MenuItem[] => [{ key: 'delete', label: 'Delete team…', icon: 'delete', danger: true, disabled: team.keyCount > 0 }]
+const departmentMenu = computed<MenuItem[]>(() => [{ key: 'delete', label: 'Delete department…', icon: 'delete', danger: true, disabled: deleteBlocked.value,
+  hint: deleteBlocked.value ? `It still has ${plural(props.department.teamCount, 'team')}. Delete its teams first.` : undefined,
+}])
+const teamMenu = (team: Team): MenuItem[] => [{ key: 'delete', label: 'Delete team…', icon: 'delete', danger: true, disabled: team.keyCount > 0,
+  hint: team.keyCount > 0 ? `It still has ${plural(team.keyCount, 'key')}, revoked ones included.` : undefined,
+}]
 
 const summary = computed(() => `${plural(props.department.teamCount, 'team')} · ${plural(props.teams.reduce((n, t) => n + t.keyCount, 0), 'key')}`)
 </script>
@@ -65,9 +69,6 @@ const summary = computed(() => `${plural(props.department.teamCount, 'team')} ·
           <MenuButton :label="MENU.more(department.name)" :items="departmentMenu" @select="emit('delete')" />
         </div>
       </div>
-      <p v-if="canEditDepartment && deleteBlocked" id="dept-delete-reason" class="-mt-3 text-small text-fg-3">
-        Can't delete: it still has {{ plural(department.teamCount, 'team') }}. Delete them first.
-      </p>
       <div class="flex flex-col gap-2">
         <template v-if="budget">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -117,12 +118,9 @@ const summary = computed(() => `${plural(props.department.teamCount, 'team')} ·
         <template #cell-keys="{ row }"><span class="tabular" :class="quietZero(row.keyCount)">{{ row.keyCount }}</span></template>
         <template #cell-status="{ row }"><span v-if="row.isActive" class="text-small text-fg-2">Active</span><UiBadge v-else tone="neutral" label="Inactive" /></template>
         <template #cell-actions="{ row }">
-          <div class="flex flex-col items-end gap-1">
-            <div class="flex items-center justify-end gap-1">
-              <UiButton size="sm" variant="quiet" @click="emit('view-keys', row)">Keys</UiButton>
-              <MenuButton v-if="canManageTeams" size="sm" :label="MENU.more(row.name)" :items="teamMenu(row)" @select="emit('delete-team', row)" />
-            </div>
-            <span v-if="canManageTeams && row.keyCount > 0" :id="`team-reason-${row.id}`" class="text-caption text-fg-3">Has {{ plural(row.keyCount, 'key') }}</span>
+          <div class="flex items-center justify-end gap-1">
+            <UiButton size="sm" variant="quiet" @click="emit('view-keys', row)">Keys</UiButton>
+            <MenuButton v-if="canManageTeams" size="sm" :label="MENU.more(row.name)" :items="teamMenu(row)" @select="emit('delete-team', row)" />
           </div>
         </template>
       </DataTable>

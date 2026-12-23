@@ -10,8 +10,9 @@ import { useTeamsStore } from '@/stores/teams'
 import { useKeysStore } from '@/stores/keys'
 import { IS_DAY, IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { OUTCOME_LABEL, PII_ACTION_LABEL, PII_CATEGORY_LABEL } from '@/utils/labels'
-import { formatDateTime, formatNumber, quietZero } from '@/utils/format'
+import { formatNumber, quietZero } from '@/utils/format'
 import { PERIODS, periodInstants } from '@/utils/period'
+import DateTimeText from '@/components/shared/DateTimeText.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterBar from '@/components/ui/FilterBar.vue'
@@ -204,7 +205,7 @@ onMounted(() => {
           :empty-text="filtered ? 'No incidents match these filters.' : 'No PII found in this period.'"
           @clear="clearListFilters"
         >
-          <template #cell-timestamp="{ row }"><span class="tabular">{{ formatDateTime(row.timestamp, true) }}</span></template>
+          <template #cell-timestamp="{ row }"><DateTimeText :value="row.timestamp" seconds /></template>
           <template #cell-keyName="{ row }">
             <span class="font-medium">{{ row.keyName }}</span> <span class="font-mono text-caption text-fg-3">{{ row.keyPrefix }}</span>
             <span class="block text-caption text-fg-3"><span lang="sv">{{ row.teamName }}</span> · <span lang="sv">{{ row.departmentName }}</span></span>

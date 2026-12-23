@@ -4,8 +4,8 @@ import { useDebouncedWatch } from '@/composables/useDebouncedWatch'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { AUDIT_ENTITIES, type AuditEntry } from '@/api/types'
 import { useOpsStore } from '@/stores/ops'
-import { formatDateTime } from '@/utils/format'
 import { AUDIT_ENTITY_LABEL } from '@/utils/labels'
+import DateTimeText from '@/components/shared/DateTimeText.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -87,7 +87,7 @@ onMounted(load)
       empty-text="No audit entries match."
       @clear="bar?.clear()"
     >
-      <template #cell-timestamp="{ row }"><span class="tabular">{{ formatDateTime(row.timestamp, true) }}</span></template>
+      <template #cell-timestamp="{ row }"><DateTimeText :value="row.timestamp" seconds /></template>
       <template #cell-actor="{ row }">
         {{ row.actorName ?? row.actor }}
       </template>
