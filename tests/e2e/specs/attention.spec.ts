@@ -9,11 +9,10 @@ async function created(page: Page, path: string, body: unknown) {
   return response.json()
 }
 
-/** The Overview with every item shown; the page has asked for the list by then. */
+/** The Overview with every item shown. Asked for apart from the page: its answer could be the one of the page before, which is gone. */
 async function overview(page: Page) {
-  const answer = page.waitForResponse((r) => r.url().endsWith('/api/attention'))
   await ready(page, '/')
-  const count = (await (await answer).json()).length
+  const count = (await (await page.request.get('/api/attention')).json()).length
   const all = page.getByRole('button', { name: `Show all (${count})` })
   if (count > 3) await all.click()
   await expect(page.locator('#attention-items article')).toHaveCount(count)
