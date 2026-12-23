@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { KEY_STATUSES, type CreateKeyResponse, type KeyStatus, type RotateKeyResponse, type VirtualKey } from '@/api/types'
 import { IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
+import { useQueryItem } from '@/composables/useQueryItem'
 import { useSortedPage } from '@/composables/useTableView'
 import { useKeysStore } from '@/stores/keys'
 import { useTeamsStore } from '@/stores/teams'
@@ -39,7 +40,14 @@ const query = useQueryFilters(
 const { filters, active } = query
 const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const selectedId = ref<string | null>(null)
-const detailOpen = ref(false)
+/** The key whose details are open, in the address: `/keys?key=<id>` can be shared. */
+const openId = useQueryItem('key')
+const detailOpen = computed({
+  get: () => openId.value !== null && selected.value?.id === openId.value,
+  set: (open) => {
+    if (!open) openId.value = null
+  },
+})
 const formOpen = ref(false)
 const editing = ref<VirtualKey | null>(null)
 const copying = ref<VirtualKey | null>(null)
@@ -134,7 +142,20 @@ function clearFilters(): void {
 
 function openDetail(key: VirtualKey): void {
   selectedId.value = key.id
-  detailOpen.value = true
+  openId.value = key.id
+}
+
+/** Opens the key that the address names, on its page of the list. */
+async function openFromAddress(id: string | null): Promise<void> {
+  if (!id || selectedId.value === id) return
+  selectedId.value = id
+  if (!selected.value) await keys.load() // not read yet, or made since
+  if (openId.value !== id || keys.error) return
+  if (selected.value) reveal((k) => k.id === id)
+  else {
+    openId.value = null
+    ui.notify('The key in the link does not exist, or you may not see it.')
+  }
 }
 
 function openCreate(): void {
@@ -180,6 +201,7 @@ function onSaved(key: VirtualKey): void {
 }
 
 function onRotated(result: RotateKeyResponse): void {
+  if (detailOpen.value) openId.value = result.key.id
   selectedId.value = result.key.id
   reveal((k) => k.id === result.key.id)
   showSecret(result.secret)
@@ -199,8 +221,10 @@ async function revoke(): Promise<void> {
   ui.notify(`${key.name} revoked`)
 }
 
+watch(openId, openFromAddress)
 onMounted(() => {
-  void keys.load()
+  if (openId.value) void openFromAddress(openId.value)
+  else void keys.load()
 })
 onBeforeUnmount(() => {
   secret.value = ''

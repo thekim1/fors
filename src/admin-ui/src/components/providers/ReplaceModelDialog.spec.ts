@@ -53,7 +53,7 @@ describe('ReplaceModelDialog', () => {
     await choose(wrapper, 'new')
     expect(replace.mock.calls).toEqual([['old', { replacementId: 'new', dryRun: true }]])
     const previewed = links(wrapper)
-    expect(previewed).toEqual(['/routes/fors%2Fchat', '/routing-rules/u', '/keys?q=E-archive', '/keys?q=Journal'])
+    expect(previewed).toEqual(['/routes/fors%2Fchat', '/routing-rules/u', '/keys?key=k1', '/keys?key=k2'])
     expect(wrapper.text()).toContain('its data residency')
 
     await button(wrapper, 'Replace model').trigger('click')

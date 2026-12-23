@@ -98,3 +98,17 @@ test('on a phone the filters are in a sheet, and the page shows the ones that ar
   await expect(sheet).toHaveCount(0)
   await expect(open).toBeFocused()
 })
+
+test('the address of an open key opens it again after a reload, and closing it leaves the filters', async ({ page }) => {
+  await login(page)
+  await ready(page, '/keys?status=Active')
+  await page.locator('tbody tr').first().getByRole('button').click()
+  await expect(page).toHaveURL(/status=Active&key=/)
+  const drawer = page.locator('dialog[open]')
+  const name = await drawer.getByRole('heading', { level: 2 }).innerText()
+  await page.reload()
+  await expect(drawer.getByRole('heading', { level: 2, name })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await expect(page).toHaveURL(/\/keys\?status=Active$/)
+})

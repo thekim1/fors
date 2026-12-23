@@ -50,7 +50,7 @@ describe('CommandPalette', () => {
     expect(wrapper.get('[role=option]').text()).toContain('fors-sk-2 · Digital · City office · Revoked')
     await wrapper.get('#palette-q').trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/keys?q=fors-sk-2')
+    expect(router.currentRoute.value.fullPath).toBe('/keys?key=k2')
     expect(api.keys.list).toHaveBeenCalledTimes(1)
   })
 

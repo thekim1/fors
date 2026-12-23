@@ -80,7 +80,29 @@ describe('RoutingRulesView', () => {
     expect(wrapper.findAll('[aria-pressed]').map((b) => b.text())).toEqual(['All3', 'Key0', 'Team2', 'Department0', 'Global1'])
     await wrapper.findAll('[aria-pressed]').find((b) => b.text().startsWith('Global'))!.trigger('click')
     expect(wrapper.findAll('nav li')).toHaveLength(1)
+    await flushPromises()
     expect(wrapper.find('#rule-title').text()).toBe('Everyone')
+  })
+
+  it('keeps the scope in the address, beside the chosen rule, and leaves it for a rule just saved', async () => {
+    const router = await pageRouter('routing-rules', {}, { scope: 'Team' })
+    setActivePinia(createPinia())
+    list.mockResolvedValue([first, second, global])
+    const wrapper = mount(RoutingRulesView, { global: { plugins: [router], stubs: { RuleFormDrawer: true, ReassignRuleDialog: true, RuleTestDialog: true } } })
+    await flushPromises()
+    expect(wrapper.findAll('nav li')).toHaveLength(2)
+    await wrapper.findAll('nav button').find((b) => b.text().includes('Budget guard'))!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value).toMatchObject({ params: { rule: second.id }, query: { scope: 'Team' } })
+    await wrapper.findAll('[aria-pressed]').find((b) => b.text().startsWith('Global'))!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value).toMatchObject({ params: { rule: global.id }, query: { scope: 'Global' } })
+
+    wrapper.getComponent({ name: 'RuleFormDrawer' }).vm.$emit('saved', first)
+    await flushPromises()
+    expect(router.currentRoute.value).toMatchObject({ params: { rule: first.id }, query: {} })
+    expect(wrapper.findAll('nav li')).toHaveLength(3)
+    expect(wrapper.find('#rule-title').text()).toBe('Premium via header')
   })
 
   it('points out rules that need a new owner and can show only those', async () => {

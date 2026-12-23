@@ -310,7 +310,7 @@ describe('ModelFormDrawer asks before a change that something depends on', () =>
     const section = (await open()).get('section[aria-labelledby="model-used-by"]')
 
     expect(section.text()).toContain('fors/rerank (opens in a new tab) (has no other working target)')
-    expect(section.findAll('a').map((a) => a.attributes('href'))).toEqual(['/routes/fors%2Frerank', '/routes/fors%2Fspread', '/routing-rules/r1', '/keys?q=E-archive'])
+    expect(section.findAll('a').map((a) => a.attributes('href'))).toEqual(['/routes/fors%2Frerank', '/routes/fors%2Fspread', '/routing-rules/r1', '/keys?key=k1'])
   })
 
   it('says what stops before it is disabled, and saves only when confirmed', async () => {
