@@ -1,4 +1,5 @@
 using Fors.AdminApi.Attention;
+using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Catalog.Availability;
@@ -59,6 +60,7 @@ public static class AdminServices
         services.AddScoped<ModelReplaceService>();
         services.AddScoped<ModelAvailabilityService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<AuditNames>();
         services.AddScoped<MissingCostService>();
         services.AddScoped<UsageMetricsService>();
         services.AddScoped<PiiIncidentService>();

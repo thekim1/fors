@@ -605,7 +605,7 @@ and invalidate the gateway catalogue.
   Import is transactional, rejects plaintext credentials, preserves existing encrypted credentials when
   a reference is omitted, and never overwrites price history. Environment references must already exist
   in the Admin API process. Export never contains secret values or encrypted credentials.
-- `GET /api/audit?page=&pageSize=&entityType=&actor=` → `{ items: [{ id, timestamp, actor, action, entityType, entityId, details, actorName,
+- `GET /api/audit?page=&pageSize=&entityType=&actor=` → `{ items: [{ id, timestamp, actor, action, entityType, entityId, entityName, details, actorName,
   actorRoles, actorDepartments, sourceAddress, sessionId, requestId, userAgent }], total }`. The `actor` filter (at most 200
   characters, else `400`) keeps the entries whose OIDC subject is that text, or whose recorded name or e-mail contains it,
   ignoring case; `%` and `_` in it are matched as themselves. In an entry, `actor` is the OIDC subject; the
@@ -618,6 +618,7 @@ and invalidate the gateway catalogue.
     never a secret: no derived or volatile values such as `deploymentCount`, `createdAt`, `currentPrice`, `providerName`,
     key `status` or `lastUsedAt`. For a rotation `after` is `{ previousKey, key }`, for a reveal/copy the key's name and
     prefix, for a config import the counts `{ created, updated, skipped }`.
+  `entityName` is the name recorded with the entry, else today's; for a budget or alert its owner's; null when there is none.
 
 ## Gateway (data plane) – for the developer portal snippets
 - Base URL: `{gatewayBaseUrl}/v1`. Auth: `Authorization: Bearer fors-sk-…` (also `x-api-key` / `api-key`).

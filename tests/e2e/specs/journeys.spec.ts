@@ -83,7 +83,7 @@ test('OIDC login, team and show-once key, rotation, usage, budget and audit', as
   await expect(page.getByRole('dialog', { name: keyName })).toContainText(requestId)
   await page.keyboard.press('Escape')
   await ready(page, '/audit')
-  await expect(page.locator('main')).toContainText('VirtualKey')
+  await expect(page.locator('main')).toContainText(keyName)
 })
 
 test('viewer and department administrator permissions come from real OIDC claims', async ({ page, browser }) => {
