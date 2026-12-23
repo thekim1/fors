@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Common;
 using Fors.Domain;

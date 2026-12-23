@@ -2,6 +2,7 @@ using Fors.AdminApi.Attention;
 using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Catalog.Availability;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Common;

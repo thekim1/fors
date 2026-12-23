@@ -35,6 +35,11 @@
   *Dashboard* but in whole days on *Requests and costs* and in the CSV export, so the tabs showed different costs. It is now whole days,
   today included, on both and on *Provider stability*. *Last 24 hours* is now exactly that in the request list, the export and *PII
   incidents* too, where it was yesterday and today. No API change, no migration. **Rolling update: yes.**
+- **Fix: *Discover models* lists an Ollama server's models also when their details are slow.** When reading the capabilities and context
+  windows took more than 20 seconds, the whole listing failed. The models are now listed without the details that did not come in time.
+  No API change, no migration. **Rolling update: yes.**
+- **Model discovery has one class per kind of provider** (`src/Fors.AdminApi/Catalog/Discovery/`), and the *Discover models* dialog is
+  split into its list, rows and editor. No change for administrators, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
