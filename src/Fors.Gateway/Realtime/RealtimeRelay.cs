@@ -288,7 +288,7 @@ public sealed partial class RealtimeRelay(
 
         if (RealtimeEvents.TryReadUsage(evt, out var usage))
         {
-            meter.Add(usage, kind == RealtimeServerEvent.InputTranscriptionCompleted && policy.TranscriptionDeployment is not null);
+            meter.Add(usage, kind == RealtimeServerEvent.InputTranscriptionCompleted ? policy.TranscriptionDeployment : null);
         }
     }
 
@@ -327,9 +327,6 @@ public sealed partial class RealtimeRelay(
 
     private byte[] Error(GatewayError error, string? clientEventId, string type = "invalid_request_error") =>
         vllm ? RealtimeEvents.VllmError(error) : RealtimeEvents.Error(error, clientEventId, type);
-
-    private byte[] Error(string code, string message, string? clientEventId, string type = "invalid_request_error") =>
-        vllm ? RealtimeEvents.VllmError(code, message) : RealtimeEvents.Error(code, message, clientEventId, type);
 
     private bool Grow(ref byte[] buffer, int length)
     {

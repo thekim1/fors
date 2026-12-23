@@ -247,8 +247,8 @@ public sealed class GatewayFixture : IAsyncLifetime
 
             MapImages();
 
-            // Live audio: providers on the scripted WebSocket upstream, told apart by base path (livefail refuses the handshake).
-            foreach (var (name, residency) in new[] { ("live", DataResidency.Eu), ("livefail", DataResidency.Eu), ("liveonprem", DataResidency.OnPrem), ("gdm", DataResidency.Eu) })
+            // Live audio: providers on the scripted WebSocket upstream, told apart by base path (livefail, livedown and liverefuse refuse the handshake).
+            foreach (var (name, residency) in new[] { ("live", DataResidency.Eu), ("livefail", DataResidency.Eu), ("livedown", DataResidency.Eu), ("liverefuse", DataResidency.Eu), ("liveonprem", DataResidency.OnPrem), ("gdm", DataResidency.Eu) })
             {
                 var gdm = name == "gdm";
                 var provider = new ProviderAccount
@@ -262,6 +262,7 @@ public sealed class GatewayFixture : IAsyncLifetime
                     ? new[] { ("live", ModelKind.Realtime, new ModelPrice { AudioPerMinuteUsd = 0.006m }) }
                     : [
                         ("whisper", ModelKind.Transcription, new ModelPrice { AudioPerMinuteUsd = 0.006m }),
+                        ("whisper-large", ModelKind.Transcription, new ModelPrice { AudioPerMinuteUsd = 0.06m }),
                         ("realtime", ModelKind.Realtime, new ModelPrice { InputPerMillionUsd = 4, CachedInputPerMillionUsd = 0.4m, OutputPerMillionUsd = 16, AudioInputPerMillionUsd = 32, AudioOutputPerMillionUsd = 64 }),
                         ("interpret", ModelKind.SpeechTranslation, new ModelPrice { AudioPerMinuteUsd = 0.02m }),
                     ];

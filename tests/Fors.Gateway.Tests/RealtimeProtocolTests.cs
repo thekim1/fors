@@ -4,6 +4,7 @@ using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Usage;
 using Fors.Gateway.Realtime;
+using Fors.Gateway.Requests;
 using Fors.Infrastructure.Providers;
 
 namespace Fors.Gateway.Tests;
@@ -71,13 +72,16 @@ public sealed class RealtimeProtocolTests
         meter.AddAudio(8_000);
         meter.Snapshot().Session.AudioSeconds.ShouldBe(2m); // 1 s of PCM16 at 24 kHz, then 1 s of G.711
 
-        meter.Add(new TokenUsage(100, 0, 10), transcriptionModel: false);
-        meter.Add(new TokenUsage(0, 0, 0, 1.5m), transcriptionModel: true);
-        var (session, transcription) = meter.Snapshot();
+        var (whisper, large) = (new ModelDeployment { Name = "p/whisper", UpstreamModel = "whisper" }, new ModelDeployment { Name = "p/large", UpstreamModel = "large" });
+        meter.Add(new TokenUsage(100, 0, 10));
+        meter.Add(new TokenUsage(0, 0, 0, 1.5m), whisper);
+        meter.Add(new TokenUsage(0, 0, 0, 2m), large);
+        meter.Add(new TokenUsage(0, 0, 0, 1m), whisper);
+        var (session, transcriptions) = meter.Snapshot();
         session.ShouldBe(new TokenUsage(100, 0, 10, 2m));
-        transcription.AudioSeconds.ShouldBe(1.5m);
+        transcriptions.Select(t => (t.Key, t.Value.AudioSeconds)).ShouldBe([(whisper, 2.5m), (large, 2m)]);
 
-        meter.Add(new TokenUsage(0, 0, 0, 5m), transcriptionModel: false);
+        meter.Add(new TokenUsage(0, 0, 0, 5m));
         meter.Snapshot().Session.AudioSeconds.ShouldBe(5m); // the provider's own count wins
     }
 
@@ -151,7 +155,7 @@ public sealed class RealtimeProtocolTests
 
         var meter = new RealtimeMeter(32_000);
         meter.AddAudio(32_000); // one second of 16 kHz PCM16
-        meter.Add(usage, transcriptionModel: false);
+        meter.Add(usage);
         meter.Snapshot().Session.AudioSeconds.ShouldBe(4.93m); // the provider's duration wins
     }
 
@@ -170,7 +174,7 @@ public sealed class RealtimeProtocolTests
         policy.Apply(sneaky, RealtimeClientEvent.SessionUpdate).Rejection.ShouldBeNull();
         sneaky["model"]!.GetValue<string>().ShouldBe("pianissimo-sv-live");
 
-        var error = JsonNode.Parse(RealtimeEvents.VllmError("model_not_found", "The model does not exist."))!;
+        var error = JsonNode.Parse(RealtimeEvents.VllmError(new GatewayError(404, "model_not_found", "The model does not exist.")))!;
         error["type"]!.GetValue<string>().ShouldBe("error");
         error["code"]!.GetValue<string>().ShouldBe("model_not_found");
         error["error"]!.GetValue<string>().ShouldBe("The model does not exist.");

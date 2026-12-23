@@ -1,9 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Fors.Domain;
-using Fors.Domain.Entities;
-using Fors.Domain.Pii;
-using Fors.Domain.Providers;
 using Fors.Domain.Usage;
 using Fors.Gateway.Requests;
 using Fors.Infrastructure.Providers;
@@ -164,34 +160,34 @@ public static class RealtimeEvents
         return UsageParser.TryRead(evt["usage"], out usage) || UsageParser.TryRead(evt["response"]?["usage"], out usage);
     }
 
-    /// <summary>An OpenAI-style <c>error</c> server event, so clients handle gateway refusals like provider errors.</summary>
-    /// <summary>An <c>error</c> event for <paramref name="error"/> (its code and message; the status does not apply to an event).</summary>
+    /// <summary>
+    /// An OpenAI-style <c>error</c> server event, so clients handle gateway refusals like provider errors (the code and message of
+    /// <paramref name="error"/>; the status does not apply to an event).
+    /// </summary>
     public static byte[] Error(GatewayError error, string? clientEventId, string type = "invalid_request_error")
     {
         ArgumentNullException.ThrowIfNull(error);
-        return Error(error.Code, error.Message, clientEventId, type);
-    }
-
-    public static byte[] Error(string code, string message, string? clientEventId, string type = "invalid_request_error") =>
-        JsonSerializer.SerializeToUtf8Bytes(new JsonObject
+        return JsonSerializer.SerializeToUtf8Bytes(new JsonObject
         {
             ["type"] = "error",
             ["event_id"] = "event_fors_" + Guid.CreateVersion7().ToString("N"),
             ["error"] = new JsonObject
             {
                 ["type"] = type,
-                ["code"] = code,
-                ["message"] = message,
+                ["code"] = error.Code,
+                ["message"] = error.Message,
                 ["param"] = null,
                 ["event_id"] = clientEventId,
             },
         });
+    }
 
     /// <summary>A GDM/vLLM-style error event: <c>{ "type":"error", "code":"…", "error":"…" }</c>.</summary>
-    public static byte[] VllmError(GatewayError error) => VllmError(error.Code, error.Message);
-
-    public static byte[] VllmError(string code, string message) =>
-        JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["type"] = "error", ["code"] = code, ["error"] = message });
+    public static byte[] VllmError(GatewayError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["type"] = "error", ["code"] = error.Code, ["error"] = error.Message });
+    }
 
     internal static long Base64Bytes(ReadOnlySpan<byte> base64)
     {
@@ -204,198 +200,4 @@ public static class RealtimeEvents
         var padding = base64.EndsWith("==", StringComparison.Ordinal) ? 2 : base64.EndsWith('=') ? 1 : 0;
         return Math.Max(0, base64.Length * 3L / 4 - padding);
     }
-}
-
-/// <summary>
-/// What a live session has used so far. Audio is counted from the bytes the client sends (the session's input format
-/// gives the rate); usage the provider reports is summed per event. Safe to use from both relay directions.
-/// </summary>
-public sealed class RealtimeMeter
-{
-    /// <summary>PCM16 at 24 kHz, the Realtime API's default input format.</summary>
-    public const int DefaultBytesPerSecond = 48_000;
-
-    private readonly Lock _lock = new();
-    private int _bytesPerSecond;
-    private decimal _countedSeconds;
-
-    public RealtimeMeter(int defaultBytesPerSecond = DefaultBytesPerSecond) =>
-        _bytesPerSecond = Math.Max(1, defaultBytesPerSecond);
-    private TokenUsage _session;
-    private TokenUsage _transcription;
-
-    public void AddAudio(long bytes)
-    {
-        if (bytes <= 0)
-        {
-            return;
-        }
-
-        lock (_lock)
-        {
-            _countedSeconds += bytes / (decimal)_bytesPerSecond;
-        }
-    }
-
-    public void SetInputBytesPerSecond(int bytesPerSecond)
-    {
-        lock (_lock)
-        {
-            _bytesPerSecond = Math.Max(1, bytesPerSecond);
-        }
-    }
-
-    /// <summary>Usage reported by the provider; <paramref name="transcriptionModel"/> when it belongs to a separately priced input transcription model.</summary>
-    public void Add(TokenUsage usage, bool transcriptionModel)
-    {
-        lock (_lock)
-        {
-            if (transcriptionModel)
-            {
-                _transcription += usage;
-            }
-            else
-            {
-                _session += usage;
-            }
-        }
-    }
-
-    public decimal CountedSeconds
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _countedSeconds;
-            }
-        }
-    }
-
-    /// <summary>
-    /// The session model's usage (with the audio duration the provider reported, or else the counted duration) and the
-    /// separately priced input transcription model's usage.
-    /// </summary>
-    public (TokenUsage Session, TokenUsage Transcription) Snapshot()
-    {
-        lock (_lock)
-        {
-            return (_session with { AudioSeconds = _session.AudioSeconds > 0 ? _session.AudioSeconds : decimal.Round(_countedSeconds, 3) }, _transcription);
-        }
-    }
-}
-
-/// <summary>
-/// The gateway's rules for client events in a live session: model names are the gateway's (the client never names an
-/// upstream model), tools the provider runs itself (MCP) need the key's permission, and text goes through the key's PII
-/// policy. The session's routing was decided at connect, so PII that may only go on-prem is refused rather than rerouted.
-/// </summary>
-public sealed class RealtimeEventPolicy(
-    ModelDeployment session,
-    Func<string, ModelDeployment?> resolveTranscriptionModel,
-    PiiPolicy piiPolicy,
-    bool onPrem,
-    bool allowProviderTools = false)
-{
-    private readonly Dictionary<PiiCategory, int> _pii = [];
-
-    /// <summary>The separately priced model transcribing the input of a conversation session, once the client chose one.</summary>
-    public ModelDeployment? TranscriptionDeployment { get; private set; }
-
-    /// <summary>The key's policy, once PII was found in any event.</summary>
-    public PiiPolicy? PiiApplied { get; private set; }
-
-    public string? PiiCategories => _pii.Count == 0 ? null : new PiiScanResult(_pii).Summary;
-
-    /// <summary>Applies the rules to <paramref name="evt"/> (rewriting it in place). Returns audio bytes found, or a rejection.</summary>
-    public (GatewayError? Rejection, long AudioBytes) Apply(JsonObject evt, RealtimeClientEvent kind)
-    {
-        ArgumentNullException.ThrowIfNull(evt);
-        if (kind == RealtimeClientEvent.SessionUpdate)
-        {
-            if (evt["session"] is JsonObject config && RewriteModels(config) is { } refused)
-            {
-                return (refused, 0);
-            }
-
-            if (evt.ContainsKey("model"))
-            {
-                // GDM/vLLM's session.update carries the model at the top level; it is pinned to the routed model even
-                // when a session object is sent too, so a client cannot switch to a model it was not authorised for.
-                evt["model"] = session.UpstreamModel;
-            }
-        }
-
-        if (!allowProviderTools && kind is RealtimeClientEvent.SessionUpdate or RealtimeClientEvent.ResponseCreate &&
-            ProviderFeaturePolicy.ProviderTool((evt["session"] ?? evt["response"])?["tools"], anthropic: false) is { } tool)
-        {
-            return (GatewayError.ProviderFeatureNotAllowed(new ProviderFeatureRefusal(Storage: false, tool)), 0);
-        }
-
-        var audio = kind is RealtimeClientEvent.ConversationItemCreate or RealtimeClientEvent.ResponseCreate ? AudioBytes(evt) : 0;
-        if (piiPolicy == PiiPolicy.Off)
-        {
-            return (null, audio);
-        }
-
-        var scan = PiiJsonScanner.Scan(evt, redact: piiPolicy == PiiPolicy.Redact);
-        if (!scan.HasPii)
-        {
-            return (null, audio);
-        }
-
-        foreach (var (category, count) in scan.Counts)
-        {
-            _pii[category] = _pii.GetValueOrDefault(category) + count;
-        }
-
-        PiiApplied = piiPolicy;
-        return PiiJsonScanner.Decide(piiPolicy, scan) switch
-        {
-            PiiDecision.Block => (GatewayError.EventPiiBlocked(scan.Summary), 0),
-            PiiDecision.ForwardOnPremOnly when !onPrem => (GatewayError.EventPiiNeedsOnPrem(scan.Summary), 0),
-            _ => (null, audio),
-        };
-    }
-
-    private GatewayError? RewriteModels(JsonObject config)
-    {
-        if (config["model"] is JsonValue)
-        {
-            config["model"] = session.UpstreamModel;
-        }
-
-        // GA: session.audio.input.transcription; beta and transcription_session.update: session.input_audio_transcription.
-        foreach (var transcription in new[] { config["audio"]?["input"]?["transcription"], config["input_audio_transcription"] })
-        {
-            if (transcription is not JsonObject t || t["model"] is not JsonValue value || !value.TryGetValue<string>(out var requested))
-            {
-                continue;
-            }
-
-            if (session.Kind is ModelKind.Transcription or ModelKind.SpeechTranslation)
-            {
-                t["model"] = session.UpstreamModel;
-                continue;
-            }
-
-            if (resolveTranscriptionModel(requested) is not { } deployment)
-            {
-                return GatewayError.TranscriptionModelNotAllowed(requested);
-            }
-
-            t["model"] = deployment.UpstreamModel;
-            TranscriptionDeployment = deployment;
-        }
-
-        return null;
-    }
-
-    /// <summary>Audio sent inside conversation items (<c>input_audio</c> parts) rather than appended to the buffer.</summary>
-    private static long AudioBytes(JsonNode? node) => node switch
-    {
-        JsonObject obj => obj.Sum(p => p.Key == "audio" && p.Value is JsonValue v && v.TryGetValue<string>(out var s) ? RealtimeEvents.Base64Bytes(s) : AudioBytes(p.Value)),
-        JsonArray array => array.Sum(AudioBytes),
-        _ => 0,
-    };
 }
