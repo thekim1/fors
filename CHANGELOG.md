@@ -88,6 +88,9 @@
   its top. No API change, no migration. **Rolling update: yes.**
 - **A pull request marked ready right after it was made keeps its CI runs** (for developers). The skipped run of the draft could cancel
   the real one, so the browser tests did not run. No change for clients or administrators.
+- **Lists can be sorted on a phone.** *Keys*, *Providers* and *Models* have a *Sort by* field and a direction button above the rows, where
+  the column headers do not fit. The keyboard no longer stops at the hidden headers. No API change, no migration.
+  **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

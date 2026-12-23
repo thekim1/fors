@@ -58,6 +58,20 @@ describe('DataTable rows', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  it('offers the sortable columns and the direction where the headers are hidden (a phone)', async () => {
+    const sorted = [{ key: 'name', label: 'Name', sortable: true }, { key: 'run', label: 'Last fetch', sortable: true }, { key: 'note', label: 'Note' }]
+    const wrapper = mount(DataTable<Row>, { props: { columns: sorted, rows, rowKey: (r: Row) => r.id, caption: 'Keys', sortKey: 'name', sortDir: 'asc' }, slots })
+    const bar = wrapper.get('[data-test=phone-sort]')
+    expect(bar.findAll('option').map((o) => o.text())).toEqual(['Name', 'Last fetch'])
+    await bar.get('select').setValue('run')
+    await bar.get('button').trigger('click')
+    expect(wrapper.emitted('sort')).toEqual([['run'], ['name']]) // the shown column again: the other direction
+    expect(bar.get('button').attributes('aria-label')).toBe('Ascending. Sort descending')
+
+    await wrapper.setProps({ rows: rows.slice(0, 1) })
+    expect(wrapper.find('[data-test=phone-sort]').exists()).toBe(false)
+  })
+
   it('draws a total line under the rows with the same cells', () => {
     const wrapper = mount(DataTable<Row>, { props: { columns, rows, rowKey: (r: Row) => r.id, caption: 'Costs', footRow: { id: 'sum', name: 'Total', runId: 'r3' } }, slots })
     const foot = wrapper.get('tfoot')

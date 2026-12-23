@@ -385,6 +385,7 @@ radius, colour or icon set.
     sheets; touch targets are at least 44 × 44 px on a phone (the size tokens see to it); summary tiles are two by two. A page's
     primary action spans the header, beside a ⋯ that holds its secondary actions (`MenuButton` with `phoneOnly` items:
     *Test a request* on Routing rules, *Add from manifest* on Integrations); a segmented control scrolls in one row.
+    A sortable table shows its rows as cards, with *Sort by* and the direction above them in place of the column headers.
 11. **One scrollbar.** A list does not scroll inside something that scrolls. Only a table wider than its place scrolls
     sideways, inside its card, so that no column is out of reach. A dialog with a long list is `UiDialog fill`: always the
     same height, title and buttons in place, and one scrolling area between them.
