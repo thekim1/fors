@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="Row extends Record<string, any>">
+import { computed, useId } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { COMMON } from '@/utils/labels'
 import AppIcon from './AppIcon.vue'
@@ -43,6 +44,9 @@ function ariaSort(col: Column): 'ascending' | 'descending' | 'none' | undefined 
   return props.sortDir === 'desc' ? 'descending' : 'ascending'
 }
 
+const sortable = computed(() => props.columns.filter((c) => c.sortable))
+const sortId = useId()
+
 // Only a list of links needs the router (most tables are mounted without one in specs and drawers).
 const router = props.rowTo ? useRouter() : null
 
@@ -57,6 +61,21 @@ function open(row: Row, event: MouseEvent): void {
 <template>
   <!-- A table wider than its place scrolls sideways inside the card. `relative` keeps its sr-only texts in it. -->
   <div class="material relative overflow-x-auto rounded-card" data-test="table-scroll">
+    <!-- On a phone the rows are cards without column headers, so the order is chosen here. -->
+    <div v-if="sortable.length && sortKey && rows.length > 1" class="flex items-center gap-2 border-b border-border px-4 py-2 md:hidden" data-test="phone-sort">
+      <label :for="sortId" class="flex-none text-small text-fg-2">Sort by</label>
+      <select :id="sortId" :value="sortKey" class="field-input min-w-0 flex-1" @change="emit('sort', ($event.target as HTMLSelectElement).value)">
+        <option v-for="col in sortable" :key="col.key" :value="col.key">{{ col.label }}</option>
+      </select>
+      <button
+        type="button"
+        class="grid h-ctl w-ctl flex-none place-items-center rounded-control border border-border text-fg-2 hover:bg-hover"
+        :aria-label="sortDir === 'desc' ? 'Descending. Sort ascending' : 'Ascending. Sort descending'"
+        @click="emit('sort', sortKey)"
+      >
+        <AppIcon name="arrow_downward" :class="{ 'rotate-180': sortDir !== 'desc' }" />
+      </button>
+    </div>
     <table class="data-table w-full text-body max-md:block">
       <caption class="sr-only">{{ caption }}</caption>
       <thead class="bg-surface-2 text-caption text-fg-3 max-md:sr-only">
@@ -73,13 +92,15 @@ function open(row: Row, event: MouseEvent): void {
             <button
               v-if="col.sortable"
               type="button"
-              class="-mx-1 inline-flex min-h-6 items-center gap-1 rounded-chip px-1 font-medium hover:text-fg"
+              class="-mx-1 inline-flex min-h-6 items-center gap-1 rounded-chip px-1 font-medium hover:text-fg max-md:hidden"
               :class="{ 'text-fg': sortKey === col.key }"
               @click="emit('sort', col.key)"
             >
               {{ col.label }}
               <AppIcon name="arrow_downward" :size="16" :class="sortKey === col.key ? (sortDir === 'asc' ? 'rotate-180' : '') : 'opacity-30'" />
             </button>
+            <!-- The hidden header keeps its text on a phone, but not a button that the keyboard would reach unseen. -->
+            <span v-if="col.sortable" class="md:hidden">{{ col.label }}</span>
             <span v-else :class="{ 'sr-only': col.hideLabel }">{{ col.label }}</span>
           </th>
         </tr>
