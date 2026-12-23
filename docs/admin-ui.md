@@ -276,6 +276,8 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 
 *From 0.16.0*
 
+- **Keys** shows 25 at a time. The search, the filters and their counts cover every key; after you create or rotate a key the list
+  turns to its page.
 - **New key** asks for team, name, expiry date and models (with a search). Everything else is under **Advanced**, which
   stays closed and says what differs from the defaults; an error in it opens it.
 - Models that the chosen providers do not have are left out of the key and named in the form; they come back when a

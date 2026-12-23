@@ -26,7 +26,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pages-${{ github.ref }}
+  # A draft run is skipped, but would still cancel the run of the same pull request made ready in the same second.
+  group: pages-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 jobs:
   build:

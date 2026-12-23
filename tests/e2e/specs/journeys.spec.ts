@@ -53,6 +53,7 @@ test('OIDC login, team and show-once key, rotation, usage, budget and audit', as
   expect(budget.status()).toBe(201)
 
   await ready(page, '/keys')
+  await page.getByRole('searchbox', { name: 'Search keys' }).fill(keyName)
   await openRow(page, keyName)
   const detail = page.getByRole('dialog', { name: keyName })
   await detail.getByRole('button', { name: 'Rotate', exact: true }).click()

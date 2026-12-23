@@ -16,6 +16,7 @@ import AsyncState from '@/components/ui/AsyncState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import KeyStatusBadge from '@/components/shared/KeyStatusBadge.vue'
+import Pagination from '@/components/ui/Pagination.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import SecretDialog from '@/components/ui/SecretDialog.vue'
@@ -101,7 +102,7 @@ const filtered = computed(() => {
 })
 
 const time = (value: string | null) => (value ? Date.parse(value) : null)
-const { sorted, sortKey, sortDir, toggleSort } = useSortedPage(
+const { sorted, paged, page, pageSize, reveal, sortKey, sortDir, toggleSort } = useSortedPage(
   filtered,
   {
     key: (k) => k.name,
@@ -111,6 +112,7 @@ const { sorted, sortKey, sortDir, toggleSort } = useSortedPage(
     lastUsed: (k) => time(k.lastUsedAt),
   },
   { key: 'key' },
+  { restartOn: () => ({ ...filters }) },
 )
 
 const summary = computed(() => {
@@ -162,6 +164,7 @@ function showSecret(value: string): void {
 
 function onCreated(result: CreateKeyResponse): void {
   selectedId.value = result.key.id
+  reveal((k) => k.id === result.key.id)
   if (result.secret === null) {
     // A key assigned to an integration has no secret; the integration finds it by its id.
     ui.notify(`${result.key.name} assigned to ${result.key.integrationName ?? 'the integration'}`)
@@ -178,6 +181,7 @@ function onSaved(key: VirtualKey): void {
 
 function onRotated(result: RotateKeyResponse): void {
   selectedId.value = result.key.id
+  reveal((k) => k.id === result.key.id)
   showSecret(result.secret)
 }
 
@@ -216,7 +220,7 @@ onBeforeUnmount(() => {
   <AsyncState :loading="keys.loading" :error="keys.error" :empty="keys.items.length === 0" empty-text="No keys yet. Create one to give an application access." @retry="keys.load()">
     <DataTable
       :columns="columns"
-      :rows="sorted"
+      :rows="paged"
       :sort-key="sortKey"
       :sort-dir="sortDir"
       :row-key="(k) => k.id"
@@ -254,7 +258,8 @@ onBeforeUnmount(() => {
       </template>
       <template #cell-lastUsed="{ row }"><span :class="row.lastUsedAt ? 'text-fg-2' : 'text-fg-3'">{{ row.lastUsedAt ? formatRelative(row.lastUsedAt) : 'Never used' }}</span></template>
     </DataTable>
-    <p v-if="filtering && filtered.length > 0" class="mt-3 text-small text-fg-3">Showing {{ filtered.length }} of {{ keys.items.length }}.</p>
+    <Pagination v-if="sorted.length > pageSize" v-model:page="page" :page-size="pageSize" :total="sorted.length" label="Key pages" />
+    <p v-else-if="filtering && filtered.length > 0" class="mt-3 text-small text-fg-3">Showing {{ filtered.length }} of {{ keys.items.length }}.</p>
   </AsyncState>
 
   <KeyDetailDrawer v-model:open="detailOpen" :key-data="selected" @rotate="rotateOpen = true" @edit="openEdit" @duplicate="openDuplicate" @revoke="revokeOpen = true" />

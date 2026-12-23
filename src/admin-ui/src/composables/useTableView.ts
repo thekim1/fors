@@ -41,6 +41,12 @@ export function useSortedPage<T>(
 
   const paged = computed(() => sorted.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 
+  /** Turns to the page that has this row (one just created); stays when the filters hide it. */
+  function reveal(isRow: (row: T) => boolean): void {
+    const at = sorted.value.findIndex(isRow)
+    if (at !== -1) page.value = Math.floor(at / pageSize) + 1
+  }
+
   // Re-sorting and other filters start from page 1; a shorter list (a delete) must not leave the page out of range.
   if (restartOn) watch(restartOn, () => (page.value = 1))
   watch([sortKey, sortDir], () => (page.value = 1))
@@ -51,5 +57,5 @@ export function useSortedPage<T>(
     },
   )
 
-  return { sortKey, sortDir, page, pageSize, toggleSort, sorted, paged }
+  return { sortKey, sortDir, page, pageSize, toggleSort, sorted, paged, reveal }
 }
