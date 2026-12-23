@@ -166,6 +166,9 @@ new connections at once, so with many workers (12 in one container) a few of the
 the rest stay idle. `NO_REUSE=true` makes k6 open a new connection per message, to check whether that affects a run.
 Production traffic reaches eneo over kept-alive connections too (Traefik, frontend SSR).
 
+`PROMPT_KB=128` sends a conversation of about that size before the question (not to eneo), as long chats and pasted documents
+do. A sustained run can then reach the test key's limit of 2 billion tokens per minute, which shows as failed checks.
+
 eneo starts with one user. `eneo/seed_users.py` adds realistic data: USERS users (default 10 000) as an admin would
 create them, then each opens their personal space and sends QUESTIONS messages (default 1) through eneo's API (it takes
 a while: every user goes through eneo's own endpoints):

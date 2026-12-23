@@ -46,6 +46,7 @@ public sealed partial class ProviderAttempts(
         var retry = options.CurrentValue.Retry;
         var retriesLeft = retry.MaxRetries;
         var attempt = 0;
+        RewrittenFields? original = null;
         for (var i = 0; i < candidates.Count; i++)
         {
             var deployment = candidates[i].ModelDeployment!;
@@ -60,14 +61,16 @@ public sealed partial class ProviderAttempts(
                 continue;
             }
 
-            // The rewrite mutates the body; only keep a pristine copy when a fallback attempt may still need it. A retry
-            // of the last candidate reuses its body: the rewrite for the same deployment gives the same result.
-            var attemptBody = i == candidates.Count - 1 ? body : (JsonObject)body.DeepClone();
-            RequestRewriter.Apply(attemptBody, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed);
+            // The rewrite changes a few fields of the body; what the client sent in them is put back for the next candidate. (A clone
+            // of the body would copy a large prompt out of its pooled buffer.) A retry of the last candidate reuses its body: the rewrite for the
+            // same deployment gives the same result.
+            original?.Restore(body);
+            original = i == candidates.Count - 1 ? null : RequestRewriter.Save(body);
+            RequestRewriter.Apply(body, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed);
             if (state.Endpoint == GatewayEndpoint.DocumentConversion && GdmDocumentQuality.IsAdvanced(deployment))
             {
                 // Billed as docling-advanced, so GDM must convert it that way whatever the client sent.
-                attemptBody[GdmDocumentQuality.Field] = GdmDocumentQuality.Advanced;
+                body[GdmDocumentQuality.Field] = GdmDocumentQuality.Advanced;
             }
 
             ProviderResult result;
@@ -78,7 +81,7 @@ public sealed partial class ProviderAttempts(
             try
             {
                 result = await _adapters.Resolve(provider.Type)
-                    .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, attemptBody, state.Streamed, credential, clientWantsStreamUsage, request.Upload,
+                    .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, body, state.Streamed, credential, clientWantsStreamUsage, request.Upload,
                         options.CurrentValue.PromptCaching,
                         // Only while another provider can take over: a slow answer is better than none.
                         state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero), ct);
@@ -130,6 +133,7 @@ public sealed partial class ProviderAttempts(
                     using (streamResult)
                     {
                         state.ProviderFirstEventTimestamp = answered;
+                        request.ReleaseJson(); // sent, and no other candidate can take over from here
                         await outcomes.RecordSuccessAsync(state, provider);
                         await RelayStreamAsync(http, state, deployment, streamResult, snapshot, ct);
                     }

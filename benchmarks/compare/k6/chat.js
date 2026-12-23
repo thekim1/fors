@@ -8,6 +8,7 @@
 //   ENEO_KEY, ENEO_ASSISTANT   eneo service API key and its assistant (lib.sh with ENEO_AUTH=apikey): messages are sent
 //            the way an external application sends them. Without them: as the signed-in default user, like eneo's web app.
 //   FORS_TARGETS  comma-separated gateway base URLs (scale-out.sh): client n sends to URL n mod count. Default: one gateway.
+//   PROMPT_KB  size of the conversation sent before the question, about (default 0: only the question). Not for eneo.
 //   NO_REUSE true: a new connection per message. eneo's gunicorn workers each accept a burst of new connections, so
 //            with kept-alive connections a few workers can end up with every client while the rest stay idle.
 //
@@ -20,6 +21,11 @@ const TARGET = __ENV.TARGET;
 const STREAM = __ENV.STREAM === 'true';
 const QUESTION = 'Vilka handlingar behöver jag skicka in för att ansöka om bygglov för ett uterum, och hur lång är handläggningstiden?';
 const ANSWER_MARKER = 'testsvar'; // one word: streamed answers arrive one word per event
+
+// Turns of about 2 KB with Swedish letters, quotes and line breaks, as pasted documents and long conversations have.
+const PARAGRAPH = 'Kommunfullmäktige beslutade att anta detaljplanen för området med ändringar enligt "samrådsredogörelsen".\n'.repeat(20);
+const HISTORY = Array.from({ length: Math.ceil(Number(__ENV.PROMPT_KB || 0) / 2) }, (_, i) => (
+  { role: i % 2 ? 'assistant' : 'user', content: `Dokument ${i}: ${PARAGRAPH}`.slice(0, 2000) }));
 
 const BASE = {
   fors: 'http://fors-gateway:8080',
@@ -80,7 +86,7 @@ export default function (data) {
   const body = TARGET === 'eneo'
     // A new conversation per message, like a single gateway call (continuing one would grow the prompt every turn).
     ? { assistant_id: data.assistantId, question: QUESTION, stream: STREAM }
-    : { model: { fors: 'fors/chat', bifrost: __ENV.BIFROST_MODEL || 'fake-chat' }[TARGET] || 'fake-chat', messages: [{ role: 'user', content: QUESTION }], max_tokens: 400, stream: STREAM };
+    : { model: { fors: 'fors/chat', bifrost: __ENV.BIFROST_MODEL || 'fake-chat' }[TARGET] || 'fake-chat', messages: [...HISTORY, { role: 'user', content: QUESTION }], max_tokens: 400, stream: STREAM };
   const path = TARGET === 'eneo' ? '/conversations/' : '/v1/chat/completions';
 
   const base = TARGET === 'fors' && FORS_BASES.length > 0 ? FORS_BASES[(__VU - 1) % FORS_BASES.length] : BASE;

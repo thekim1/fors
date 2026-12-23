@@ -14,6 +14,11 @@
     "PostgresOnRequestPath": 0,
     "RedisCommands": 8
   },
+  "chat, 64 KB prompt (warm caches)": {
+    "AllocatedBytes": 254846.10666666666,
+    "PostgresOnRequestPath": 0,
+    "RedisCommands": 8
+  },
   "chat, unknown key (401)": {
     "AllocatedBytes": 18932,
     "PostgresOnRequestPath": 0,

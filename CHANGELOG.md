@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Large prompts cost the gateway less.** It no longer copies the request body to new memory when it reads it and when it
+  sends it. With 128 KB prompts that is 10 % less CPU per message, a 14 % lower median and almost no full garbage collections
+  (0.25 per second instead of 28). Text now goes to the provider as UTF-8 (`å`) instead of escaped (`\u00e5`), which is the same JSON
+  but smaller. No change for clients or administrators, no migration. **Rolling update: yes.**
 - **Fix: an exported configuration imports again when two providers have a model with the same name.** The import answered 400 *The
   configuration has duplicates*, although a model's name only has to be unique per provider. No migration. **Rolling update: yes.**
 - **Fix: text to speech that the client gives up waiting for is charged by its estimated length.** It was recorded with 0 seconds and no

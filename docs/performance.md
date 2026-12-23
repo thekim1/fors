@@ -58,6 +58,13 @@ forward-only scan instead of building and re-serialising a JSON tree, which matt
 completion routed to an Anthropic provider is translated with `Utf8JsonReader` for the text and tool-argument deltas and
 a reused `Utf8JsonWriter` for the OpenAI chunks; only the few other events of a stream build JSON trees.
 
+Large prompts: the body is read into one pooled buffer and the parsed tree reads its values from there, so a prompt is not
+copied when it is parsed. Each attempt serialises the body into a pooled buffer of its own, as UTF-8 (`å`, not `\u00e5`). When
+another provider can take over, only the few fields the rewrite changes are saved: cloning a body that reads from a pooled buffer
+would copy all of it. Both buffers matter from
+about 85 KB, where an array goes to the large object heap and is only freed by a full garbage collection. The request's buffer is
+returned when the request ends or its stream starts; the attempt's when no write of it is under way (`PooledJsonContent`).
+
 Off the request path:
 
 - `GET /api/usage/metrics` (the Usage dashboard) aggregates in one scan per query (`GROUPING SETS` gives the buckets
@@ -99,8 +106,8 @@ dotnet run -c Release --project benchmarks\Fors.Benchmarks -- check
 
 ### Regression guard (`check`)
 
-`check` runs five scenarios (chat, streamed chat and embeddings with warm caches, chat with a key and catalog cache
-miss, and an unknown key) and compares what one request costs with `regression-baseline.json` beside the benchmark
+`check` runs six scenarios (chat, chat with a 64 KB prompt, streamed chat and embeddings with warm caches, chat with a key
+and catalog cache miss, and an unknown key) and compares what one request costs with `regression-baseline.json` beside the benchmark
 source. It gates on **allocated bytes per request** (fails above +20 %), **Postgres statements on the request path** and
 **Redis commands** per request (fail on any increase), and on a scenario that is missing from either side. It does not
 gate on time: timing is noisy on shared machines (the same streaming benchmark measured 479 and 766 µs in two runs of
@@ -110,9 +117,9 @@ writes are printed by `audit`, not gated, because they depend on how the usage w
 Run it before tagging a release, not on every pull request (Actions minutes are limited). It exits 1 and prints one
 `REGRESSION:` line per failed scenario. When the change is intended (a feature that needs another Redis command, a
 cache that now allocates), run `check --update`, commit the new `regression-baseline.json` and give the reason in the
-pull request. The baseline holds the 2026-11-03 values: 61.8 KB per warm chat, 596.6 KB per streamed chat (300 chunks),
-680.5 KB per embeddings request (16×1536), 264.3 KB and 9 statements for a cache miss, 18.6 KB for a 401, and 8 Redis
-commands for every request that passes authentication.
+pull request. The baseline holds 50.6 KB per warm chat, 248.9 KB with a 64 KB prompt (2026-12-23), 597.7 KB per
+streamed chat (300 chunks), 670.9 KB per embeddings request (16×1536), 289.2 KB and 11 statements for a cache miss,
+18.5 KB for a 401, and 8 Redis commands for every request that passes authentication.
 
 Absolute numbers depend on the machine; compare runs on the same host. In the results below, Postgres and Redis run in
 Docker on WSL2, so a Redis round trip costs roughly 0.3–0.5 ms; in production (same network segment) it is usually
@@ -436,6 +443,26 @@ collisions (more connections cost more). The rest is in the runtime and librarie
 reader and backlog threads. No gateway-side change found that moves it; the figures to expect are 0.18 ms per message up
 to 4 vCPUs and 0.22 ms at 6, with 73 % scaling efficiency. Scaling out (more instances, plan item 4) is the way to add
 capacity beyond 4 vCPUs per instance.
+
+## Large prompts (2026-12-23)
+
+The load tests above send one short question. With 128 KB prompts (long conversations, pasted documents) the gateway copied each
+body twice to the large object heap: when parsing it and when serialising it for the provider. Pooled buffers (*What a request
+costs*) remove both copies. `benchmarks/compare`, `PROMPT_KB=128`, 32 clients, not
+streamed, gateway on 4 vCPUs, three runs of 7 s each in alternating order:
+
+| 128 KB prompts | Before | After |
+|---|---:|---:|
+| Gateway CPU per message | 1.44 ms (1.41–1.47) | 1.29 ms (1.28–1.31) |
+| Median latency | 11.8 ms | 10.1 ms |
+| p99 latency | 29.4 ms | 30.4 ms |
+| Allocated per second | 685 MB | 92 MB |
+| Full (gen 2) collections per second | 28 | 0.25 |
+| Garbage collection pauses per second | 67 ms | 5 ms |
+
+The p99 difference is within the noise of such short runs. Short streamed chats cost the same as before (0.26 ms). In-process, a
+64 KB prompt allocates 249 KB per request instead of 426 KB, test client included (`check`). A body translated for Anthropic or
+the Responses API (87 KB with 20 tools) takes 175 µs instead of 225 µs.
 
 ## Several instances (2026-11-03)
 

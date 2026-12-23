@@ -596,12 +596,12 @@ public sealed class GatewayFixture : IAsyncLifetime
     public Guid DeploymentId(string model) => _models[model].Id;
 
     /// <summary>A new deployment on an existing provider, answered like that provider's <paramref name="like"/> model.</summary>
-    public async Task<string> AddDeploymentAsync(string provider, string like, int? contextWindow)
+    public async Task<string> AddDeploymentAsync(string provider, string like, int? contextWindow, ParameterProfile profile = ParameterProfile.Standard)
     {
         var template = _models[provider + "/" + like];
         var deployment = new ModelDeployment
         {
-            Name = $"{provider}/{like}-{Guid.NewGuid():N}", UpstreamModel = template.UpstreamModel, Kind = template.Kind, ContextWindow = contextWindow,
+            Name = $"{provider}/{like}-{Guid.NewGuid():N}", UpstreamModel = template.UpstreamModel, Kind = template.Kind, ContextWindow = contextWindow, ParameterProfile = profile,
             ProviderAccountId = template.ProviderAccountId,
             Prices = [new ModelPrice { InputPerMillionUsd = 1, OutputPerMillionUsd = 2, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
         };

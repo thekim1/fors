@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Fors.Domain.Pii;
+using Fors.Domain.Providers;
 using Fors.Domain.Requests;
 
 namespace Fors.Domain.Tests;
@@ -339,6 +340,34 @@ public class RequestRewriterTests
 
         body["stream_options"]!["include_usage"]!.GetValue<bool>().ShouldBeTrue();
         body["stream_options"]!["foo"]!.GetValue<bool>().ShouldBeTrue();
+    }
+
+    /// <summary>The next candidate must start from what the client sent, whatever the last one's rewrite did.</summary>
+    [Theory]
+    [InlineData(ParameterProfile.Standard, false, false)]
+    [InlineData(ParameterProfile.Standard, true, true)]
+    [InlineData(ParameterProfile.OpenAIReasoning, true, false)]
+    [InlineData(ParameterProfile.OpenAIReasoning, false, true)]
+    public void Saved_fields_undo_the_rewrite(ParameterProfile profile, bool streaming, bool everyField)
+    {
+        var json = everyField
+            ? """
+              {"model":"fors/chat","messages":[{"role":"user","content":"Hej å"}],"max_tokens":100,"temperature":0.2,"top_p":null,"presence_penalty":1,
+               "frequency_penalty":1,"logprobs":true,"top_logprobs":2,"logit_bias":{"50256":-100},"stream_options":{"foo":true},"quality":"low","future":{"x":1}}
+              """
+            : """{"model":"fors/chat","messages":[]}""";
+        var body = JsonNode.Parse(json)!.AsObject();
+
+        // Two candidates in a row, as when the first two of three fail.
+        for (var i = 0; i < 2; i++)
+        {
+            var saved = RequestRewriter.Save(body);
+            RequestRewriter.Apply(body, GatewayEndpoint.ChatCompletions, "gpt-6", profile, streaming);
+            body[GdmDocumentQuality.Field] = GdmDocumentQuality.Advanced;
+            JsonNode.DeepEquals(body, JsonNode.Parse(json)).ShouldBeFalse();
+            saved.Restore(body);
+            JsonNode.DeepEquals(body, JsonNode.Parse(json)).ShouldBeTrue(body.ToJsonString());
+        }
     }
 
     [Fact]

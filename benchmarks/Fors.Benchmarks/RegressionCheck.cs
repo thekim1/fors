@@ -43,11 +43,13 @@ public static class RegressionCheck
             var redis = host.Services.GetRequiredService<IConnectionMultiplexer>();
             var chat = Encoding.UTF8.GetBytes(Payloads.ChatRequest(GatewayHost.ChatAlias));
             var stream = Encoding.UTF8.GetBytes(Payloads.ChatRequest(GatewayHost.ChatAlias, stream: true));
+            var large = Encoding.UTF8.GetBytes(Payloads.LargeChatRequest(GatewayHost.ChatAlias));
             var embeddings = Encoding.UTF8.GetBytes(Payloads.EmbeddingsRequest(GatewayHost.EmbeddingsAlias));
             var unknownKey = "fors-sk-" + new string('Q', host.Key.Length - "fors-sk-".Length);
             (string Name, string Path, byte[] Body, bool Cold, string? Key, int? Status)[] scenarios =
             [
                 ("chat (warm caches)", "/v1/chat/completions", chat, false, null, null),
+                ("chat, 64 KB prompt (warm caches)", "/v1/chat/completions", large, false, null, null),
                 ("chat stream (warm caches)", "/v1/chat/completions", stream, false, null, null),
                 ("embeddings (warm caches)", "/v1/embeddings", embeddings, false, null, null),
                 ("chat (key + catalog cache miss)", "/v1/chat/completions", chat, true, null, null),
