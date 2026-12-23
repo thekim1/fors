@@ -94,6 +94,9 @@
 - **The audit log names what was changed.** It showed an id and internal types such as *VirtualKey*. It now shows the name the key, team,
   model or rule had when the entry was made (today's name when the entry has none), and a budget's owner. Ids, also the actor's, are under
   *Show*. The admin API's `GET /api/audit` has a new field `entityName`. No migration. **Rolling update: yes.**
+- **A new routing rule starts switched off in the admin console.** It was on, for every request, as soon as it was saved. Test it, then
+  switch it on in the form or the list. The form warns when a rule that is on applies to every request. The API's default is unchanged. No
+  API change, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

@@ -54,7 +54,7 @@ const description = ref('')
 const scope = ref<RoutingScope>('Global')
 const scopeIds = ref<string[]>([])
 const templateId = ref('')
-const isEnabled = ref(true)
+const isEnabled = ref(false)
 const chain = ref(false)
 const condition = ref('')
 const conditionStatus = ref<ConditionStatus>('idle')
@@ -82,6 +82,13 @@ const ownerChanged = computed(() => {
 })
 /** A rule without an owner cannot be switched on until it has a new one. */
 const enableLocked = computed(() => !!props.rule?.isOrphaned && !ownerChanged.value)
+/** On, for everyone and without a condition: said in the form, since every request changes when it is saved. */
+const everyRequest = computed(() => isEnabled.value && !enableLocked.value && scope.value === 'Global' && isBlank(condition.value))
+const enabledHint = computed(() => {
+  if (enableLocked.value) return 'This rule has no owner. Choose new owners below to enable it.'
+  if (!props.rule && !isEnabled.value) return 'A new rule starts switched off. Test it, then switch it on here or in the list.'
+  return 'Turn off to keep the rule without applying it. A rule can only be on when its models and owners exist.'
+})
 const templates = computed(() => rules.items.filter((r) => r.isTemplate))
 const templateOptions = computed(() => templates.value.map((t) => ({ value: t.id, label: t.name })))
 
@@ -136,7 +143,8 @@ watch(
     description.value = rule?.description ?? ''
     scope.value = rule?.scope ?? 'Global'
     scopeIds.value = [...(rule?.scopeIds ?? [])]
-    isEnabled.value = rule ? rule.isEnabled : true
+    // A new rule starts switched off: it applies to live requests from the moment it is on, and a new one is for everyone until changed.
+    isEnabled.value = rule?.isEnabled ?? false
     chain.value = rule?.chain ?? false
     condition.value = rule?.condition ?? ''
     targets.value = (rule?.targets ?? []).map((t) => ({ uid: nextUid++, model: t.model, weight: String(t.weight) }))
@@ -206,7 +214,7 @@ async function submit(): Promise<void> {
   busy.value = true
   try {
     const saved = props.rule ? await rules.update(props.rule.id, body) : await rules.create(body)
-    ui.notify('Rule saved')
+    ui.notify(props.rule ? 'Rule saved' : saved.isEnabled ? 'Rule created and switched on' : 'Rule created, switched off')
     emit('saved', saved)
     emit('update:open', false)
   } catch (e) {
@@ -236,12 +244,12 @@ async function submit(): Promise<void> {
       <div class="flex items-start justify-between gap-4 rounded-tile bg-surface-2 p-4">
         <span class="flex flex-col">
           <span id="rule-enabled-label" class="font-medium">Enabled</span>
-          <span id="rule-enabled-hint" class="text-small text-fg-3">{{
-            enableLocked ? 'This rule has no owner. Choose new owners below to enable it.' : 'Turn off to keep the rule without applying it. A rule can only be on when its models and owners exist.'
-          }}</span>
+          <span id="rule-enabled-hint" class="text-small text-fg-3">{{ enabledHint }}</span>
         </span>
         <UiSwitch v-model="isEnabled" labelledby="rule-enabled-label" describedby="rule-enabled-hint" :disabled="enableLocked" />
       </div>
+
+      <InlineError v-if="everyRequest" tone="warn" message="The rule is on and has no owner or condition, so it applies to every request as soon as you save." data-test="every-request" />
 
       <FieldGroup legend="Applies to" :hint="ROUTING_SCOPE_HINT[scope]">
         <SegmentedControl :model-value="scope" label="Scope" mode="radio" :options="scopeOptions" @update:model-value="setScope($event)" />
