@@ -2,7 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Fors.AdminApi.Catalog;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Common;
@@ -269,7 +269,7 @@ public sealed class GdmCatalogTests
         };
 
         var models = (await ModelDiscovery.DiscoverAsync(provider, http, Protector, true, Ct,
-            gdmCatalog: _ => Task.FromResult(catalog), gdmRate: new GdmExchangeRate(10m))).ToDictionary(m => m.Id);
+            new DiscoverySources(GdmCatalog: _ => Task.FromResult(catalog), GdmRate: new GdmExchangeRate(10m)))).Models.ToDictionary(m => m.Id);
 
         models.Count.ShouldBe(9); // GDM bills quality=advanced as docling-advanced, although it is not in /models.
         models[GdmModelKinds.AdvancedDocument].Kind.ShouldBe(ModelKind.DocumentConversion);

@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Testcontainers.PostgreSql;
-using Fors.AdminApi.Catalog;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.TestKit;
 

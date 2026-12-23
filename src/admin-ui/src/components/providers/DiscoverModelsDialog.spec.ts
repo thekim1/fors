@@ -353,3 +353,129 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     expect(wrapper.text()).not.toContain('Added 1 model')
   })
 })
+
+describe('DiscoverModelsDialog: finding, choosing and pricing models in the list', () => {
+  type Wrapper = Awaited<ReturnType<typeof mountDialog>>
+  const price = (input: number) => ({ inputPerMillionUsd: input, cachedInputPerMillionUsd: input, outputPerMillionUsd: input }) as DiscoveredModel['price']
+  const names = (wrapper: Wrapper) => wrapper.findAll('li input[id^=discover-]').map((i) => i.attributes('id')!.replace('discover-', ''))
+  const filterBy = (wrapper: Wrapper, label: string, value: string) =>
+    wrapper.findAll('label').find((l) => l.text().startsWith(label) && l.find('select').exists())!.get('select').setValue(value)
+  const row = (wrapper: Wrapper, id: string) => wrapper.findAll('li').find((li) => li.find(`[id="discover-${id}"]`).exists())!
+  const edit = (wrapper: Wrapper, id: string) => row(wrapper, id).get('button[aria-expanded]').trigger('click')
+  const field = (wrapper: Wrapper, id: string, label: string) =>
+    row(wrapper, id).get<HTMLInputElement>(`#${row(wrapper, id).findAll('label').find((l) => l.text() === label)!.attributes('for')}`)
+
+  beforeEach(() => {
+    items.length = 0
+    for (const mock of [discoverModels, create, update, addPrice]) mock.mockReset().mockResolvedValue({})
+    discoverModels.mockResolvedValue({
+      models: [
+        discovered({ id: 'chat-10', kind: 'Chat', contextWindow: 1000, price: price(3), features: ['tools'] }),
+        discovered({ id: 'chat-2', kind: 'Chat', contextWindow: 9000, price: price(1), features: ['vision', 'made-up'] }),
+        discovered({ id: 'embed', kind: 'Embedding' }),
+        discovered({ id: 'saved', kind: 'Chat', alreadyAdded: true, price: price(2) }),
+      ],
+      unlisted: [],
+    })
+  })
+
+  it('finds models by name or capability, kind, capability and whether they are added', async () => {
+    const wrapper = await mountDialog()
+    expect(names(wrapper)).toEqual(['chat-2', 'chat-10', 'embed', 'saved'])
+
+    const search = wrapper.get('#discover-search')
+    await search.setValue('CHAT')
+    expect(names(wrapper)).toEqual(['chat-2', 'chat-10'])
+    await search.setValue('tool')
+    expect(names(wrapper)).toEqual(['chat-10'])
+    await search.setValue('nothing')
+    expect(wrapper.text()).toContain('No models match your filters.')
+    await search.setValue('')
+
+    await filterBy(wrapper, 'Kind', 'Embedding')
+    expect(names(wrapper)).toEqual(['embed'])
+    await filterBy(wrapper, 'Kind', 'all')
+    await filterBy(wrapper, 'Capability', 'made-up') // a tag the console does not know can be chosen too
+    expect(names(wrapper)).toEqual(['chat-2'])
+    await filterBy(wrapper, 'Capability', 'all')
+    await filterBy(wrapper, 'Show', 'new')
+    expect(names(wrapper)).toEqual(['chat-2', 'chat-10', 'embed'])
+    await filterBy(wrapper, 'Show', 'added')
+    expect(names(wrapper)).toEqual(['saved'])
+  })
+
+  it('sorts by context and price, with what is unknown last', async () => {
+    const wrapper = await mountDialog()
+    await filterBy(wrapper, 'Sort by', 'context')
+    expect(names(wrapper)).toEqual(['chat-2', 'chat-10', 'embed', 'saved'])
+    await filterBy(wrapper, 'Sort by', 'priceAsc')
+    expect(names(wrapper)).toEqual(['chat-2', 'saved', 'chat-10', 'embed'])
+    await filterBy(wrapper, 'Sort by', 'priceDesc')
+    expect(names(wrapper)).toEqual(['chat-10', 'saved', 'chat-2', 'embed'])
+  })
+
+  it('selects all that are shown and not added, and keeps what was chosen before a filter hid it', async () => {
+    const wrapper = await mountDialog()
+    const all = () => wrapper.findAll('label').find((l) => l.text().startsWith('Select all shown'))!
+    await row(wrapper, 'embed').get('#discover-embed').setValue(true)
+    await filterBy(wrapper, 'Kind', 'Chat')
+    expect(all().text()).toContain('(2 of 3 not yet added)')
+    await all().get('input').setValue(true)
+    await button(wrapper, 'Add 3 selected').trigger('click')
+    await flushPromises()
+    expect(create.mock.calls.map((c) => c[0].name)).toEqual(['chat-10', 'chat-2', 'embed'])
+  })
+
+  it('does not add anything while a price is wrong, and opens the model that has it', async () => {
+    const wrapper = await mountDialog()
+    await edit(wrapper, 'embed')
+    await field(wrapper, 'embed', 'Input').setValue('abc')
+    await edit(wrapper, 'embed')
+    for (const id of ['chat-2', 'embed']) await row(wrapper, id).get(`#discover-${id}`).setValue(true)
+    await button(wrapper, 'Add 2 selected').trigger('click')
+    await flushPromises()
+    expect(create).not.toHaveBeenCalled()
+    expect(row(wrapper, 'embed').text()).toContain('Enter a price of 0 or more.')
+
+    // An empty cached price is the input price.
+    await field(wrapper, 'embed', 'Input').setValue('0,2')
+    await field(wrapper, 'embed', 'Output').setValue('0')
+    await button(wrapper, 'Add 2 selected').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'embed', price: expect.objectContaining({ inputPerMillionUsd: 0.2, cachedInputPerMillionUsd: 0.2, outputPerMillionUsd: 0 }) }))
+  })
+
+  it('saves capabilities of a saved model, a price only when it changed, and none that follows the price list', async () => {
+    const model = (overrides: Partial<Model>) =>
+      items.splice(0, items.length, { id: 'm1', providerId: 'p1', name: 'saved', upstreamModel: 'saved', kind: 'Chat', features: ['tools'], isEnabled: true, currentPrice: price(2), ...overrides } as unknown as Model)
+    model({})
+    let wrapper = await mountDialog()
+    await edit(wrapper, 'saved')
+    await row(wrapper, 'saved').findAll('button').find((b) => b.text() === 'Vision')!.trigger('click')
+    await button(wrapper, 'Save changes').trigger('click')
+    await flushPromises()
+    expect(update).toHaveBeenLastCalledWith('m1', expect.objectContaining({ features: ['tools', 'vision'] }))
+    expect(addPrice).not.toHaveBeenCalled()
+    expect(row(wrapper, 'saved').text()).toContain('Saved.')
+
+    update.mockRejectedValueOnce(new ApiError(409, 'PUT', { detail: 'Someone else changed it.' }))
+    await button(wrapper, 'Save changes').trigger('click')
+    await flushPromises()
+    expect(row(wrapper, 'saved').text()).toContain('Someone else changed it.')
+
+    model({ priceMode: 'List' })
+    wrapper = await mountDialog()
+    await edit(wrapper, 'saved')
+    expect(row(wrapper, 'saved').text()).toContain('The price follows the provider')
+    expect(row(wrapper, 'saved').findAll('input[inputmode=decimal]')).toHaveLength(0)
+  })
+
+  it('says why the provider could not be listed and tries again', async () => {
+    discoverModels.mockRejectedValueOnce(new ApiError(502, 'POST', { detail: 'The provider answered 401. Check the API key.' }))
+    const wrapper = await mountDialog()
+    expect(wrapper.text()).toContain('Check the API key.')
+    await button(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('4 models found')
+  })
+})

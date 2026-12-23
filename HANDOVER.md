@@ -51,6 +51,12 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
 `ProviderConfig` failure that falls back to the route's next target. Not yet done: a notification outside the console
 (the budget `AlertNotifier`) and an e2e test of the review dialog.
 
+## Model discovery
+
+A provider that lists its models in its own way gets a class in `src/Fors.AdminApi/Catalog/Discovery/` that overrides only its
+differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what is the same for all. In the admin UI
+`useDiscoveredModels.ts` holds the *Discover models* dialog's state and requests, and `discoveredModels.ts` the rules without state.
+
 ## Open items
 
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
@@ -60,24 +66,23 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
    live regions, the filter box (a combobox whose choice is announced through `aria-activedescendant`), focus after drawers and dialogs, the user menu (a menu button), the segmented controls, the `<details>` disclosures and `aria-disabled` move buttons.
 2. **Decide:** a duplicate rule name (409) is shown as a form-level message, not on the *Name* field.
 3. **Decide:** the "Skip to main content" link is hidden from 768 px (`md:hidden`); the sidebar has about 15 tab stops before `main`. Landmarks are sufficient, but a skip link is cheap.
-4. **Test gap:** `DiscoverModelsDialog.vue` has UI tests only for adding and updating Foundry models (`DiscoverModelsDialog.spec.ts`); filters, sorting and price editing are untested (the backend `ModelDiscovery` is covered by `ModelDiscoveryTests`).
-5. Prices are not published by Ollama, OpenAI or Anthropic; they are entered manually.
-6. **Performance:** what is left is under *Not done (yet)* in [docs/performance.md](docs/performance.md). **Current numbers:** the baseline of 2026-11-02 in
+4. Prices are not published by Ollama, OpenAI or Anthropic; they are entered manually.
+5. **Performance:** what is left is under *Not done (yet)* in [docs/performance.md](docs/performance.md). **Current numbers:** the baseline of 2026-11-02 in
    [docs/performance.md](docs/performance.md#results-baseline-2026-11-02) (20 868 streamed messages/s on 4 vCPUs,
    close to linear from 1 to 4 vCPUs, the gateway's own CPU the limit). Re-measure everything in one session (see
    *Measuring* there) and update the baseline, the website (`site/content.mjs`), the platform comparison slides and the
    other docs from it, so numbers never come from mixed runs. Do not keep older figures anywhere.
 
-7. **Integrations:** possible next steps are in *Other platforms later* in [docs/integrations.md](docs/integrations.md)
+6. **Integrations:** possible next steps are in *Other platforms later* in [docs/integrations.md](docs/integrations.md)
    (webhooks, a platform-wide cap on acted requests). Decisions for Källa are posted on thekim1/ume-rag-platform#580.
    Department member groups read the token's group claim only (`DepartmentMembership`); a directory lookup for users
    with more groups than fit in a token, and refusing guests or other tenants at sign-in, are not built.
 
-9. **Admin UI layout:** every page follows the [layout rules](docs/admin-ui.md#layout-rules) (the audit of 2026-11-26 is
+8. **Admin UI layout:** every page follows the [layout rules](docs/admin-ui.md#layout-rules) (the audit of 2026-11-26 is
    done and removed). Not checked: the pages as department admin, viewer or team admin, and tables and charts with real
    traffic (the demo scenario in `tests/e2e/specs/demo.spec.ts`).
 
-10. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
+9. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
     [docs/agentgateway-comparison.md](docs/agentgateway-comparison.md)); the translator is covered by unit tests only.
 
 ## Conventions and gotchas

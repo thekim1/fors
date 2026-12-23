@@ -1,4 +1,5 @@
 using Fors.AdminApi.Catalog.Availability;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Security;
@@ -34,12 +35,11 @@ public static class CatalogEndpoints
             var gdmRate = provider.Type != ProviderType.Gdm ? null
                 : provider.RiksbankExchangeRate ? await riksbank.UseAsync(ct)
                 : gdmCatalog.SekPerUsd is { } fixedRate ? new GdmExchangeRate(fixedRate) : null;
-            Discovery discovery;
+            DiscoveryOutcome discovery;
             try
             {
-                discovery = await ModelDiscovery.DiscoverWithListingAsync(provider, clients.CreateClient(ModelDiscovery.HttpClientName), protector,
-                    requireHttps: environment.IsProduction(), ct, azurePrices.GetAsync, c => modelList.GetAsync(c),
-                    c => gdmCatalog.GetAsync(c), gdmRate);
+                discovery = await ModelDiscovery.DiscoverAsync(provider, clients.CreateClient(ModelDiscovery.HttpClientName), protector,
+                    requireHttps: environment.IsProduction(), ct, new DiscoverySources(azurePrices.GetAsync, c => modelList.GetAsync(c), c => gdmCatalog.GetAsync(c), gdmRate));
             }
             catch (ApiFaultException fault) when (ModelDiscovery.CanList(provider.Type))
             {

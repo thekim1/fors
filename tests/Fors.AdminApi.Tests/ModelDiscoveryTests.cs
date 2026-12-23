@@ -1,9 +1,10 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
-using Fors.AdminApi.Catalog;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.Domain;
 using Fors.Domain.Entities;
@@ -49,7 +50,8 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
         ProviderAccount provider, HttpMessageHandler handler, bool requireHttps = false, IReadOnlyList<AzurePriceMeter>? azurePrices = null)
     {
         using var http = new HttpClient(handler, disposeHandler: false);
-        return await ModelDiscovery.DiscoverAsync(provider, http, Protector, requireHttps, Ct, azurePrices is null ? null : _ => Task.FromResult(azurePrices));
+        return (await ModelDiscovery.DiscoverAsync(provider, http, Protector, requireHttps, Ct,
+            new DiscoverySources(AzurePrices: azurePrices is null ? null : _ => Task.FromResult(azurePrices)))).Models;
     }
 
     [Fact]
@@ -180,7 +182,7 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
     [InlineData("SomethingNew", DataResidency.Eu, null)]
     [InlineData(null, DataResidency.Eu, null)]
     public void The_deployment_type_suggests_where_a_deployment_processes_data(string? sku, DataResidency provider, DataResidency? expected) =>
-        ModelDiscovery.SuggestedResidency(sku, provider).ShouldBe(expected);
+        FoundryModels.SuggestedResidency(sku, provider).ShouldBe(expected);
 
     private const string MixedDeployments = """
         {"value":[
@@ -237,8 +239,8 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
             AzurePriceMatcher.Parse("Azure OpenAI", "gpt 4.1 Outp glbl Tokens", "1K", 0.008m, "Consumption")!,
         ];
         using var http = new HttpClient(list, disposeHandler: false);
-        var models = await ModelDiscovery.DiscoverAsync(Provider("https://res.services.ai.azure.com/openai/v1", ProviderType.AzureAIFoundry, ProviderAuthMode.ApiKeyHeader),
-            http, Protector, requireHttps: false, Ct, _ => Task.FromResult<IReadOnlyList<AzurePriceMeter>>(meters), _ => Task.FromResult(listed));
+        var models = (await ModelDiscovery.DiscoverAsync(Provider("https://res.services.ai.azure.com/openai/v1", ProviderType.AzureAIFoundry, ProviderAuthMode.ApiKeyHeader),
+            http, Protector, requireHttps: false, Ct, new DiscoverySources(_ => Task.FromResult<IReadOnlyList<AzurePriceMeter>>(meters), _ => Task.FromResult(listed)))).Models;
 
         var global = models.Single(m => m.Id == "gpt-4.1");
         global.PriceSource.ShouldNotBeNull().ShouldStartWith("Azure list price"); // Azure's own price comes first
@@ -319,6 +321,35 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
         llama.Features.ShouldBe(["tools"]);
     }
 
+    private sealed class NeverAnswers : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task Ollama_models_are_listed_when_their_details_do_not_come_in_time_but_not_when_the_admin_gives_up()
+    {
+        using var handler = new NeverAnswers();
+        using var http = new HttpClient(handler, disposeHandler: false);
+        var ollama = new OllamaModels(Provider("http://ollama.local:11434/v1", ProviderType.Ollama), TimeSpan.FromMilliseconds(50));
+        var connection = new ProviderConnection(http, ollama, "secret");
+        // More than are asked for at once, so some are still waiting for their turn when the time is up.
+        JsonArray items = [.. Enumerable.Range(0, 20).Select(i => (JsonNode)new JsonObject { ["name"] = $"model-{i}", ["context_length"] = 4096L })];
+
+        var models = await ollama.MapAsync(items, connection, DiscoverySources.None, Ct);
+
+        models.Count.ShouldBe(20);
+        models.ShouldAllBe(m => m.ContextWindow == 4096 && m.Features.Length == 0);
+
+        using var gaveUp = new CancellationTokenSource();
+        await gaveUp.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => ollama.MapAsync(items, connection, DiscoverySources.None, gaveUp.Token));
+    }
+
     [Theory]
     [InlineData(ProviderType.OpenAI, ProviderAuthMode.Bearer, "Authorization", "Bearer secret")]
     [InlineData(ProviderType.AzureAIFoundry, ProviderAuthMode.ApiKeyHeader, "api-key", "secret")]
@@ -348,8 +379,8 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
             """);
         var listed = ModelList.Parse(document);
         using var http = new HttpClient(list, disposeHandler: false);
-        var models = await ModelDiscovery.DiscoverAsync(Provider("https://api.anthropic.example/v1", ProviderType.Anthropic, ProviderAuthMode.XApiKeyHeader),
-            http, Protector, requireHttps: false, Ct, modelList: _ => Task.FromResult(listed));
+        var models = (await ModelDiscovery.DiscoverAsync(Provider("https://api.anthropic.example/v1", ProviderType.Anthropic, ProviderAuthMode.XApiKeyHeader),
+            http, Protector, requireHttps: false, Ct, new DiscoverySources(ModelList: _ => Task.FromResult(listed)))).Models;
 
         // An Anthropic provider at another host still pays Anthropic's prices.
         var opus = models.Single(m => m.Id == "claude-opus-4-5");

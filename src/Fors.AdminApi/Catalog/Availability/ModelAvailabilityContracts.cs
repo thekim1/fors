@@ -1,4 +1,5 @@
 using Fors.AdminApi.Common;
+using Fors.AdminApi.Catalog.Discovery;
 using Fors.Domain;
 
 namespace Fors.AdminApi.Catalog.Availability;
