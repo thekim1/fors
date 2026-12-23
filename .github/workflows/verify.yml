@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Portainer stack is up to date
         run: |
           sh deploy/build-portainer-stack.sh
@@ -113,15 +113,15 @@ jobs:
         # The Portainer bootstrap (run as the stack runs it) and init-deployment.sh: the setup secret once, a client secret
         # only with the authority, a declared sign-in and FORS_SETUP_REOPEN kept on a re-run (deploy/tests/setup-mode-deploy.sh).
         run: bash deploy/tests/setup-mode-deploy.sh
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.403
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
           restore-keys: nuget-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -173,7 +173,7 @@ jobs:
           dnx Microsoft.Sbom.DotNetTool@4.1.13 -y -- generate -b /tmp/fors-release -bc src -pn Fors -pv "$(dotnet msbuild src/Fors.AdminApi -getProperty:Version)" -ps "Fors" -nsb https://github.com/thekim1/fors -V Warning
       - name: Upload release SBOM only
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fors-gateway-spdx
           path: /tmp/fors-release/_manifest
