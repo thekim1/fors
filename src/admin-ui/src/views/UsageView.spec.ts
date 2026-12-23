@@ -9,13 +9,14 @@ import UsageView from './UsageView.vue'
 
 const summary = vi.fn()
 const requests = vi.fn()
+const lookup = vi.fn()
 vi.mock('@/api', () => ({
   api: {
     usage: {
       summary: (...a: unknown[]) => summary(...a),
       requests: (...a: unknown[]) => requests(...a),
       exportCsvUrl: (query: object) => `/export?${new URLSearchParams(Object.entries(query))}`,
-      request: () => Promise.reject(new Error('not found')),
+      request: (...a: unknown[]) => lookup(...a),
     },
     departments: { list: () => Promise.resolve([]) },
     teams: { list: () => Promise.resolve([]) },
@@ -37,6 +38,7 @@ async function mountView(location: Parameters<ReturnType<typeof createRouter>['p
 
 beforeEach(() => {
   summary.mockReset().mockResolvedValue(emptySummary)
+  lookup.mockReset().mockRejectedValue(new Error('not found'))
   requests.mockReset().mockResolvedValue({ items: [], total: 3, page: 1, pageSize: 50 })
 })
 
@@ -83,15 +85,29 @@ describe('UsageView requests and costs', () => {
       upstreamMs: null, timeToFirstTokenMs: null, providerFirstTokenMs: null, cacheWriteInputTokens: 200, reasoningTokens: 250, audioInputTokens: 0, audioOutputTokens: 0, images: 0,
     }
     requests.mockResolvedValue({ items: [request], total: 1, page: 1, pageSize: 50 })
-    const { wrapper } = await mountView('/usage?tab=requests')
+    const { wrapper, router } = await mountView('/usage?tab=requests')
     await wrapper.get('tbody tr').trigger('click')
     await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'requests', request: 'r1' }) // can be shared
+    expect(lookup).not.toHaveBeenCalled()
     const text = wrapper.text() + document.body.textContent
     expect(text).toMatch(/Written to cache\s*200/)
     expect(text).toMatch(/Reasoning\s*250/)
     expect(text).not.toContain('Audio input')
     expect(text).not.toContain('Images')
     wrapper.unmount()
+  })
+
+  it('looks up the request of a link, and keeps its tab when the details close', async () => {
+    lookup.mockResolvedValue({ requestId: 'r9', keyName: 'Key', outcome: 'Success', upstreamMs: null, timeToFirstTokenMs: null, timestamp: '2026-12-22T10:00:00Z' })
+    const { wrapper, router } = await mountView('/usage?request=r9')
+    expect(lookup).toHaveBeenCalledWith('r9')
+    const drawer = wrapper.findAllComponents({ name: 'UiDrawer' }).find((d) => d.props('subtitle') === 'r9')!
+    expect(drawer.props('open')).toBe(true)
+    drawer.vm.$emit('update:open', false)
+    await flushPromises()
+    expect(drawer.props('open')).toBe(false)
+    expect(router.currentRoute.value.query).toEqual({ tab: 'requests' })
   })
 
   it('shows the totals as tiles, and lists the failed requests from the one with errors', async () => {

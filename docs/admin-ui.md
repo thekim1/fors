@@ -56,6 +56,9 @@ A list's own search is a separate field beside the box. Filters apply at once, a
 (`/pii-incidents?period=7d&category=Email`, `/keys?status=Revoked&q=chat`), so a filtered view can be bookmarked or sent, and
 survives a reload. *Provider stability* has only a period.
 
+The address also keeps what is open: a key (`/keys?key=…`), a request (`/usage?tab=requests&request=…`), a department, route or rule.
+Copy it to show a colleague the same thing; they see it if their role may.
+
 **On a phone** the bar at the bottom has Overview, Alerts, Keys and Health, plus **Menu**. Menu opens every page (same groups
 as the side menu), search, your session and the same user card; there the user menu opens as a sheet from the bottom, with
 a **Close** button. Close the menu with ×, Esc, a tap outside, or by choosing a page. Search opens full screen with the field at the top, so the keyboard never covers the results; **Cancel**
@@ -370,7 +373,7 @@ radius, colour or icon set.
    400 px (`max-w-sm`), free text up to the form's width. A form column is at most 680 px.
 4. **Group by the question people ask** ("Is it working?", "What does it cost?"), not by the data model.
 5. **Say it once.** Text that repeats on every row goes into a summary or onto the row's menu.
-6. **At most six tabs**, each a noun people recognise; the tab is in the address (`?tab=`, `useTabQuery`), the first tab
+6. **At most six tabs**, each a noun people recognise; the tab is in the address (`?tab=`, `useTabQuery`; an open drawer's item with `useQueryItem`), the first tab
    left out.
 7. **One way to save:** the save bar (`SaveBar` with `useDirty`) and a leave guard (`useUnsavedGuard`; a drawer's
    `unsaved`).

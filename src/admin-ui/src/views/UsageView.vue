@@ -12,6 +12,7 @@ import { useKeysStore } from '@/stores/keys'
 import { useModelOptions } from '@/composables/useModelOptions'
 import { KEY_ROLES } from '@/router/nav'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
+import { useQueryItem } from '@/composables/useQueryItem'
 import { ENDPOINT_LABEL, OUTCOME_LABEL, plural } from '@/utils/labels'
 import { PERIODS, periodInstants } from '@/utils/period'
 import { problemMessage } from '@/utils/problem'
@@ -86,7 +87,14 @@ const lookupBusy = ref(false)
 const lookupError = ref<unknown>(null)
 const lookupMessage = ref<string | null>(null)
 const selected = ref<UsageRequest | null>(null)
-const drawerOpen = ref(false)
+/** The request whose details are open, in the address: `/usage?tab=requests&request=<id>` can be shared. */
+const openId = useQueryItem('request', { tab: 'requests' })
+const drawerOpen = computed({
+  get: () => openId.value !== null && selected.value?.requestId === openId.value,
+  set: (open) => {
+    if (!open) openId.value = null
+  },
+})
 
 /** When the figures were asked for: the pages of the request list and the export cover the same time as the summary. */
 const askedAt = ref(new Date())
@@ -182,7 +190,7 @@ function goTo(next: number): void {
 
 function openRequest(request: UsageRequest): void {
   selected.value = request
-  drawerOpen.value = true
+  openId.value = request.requestId
 }
 
 async function lookup(): Promise<void> {
@@ -202,6 +210,15 @@ async function lookup(): Promise<void> {
     lookupBusy.value = false
   }
 }
+
+/** Looks up the request that the address names. */
+function openFromAddress(id: string | null): void {
+  if (!id || selected.value?.requestId === id) return
+  tab.value = 'requests'
+  lookupId.value = id
+  void lookup()
+}
+watch(openId, openFromAddress)
 
 /** Summary rows by day before the oldest kept record are monthly totals (yyyy-mm): there are no requests to list. */
 const canListErrors = (row: UsageSummaryRow) => row.errors > 0 && !(group.value === 'day' && row.key.length === 7)
@@ -288,10 +305,7 @@ onMounted(() => {
   if (canListKeys.value) void keys.load()
   if (auth.isGatewayAdmin && !providers.loaded) void providers.load()
   if (tab.value === 'requests') openRequestsTab()
-  if (typeof route.query.request === 'string' && route.query.request) {
-    lookupId.value = route.query.request
-    void lookup()
-  }
+  openFromAddress(openId.value)
 })
 </script>
 

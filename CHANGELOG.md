@@ -97,6 +97,9 @@
 - **A new routing rule starts switched off in the admin console.** It was on, for every request, as soon as it was saved. Test it, then
   switch it on in the form or the list. The form warns when a rule that is on applies to every request. The API's default is unchanged. No
   API change, no migration. **Rolling update: yes.**
+- **An open key, an open request and the scope chosen in *Routing rules* are in the address**, so they can be shared and are still there
+  after a reload (`/keys?key=…`, `/usage?tab=requests&request=…`, `/routing-rules?scope=Team`). The search, *Needs attention* and links to
+  a key open that key instead of a list filtered by its name. No API change, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import type { RoutingRule, RoutingScope } from '@/api/types'
 import { ROUTING_SCOPES } from '@/api/types'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
@@ -16,6 +17,7 @@ import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useListDetail } from '@/composables/useListDetail'
+import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useRoutingRulesStore } from '@/stores/routingRules'
 import { useUiStore } from '@/stores/ui'
 import { ROUTING_SCOPE_LABEL } from '@/utils/labels'
@@ -27,7 +29,11 @@ type Filter = 'all' | 'orphaned' | RoutingScope
 const rules = useRoutingRulesStore()
 const ui = useUiStore()
 
-const filter = ref<Filter>('all')
+const route = useRoute()
+const router = useRouter()
+/** Kept in the address like the other lists' filters: `/routing-rules?scope=Team`. */
+const { filters } = useQueryFilters({ scope: 'all' }, { scope: ONE_OF(['all', 'orphaned', ...ROUTING_SCOPES]) })
+const filter = computed({ get: () => filters.scope as Filter, set: (scope) => (filters.scope = scope) })
 const detail = ref<InstanceType<typeof RuleDetail> | null>(null)
 const drawer = ref(false)
 const editing = ref<RoutingRule | null>(null)
@@ -74,8 +80,9 @@ const siblings = computed(() => {
 })
 const position = computed(() => siblings.value.findIndex((r) => r.id === selectedId.value) + 1)
 
-// A filter that hides the chosen rule chooses the first rule it shows (a wide screen; a phone's list chooses none).
-watch(filter, () => {
+// A filter that hides the chosen rule chooses the first rule it shows (a wide screen; a phone's list chooses none). Once the filter is
+// in the address: a navigation before that would undo it.
+watch(() => route.query.scope, () => {
   if (narrow.value || !selected.value || filtered.value.some((r) => r.id === selected.value!.id)) return
   const first = sections.value[0]?.rules[0]
   if (first) open(first.id)
@@ -159,8 +166,12 @@ async function remove(): Promise<void> {
 }
 
 function saved(rule: RoutingRule): void {
-  filter.value = 'all'
-  select(rule.id)
+  actionError.value = null
+  // The rule and all rules in one navigation: two would cancel each other.
+  const query = { ...route.query }
+  delete query.scope
+  const to = { name: 'routing-rules', params: { rule: rule.id }, query }
+  void (narrow.value ? router.push(to) : router.replace(to))
 }
 
 onMounted(load)

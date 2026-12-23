@@ -20,7 +20,7 @@ test('the search finds a key by its name and opens it in the list, also on a pho
     const result = await new AxeBuilder({ page }).include('dialog[open]').analyze()
     expect(result.violations.map((v) => v.id)).toEqual([])
     await search.press('Enter')
-    await expect(page).toHaveURL(new RegExp(`/keys\\?q=${key.prefix}`))
-    await expect(page.locator('tbody').getByText(key.name)).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/keys\\?key=${id}`))
+    await expect(page.getByRole('dialog', { name: key.name })).toBeVisible()
   }
 })

@@ -36,7 +36,7 @@ const SOURCES: Source[] = [
     page: 'keys',
     load: async () =>
       (await api.keys.list()).map((k) =>
-        entry('keys', 'Keys', k.id, k.name, { name: 'keys', query: { q: k.prefix } }, [k.prefix, k.teamName, k.departmentName, k.status !== 'Active' && KEY_STATUS[k.status].label], [k.integrationName])),
+        entry('keys', 'Keys', k.id, k.name, { name: 'keys', query: { key: k.id } }, [k.prefix, k.teamName, k.departmentName, k.status !== 'Active' && KEY_STATUS[k.status].label], [k.integrationName])),
   },
   {
     label: 'Teams and departments',

@@ -4,6 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { chooseFilter, filterChoices } from '@/test/helpers'
 import type { VirtualKey } from '@/api/types'
+import { useKeysStore } from '@/stores/keys'
+import { useUiStore } from '@/stores/ui'
 import KeysView from './KeysView.vue'
 
 const list = vi.fn()
@@ -68,6 +70,50 @@ describe('KeysView team filter', () => {
     const { wrapper } = await mountView(`/keys?team=${T2}`, [key('a', 'Chat app', 'Active', { teamId: T1 })])
     expect(wrapper.text()).toContain('No keys match your filters.')
     expect(wrapper.get('[data-test=filters]').text()).toContain('Team without keys')
+  })
+})
+
+describe('KeysView open key in the address', () => {
+  const drawer = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) => wrapper.getComponent({ name: 'KeyDetailDrawer' })
+
+  it('puts the key that is open in the address, beside the filters, and takes it out when it closes', async () => {
+    const { wrapper, router } = await mountView('/keys?status=Active')
+    await wrapper.findAll('tbody tr')[1]!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ status: 'Active', key: 'c' })
+    expect(drawer(wrapper).props()).toMatchObject({ open: true, keyData: { name: 'Search' } })
+    drawer(wrapper).vm.$emit('update:open', false)
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ status: 'Active' })
+    expect(drawer(wrapper).props('open')).toBe(false)
+  })
+
+  it('opens the key of a link on its page of the list, and another one when the address changes', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => key(`k${i}`, `Key ${i}`, 'Active'))
+    const { wrapper, router } = await mountView('/keys?key=k28', many)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(drawer(wrapper).props()).toMatchObject({ open: true, keyData: { name: 'Key 28' } })
+    expect(names(wrapper)).toContain('Key 28')
+    await router.push('/keys?key=k3')
+    await flushPromises()
+    expect(drawer(wrapper).props()).toMatchObject({ open: true, keyData: { name: 'Key 3' } })
+    expect(names(wrapper)).toContain('Key 3')
+  })
+
+  it('says so when the key of a link is not there', async () => {
+    const { wrapper, router } = await mountView('/keys?key=gone')
+    expect(drawer(wrapper).props('open')).toBe(false)
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(useUiStore().toasts.map((t) => t.message)).toEqual(['The key in the link does not exist, or you may not see it.'])
+  })
+
+  it('shows the new key after a rotation', async () => {
+    const { wrapper, router } = await mountView('/keys?key=a')
+    useKeysStore().items = [...THREE, key('n', 'Chat app', 'Active')]
+    wrapper.getComponent({ name: 'RotateKeyDialog' }).vm.$emit('rotated', { key: { id: 'n' }, secret: 'fors-sk-once' })
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ key: 'n' })
+    expect(drawer(wrapper).props()).toMatchObject({ open: true, keyData: { id: 'n' } })
   })
 })
 

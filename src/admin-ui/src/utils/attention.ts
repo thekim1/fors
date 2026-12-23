@@ -69,7 +69,7 @@ const VIEWS: Record<AttentionKind, (item: AttentionItem) => Omit<AttentionView, 
   }),
   KeyExpiring: (item) => ({
     label: 'Key expires soon', icon: 'key', body: `The key of ${item.context} stops working ${formatDateTime(item.expiresAt)}. Rotate it or change its date.`, action: 'Open key',
-    to: { name: 'keys', query: { q: item.name, expiry: 'soon' } },
+    to: { name: 'keys', query: { key: item.id } },
   }),
   ModelRetiring: (item) => ({
     label: 'Model retires', icon: 'event_busy',
