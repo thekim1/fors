@@ -384,7 +384,7 @@ onMounted(load)
         <template v-if="providersFiltering">Showing {{ filteredProviders.length }} of {{ providers.items.length }} providers.</template>
       </p>
       <p v-else-if="segment === 'models' && modelsFiltering && models.items.length > 0" class="text-small text-fg-3">
-        Showing {{ filteredModels.length }} of {{ models.items.length }} models.
+        Showing {{ formatNumber(filteredModels.length) }} of {{ plural(models.items.length, 'model') }}.
       </p>
     </div>
   </AsyncState>

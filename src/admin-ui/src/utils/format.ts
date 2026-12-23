@@ -35,9 +35,13 @@ export function formatUsd(value: number | null | undefined): string {
 const usdCostFormatter = new Intl.NumberFormat(NUMBER_LOCALE, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const smallUsdCostFormatter = new Intl.NumberFormat(NUMBER_LOCALE, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
-/** A cost in USD with its currency, e.g. `24,32 US$`; amounts under one dollar keep up to four decimals. */
+/** The smallest cost four decimals can show. */
+const SMALLEST_COST = 0.0001
+
+/** A cost in USD with its currency, e.g. `24,32 US$`; amounts under one dollar keep up to four decimals, and one too small for them is `<0,0001 US$`, not 0. */
 export function formatUsdCost(value: number | null | undefined): string {
   if (isMissing(value)) return DASH
+  if (value > 0 && value < SMALLEST_COST / 2) return `<${nbsp(smallUsdCostFormatter.format(SMALLEST_COST))}`
   return nbsp((Math.abs(value) > 0 && Math.abs(value) < 1 ? smallUsdCostFormatter : usdCostFormatter).format(value))
 }
 

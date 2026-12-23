@@ -8,6 +8,12 @@ describe('formatUsdCost', () => {
     expect(formatUsdCost(48210.3)).toBe('48\u00A0210,30\u00A0US$')
     expect(formatUsdCost(null)).toBe('—')
   })
+
+  it('does not show a cost as 0 when there is one', () => {
+    expect(formatUsdCost(0.00004)).toBe('<0,0001\u00A0US$')
+    expect(formatUsdCost(0.00005)).toBe('0,0001\u00A0US$')
+    expect(formatUsdCost(0)).toBe('0,00\u00A0US$')
+  })
 })
 
 describe('lastDaysIso', () => {

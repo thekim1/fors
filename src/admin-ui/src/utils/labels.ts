@@ -25,6 +25,7 @@ import type {
   TargetProblem,
   AUDIT_ENTITIES,
 } from '@/api/types'
+import { formatNumber } from './format'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral' | 'accent'
 
@@ -458,12 +459,12 @@ export const TONE_CLASSES: Record<Tone, string> = {
 }
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`
+  return `${formatNumber(count)} ${count === 1 ? singular : pluralForm}`
 }
 
 /** The filter bar's count: "3 of 12 keys" while something is left out, nothing otherwise (the page says the total itself). */
 export function matches(shown: number, total: number, singular: string): string {
-  return shown === total ? '' : `${shown} of ${plural(total, singular)}`
+  return shown === total ? '' : `${formatNumber(shown)} of ${plural(total, singular)}`
 }
 
 /** `allowedModels: []` means every model; `allowedResidencies: []` means any residency. */
@@ -565,16 +566,16 @@ export const FILTERS = {
   },
   /** The heading of the list of filters, and of a filter's choices: "Keys · 48", or "Keys · 3 of 48" for a search. */
   list: 'Filter by',
-  found: (heading: string, found: number, of: number) => `${heading} · ${found === of ? of : `${found} of ${of}`}`,
+  found: (heading: string, found: number, of: number) => `${heading} · ${found === of ? '' : `${formatNumber(found)} of `}${formatNumber(of)}`,
   search: (heading: string) => `Search ${heading.toLowerCase()}`,
   searchAll: 'Search all filters',
-  showAll: (found: number, heading: string, text: string) => `Show all ${found} ${heading.toLowerCase()} with “${text}”`,
+  showAll: (found: number, heading: string, text: string) => `Show all ${formatNumber(found)} ${heading.toLowerCase()} with “${text}”`,
   contains: (filter: string, text: string) => `${filter} contains “${text}”`,
   none: (text: string) => `Nothing is called “${text}”.`,
   type: 'Type what to look for.',
   nothing: 'Nothing to choose from yet.',
   tooMany: (shown: number) => `Only the first ${shown} are shown. Type to find the others.`,
-  choices: (n: number) => (n === 1 ? '1 choice' : `${n} choices`),
+  choices: (n: number) => plural(n, 'choice'),
   chosen: '(chosen)',
   /** The phone's button and its sheet: the title, the way back to all filters, and the button that closes it. */
   title: 'Filters',
