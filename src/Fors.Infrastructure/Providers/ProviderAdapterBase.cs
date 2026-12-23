@@ -23,12 +23,8 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// transient 504 failure.
     /// </summary>
     protected Task<(HttpResponseMessage? Response, ProviderFailure? Failure)> SendRawAsync(
-        Uri uri, JsonObject body, ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken)
-    {
-        var content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body, Compact));
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        return SendRawAsync(uri, content, call, timeout, cancellationToken);
-    }
+        Uri uri, JsonObject body, ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken) =>
+        SendRawAsync(uri, new PooledJsonContent(body), call, timeout, cancellationToken);
 
     /// <summary>As above with any request content (the multipart upload of the audio endpoints). The content is disposed.</summary>
     protected async Task<(HttpResponseMessage? Response, ProviderFailure? Failure)> SendRawAsync(

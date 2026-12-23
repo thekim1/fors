@@ -11,7 +11,7 @@ using Fors.Infrastructure.Providers;
 namespace Fors.Gateway.Requests;
 
 /// <summary>
-/// A client's request: a JSON object, or the form fields of an upload with its files. The files stay in memory until the last
+/// A client's request: a JSON object, or the form fields of an upload with its files. Both stay in memory until the last
 /// attempt is done; <see cref="Dispose"/> returns their pooled buffers.
 /// </summary>
 /// <param name="Body">The JSON object or the form fields.</param>
@@ -22,6 +22,9 @@ internal sealed record RequestBody(JsonObject Body, long Length, UploadedFiles? 
     /// <summary>JSON bodies this large are walked for images even when the key allows all files (see <see cref="FindAttachments"/>).</summary>
     private const long InspectBytes = 32 * 1024;
 
+    /// <summary>What <see cref="Body"/> reads its values from; null for an upload.</summary>
+    public PooledJson? Json { get; init; }
+
     /// <summary>
     /// The files in the request. A JSON body is walked when <paramref name="policy"/> restricts files, and when it is large, so
     /// inline images do not count as text in the token estimate.
@@ -31,7 +34,33 @@ internal sealed record RequestBody(JsonObject Body, long Length, UploadedFiles? 
         : policy != AttachmentPolicy.Allowed || Length >= InspectBytes ? AttachmentScanner.Inspect(Body)
         : default;
 
-    public void Dispose() => Upload?.Dispose();
+    /// <summary>
+    /// Returns the buffer of a JSON body before the request ends: a stream can last for minutes and does not need the prompt.
+    /// <see cref="Body"/> cannot be read afterwards (<see cref="ObjectDisposedException"/>).
+    /// </summary>
+    public void ReleaseJson() => Json?.Dispose();
+
+    public void Dispose()
+    {
+        Json?.Dispose();
+        Upload?.Dispose();
+    }
+}
+
+/// <summary>A parsed document and the pooled buffer it reads from, which <see cref="Dispose"/> returns.</summary>
+internal sealed class PooledJson(JsonDocument document, byte[] pooled) : IDisposable
+{
+    private byte[]? _pooled = pooled;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _pooled, null) is { } buffer)
+        {
+            // First, so that a late reader gets an exception and never another request's bytes.
+            document.Dispose();
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
 }
 
 /// <summary>Reads a request in its endpoint's <see cref="RequestFormat"/>.</summary>
@@ -73,9 +102,11 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
                 throw new BadHttpRequestException("Request body exceeds configured limit.", StatusCodes.Status413PayloadTooLarge);
             }
 
-            // Read into one pooled buffer sized from Content-Length; the parsed tree does not reference it afterwards.
+            // Read into one pooled buffer sized from Content-Length. The parsed tree reads its values from it, so the request
+            // keeps it (PooledJson) instead of copying a large prompt to the large object heap.
             var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(request.ContentLength ?? 16 * 1024, 1, maxBodyBytes) + 1);
             var length = 0;
+            var kept = false;
             try
             {
                 int read;
@@ -97,13 +128,22 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
                 }
 
                 // Valid JSON that is not an object has no model either.
-                return JsonNode.Parse(buffer.AsSpan(0, length), documentOptions: GatewayRequestHandler.JsonOptions) is JsonObject body
-                    ? (new RequestBody(body, length), null)
-                    : (null, GatewayError.MissingModel);
+                var document = JsonDocument.Parse(buffer.AsMemory(0, length), GatewayRequestHandler.JsonOptions);
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    document.Dispose();
+                    return (null, GatewayError.MissingModel);
+                }
+
+                kept = true;
+                return (new RequestBody(JsonObject.Create(document.RootElement)!, length) { Json = new PooledJson(document, buffer) }, null);
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(buffer);
+                if (!kept)
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
             }
         }
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)

@@ -66,7 +66,7 @@ services_for() {
 }
 
 k6() { # target stream vus duration out
-  "${COMPOSE[@]}" --profile tools run --rm -e TARGET="$1" -e STREAM="$2" -e VUS="$3" -e DURATION="$4" -e OUT="$5" -e KEY="${KEY:-}" -e NO_REUSE="${NO_REUSE:-false}" -e FORS_TARGETS="${FORS_TARGETS:-}" \
+  "${COMPOSE[@]}" --profile tools run --rm -e TARGET="$1" -e STREAM="$2" -e VUS="$3" -e PROMPT_KB="${PROMPT_KB:-0}" -e DURATION="$4" -e OUT="$5" -e KEY="${KEY:-}" -e NO_REUSE="${NO_REUSE:-false}" -e FORS_TARGETS="${FORS_TARGETS:-}" \
     -e ENEO_ASSISTANT="${ENEO_ASSISTANT:-}" -e ENEO_KEY="${ENEO_KEY:-}" -e BIFROST_MODEL="${BIFROST_MODEL:-fake-chat}" \
     k6 run -q /scripts/chat.js 2>&1 | grep -vE '^\s*$|level=warn' || true
 }

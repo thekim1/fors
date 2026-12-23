@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Fors.Domain.Providers;
 
 namespace Fors.Domain.Requests;
 
@@ -10,6 +11,28 @@ namespace Fors.Domain.Requests;
 public static class RequestRewriter
 {
     private static readonly string[] ReasoningUnsupported = ["temperature", "top_p", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs", "logit_bias"];
+
+    /// <summary>
+    /// Every field an attempt may change: those of <see cref="Apply"/>, and the document quality the gateway sets for GDM.
+    /// </summary>
+    private static readonly string[] Rewritten =
+        ["model", "max_tokens", "max_completion_tokens", "stream_options", GdmDocumentQuality.Field, .. ReasoningUnsupported];
+
+    /// <summary>
+    /// The fields an attempt may change, as they are now, so that the next candidate starts from what the client sent.
+    /// </summary>
+    public static RewrittenFields Save(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var values = new (bool Present, JsonNode? Value)[Rewritten.Length];
+        for (var i = 0; i < Rewritten.Length; i++)
+        {
+            var present = body.TryGetPropertyValue(Rewritten[i], out var value);
+            values[i] = (present, value?.DeepClone());
+        }
+
+        return new RewrittenFields(Rewritten, values);
+    }
 
     public static void Apply(JsonObject body, GatewayEndpoint endpoint, string upstreamModel, ParameterProfile profile, bool streaming)
     {
@@ -78,5 +101,35 @@ public static class RequestRewriter
     {
         ArgumentNullException.ThrowIfNull(body);
         return body["stream"] is JsonValue v && v.TryGetValue<bool>(out var s) && s;
+    }
+}
+
+/// <summary>What the client sent in the fields <see cref="RequestRewriter.Apply"/> may change.</summary>
+public sealed class RewrittenFields
+{
+    private readonly string[] _names;
+    private readonly (bool Present, JsonNode? Value)[] _values;
+
+    internal RewrittenFields(string[] names, (bool Present, JsonNode? Value)[] values)
+    {
+        _names = names;
+        _values = values;
+    }
+
+    /// <summary>Puts the fields back in <paramref name="body"/>. Once only: the body takes over the values.</summary>
+    public void Restore(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        for (var i = 0; i < _names.Length; i++)
+        {
+            if (_values[i].Present)
+            {
+                body[_names[i]] = _values[i].Value;
+            }
+            else
+            {
+                body.Remove(_names[i]);
+            }
+        }
     }
 }

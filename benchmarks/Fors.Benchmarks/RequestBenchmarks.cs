@@ -6,6 +6,7 @@ using Fors.Domain;
 using Fors.Domain.Pii;
 using Fors.Domain.Requests;
 using Fors.Gateway.Requests;
+using Fors.Infrastructure.Providers;
 
 namespace Fors.Benchmarks;
 
@@ -26,15 +27,22 @@ public class RequestBenchmarks
         _body = (JsonObject)JsonNode.Parse(_bytes)!;
     }
 
+    /// <summary>As <see cref="RequestBodyReader"/> does it: over the buffer the body was read into.</summary>
     [Benchmark(Description = "Parse body")]
-    public JsonNode? Parse() => JsonNode.Parse(_bytes, documentOptions: GatewayRequestHandler.JsonOptions);
-
-    [Benchmark(Description = "Clone + rewrite + serialise (one attempt)")]
-    public byte[] PrepareAttempt()
+    public JsonObject? Parse()
     {
-        var attempt = (JsonObject)_body.DeepClone();
-        RequestRewriter.Apply(attempt, GatewayEndpoint.ChatCompletions, "bench-chat", ParameterProfile.Standard, streaming: false);
-        return JsonSerializer.SerializeToUtf8Bytes(attempt);
+        using var document = JsonDocument.Parse(_bytes.AsMemory(), GatewayRequestHandler.JsonOptions);
+        return JsonObject.Create(document.RootElement);
+    }
+
+    [Benchmark(Description = "Rewrite + serialise (one attempt that may fall back)")]
+    public long? PrepareAttempt()
+    {
+        var original = RequestRewriter.Save(_body);
+        RequestRewriter.Apply(_body, GatewayEndpoint.ChatCompletions, "bench-chat", ParameterProfile.Standard, streaming: false);
+        using var content = new PooledJsonContent(_body);
+        original.Restore(_body);
+        return content.Headers.ContentLength;
     }
 
     [Benchmark(Description = "PII scan (detect only)")]
