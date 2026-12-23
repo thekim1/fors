@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { useSearchLabel } from '@/composables/useItemSearch'
 import { isNavItemActive, navGroups, mobileTabs, type NavItem } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
 import { useBudgetsStore } from '@/stores/budgets'
@@ -19,6 +20,7 @@ const budgets = useBudgetsStore()
 const ops = useOpsStore()
 const branding = useBrandingStore()
 const route = useRoute()
+const searchLabel = useSearchLabel()
 const paletteOpen = ref(false)
 const menuOpen = ref(false)
 
@@ -148,9 +150,9 @@ async function signOut(): Promise<void> {
           @click="paletteOpen = true"
         >
           <AppIcon name="search" />
-          <span class="hidden flex-1 text-left md:inline">Search pages and settings</span>
+          <span class="hidden flex-1 text-left md:inline">{{ searchLabel }}</span>
           <kbd class="hidden rounded-chip px-1.5 text-caption md:inline" aria-hidden="true">Ctrl K</kbd>
-          <span class="sr-only md:hidden">Search pages and settings</span>
+          <span class="sr-only md:hidden">{{ searchLabel }}</span>
         </button>
         <div class="ml-auto hidden items-center gap-3 md:flex">
           <span

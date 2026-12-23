@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { useSearchLabel } from '@/composables/useItemSearch'
 import { isNavItemActive, type NavGroup, type NavItem } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -19,6 +20,7 @@ const emit = defineEmits<{ (e: 'update:open', v: boolean): void; (e: 'search'): 
 
 const auth = useAuthStore()
 const route = useRoute()
+const searchLabel = useSearchLabel()
 
 // Close once a link has been followed, also when it points at the page already open.
 watch(() => route.fullPath, () => props.open && emit('update:open', false))
@@ -49,7 +51,7 @@ function search(): void {
         class="mx-2 mb-4 flex h-ctl-lg w-[calc(100%-16px)] items-center gap-2 rounded-control bg-surface px-3 text-body-lg text-fg-3 shadow-inset-input"
         @click="search"
       >
-        <AppIcon name="search" /> Search pages and settings
+        <AppIcon name="search" /> {{ searchLabel }}
       </button>
 
       <nav aria-label="Menu" class="flex flex-col gap-4">
