@@ -159,6 +159,9 @@ export const PROVIDER_TOOLS_HINT =
 export const PROVIDER_STORAGE_HINT =
   'Lets requests ask the provider to keep the conversation (store, background responses, conversations). Off: refused, and Responses API requests are sent with store: false.'
 
+/** The same setting on a key that has it off. */
+export const OPTIONAL_MAX_RESIDENCY_HINT =
+  'A request may send the x-fors-max-residency header (OnPrem, Eu or External) to narrow the residencies above.'
 export const REQUIRE_MAX_RESIDENCY_HINT =
   'Every request must send the x-fors-max-residency header (OnPrem, Eu or External), or it is refused. The header can only narrow the residencies above.'
 

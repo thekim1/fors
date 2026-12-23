@@ -2,7 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { useDebouncedWatch } from '@/composables/useDebouncedWatch'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
-import type { AuditEntry } from '@/api/types'
+import { AUDIT_ENTITIES, type AuditEntry } from '@/api/types'
 import { useOpsStore } from '@/stores/ops'
 import { formatDateTime } from '@/utils/format'
 import AsyncState from '@/components/ui/AsyncState.vue'
@@ -13,8 +13,7 @@ import FilterBar from '@/components/ui/FilterBar.vue'
 import type { BarFilter } from '@/components/ui/filterBox'
 
 const PAGE_SIZE = 50
-const ENTITY_TYPES = ['Department', 'Team', 'VirtualKey', 'DataApiKey', 'Provider', 'Model', 'Route', 'RoutingRule', 'Budget', 'Settings', 'Config', 'Usage']
-const entityOptions = ENTITY_TYPES.map((t) => ({ value: t, label: t }))
+const entityOptions = AUDIT_ENTITIES.map((t) => ({ value: t, label: t }))
 
 const columns: Column[] = [
   { key: 'timestamp', label: 'Time' },
@@ -27,7 +26,7 @@ const columns: Column[] = [
 const ops = useOpsStore()
 const page = ref(1)
 // Layout rule 2: Type and Who are chips kept in the address (?type=Team&actor=anna), as Källa's audit log has them.
-const query = useQueryFilters({ type: '', actor: '' }, { type: ONE_OF(ENTITY_TYPES) })
+const query = useQueryFilters({ type: '', actor: '' }, { type: ONE_OF(AUDIT_ENTITIES) })
 const { filters, active } = query
 const bar = ref<InstanceType<typeof FilterBar> | null>(null)
 const chips: BarFilter[] = [
@@ -99,7 +98,7 @@ onMounted(load)
               <dd class="m-0 break-all font-mono">{{ item.value }}</dd>
             </template>
           </dl>
-          <pre v-if="row.details" class="mt-2 whitespace-pre-wrap break-words font-mono text-small">{{ row.details }}</pre>
+          <pre v-if="row.details" class="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-small">{{ row.details }}</pre>
         </details>
         <span v-else class="text-fg-3">—</span>
       </template>

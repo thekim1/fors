@@ -281,10 +281,14 @@ public sealed record RouteTargetDto(Guid ModelId, string? ModelName, string? Pro
 
 public sealed record CatalogDto(string GatewayBaseUrl, IReadOnlyList<CatalogModelDto> Models, IReadOnlyList<CatalogRouteDto> Routes);
 
+/// <param name="Capabilities">What the model's kind is called for and its provider supports.</param>
+/// <param name="Price">Every rate: a model may be priced per minute, picture or page instead of per token.</param>
 public sealed record CatalogModelDto(
     string Name, ModelKind Kind, DataResidency Residency, ProviderCapabilities[] Capabilities, decimal? InputUsdPerMillion, decimal? OutputUsdPerMillion,
-    string? Description = null, string[]? Features = null);
+    string? Description = null, string[]? Features = null, PriceRates? Price = null);
 
+/// <param name="Capabilities">What the alias's kind of model is called for and a target's provider supports.</param>
+/// <param name="Price">Every rate, the highest of the targets.</param>
 public sealed record CatalogRouteDto(
     string Name, string? Description, ModelKind Kind, DataResidency[] Residencies, ProviderCapabilities[] Capabilities,
-    decimal? InputUsdPerMillion, decimal? OutputUsdPerMillion);
+    decimal? InputUsdPerMillion, decimal? OutputUsdPerMillion, PriceRates? Price = null);

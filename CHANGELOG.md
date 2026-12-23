@@ -69,6 +69,17 @@
   minutes. The admin API's three scheduled jobs share one base (`ScheduledJob`). No API change, no migration. **Rolling update: yes.**
 - **The key form in the admin console is split into its parts** (`src/admin-ui/src/components/keys/`): `keyDraft.ts` holds the rules without
   state, `useKeyChoices.ts` the providers and models to choose from. No change for administrators, no migration. **Rolling update: yes.**
+- **Fixes from a review of every page in the admin console.** Tables wider than their place could not be scrolled, so columns were cut off
+  (*PII incidents*, *Keys*, *Audit log* and others): they scroll now. *Organisation*: a team's *Keys* shows that team's keys, with a new
+  filter *Team* on *Keys*. Deleting a key's budget asks first, and a key with a token quota can also get a cost budget for the same period.
+  The links to failed requests cover the same 24 hours as the number they stand beside. *Routes* no longer says that requests land on
+  disabled or drained targets. The *Catalogue* shows prices per minute, image or page instead of 0,00, and for an alias or model only the
+  capabilities its kind is called for. *Overview* counts the whole first day of the daily spend, and compares this month's spend with the
+  monthly budgets only. *PII incidents* counts what the category and action filters leave. *Audit log* can be filtered by integrations,
+  alerts and keys. Viewers are no longer offered a key filter that finds nothing. Amounts and token limits can be typed as `10 000`. A
+  changed filter on *Providers & models* starts from the first page, budgets show their meter on a phone, and the texts of the residency
+  header and of an empty budget list say what applies. The admin API's `GET /api/catalog` has a new field `price` with every rate, and its
+  `capabilities` are those of the model's kind. No migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

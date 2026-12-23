@@ -160,11 +160,13 @@ export interface CatalogModelDto {
   name: string
   kind: ModelKind
   residency: DataResidency
+  /** What the model's kind is called for and its provider supports. */
   capabilities: ProviderCapabilities[]
   inputUsdPerMillion: number | null
   outputUsdPerMillion: number | null
   description: string | null
   features: string[] | null
+  price: PriceRates | null
 }
 
 export interface CatalogRouteDto {
@@ -172,9 +174,11 @@ export interface CatalogRouteDto {
   description: string | null
   kind: ModelKind
   residencies: DataResidency[]
+  /** What the alias's kind of model is called for and a target's provider supports. */
   capabilities: ProviderCapabilities[]
   inputUsdPerMillion: number | null
   outputUsdPerMillion: number | null
+  price: PriceRates | null
 }
 
 export interface CircuitRequest {

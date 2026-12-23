@@ -246,4 +246,14 @@ public class EligibilityTests
         new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = type, Capabilities = ProviderCapabilities.None }.Supports(endpoint).ShouldBe(supported);
         new ProviderAccount { Name = "p", BaseUrl = "http://x", Type = type, Capabilities = (ProviderCapabilities)0xFF }.Supports(endpoint).ShouldBe(supported);
     }
+
+    [Fact]
+    public void A_kind_of_model_can_be_called_for_what_its_endpoints_need()
+    {
+        GatewayEndpoints.CapabilitiesFor(ModelKind.Embedding).ShouldBe(ProviderCapabilities.Embeddings);
+        GatewayEndpoints.CapabilitiesFor(ModelKind.Rerank).ShouldBe(ProviderCapabilities.Rerank);
+        GatewayEndpoints.CapabilitiesFor(ModelKind.Chat).ShouldBe(
+            ProviderCapabilities.ChatCompletions | ProviderCapabilities.Responses | ProviderCapabilities.AnthropicMessages | ProviderCapabilities.Streaming);
+        foreach (var kind in Enum.GetValues<ModelKind>()) { GatewayEndpoints.CapabilitiesFor(kind).ShouldNotBe(ProviderCapabilities.None, kind.ToString()); }
+    }
 }

@@ -73,7 +73,7 @@ export function priceToDraft(p: NewPrice | null | undefined): PriceDraft {
 
 export const samePrice = (a: NewPrice, b: NewPrice): boolean => RATES.every((rate) => (a[rate] ?? unset(rate)) === (b[rate] ?? unset(rate)))
 
-const parse = (value: string): number => Number(value.replace(',', '.'))
+const parse = (value: string): number => Number(value.replace(/\s/g, '').replace(',', '.'))
 const invalid = (value: string): boolean => value.trim() === '' || !Number.isFinite(parse(value)) || parse(value) < 0
 
 export function validatePrice(d: PriceDraft): PriceErrors {
@@ -92,12 +92,21 @@ export const perMinute = (usd: number, unit: AudioUnit): number => Number((usd /
  * A stored per-minute price in the unit it reads best in: the first of minute, hour and second that needs at most
  * four decimals, e.g. `0,006 per min`, `0,40 per hour`. Falls back to per minute with up to eight decimals.
  */
-export function formatAudioPrice(usdPerMinute: number): string {
+export function formatAudioPrice(usdPerMinute: number, money: (usd: number) => string = formatUsd): string {
   const unit = (['minute', 'hour', 'second'] as const).find((u) => {
     const value = usdPerMinute * MINUTES[u]
     return Math.abs(value - Number(value.toFixed(4))) < 1e-8 && value >= 0.0001
   })
-  return unit ? `${formatUsd(usdPerMinute * MINUTES[unit])} ${AUDIO_UNIT_SHORT[unit]}` : `${usdPerMinute.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 8 })} ${AUDIO_UNIT_SHORT.minute}`
+  return unit ? `${money(usdPerMinute * MINUTES[unit])} ${AUDIO_UNIT_SHORT[unit]}` : `${usdPerMinute.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 8 })} ${AUDIO_UNIT_SHORT.minute}`
+}
+
+/** A price per minute, megapixel, picture or page, e.g. `0,04 per image`; null for a model priced per token. `money` writes the amount. */
+export function formatUnitPrice(p: PriceRates, money: (usd: number) => string = formatUsd): string | null {
+  if (p.audioPerMinuteUsd) return formatAudioPrice(p.audioPerMinuteUsd, money)
+  if (p.perMegapixelUsd) return `${money(p.perMegapixelUsd)} per MP`
+  if (p.perImageUsd) return `${money(p.perImageUsd)} per image`
+  if (p.perPageUsd) return `${money(p.perPageUsd)} per page`
+  return null
 }
 
 export function toNewPrice(d: PriceDraft): NewPrice {

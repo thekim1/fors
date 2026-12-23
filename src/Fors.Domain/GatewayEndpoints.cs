@@ -196,6 +196,10 @@ public static class GatewayEndpoints
     public static IReadOnlyList<GatewayEndpoint> ServingKind(ModelKind kind) =>
         (uint)kind < (uint)ByKind.Length ? ByKind[(int)kind] : [];
 
+    /// <summary>What a model of <paramref name="kind"/> can be called for, if its provider supports it.</summary>
+    public static ProviderCapabilities CapabilitiesFor(ModelKind kind) => ServingKind(kind).Select(Info).Aggregate(
+        ProviderCapabilities.None, (all, e) => all | e.RequiredCapability | (e.SupportsStreaming ? ProviderCapabilities.Streaming : ProviderCapabilities.None));
+
     private static GatewayEndpointInfo[] Build(GatewayEndpointInfo[] entries)
     {
         var table = new GatewayEndpointInfo[entries.Max(e => (int)e.Endpoint) + 1];

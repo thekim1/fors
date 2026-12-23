@@ -10,6 +10,7 @@ import { useDepartmentsStore } from '@/stores/departments'
 import { useTeamsStore } from '@/stores/teams'
 import { useKeysStore } from '@/stores/keys'
 import { useModelOptions } from '@/composables/useModelOptions'
+import { KEY_ROLES } from '@/router/nav'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { ENDPOINT_LABEL, OUTCOME_LABEL, plural } from '@/utils/labels'
 import { PERIODS, periodInstants } from '@/utils/period'
@@ -95,11 +96,16 @@ const departmentOptions = computed(() => departments.items.map((d) => ({ value: 
 const teamOptions = computed(() =>
   teams.items.filter((t) => !filters.departmentId || t.departmentId === filters.departmentId).map((t) => ({ value: t.id, label: t.name, hint: t.departmentName ?? undefined })),
 )
-const keyOptions = computed(() =>
-  keys.items
+// A viewer may not list keys, so the filter is not offered; a key chosen in the summary (or by a link) still shows as set.
+const canListKeys = computed(() => auth.hasAnyRole(KEY_ROLES))
+const chosenKey = ref({ id: '', name: '' })
+const keyOptions = computed(() => {
+  const options: { value: string; label: string; hint?: string }[] = keys.items
     .filter((k) => (!filters.departmentId || k.departmentId === filters.departmentId) && (!filters.teamId || k.teamId === filters.teamId))
-    .map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.departmentName].filter(Boolean).join(' · ') })),
-)
+    .map((k) => ({ value: k.id, label: k.name, hint: [k.teamName, k.departmentName].filter(Boolean).join(' · ') }))
+  if (!canListKeys.value && filters.keyId) options.push({ value: filters.keyId, label: chosenKey.value.id === filters.keyId ? chosenKey.value.name : 'One key' })
+  return options
+})
 const modelChipOptions = computed(() => {
   const names = new Set(modelOptions.value.map((m) => m.name))
   if (filters.model) names.add(filters.model)
@@ -116,7 +122,7 @@ const chips = computed<BarFilter[]>(() => [
   { key: 'departmentId', label: 'Department', plural: 'Departments', any: 'All departments', options: departmentOptions.value },
   { key: 'teamId', label: 'Team', plural: 'Teams', any: 'All teams', options: teamOptions.value },
   { key: 'model', label: 'Model', plural: 'Models', any: 'All models', options: modelChipOptions.value },
-  { key: 'keyId', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value },
+  ...(canListKeys.value || filters.keyId ? [{ key: 'keyId', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value }] : []),
   ...(auth.isGatewayAdmin || filters.provider ? [{ key: 'provider', label: 'Provider', plural: 'Providers', any: 'All providers', options: providerChipOptions.value }] : []),
   ...(tab.value === 'dashboard'
     ? [
@@ -216,6 +222,7 @@ function filterBy(row: UsageSummaryRow): void {
     filters.teamId = row.key
     filters.keyId = ''
   } else if (group.value === 'key') {
+    chosenKey.value = { id: row.key, name: row.label }
     filters.keyId = row.key
   } else if (group.value === 'model') {
     filters.model = row.key
@@ -278,7 +285,7 @@ watch(tab, (value) => {
 onMounted(() => {
   void departments.load()
   void teams.load()
-  void keys.load()
+  if (canListKeys.value) void keys.load()
   if (auth.isGatewayAdmin && !providers.loaded) void providers.load()
   if (tab.value === 'requests') openRequestsTab()
   if (typeof route.query.request === 'string' && route.query.request) {

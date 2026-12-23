@@ -1,4 +1,5 @@
 import type { RequestPolicy } from '@/api/types'
+import { parseInteger } from '@/utils/validation'
 
 /** The request policy as the form edits it: numbers and JSON as text. */
 export interface PolicyDraft {
@@ -60,7 +61,7 @@ export function fromPolicyDraft(draft: PolicyDraft): { policy: RequestPolicy; er
   const errors: PolicyErrors = {}
   let maxOutputTokens: number | null = null
   if (draft.maxOutputTokens.trim() !== '') {
-    const n = Number(draft.maxOutputTokens.trim())
+    const n = parseInteger(draft.maxOutputTokens) ?? NaN
     if (!Number.isInteger(n) || n < 1 || n > 1_000_000) errors.maxOutputTokens = 'Enter a whole number from 1 to 1,000,000, or leave it empty.'
     else maxOutputTokens = n
   }

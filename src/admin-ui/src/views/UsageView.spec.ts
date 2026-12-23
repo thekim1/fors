@@ -3,6 +3,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
+import { signIn } from '@/test/helpers'
 import { requestsLink } from '@/utils/requestsLink'
 import UsageView from './UsageView.vue'
 
@@ -131,5 +132,24 @@ describe('UsageView requests and costs', () => {
     expect(wrapper.find('[data-test="chip-Endpoint"]').exists()).toBe(false)
     expect(useUiStore().toasts.map((t) => t.message)).toEqual([expect.stringContaining('Endpoint filter removed')])
     expect(router.currentRoute.value.query).toEqual({ tab: 'requests', departmentId: '00000000-0000-4000-8000-000000000001' })
+  })
+})
+
+describe('UsageView for a viewer', () => {
+  it('offers no key filter, but names the key chosen in the summary', async () => {
+    summary.mockResolvedValue({ ...emptySummary, totalRequests: 1, rows: [{ key: 'k1', label: 'Chat app', requests: 1, errors: 0, costUsd: 0, inputTokens: 1, outputTokens: 1 }] })
+    setActivePinia(createPinia())
+    signIn('viewer')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/usage', name: 'usage', component: { render: () => null } }] })
+    await router.push('/usage?tab=requests&group=key')
+    const wrapper = mount(UsageView, { global: { plugins: [router], stubs: { RouterLink: RouterLinkStub, UsageDashboard: true } } })
+    await flushPromises()
+    await wrapper.get('[data-test=filter-input]').trigger('click')
+    expect(wrapper.find('[data-option="filter-keyId"]').exists()).toBe(false)
+
+    await wrapper.findAll('table')[0]!.get('tbody th button').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.keyId).toBe('k1')
+    expect(wrapper.get('[data-test=filters]').text()).toContain('Chat app')
   })
 })

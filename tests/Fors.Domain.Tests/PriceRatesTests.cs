@@ -56,4 +56,20 @@ public class PriceRatesTests
             CostCalculator.Calculate(usage, ModelPrice.Of(dearer)).ShouldBeGreaterThan(cost, rate.Name);
         }
     }
+
+    [Fact]
+    public void The_highest_of_two_prices_takes_every_rate_from_the_dearer_one()
+    {
+        foreach (var rate in RateProperties)
+        {
+            var dearer = All with { };
+            rate.SetValue(dearer, 99m);
+            All.Highest(dearer).ShouldBe(dearer, rate.Name);
+            dearer.Highest(All).ShouldBe(dearer, rate.Name);
+        }
+
+        // Without a price of its own, a cache write costs what input does.
+        new PriceRates(5, 1, 1).Highest(new PriceRates(1, 1, 1, CacheWriteInputPerMillionUsd: 2)).CacheWriteInputPerMillionUsd.ShouldBe(5);
+        new PriceRates(5, 1, 1).Highest(new PriceRates(1, 1, 1)).CacheWriteInputPerMillionUsd.ShouldBeNull();
+    }
 }

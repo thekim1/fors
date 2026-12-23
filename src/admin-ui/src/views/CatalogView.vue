@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { MODEL_KINDS, type ModelKind } from '@/api/types'
+import { MODEL_KINDS, type CatalogModel, type CatalogRoute, type ModelKind } from '@/api/types'
 import { ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { useCatalogStore } from '@/stores/catalog'
 import { CAPABILITY_LABEL, CAPABILITY_SHORT, KIND_LABEL, featureLabel } from '@/utils/labels'
 import { formatUsdCost } from '@/utils/format'
+import { formatUnitPrice } from '@/components/providers/priceDraft'
 import CodeBlock from '@/components/keys/CodeBlock.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
@@ -62,11 +63,13 @@ const modelColumns: Column[] = [
   { key: 'output', label: 'Output, USD per 1M', align: 'right' },
 ]
 
-const price = (value: number | null): string => (value === null ? '—' : formatUsdCost(value))
+/** A price per minute, picture or page stands in the first price column: beside it, 0 per token would read as free. */
+const inputPrice = (row: CatalogModel | CatalogRoute): string => (row.price && formatUnitPrice(row.price, formatUsdCost)) ?? formatUsdCost(row.inputUsdPerMillion)
+const outputPrice = (row: CatalogModel | CatalogRoute): string => (row.price && formatUnitPrice(row.price) && !row.outputUsdPerMillion ? '—' : formatUsdCost(row.outputUsdPerMillion))
 </script>
 
 <template>
-  <PageHeader title="Catalogue" description="Model aliases and models you can use. Prices are estimates in USD per million tokens." />
+  <PageHeader title="Catalogue" description="Model aliases and models you can use. Prices are estimates in USD per million tokens, unless another unit is shown." />
   <AsyncState :loading="catalog.loading" :error="catalog.error" :empty="!catalog.catalog" empty-text="The catalogue is empty." @retry="catalog.load(true)">
     <div class="flex flex-col gap-8">
       <section aria-labelledby="catalog-connect" class="flex flex-col gap-3">
@@ -97,8 +100,8 @@ const price = (value: number | null): string => (value === null ? '—' : format
             </ul>
             <span v-else class="text-fg-3">—</span>
           </template>
-          <template #cell-input="{ row }">{{ price(row.inputUsdPerMillion) }}</template>
-          <template #cell-output="{ row }">{{ price(row.outputUsdPerMillion) }}</template>
+          <template #cell-input="{ row }">{{ inputPrice(row) }}</template>
+          <template #cell-output="{ row }">{{ outputPrice(row) }}</template>
         </DataTable>
       </section>
 
@@ -112,8 +115,8 @@ const price = (value: number | null): string => (value === null ? '—' : format
           </template>
           <template #cell-residency="{ row }"><ResidencyLabel :residency="row.residency" /></template>
           <template #cell-kind="{ row }">{{ KIND_LABEL[row.kind] }}</template>
-          <template #cell-input="{ row }">{{ price(row.inputUsdPerMillion) }}</template>
-          <template #cell-output="{ row }">{{ price(row.outputUsdPerMillion) }}</template>
+          <template #cell-input="{ row }">{{ inputPrice(row) }}</template>
+          <template #cell-output="{ row }">{{ outputPrice(row) }}</template>
         </DataTable>
       </section>
     </div>

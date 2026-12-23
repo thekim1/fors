@@ -273,6 +273,21 @@ test('summary tiles are two by two at 390 px', async ({ page }) => {
   }
 })
 
+// A table wider than its place scrolls inside its card: no column is cut off without a way to reach it.
+test('tables can be scrolled to their last column at 1 024 px', async ({ page }) => {
+  await login(page)
+  await page.setViewportSize({ width: 1024, height: 900 })
+  for (const path of pages) {
+    await ready(page, path)
+    const cut = await page.locator('[data-test="table-scroll"]').evaluateAll(cards => cards.filter(card => {
+      card.scrollLeft = card.scrollWidth
+      const table = card.querySelector('table')
+      return table !== null && table.getBoundingClientRect().right > card.getBoundingClientRect().right + 1
+    }).length)
+    expect.soft(cut, `${path}: tables cut off`).toBe(0)
+  }
+})
+
 // One test per width: every page waits for its content, and twenty pages twice do not fit one test's time.
 for (const [width, label] of [[320, 'at 320px'], [640, 'at 200 percent text size']] as const) {
   test(`all pages reflow ${label}`, async ({ page }) => {
