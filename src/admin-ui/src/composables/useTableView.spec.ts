@@ -38,6 +38,15 @@ describe('useSortedPage', () => {
     expect(view.page.value).toBe(1)
   })
 
+  it('turns to the page of a row, and stays when the row is not in the list', () => {
+    const many = ref<Row[]>(Array.from({ length: 5 }, (_, i) => ({ name: `m${i}`, price: i })))
+    const view = useSortedPage(many, sorters, { key: 'name' }, { pageSize: 2 })
+    view.reveal((r) => r.name === 'm3')
+    expect(view.page.value).toBe(2)
+    view.reveal((r) => r.name === 'gone')
+    expect(view.page.value).toBe(2)
+  })
+
   it('starts from the first page when a filter changes, but not when the rows are only read again', async () => {
     const filter = ref('')
     const many = ref<Row[]>(Array.from({ length: 5 }, (_, i) => ({ name: `m${i}`, price: i })))

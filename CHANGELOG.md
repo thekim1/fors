@@ -83,6 +83,9 @@
 - **Search in the admin console finds keys, teams, models, routes and rules**, not only pages and settings. Type part of a name, or a
   key's prefix, in the search box (Ctrl K) and open the match. Only what your role may open is searched. No API change, no migration.
   **Rolling update: yes.**
+- **The list of keys has pages of 25**, like models and providers. With hundreds of keys it was one long page, above all on a phone. The
+  search, the filters and the counts still cover every key, and a new key's page opens by itself. In every list, the next page starts at
+  its top. No API change, no migration. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

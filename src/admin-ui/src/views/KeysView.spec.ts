@@ -71,6 +71,33 @@ describe('KeysView team filter', () => {
   })
 })
 
+describe('KeysView pages', () => {
+  const many = Array.from({ length: 30 }, (_, i) => key(`k${i}`, `Key ${i}`, i === 0 ? 'Revoked' : 'Active'))
+
+  it('shows 25 keys at a time, counts and filters all of them, and starts over when a filter changes', async () => {
+    const { wrapper } = await mountView('/keys', many)
+    expect(names(wrapper)).toHaveLength(25)
+    expect(wrapper.text()).toContain('30 keys, 29 active.')
+    const pages = wrapper.get('nav[aria-label="Key pages"]')
+    await pages.findAll('button')[1]!.trigger('click')
+    expect(names(wrapper)).toEqual(['Key 25', 'Key 26', 'Key 27', 'Key 28', 'Key 29'])
+    await chooseFilter(wrapper, 'status', 'Active')
+    expect(names(wrapper)[0]).toBe('Key 1')
+  })
+
+  it('turns to the page of a key that was just created', async () => {
+    const { wrapper } = await mountView('/keys', many)
+    wrapper.getComponent({ name: 'KeyFormDrawer' }).vm.$emit('created', { key: many[28], secret: 'fors-sk-once' })
+    await flushPromises()
+    expect(names(wrapper)).toContain('Key 28')
+  })
+
+  it('has no pages when all keys fit', async () => {
+    const { wrapper } = await mountView()
+    expect(wrapper.find('nav[aria-label="Key pages"]').exists()).toBe(false)
+  })
+})
+
 describe('KeysView duplicate', () => {
   it('opens the form with the key to copy, and New key afterwards starts empty', async () => {
     const { wrapper } = await mountView()
