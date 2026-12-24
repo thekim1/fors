@@ -52,10 +52,12 @@ public sealed class TemplateRuleHeaderMigrationTests : IAsyncLifetime
         await db.GetService<IMigrator>().MigrateAsync(target, Ct);
     }
 
-    private async Task<Domain.Entities.RoutingRule> RuleAsync()
+    /// <summary>Only columns that exist on both sides of the migration.</summary>
+    private async Task<(string Condition, string? Description)> RuleAsync()
     {
         await using var db = TestPostgres.Context(_postgres.GetConnectionString());
         var id = Guid.Parse(Template);
-        return await db.RoutingRules.AsNoTracking().SingleAsync(r => r.Id == id, Ct);
+        var rule = await db.RoutingRules.Where(r => r.Id == id).Select(r => new { r.Condition, r.Description }).SingleAsync(Ct);
+        return (rule.Condition, rule.Description);
     }
 }
