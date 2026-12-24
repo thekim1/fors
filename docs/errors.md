@@ -77,7 +77,8 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `no_eligible_provider` | 503 | No provider is available for this key, residency and model right now | Retry later. If it stays, the administrator checks the route |
 | `all_providers_failed` | 502, 504 | Every provider failed (502) or timed out (504) | Retry later |
 | `provider_rejected` | the provider's | The provider refused the request without a readable reason | Check the parameters |
-| `internal_error` | 500 | An unexpected failure in the gateway. Nothing is charged | Retry, and report the `request_id` if it stays |
+| `service_unavailable` | 503 | The gateway cannot reach its database or Redis, so it cannot check the key or its budget. Nothing is charged | Retry after the seconds in `Retry-After` |
+| `internal_error` | 500 | An unexpected failure in the gateway. Nothing is charged unless a provider had already answered | Retry, and report the `request_id` if it stays |
 
 A provider's own refusal of a request comes back with the provider's status, message and code.
 

@@ -42,7 +42,7 @@ internal static class MultipartFormReader
         using var buffer = new FileBuffer(request.ContentLength, maxBytes);
         try
         {
-            var reader = new MultipartReader(boundary, request.Body) { HeadersLengthLimit = 16 * 1024, BodyLengthLimit = maxBytes };
+            var reader = new MultipartReader(boundary, request.Body) { HeadersLengthLimit = 16 * 1024 }; // sizes are limited below: files by the buffer, fields as they are read
             var count = 0;
             while (await reader.ReadNextSectionAsync(ct) is { } section)
             {
@@ -76,8 +76,7 @@ internal static class MultipartFormReader
             }
         }
         catch (Exception ex) when (ex is FilesTooLargeException
-            || (ex is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge)
-            || (ex is InvalidDataException && ex.Message.Contains("length limit", StringComparison.OrdinalIgnoreCase)))
+            || (ex is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge))
         {
             return (null, null, rules.TooLarge(maxBytes));
         }

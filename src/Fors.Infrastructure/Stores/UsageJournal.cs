@@ -81,20 +81,20 @@ public sealed class RedisUsageJournal(IConnectionMultiplexer redis, TimeProvider
     {
         var result = await redis.GetDatabase().ScriptEvaluateAsync(AddScript,
             [RedisKeys.UsageJournalIndex, RedisKeys.UsageJournalRecords, RedisKeys.UsageJournalBatch(batch)],
-            [batch, records, maxRecords, Now(), payload]);
+            [batch, records, maxRecords, Now(), payload]).AnsweredAsync();
         return (long)result == 1;
     }
 
     public async Task<byte[]?> GetAsync(string batch, CancellationToken cancellationToken)
     {
-        var value = await redis.GetDatabase().StringGetAsync(RedisKeys.UsageJournalBatch(batch));
+        var value = await redis.GetDatabase().StringGetAsync(RedisKeys.UsageJournalBatch(batch)).AnsweredAsync();
         return value.HasValue ? (byte[]?)value : null;
     }
 
     public Task RemoveAsync(string batch, CancellationToken cancellationToken) =>
         redis.GetDatabase().ScriptEvaluateAsync(RemoveScript,
             [RedisKeys.UsageJournalIndex, RedisKeys.UsageJournalRecords, RedisKeys.UsageJournalBatch(batch)],
-            [batch, UsageJournalBatches.Records(batch)]);
+            [batch, UsageJournalBatches.Records(batch)]).AnsweredAsync();
 
     public Task TouchAsync(IReadOnlyCollection<string> batches, CancellationToken cancellationToken)
     {
@@ -105,20 +105,20 @@ public sealed class RedisUsageJournal(IConnectionMultiplexer redis, TimeProvider
 
         var now = Now();
         return redis.GetDatabase().SortedSetAddAsync(RedisKeys.UsageJournalIndex,
-            [.. batches.Select(b => new SortedSetEntry(b, now))], SortedSetWhen.Exists);
+            [.. batches.Select(b => new SortedSetEntry(b, now))], SortedSetWhen.Exists).AnsweredAsync();
     }
 
     public async Task<IReadOnlyList<string>> ClaimAbandonedAsync(TimeSpan idle, int max, CancellationToken cancellationToken)
     {
         var now = Now();
         var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(ClaimScript,
-            [RedisKeys.UsageJournalIndex], [now - (long)idle.TotalMilliseconds, now, max]))!;
+            [RedisKeys.UsageJournalIndex], [now - (long)idle.TotalMilliseconds, now, max]).AnsweredAsync())!;
         return [.. result.Select(r => (string)r!)];
     }
 
     public async Task<long> CountRecordsAsync(CancellationToken cancellationToken)
     {
-        var value = await redis.GetDatabase().StringGetAsync(RedisKeys.UsageJournalRecords);
+        var value = await redis.GetDatabase().StringGetAsync(RedisKeys.UsageJournalRecords).AnsweredAsync();
         return value.HasValue ? (long)value : 0;
     }
 

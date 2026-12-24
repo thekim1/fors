@@ -271,7 +271,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
         }
 
         var ids = providerIds.ToArray();
-        var values = await redis.GetDatabase().StringGetAsync([.. ids.Select(OpenKey)]);
+        var values = await redis.GetDatabase().StringGetAsync([.. ids.Select(OpenKey)]).AnsweredAsync();
         for (var i = 0; i < ids.Length; i++)
         {
             if (values[i].HasValue)
@@ -310,7 +310,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
             keys[providers.Length + i] = RedisKeys.Cooldown(deployments[i]);
         }
 
-        var values = await redis.GetDatabase().StringGetAsync(keys);
+        var values = await redis.GetDatabase().StringGetAsync(keys).AnsweredAsync();
         HashSet<Guid>? open = null;
         HashSet<Guid>? cooling = null;
         for (var i = 0; i < values.Length; i++)
@@ -335,7 +335,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
     }
 
     public Task CoolDownAsync(Guid deploymentId, TimeSpan duration, CancellationToken cancellationToken) =>
-        redis.GetDatabase().ScriptEvaluateAsync(CooldownScript, [RedisKeys.Cooldown(deploymentId)], [Math.Max(1, (long)duration.TotalMilliseconds)]);
+        redis.GetDatabase().ScriptEvaluateAsync(CooldownScript, [RedisKeys.Cooldown(deploymentId)], [Math.Max(1, (long)duration.TotalMilliseconds)]).AnsweredAsync();
 
     public Task RecordFailureAsync(Guid providerId, CancellationToken cancellationToken)
     {
@@ -343,7 +343,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
         return redis.GetDatabase().ScriptEvaluateAsync(
             FailureScript,
             [FailKey(providerId), OpenKey(providerId)],
-            [(long)o.SamplingWindow.TotalSeconds, o.FailureThreshold, (long)o.BreakDuration.TotalSeconds]);
+            [(long)o.SamplingWindow.TotalSeconds, o.FailureThreshold, (long)o.BreakDuration.TotalSeconds]).AnsweredAsync();
     }
 
     public Task PauseAsync(Guid providerId, CircuitReason reason, TimeSpan duration, CancellationToken cancellationToken) =>
@@ -357,7 +357,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
                 CircuitReason.Operator => Forced,
                 _ => Automatic,
             }, Math.Max(1, (long)duration.TotalMilliseconds)],
-            CommandFlags.FireAndForget);
+            CommandFlags.FireAndForget).AnsweredAsync();
 
     /// <summary>Fire-and-forget: called on every successful provider call, before the response starts.</summary>
     public Task RecordSuccessAsync(Guid providerId, CancellationToken cancellationToken) =>
@@ -368,7 +368,7 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
         var db = redis.GetDatabase();
         if (state == CircuitState.Open)
         {
-            await db.StringSetAsync(OpenKey(providerId), Forced, openFor ?? options.Value.BreakDuration);
+            await db.StringSetAsync(OpenKey(providerId), Forced, openFor ?? options.Value.BreakDuration).AnsweredAsync();
         }
         else
         {
@@ -380,10 +380,10 @@ public sealed class RedisCircuitBreakerStore(IConnectionMultiplexer redis, IOpti
         [RedisKeys.AccountAlert(providerId, CircuitReason.CredentialRejected), RedisKeys.AccountAlert(providerId, CircuitReason.OutOfCredit)];
 
     public Task<bool> ClaimAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan quietFor, CancellationToken cancellationToken) =>
-        redis.GetDatabase().StringSetAsync(RedisKeys.AccountAlert(providerId, reason), "sent", quietFor, When.NotExists);
+        redis.GetDatabase().StringSetAsync(RedisKeys.AccountAlert(providerId, reason), "sent", quietFor, When.NotExists).AnsweredAsync();
 
     public Task RetryAccountAlertAsync(Guid providerId, CircuitReason reason, TimeSpan after, CancellationToken cancellationToken) =>
-        redis.GetDatabase().KeyExpireAsync(RedisKeys.AccountAlert(providerId, reason), after);
+        redis.GetDatabase().KeyExpireAsync(RedisKeys.AccountAlert(providerId, reason), after).AnsweredAsync();
 
     public Task ClearAccountAlertsAsync(Guid providerId, CancellationToken cancellationToken) =>
         redis.GetDatabase().DeleteKeysAsync(AlertKeys(providerId));
