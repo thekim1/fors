@@ -483,6 +483,8 @@ What the gateway does by itself, and what you do. A request it cannot serve gets
 | `/health/ready` | 200 `Degraded` once the gateway has loaded its configuration, so a load balancer keeps it in service. 503 for a gateway that has just started | 503 |
 | You | Restore the database. Do not restart the gateways: they would lose the keys in memory, and a new one is not ready without the database. Watch *journaled batches* go back to 0 | Restore Redis. The gateways reconnect by themselves |
 
+Until the gateway has noticed that Postgres is away, a request with a key that has not been used for a minute can wait up to 5 seconds before it is served.
+
 If both are away, every model request is refused. When the Redis connection breaks for less than a second, requests that were waiting for an answer from it get the same 503, and the others wait until it is back.
 
 | Symptom | Action |
