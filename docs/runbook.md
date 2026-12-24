@@ -466,6 +466,24 @@ An unreachable gateway must appear unhealthy/unknown, not as a fabricated versio
 OTel is opt-in through an approved collector endpoint; the hardening override deliberately
 does not deploy/expose a public Aspire dashboard.
 
+### When Postgres or Redis is down
+
+What the gateway does by itself, and what you do. A request it cannot serve gets 503 `service_unavailable` with `Retry-After: 5`.
+
+| | Postgres is away | Redis is away |
+|---|---|---|
+| Keys the gateway has in memory | Work for up to 60 minutes after they were last read from the database (`Gateway__KeyStaleMinutes`, 0-1440), as long as Redis is connected | Refused at once: without the counters no rate limit or budget can be checked |
+| Other keys | 503 after at most 5 seconds | Refused at once |
+| `GET /v1/models` | Works for keys in memory | Works |
+| Revoked or changed keys | A change reaches the gateway over Redis and drops **all** keys from its memory. They are read again when the database is back, and are refused until then | A change is noticed when the connection is back: keys and configuration are then read again |
+| Configuration (models, routes, budgets) | Stays as it was | Stays as it was, and is read again from the database when it is older than 30 seconds |
+| Budgets | Checked as usual. A budget that is used for the first time, or for the first time in its period, needs the database: 503 until it is back, and up to half a minute longer | Not checked, so nothing is let through. The counters are rebuilt from the usage records if Redis lost them |
+| Usage records | Wait in the usage journal in Redis and are written afterwards | Are written to the database |
+| `/health/ready` | 200 `Degraded` once the gateway has loaded its configuration, so a load balancer keeps it in service. 503 for a gateway that has just started | 503 |
+| You | Restore the database. Do not restart the gateways: they would lose the keys in memory, and a new one is not ready without the database. Watch *journaled batches* go back to 0 | Restore Redis. The gateways reconnect by themselves |
+
+If both are away, every model request is refused. When the Redis connection breaks for less than a second, requests that were waiting for an answer from it get the same 503, and the others wait until it is back.
+
 | Symptom | Action |
 |---|---|
 | Migration failed | Keep APIs stopped; check schema/role/TLS/secret permissions, inspect sanitized error type, correct and rerun migrator |
@@ -474,12 +492,13 @@ does not deploy/expose a public Aspire dashboard.
 | OIDC redirect/401/403 | Authority metadata, client/callback URLs, Secure cookies, role and department claims; do not dump tokens |
 | 402 budget_exceeded | Inspect every department/team/key budget and rotation lineage; rotation does not reset spend |
 | 429 | RPM/TPM or admin quota; respect Retry-After, do not remove limits to fix a test |
-| Queue grows / DB outage | Restore DB connectivity; consider draining gateway traffic; bounded queue back-pressures callers |
+| Queue grows / DB outage | Restore DB connectivity ([what still works meanwhile](#when-postgres-or-redis-is-down)); bounded queue back-pressures callers |
+| 503 `service_unavailable` | Postgres or Redis cannot be reached from that gateway: see [the table above](#when-postgres-or-redis-is-down). The gateway logs "The database cannot be asked about keys" or "Request … refused: Postgres or Redis cannot be reached" |
 | Requests go to an unexpected model | Check the `x-fors-rule` response header and the usage record's `RoutingRuleName`; use the routing rule dry run (`POST /api/routing-rules/test`) with the same headers, key and budget values; look for gateway warnings about ignored rules |
 | Rules not applying after a reorganisation | A rule whose team/department was removed is *orphaned* and disabled until it is reassigned (`GET /api/routing-rules?orphaned=true`) |
 | No providers | Residency/capability/enable/drain/circuit settings; inspect request_id metadata, not content |
 | Requests to a model fall back or fail with a provider 404 | The provider may have retired the model. Run *Discover models* on the provider, or look under **Providers & models** for *No longer offered*; disable or replace the model ([model availability](model-availability.md)). If the provider still serves it without listing it, choose *Keep as it is* |
-| 500 `internal_error` from the gateway | Unexpected failure after acceptance; the request is in the usage records (outcome `ProviderError`, error `internal_error`, nothing charged). Find the logged exception type by `request_id` |
+| 500 `internal_error` from the gateway | Unexpected failure in the gateway, or a command that its database or Redis refused (missing rights). With a valid key the request is in the usage records (outcome `ProviderError`, error `internal_error`, charged only if a provider had already answered). Find the logged exception by `request_id` |
 | Provider shows Degraded or Down but answers | The status covers only the last hour and only provider errors (5xx, timeouts, broken streams, a refused credential, account or model), also those a fallback saved, so it clears an hour after a burst. Read the reason next to the status ("7 of 40 requests failed…"), then **Health & operations › Provider stability** for when it started; find the failed requests in Usage (outcome `ProviderError`, status 5xx, error code e.g. `stream_interrupted`) |
 | Slow answers | Provider p50/p95 on **Provider stability** is the provider's time to first token (streamed answers, without fallbacks or gateway time). If it is low but clients wait long, the answers are long (see *Throughput* on the Usage dashboard) or requests fall back (fallback rate; *Time to first token* on the dashboard includes the failed attempts). If it is high, the provider itself is slow to respond |
 | Log "provider … asked to retry … after … ms; it goes last until then" | The deployment answered 429/503 with `Retry-After` and is on cooldown (other deployments take its traffic); raise its quota or add a deployment at the same priority. `CircuitBreaker__MaxRetryAfter` caps the cooldown (default `00:05:00`, `00:00:00` turns it off) |

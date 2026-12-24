@@ -94,7 +94,8 @@ authentication; they return only an aggregate status and the version (`src/Fors.
 admin API, `/version` needs a signed-in user. There is no
 metrics scrape endpoint: telemetry is pushed over OTLP (*Outbound*); what to alert on is in the
 [runbook](runbook.md#alerting). A load balancer monitors `GET /health/ready` over
-HTTPS and expects 200 ([updates without downtime](zero-downtime-updates.md#set-it-up)).
+HTTPS and expects 200; a gateway that has lost only its database still answers 200, with the text `Degraded`
+([what works then](runbook.md#when-postgres-or-redis-is-down), [updates without downtime](zero-downtime-updates.md#set-it-up)).
 
 ### What the reverse proxy must allow
 

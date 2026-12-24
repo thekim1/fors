@@ -33,7 +33,7 @@ public sealed partial class RequestAccounting(
     /// <summary>
     /// Reconciles the budget reservation, records rate-limit tokens and queues the usage record. The cost is calculated
     /// from <paramref name="usage"/> at the deployment's price unless given (live sessions with two priced models).
-    /// Runs once per request: later calls are ignored.
+    /// Runs once per request: later calls are ignored. <paramref name="snapshot"/> says whether successful requests are logged.
     /// </summary>
     internal async Task AccountAsync(RequestState state, ModelDeployment? deployment, TokenUsage usage, int status, RequestOutcome outcome, string? errorCode, CatalogSnapshot? snapshot, decimal? knownCostUsd = null)
     {
@@ -45,9 +45,7 @@ public sealed partial class RequestAccounting(
         state.Accounted = true;
         var key = state.Key!;
         var now = time.GetUtcNow();
-        var costUsd = knownCostUsd ?? (deployment is not null && snapshot is not null
-            ? CostCalculator.Calculate(usage, deployment.PriceAt(now))
-            : 0);
+        var costUsd = knownCostUsd ?? CostCalculator.Calculate(usage, deployment?.PriceAt(now));
 
         // Accounting must complete even if the client disconnected, so it never uses the request's token.
         IReadOnlyList<AlertCandidate> alerts = [];

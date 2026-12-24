@@ -274,11 +274,21 @@ internal static class ProviderJson
         }
     }
 
-    /// <summary>Reads the whole response body into a rented array. The caller returns it to <see cref="ArrayPool{T}.Shared"/>.</summary>
-    public static async Task<(byte[] Buffer, int Length)> ReadBodyAsync(HttpContent content, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads the whole response body into a rented array, which the caller returns to <see cref="ArrayPool{T}.Shared"/>. Null when it is
+    /// larger than <paramref name="maxBytes"/>.
+    /// </summary>
+    public static async Task<(byte[] Buffer, int Length)?> ReadBodyAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(content.Headers.ContentLength is > 0 and < int.MaxValue - 1 and var n ? (int)n + 1 : 16 * 1024);
+        var expected = content.Headers.ContentLength;
+        if (expected > maxBytes)
+        {
+            return null;
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(expected is > 0 and var n ? (int)n + 1 : 16 * 1024);
         var length = 0;
+        var tooLarge = false;
         try
         {
             await using var stream = await content.ReadAsStreamAsync(cancellationToken);
@@ -286,21 +296,33 @@ internal static class ProviderJson
             while ((read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken)) > 0)
             {
                 length += read;
+                if (length > maxBytes)
+                {
+                    tooLarge = true;
+                    break;
+                }
+
                 if (length == buffer.Length)
                 {
-                    var larger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                    var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(buffer.Length * 2L, maxBytes + 1L));
                     buffer.AsSpan(0, length).CopyTo(larger);
                     ArrayPool<byte>.Shared.Return(buffer);
                     buffer = larger;
                 }
             }
-
-            return (buffer, length);
         }
         catch
         {
             ArrayPool<byte>.Shared.Return(buffer);
             throw;
         }
+
+        if (tooLarge)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            return null;
+        }
+
+        return (buffer, length);
     }
 }

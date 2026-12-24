@@ -38,6 +38,15 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
 
     public static ProviderFailure Timeout { get; } = new(504, ProviderFailureCause.Timeout, "timeout");
 
+    /// <summary>The connection broke while the answer was read. The provider may have done, and bill, the whole work.</summary>
+    public static ProviderFailure AnswerBroken { get; } = new(502, ProviderFailureCause.ConnectionFailed, "connection_error:answer");
+
+    /// <summary>A complete answer larger than <see cref="ProviderCall.MaxAnswerBytes"/>.</summary>
+    public static ProviderFailure AnswerTooLarge { get; } = new(502, ProviderFailureCause.InvalidAnswer, "answer_too_large");
+
+    /// <summary>An answer that cannot be decompressed.</summary>
+    public static ProviderFailure InvalidEncoding { get; } = new(502, ProviderFailureCause.InvalidAnswer, "invalid_encoding");
+
     public static ProviderFailure InvalidJson { get; } = new(502, ProviderFailureCause.InvalidAnswer, "invalid_json");
 
     /// <summary>A stream that ended before its first event (or an answer that is not a stream at all).</summary>

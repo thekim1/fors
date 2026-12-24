@@ -72,7 +72,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         {
             using (response)
             {
-                return await ReadJsonResultAsync(response!, timeout.Token, cancellationToken);
+                return await ReadJsonResultAsync(response!, call, timeout.Token, cancellationToken);
             }
         }
 
@@ -112,7 +112,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
 
         using (response)
         {
-            var result = await ReadJsonResultAsync(response!, timeout.Token, cancellationToken);
+            var result = await ReadJsonResultAsync(response!, call, timeout.Token, cancellationToken);
             if (result is not ProviderJsonResult raw)
             {
                 return result;
@@ -149,7 +149,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, call.Upload!.Files[0], static (response, buffer, length, audio) =>
+            return await ReadCompleteAsync(response!, call, call.Upload!.Files[0], static (response, buffer, length, audio) =>
             {
                 var contentType = response.Content.Headers.ContentType;
                 var json = contentType?.MediaType is null or "application/json" || contentType.MediaType.EndsWith("+json", StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, call.Body, read, timeout.Token, cancellationToken);
+            return await ReadCompleteAsync(response!, call, call.Body, read, timeout.Token, cancellationToken);
         }
     }
 

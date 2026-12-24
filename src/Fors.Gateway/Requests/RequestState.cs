@@ -36,6 +36,9 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
 
     /// <summary>What the request sends and asks for, estimated: charged when the client leaves before the answer (<see cref="RequestEstimates"/>).</summary>
     public TokenUsage Sent { get; set; }
+
+    /// <summary>What a provider charged for its complete answer; still charged when the request fails after it.</summary>
+    public TokenUsage Answered { get; set; }
     public bool Streamed { get; set; }
     public int Fallbacks { get; set; }
     public PiiPolicy? PiiAction { get; set; }
