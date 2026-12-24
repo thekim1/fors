@@ -32,7 +32,7 @@ public sealed record RoutingRuleRequest(
     [property: Range(-RoutingRuleLimits.MaxPriority, RoutingRuleLimits.MaxPriority)] int Priority = 0,
     [property: StringLength(RoutingExpression.MaxLength)] string? Condition = null,
     bool Chain = false,
-    [property: MaxLength(RoutingRuleSet.MaxTargets)] string[]? Fallbacks = null) : AdminRequest;
+    [property: MaxLength(RoutingRuleSet.MaxTargets)] string[]? Fallbacks = null) : EditRequest;
 
 /// <param name="Enable">Enable the rule again (default).</param>
 public sealed record RoutingRuleReassignRequest(
@@ -91,7 +91,7 @@ public sealed record RuleView(
     Guid Id, string Name, string? Description, bool IsEnabled, bool IsTemplate, int Priority, string Scope, IReadOnlyList<Guid> ScopeIds,
     IReadOnlyList<RuleOwnerView> Owners, bool IsOrphaned, string Condition, bool Chain, IReadOnlyList<RuleTargetView> Targets, IReadOnlyList<string> Fallbacks,
     IReadOnlyList<string> MissingModels, IReadOnlyList<RuleProblem> ValidationErrors, IReadOnlyList<RuleModelProblem> UnavailableModels,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int Version = 0);
 
 /// <summary>A target or fallback that exists but gets no answer now.</summary>
 public sealed record RuleModelProblem(string Model, TargetProblem Problem);

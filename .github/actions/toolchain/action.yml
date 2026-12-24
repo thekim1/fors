@@ -1,0 +1,36 @@
+name: Toolchain
+# The one place with the .NET SDK and Node versions: every workflow uses this action, and scripts/Test-BeforePush.ps1 compares
+# the local SDK with dotnet-version here. Another SDK reports other unnecessary usings, which are build errors.
+description: Installs the .NET SDK and Node versions that every workflow uses
+inputs:
+  dotnet:
+    description: Install the .NET SDK
+    default: 'true'
+  nuget-cache:
+    description: Keep the NuGet packages between runs
+    default: 'true'
+  node:
+    description: Install Node
+    default: 'true'
+  npm-lock-files:
+    description: The package-lock.json files whose packages are kept between runs, one per line; none, no cache
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      if: inputs.dotnet == 'true'
+      with:
+        dotnet-version: 10.0.403
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.dotnet == 'true' && inputs.nuget-cache == 'true'
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
+        restore-keys: nuget-
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: inputs.node == 'true'
+      with:
+        node-version: 24
+        cache: ${{ inputs.npm-lock-files != '' && 'npm' || '' }}
+        cache-dependency-path: ${{ inputs.npm-lock-files }}

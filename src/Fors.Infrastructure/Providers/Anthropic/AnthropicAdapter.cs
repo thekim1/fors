@@ -32,11 +32,11 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         JsonObject body;
         try
         {
-            body = translate ? AnthropicTranslator.ToMessagesRequest(call.Body, call.Deployment.UpstreamModel, call.PromptCaching) : call.Body;
+            body = translate ? AnthropicRequestTranslator.Translate(call.Body, call.Deployment.UpstreamModel, call.PromptCaching) : call.Body;
         }
-        catch (NotSupportedException ex)
+        catch (RequestTranslationException ex)
         {
-            return UnsupportedContent(ex);
+            return Untranslatable(ex);
         }
 
         // The timeout covers the headers and a complete answer; a stream lives as long as the client is connected.
@@ -52,7 +52,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         {
             using (response)
             {
-                var result = await ReadJsonResultAsync(response!, timeout.Token, cancellationToken);
+                var result = await ReadJsonResultAsync(response!, call, timeout.Token, cancellationToken);
                 if (!translate || result is not ProviderJsonResult raw)
                 {
                     return result; // /v1/messages: passed through as received
@@ -100,7 +100,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, 0,
+            return await ReadCompleteAsync(response!, call, 0,
                 static (response, buffer, length, _) =>
                 {
                     using var document = JsonDocument.Parse(buffer.AsMemory(0, length)); // validates; throws for invalid JSON

@@ -18,7 +18,7 @@ with the organisation (departments, teams, keys, budgets) and its rules in Postg
 |---|---|---|---|
 | Client APIs | OpenAI chat, Responses, embeddings, images, Anthropic Messages + `count_tokens`, Gemini/Vertex native, rerank, OCR, realtime | OpenAI chat, Responses, embeddings, images, audio transcription/translation, realtime + realtime translation, Anthropic Messages | Tie: they have more surfaces (rerank, count_tokens, Gemini native); we have speech to text and metered live audio |
 | Providers | OpenAI, Azure, Anthropic, Gemini, Vertex, Bedrock, Copilot, custom | OpenAI, Azure OpenAI, Azure AI Foundry, Anthropic, Ollama, OpenAI-compatible (vLLM) | Them (Bedrock/Vertex/Gemini), not needed for our users today |
-| Format translation | Typed passthrough (`rest` keeps unknown fields), golden tests per provider pair, fuzzing | OpenAI <-> Anthropic, unknown fields pass through | Them on test depth (golden files, fuzzing) |
+| Format translation | Typed passthrough (`rest` keeps unknown fields), golden tests per provider pair, fuzzing | OpenAI <-> Anthropic: every field translated, ignored or refused by name, with golden tests | Them on test depth (fuzzing) |
 | Load balancing | Power of two choices on a score of EWMA latency, EWMA success rate and in-flight requests; locality buckets; optional session affinity (rendezvous hashing) | Priority groups, weighted random within a group, open circuits moved last | **Them**: we ignore how fast or busy a target is |
 | Unhealthy upstreams | Outlier ejection per endpoint: honours the upstream `Retry-After` (429), multiplicative back-off for repeat offenders, gradual recovery score; CEL-defined "unhealthy" | Shared Redis circuit breaker per provider account: 5 transient failures in 60 s open it for 30 s | **Them** on 429 handling (we keep sending to a provider that told us when to come back); **us** on sharing state across instances |
 | Retries | Retry policy (attempts, back-off, codes) separate from fallback | Fallback to the next candidate only | Them, marginally; fallback covers most cases |
@@ -70,8 +70,7 @@ circuit-state `MGET`, no extra round trip), opt-in latency-aware load balancing 
 cache-write pricing, automatic Anthropic cache markers and session affinity, GenAI semantic-convention metrics, the
 on-prem [content guard](content-guard.md), `count_tokens` and context-window skipping, a retry of the last candidate,
 sliding-window rate limits with a cap on requests in progress, request policies, a `Utf8JsonWriter` for the translated
-stream, the usage journal and token quotas. Still open: golden-file tests for the OpenAI <-> Anthropic translation
-(HANDOVER.md).
+stream, the usage journal, token quotas and golden-file tests for the OpenAI <-> Anthropic translation.
 
 Not planned: MCP/A2A (out of scope; see *MCP and A2A* below for how it could fit), client SSO (out of scope),
 Bedrock/Vertex/Gemini (no users), a bundled price catalogue (prices are contractual for us; the Azure lookup covers the

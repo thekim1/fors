@@ -89,17 +89,15 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
         {
             throw new ApiFaultException(400, "Do not import secrets. Use credentialEnvironment with a FORS_PROVIDER_ environment variable.");
         }
-        if (input.Providers.Select(p => p.Configuration.Name).Distinct(StringComparer.Ordinal).Count() != input.Providers.Length ||
-            input.Models.Select(m => (m.ProviderName, m.Configuration.Name)).Distinct().Count() != input.Models.Length || // unique per provider
-            input.Routes.Select(r => r.Name).Distinct(StringComparer.Ordinal).Count() != input.Routes.Length ||
+        if (input.Providers.Select(p => p.Configuration.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != input.Providers.Length ||
+            input.Models.Select(m => (m.ProviderName, m.Configuration.Name.Trim().ToUpperInvariant())).Distinct().Count() != input.Models.Length || // unique per provider
+            input.Routes.Select(r => r.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != input.Routes.Length ||
             (input.RoutingRules ?? []).Select(r => r.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != (input.RoutingRules ?? []).Length)
         {
             throw new ApiFaultException(400, "The configuration has duplicates.");
         }
-        var result = await ctx.Db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await ctx.ChangeNamesAsync(async () =>
         {
-            ctx.Db.ChangeTracker.Clear();
-            await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
             var created = 0; var updated = 0;
             foreach (var item in input.Providers)
             {
@@ -124,8 +122,11 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             {
                 var config = item.Configuration;
                 var provider = await ctx.Db.ProviderAccounts.SingleOrDefaultAsync(p => p.Name == item.ProviderName, ct) ?? throw new ApiFaultException(400, "A model refers to an unknown provider.");
-                // Model names are unique per provider.
-                var m = await ctx.Db.ModelDeployments.Include(m => m.Prices).SingleOrDefaultAsync(m => m.ProviderAccountId == provider.Id && m.Name == config.Name, ct);
+                // Model names are unique per provider, whatever their case, as when they are saved one by one.
+                var modelName = LikePattern.Literal(config.Name.Trim());
+                var m = await ctx.Db.ModelDeployments.Include(m => m.Prices)
+                    .Where(m => m.ProviderAccountId == provider.Id && EF.Functions.ILike(m.Name, modelName, LikePattern.Escape))
+                    .OrderByDescending(m => m.Name == config.Name).FirstOrDefaultAsync(ct);
                 if (m is null)
                 {
                     await references.ShareNameAsync(config.Name.Trim(), provider, null, config.ConfirmSharedName, ct);
@@ -160,7 +161,9 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             var names = new ModelNames(await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).ToListAsync(ct));
             foreach (var item in input.Routes)
             {
-                var r = await catalog.Routes().SingleOrDefaultAsync(r => r.Name == item.Name, ct);
+                var routeName = LikePattern.Literal(item.Name.Trim());
+                var r = await catalog.Routes().Where(r => EF.Functions.ILike(r.Name, routeName, LikePattern.Escape))
+                    .OrderByDescending(r => r.Name == item.Name).FirstOrDefaultAsync(ct);
                 if (r is null) { r = new RouteAlias { Name = item.Name }; ctx.Db.RouteAliases.Add(r); created++; }
                 else { updated++; }
                 var models = item.Targets.Select(t => t.ModelName).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -175,11 +178,8 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             var counts = new ConfigImportResult(created, updated, 0);
             ctx.Db.AuditLog.Add(ctx.Audit(AuditActions.Import, AuditEntities.Config, null, null, counts));
             await ctx.Db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            await ctx.PublishAsync(ModelReferenceService.Affected, ct);
             return counts;
-        });
-        // Published only after the whole import is committed.
-        await ctx.PublishAsync(ModelReferenceService.Affected, ct);
-        return result;
+        }, ct);
     }
 }

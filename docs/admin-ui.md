@@ -314,6 +314,12 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 - When the old key has an expiry, the dialog asks for the new key's. It suggests a date as far ahead as the old key was
   valid for; empty means no expiry. Only gateway admins set it for an integration's credential key.
 
+## When someone else changed the same thing
+
+If a colleague saved a change to the same item while you had it open, *Save* does not overwrite it. The form says who changed it and
+when (gateway admins; others see that someone did), and keeps what you typed so you can copy it. **Load the new values** shows the item as it is
+now; make your change again and save. This applies to every form for something that exists, *Settings* included.
+
 ## Changing or replacing a model
 
 *From 0.16.0*
@@ -389,7 +395,9 @@ radius, colour or icon set.
 6. **At most six tabs**, each a noun people recognise; the tab is in the address (`?tab=`, `useTabQuery`; an open drawer's item with `useQueryItem`), the first tab
    left out.
 7. **One way to save:** the save bar (`SaveBar` with `useDirty`) and a leave guard (`useUnsavedGuard`; a drawer's
-   `unsaved`).
+   `unsaved`). A form is about the item as it was when the form was filled (`useEdited`), also when the list behind it is read again. If someone
+   else has changed the item since, nothing is saved: `FormError` says who and when, what was typed stays, and *Load the new values* fills the form
+   again.
 8. **Colour only for what needs attention.** Zeros, "none", "never" and "not yet" are grey text (`text-fg-3`). Green is
    for a state someone waits for; amber and red for something to do.
 9. **One rhythm.** Lists use the full width, forms one column; a page's figures are up to four summary tiles
@@ -421,6 +429,15 @@ list-and-detail page (*Organisation*, *Routes*, *Routing rules*) keeps the chose
 and where it stacks (below 1 024 px) the list alone or the item alone, its name the page's title, with a breadcrumb
 back to the list; a section's title is inside the card it titles; a radio card shows its choice with `has-checked:bg-accent-soft
 has-checked:shadow-inset-selected`, not only by its dot.
+
+### Forms
+
+A form with more than a handful of fields has a **draft**: one object with every field as the form edits it, in a file of its own beside the form
+(`keyDraft.ts`, `modelDraft.ts`, `providerDraft.ts`). The file says how the draft is made from what the API answers (`to…Draft`), what is wrong with it
+by field (`…Errors`), and what is sent (`from…Draft`). A new field is then a line in each of these and a control in the template; unsaved
+changes and *Load the new values* follow by themselves, since they go by the whole draft.
+
+`npm run lint` also refuses a promise that nobody waits for: write `await`, or `void` where not waiting is meant.
 
 ### The UI kit
 

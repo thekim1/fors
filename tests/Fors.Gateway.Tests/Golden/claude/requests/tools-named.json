@@ -1,0 +1,52 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Vad blir vädret?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "vader"
+        }
+      }
+    ],
+    "tool_choice": {
+      "type": "function",
+      "function": {
+        "name": "vader"
+      }
+    }
+  },
+  "messages": {
+    "model": "claude-x",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vad blir vädret?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096,
+    "tools": [
+      {
+        "name": "vader",
+        "input_schema": {
+          "type": "object"
+        }
+      }
+    ],
+    "tool_choice": {
+      "type": "tool",
+      "name": "vader"
+    }
+  }
+}

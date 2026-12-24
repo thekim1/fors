@@ -128,6 +128,7 @@ export interface BudgetDto {
   limitTokens: number
   spentTokens: number
   residency: DataResidency | null
+  version: number
 }
 
 export const BUDGET_PERIOD_VALUES = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Hourly'] as const
@@ -143,6 +144,8 @@ export interface BudgetRequest {
   unit?: BudgetUnit
   limitTokens?: number
   residency?: DataResidency | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export const BUDGET_SCOPE_VALUES = ['Department', 'Team', 'VirtualKey'] as const
@@ -297,6 +300,7 @@ export interface DataApiKeyDto {
   revokedAt: IsoDateTime | null
   /** Approximate: the Data API records use at most every five minutes. */
   lastUsedAt: IsoDateTime | null
+  version: number
 }
 
 export interface DataApiKeyRequest {
@@ -304,6 +308,8 @@ export interface DataApiKeyRequest {
   permissions: string[]
   description?: string | null
   expiresAt?: IsoDateTime | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 /** Where a provider processes data. Drives PII routing and key residency restrictions. */
@@ -319,6 +325,7 @@ export interface DepartmentDto {
   createdAt: IsoDateTime
   /** Values of the identity provider's group claim whose members get this department's scope at sign-in. */
   memberGroups: string[]
+  version: number
 }
 
 export interface DepartmentEmailDto {
@@ -330,6 +337,7 @@ export interface DepartmentEmailDto {
   lastSentAt: IsoDateTime | null
   lastFailure: EmailFailure | null
   lastFailureAt: IsoDateTime | null
+  version: number
 }
 
 export interface DepartmentEmailRequest {
@@ -337,6 +345,8 @@ export interface DepartmentEmailRequest {
   enabled: boolean
   /** Kept while it is off. At least one to turn it on. */
   addresses: string[]
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export interface DepartmentRequest {
@@ -345,6 +355,8 @@ export interface DepartmentRequest {
   isActive?: boolean
   /** Values of the identity provider's group claim whose members get this department's scope. Omitted = unchanged; [] clears it. */
   memberGroups?: string[] | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export interface DiscoveredModel {
@@ -414,11 +426,14 @@ export interface EmailSettingsDto {
   lastSentAt: IsoDateTime | null
   lastFailure: EmailFailure | null
   lastFailureAt: IsoDateTime | null
+  version: number
 }
 
 export interface EmailSettingsRequest {
   enabled: boolean
   recipients: EmailRecipientsDto[]
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
   host: string
   port: number
   security: EmailSecurity
@@ -564,6 +579,7 @@ export interface IntegrationDto {
   /** Keys that are not revoked, of each kind. */
   credentialKeys: number
   assignedKeys: number
+  version: number
 }
 
 /** What an import created or would create. Guid? IntegrationImportDto.IntegrationId is null in a preview that would create the integration; a key's secret is set only in the answer to the import that created it. bool IntegrationImportDto.DefaultOwner: the manifest names no owner and the integration is created with the default owner made from its name (a warning says which team). */
@@ -605,6 +621,8 @@ export interface IntegrationRequest {
   ownerTeamId: string
   description?: string | null
   isActive?: boolean
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 /** A key's part in an Integration (docs/integrations.md). */
@@ -695,6 +713,7 @@ export interface KeyDto {
   integrationRole: IntegrationRole
   /** What a credential key may do on the Integration API. */
   integrationScopes: string[] | null
+  version: number
 }
 
 export interface KeyRequest {
@@ -726,6 +745,8 @@ export interface KeyRequest {
   integrationRole?: IntegrationRole | null
   /** What a credential key may do on the Integration API; gateway admins only. Omitted = none on create, unchanged on update. */
   integrationScopes?: string[] | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export interface KeyRotatedDto {
@@ -860,6 +881,7 @@ export interface ModelDto {
   retiresOnOverride: string | null
   /** The retirement date the provider publishes. */
   providerRetiresOn: string | null
+  version: number
 }
 
 export interface ModelEnabledRequest {
@@ -935,6 +957,8 @@ export interface ModelRequest {
   providerRetiresOn?: string | null
   /** The admin knows that another provider has a model of this name, so clients must name the provider from now on (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared. */
   confirmSharedName?: boolean
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export interface NetworkSettingsDto {
@@ -942,10 +966,13 @@ export interface NetworkSettingsDto {
   trustedProxies: string[]
   updatedAt: IsoDateTime | null
   observed: ObservedConnectionDto
+  version: number
 }
 
 export interface NetworkSettingsRequest {
   trustedProxies: string[]
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 /** What a list of recipients can be told about: groups of what <i>Needs attention</i> shows. Stored by name. */
@@ -1065,9 +1092,12 @@ export interface PiiSettingsDto {
   /** Email addresses, *@domain and phone numbers that are not flagged. */
   exceptions: string[]
   updatedAt: IsoDateTime | null
+  version: number
 }
 
 export interface PiiSettingsRequest {
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
   filters: PiiFilterDto[]
   exceptions: string[]
 }
@@ -1221,6 +1251,7 @@ export interface ProviderDto {
   modelsCheckError: string | null
   /** Models the provider no longer lists, acknowledged ones not counted. */
   unlistedCount: number
+  version: number
 }
 
 /** Why an attempt at a provider failed. Decides fallback, circuit and pause in the gateway, and is the only thing kept of the failure (with its status): never the provider's error text, which may quote the request. Stored by name. */
@@ -1296,6 +1327,8 @@ export interface ProviderRequest {
   riksbankExchangeRate?: boolean | null
   /** The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off). */
   disableUnlistedModels?: boolean | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 /** Provider figures per bucket and a ranking over the whole period (`GET /api/ops/providers/stats`). */
@@ -1395,11 +1428,14 @@ export interface RetentionSettingsDto {
   lastRunAt: IsoDateTime | null
   lastRunDeleted: number | null
   lastRunError: string | null
+  version: number
 }
 
 export interface RetentionSettingsRequest {
   usageRetentionDays: number
   auditRetentionDays?: number | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export const REVEAL_PURPOSE_VALUES = ['Reveal', 'Copy'] as const
@@ -1423,6 +1459,7 @@ export interface RouteDto {
   kind: ModelKind
   isEnabled: boolean
   targets: RouteTargetDto[]
+  version: number
 }
 
 export interface RouteRequest {
@@ -1431,6 +1468,8 @@ export interface RouteRequest {
   targets: TargetRequest[]
   description?: string | null
   isEnabled?: boolean
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 /** `Problem`: why the target gets no requests or no answer now; null when it works. */
@@ -1474,6 +1513,8 @@ export interface RoutingRuleRequest {
   condition?: string | null
   chain?: boolean
   fallbacks?: string[] | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 /** `Draft`: a rule that is not saved, tested together with the stored ones as if it were; `DraftId` is the stored rule it would replace, left out for a new rule. A draft that could not be saved is refused as saving it would be. */
@@ -1576,6 +1617,7 @@ export interface RuleView {
   unavailableModels: RuleModelProblem[]
   createdAt: IsoDateTime
   updatedAt: IsoDateTime
+  version: number
 }
 
 /** The client secret as the API shows it: never the value, encrypted or not. `Unreadable`: one is stored that the key ring cannot unprotect (sign-in is then not configured). `Locked`: the deployment sets it. */
@@ -1641,6 +1683,7 @@ export interface TeamDto {
   requestPolicy: RequestPolicy | null
   /** Matched against team admins' teamCodes claim; null = the team has no team admins. */
   code: string | null
+  version: number
 }
 
 export interface TeamRequest {
@@ -1651,6 +1694,8 @@ export interface TeamRequest {
   requestPolicy?: RequestPolicy | null
   /** Matched against team admins' teamCodes claim. Omitted = unchanged; "" clears it. */
   code?: string | null
+  /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
+  version?: number | null
 }
 
 export interface TraceView {

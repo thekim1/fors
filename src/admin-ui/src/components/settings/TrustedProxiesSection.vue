@@ -7,7 +7,9 @@ import { useFormErrors } from '@/composables/useFormErrors'
 import { useUiStore } from '@/stores/ui'
 import { addressListError, formatAddressList, parseAddressList } from '@/utils/addresses'
 import { formatDateTime } from '@/utils/format'
+import { changedProblem } from '@/utils/problem'
 import AddressListField from '@/components/shared/AddressListField.vue'
+import FormError from '@/components/shared/FormError.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
@@ -17,7 +19,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 const emit = defineEmits<{ (e: 'dirty', value: boolean): void }>()
 const ui = useUiStore()
 const ids = { trustedProxies: 'trusted-proxies' } as const
-const { errors, validate } = useFormErrors(ids)
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors(ids)
 
 const settings = ref<NetworkSettings | null>(null)
 const loading = ref(true)
@@ -38,13 +40,20 @@ const consequence = computed(() =>
     : `The gateways will believe X-Forwarded-For from ${pending.value.join(', ')}. Only list proxies you operate.`,
 )
 
+function fill(value: NetworkSettings): void {
+  clear()
+  settings.value = value
+  text.value = formatAddressList(value.trustedProxies)
+  reset()
+}
+
+const loadNew = async (): Promise<void> => fill(await api.settings.network())
+
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
-    settings.value = await api.settings.network()
-    text.value = formatAddressList(settings.value.trustedProxies)
-    reset()
+    await loadNew()
   } catch (e) {
     loadError.value = e
   } finally {
@@ -66,17 +75,15 @@ function review(): void {
   confirmOpen.value = true
 }
 
-// A refusal from the server is shown in the confirmation dialog.
+// A refusal from the server is shown in the confirmation dialog; that somebody else changed it, in the form.
 async function save(): Promise<void> {
-  settings.value = await api.settings.updateNetwork(pending.value)
-  text.value = formatAddressList(settings.value.trustedProxies)
-  reset()
-  ui.notify('Trusted proxies saved')
-}
-
-function discard(): void {
-  text.value = formatAddressList(settings.value?.trustedProxies ?? [])
-  validate({ trustedProxies: null })
+  try {
+    fill(await api.settings.updateNetwork(pending.value, settings.value!.version))
+    ui.notify('Trusted proxies saved')
+  } catch (e) {
+    if (!changedProblem(e)) throw e
+    applyServerError(e)
+  }
 }
 
 onMounted(load)
@@ -131,7 +138,8 @@ onMounted(load)
         </ul>
       </details>
       <p v-if="settings?.updatedAt" class="m-0 text-small text-fg-3">Last changed {{ formatDateTime(settings.updatedAt) }}. Changes are in the audit log.</p>
-      <SaveBar :changes="changes" consequence="You confirm the change first; it takes effect on the gateways within seconds" @save="review" @discard="discard" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
+      <SaveBar :changes="changes" consequence="You confirm the change first; it takes effect on the gateways within seconds" @save="review" @discard="fill(settings!)" />
     </form>
   </AsyncState>
 

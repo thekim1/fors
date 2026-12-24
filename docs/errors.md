@@ -40,7 +40,8 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `unsupported_media_type` | 415 | Wrong `Content-Type` | JSON, or `multipart/form-data` for uploads |
 | `request_too_large` | 413 | The body is larger than the gateway accepts | Send less or compress it ([limits](attached-files.md)) |
 | `context_length_exceeded` | 400 | The input is longer than the model's context window | Shorten it, or use a model with a larger window |
-| `unsupported_content` | 400 | A Claude model was sent a part it cannot take, such as audio | Remove the part, or use another model |
+| `unsupported_content` | 400 | The model was sent a message or part it cannot take, such as audio to a Claude model. `param` says which | Remove the part, or use another model |
+| `unsupported_parameter` | 400 | The model has no counterpart for a parameter that would change the answer, such as `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions) | Leave out the one in `param`, or use another model |
 
 ## Model
 
@@ -76,7 +77,8 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `no_eligible_provider` | 503 | No provider is available for this key, residency and model right now | Retry later. If it stays, the administrator checks the route |
 | `all_providers_failed` | 502, 504 | Every provider failed (502) or timed out (504) | Retry later |
 | `provider_rejected` | the provider's | The provider refused the request without a readable reason | Check the parameters |
-| `internal_error` | 500 | An unexpected failure in the gateway. Nothing is charged | Retry, and report the `request_id` if it stays |
+| `service_unavailable` | 503 | The gateway cannot reach its database or Redis, so it cannot check the key or its budget. Nothing is charged | Retry after the seconds in `Retry-After` |
+| `internal_error` | 500 | An unexpected failure in the gateway. Nothing is charged unless a provider had already answered | Retry, and report the `request_id` if it stays |
 
 A provider's own refusal of a request comes back with the provider's status, message and code.
 

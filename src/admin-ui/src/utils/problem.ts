@@ -1,5 +1,6 @@
 import { isApiError } from '@/api/client'
-import type { InUseProblem, ScopedRulesProblem, SharedNameProblem } from '@/api/types'
+import type { ChangedProblem, InUseProblem, ScopedRulesProblem, SharedNameProblem } from '@/api/types'
+import { formatDateTime } from './format'
 
 export function problemMessage(error: unknown): string {
   if (!isApiError(error)) return 'Something went wrong. Try again.'
@@ -62,4 +63,14 @@ export function sharedNameProblem(error: unknown): SharedNameProblem | null {
 /** The 409 returned while routes or routing rules use what is being changed: they are listed, to link to. Null for any other error. */
 export function inUseProblem(error: unknown): InUseProblem | null {
   return isApiError(error) && error.status === 409 && error.problem?.code === 'in_use' ? (error.problem as InUseProblem) : null
+}
+
+/** The 409 returned when what a form shows was changed after it was opened (FormError offers to load the new values). Null for any other error. */
+export function changedProblem(error: unknown): ChangedProblem | null {
+  return isApiError(error) && error.status === 409 && error.problem?.code === 'changed_meanwhile' ? (error.problem as ChangedProblem) : null
+}
+
+export function changedMessage({ changedBy, changedAt }: ChangedProblem): string {
+  const who = changedBy ? `${changedBy} changed this${changedAt ? ` ${formatDateTime(changedAt)}` : ''}` : 'Someone changed this'
+  return `${who}, after you opened it. Nothing was saved.`
 }

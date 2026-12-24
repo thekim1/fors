@@ -31,6 +31,7 @@ vi.mock('@/api', () => ({
 
 const integration = (overrides: Partial<Integration> = {}): Integration => ({
   id: 'i1',
+  version: 1,
   name: 'Källa',
   description: 'RAG platform',
   ownerTeamId: 't1',
@@ -97,7 +98,7 @@ describe('IntegrationsView', () => {
     await owner.setValue('t2')
     await wrapper.find('form#integration-form').trigger('submit')
     await flushPromises()
-    expect(update).toHaveBeenCalledWith('i1', { name: 'Källa', description: 'RAG platform', ownerTeamId: 't2', isActive: true })
+    expect(update).toHaveBeenCalledWith('i1', { name: 'Källa', description: 'RAG platform', ownerTeamId: 't2', isActive: true, version: 1 })
     expect(wrapper.text()).toContain('Owners')
   })
 

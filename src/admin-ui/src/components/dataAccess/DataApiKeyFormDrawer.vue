@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDirty } from '@/composables/useDirty'
 import { DATA_PERMISSIONS, type CreateDataApiKeyResponse, type DataApiKey, type DataPermission } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useDataAccessStore } from '@/stores/dataAccess'
 import { DATA_PERMISSION } from '@/utils/labels'
@@ -10,7 +11,7 @@ import { todayIso } from '@/utils/format'
 import { toggled } from '@/utils/toggled'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
-import InlineError from '@/components/ui/InlineError.vue'
+import FormError from '@/components/shared/FormError.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
@@ -29,7 +30,7 @@ const ids = {
   permissions: 'data-key-permissions',
   expiresAt: 'data-key-expires',
 } as const
-const { errors, formError, clear, validate, applyServerError } = useFormErrors(ids)
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors(ids)
 
 const values = reactive({ name: '', description: '', permissions: [] as DataPermission[], expiresAt: '' })
 const busy = ref(false)
@@ -38,20 +39,24 @@ const isEdit = computed(() => !!props.existing)
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({ ...values }))
 
+const { edited, start, loadNew } = useEdited<DataApiKey>(fromStore(store), fill)
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    const key = props.existing
-    values.name = key?.name ?? ''
-    values.description = key?.description ?? ''
-    values.permissions = [...(key?.permissions ?? [])]
-    values.expiresAt = isoToDateInput(key?.expiresAt)
-    void nextTick(markSaved)
+    start(props.existing)
   },
   { immediate: true },
 )
+
+function fill(key: DataApiKey | null): void {
+  clear()
+  values.name = key?.name ?? ''
+  values.description = key?.description ?? ''
+  values.permissions = [...(key?.permissions ?? [])]
+  values.expiresAt = isoToDateInput(key?.expiresAt)
+  void nextTick(markSaved)
+}
 
 function togglePermission(permission: DataPermission, on: boolean): void {
   values.permissions = toggled(values.permissions, permission, on)
@@ -73,8 +78,8 @@ async function submit(): Promise<void> {
   }
   busy.value = true
   try {
-    if (props.existing) {
-      const key = await store.update(props.existing.id, body)
+    if (edited.value) {
+      const key = await store.update(edited.value.id, { ...body, version: edited.value.version })
       emit('update:open', false)
       emit('saved', key)
     } else {
@@ -100,7 +105,7 @@ async function submit(): Promise<void> {
     @update:open="emit('update:open', $event)"
   >
     <form id="data-key-form" class="flex flex-col gap-8" novalidate @submit.prevent="submit">
-      <InlineError v-if="formError" :message="formError" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
 
       <FieldGroup legend="Basics">
         <TextField :id="ids.name" v-model="values.name" label="Name" autocomplete="off" :error="errors.name" hint="Names the integration in the Data API’s access log (as key:name)." />

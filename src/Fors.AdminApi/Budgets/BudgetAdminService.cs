@@ -37,6 +37,7 @@ public sealed class BudgetAdminService(AdminContext ctx, OwnerScopeResolver owne
     public async Task<BudgetDto> UpdateAsync(Guid id, BudgetRequest input, CancellationToken ct)
     {
         var b = await FindAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(b.Version, input.Version, AuditEntities.Budget, id, ct);
         var name = await OwnerNameAsync(input, ct);
         await EnsureUniquePeriodAsync(input, id, ct);
         var before = BudgetAudit.Of(b);
@@ -134,7 +135,7 @@ public sealed class BudgetAdminService(AdminContext ctx, OwnerScopeResolver owne
         var percent = b.Limit == 0 ? (spent > 0 ? 100 : 0) : decimal.Round(spent / b.Limit * 100, 2);
         var tokens = b.Unit == BudgetUnit.Tokens;
         return new BudgetDto(b.Id, b.Scope, b.ScopeId, name, b.LimitUsd, b.Period, b.AlertThresholds, b.IsActive, window.Start, window.End,
-            tokens ? 0 : spent, percent, b.Unit, b.LimitTokens, tokens ? (long)spent : 0, b.Residency);
+            tokens ? 0 : spent, percent, b.Unit, b.LimitTokens, tokens ? (long)spent : 0, b.Residency, b.Version);
     }
 
     private static void Apply(Budget b, BudgetRequest input)

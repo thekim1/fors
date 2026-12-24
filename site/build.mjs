@@ -28,7 +28,7 @@ const latest = releases[0]
 const unreleased = (changelog.match(/^## Unreleased\n([\s\S]*?)(?=^## )/m)?.[1].match(/^- \*\*/gm) ?? []).length
 const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); const i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] > y[i] }
 const PATHS = C.PATHS.filter(p => !p.since || !newer(p.since, latest))
-const sdk = readFileSync(join(repo, '.github/workflows/verify.yml'), 'utf8').match(/dotnet-version:\s*(\S+)/)[1] // the SDK CI uses
+const sdk = readFileSync(join(repo, '.github/actions/toolchain/action.yml'), 'utf8').match(/dotnet-version:\s*(\S+)/)[1] // the SDK CI uses
 const icons = new Set(['arrow_forward', 'check', 'check_circle', 'close', 'content_copy', 'dark_mode', 'description', 'edit', 'info', 'light_mode', 'menu', 'search', 'warning', 'auto_awesome'])
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')

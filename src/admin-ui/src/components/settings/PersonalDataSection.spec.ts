@@ -21,7 +21,7 @@ vi.mock('@/api', () => ({
 }))
 
 const CASE = { name: 'Diarienummer', pattern: String.raw`\bKS-\d{4}/\d{5}\b`, placeholder: 'DIARIENUMMER', mode: 'Detect' as const }
-const settings = (overrides: Partial<PiiSettings> = {}): PiiSettings => ({ builtIn: ['Personnummer', 'Email'], filters: [CASE], exceptions: ['info@umea.se'], updatedAt: null, ...overrides })
+const settings = (overrides: Partial<PiiSettings> = {}): PiiSettings => ({ version: 1, builtIn: ['Personnummer', 'Email'], filters: [CASE], exceptions: ['info@umea.se'], updatedAt: null, ...overrides })
 
 async function mountSection(initial = settings()) {
   setActivePinia(createPinia())
@@ -60,7 +60,7 @@ describe('PersonalDataSection', () => {
     updatePersonalData.mockResolvedValue(settings({ ...sent, updatedAt: '2026-12-24T08:00:00Z' } as Partial<PiiSettings>))
     await wrapper.get('[data-test=personal-data-form]').trigger('submit')
     await flushPromises()
-    expect(updatePersonalData).toHaveBeenCalledWith(sent)
+    expect(updatePersonalData).toHaveBeenCalledWith({ ...sent, version: 1 })
     expect(wrapper.emitted('dirty')).toEqual([[true], [false]])
   })
 

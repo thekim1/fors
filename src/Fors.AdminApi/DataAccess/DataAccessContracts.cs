@@ -12,7 +12,7 @@ public sealed record DataApiKeyRequest(
     [property: Required, StringLength(200)] string Name,
     [property: Required, MinLength(1), MaxLength(10)] List<string> Permissions,
     [property: StringLength(1000)] string? Description = null,
-    DateTimeOffset? ExpiresAt = null) : AdminRequest, IValidatableObject
+    DateTimeOffset? ExpiresAt = null) : EditRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -34,10 +34,10 @@ public sealed record DataAccessDto(string? DataApiUrl, IReadOnlyList<string> Per
 /// <param name="LastUsedAt">Approximate: the Data API records use at most every five minutes.</param>
 public sealed record DataApiKeyDto(
     Guid Id, string Name, string? Description, string Prefix, IReadOnlyList<string> Permissions, KeyStatus Status,
-    DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt, DateTimeOffset? LastUsedAt)
+    DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt, DateTimeOffset? LastUsedAt, int Version = 0)
 {
     public static DataApiKeyDto Of(DataApiKey k, DateTimeOffset now) => new(
-        k.Id, k.Name, k.Description, k.Prefix, k.Permissions, k.GetStatus(now), k.CreatedAt, k.CreatedBy, k.ExpiresAt, k.RevokedAt, k.LastUsedAt);
+        k.Id, k.Name, k.Description, k.Prefix, k.Permissions, k.GetStatus(now), k.CreatedAt, k.CreatedBy, k.ExpiresAt, k.RevokedAt, k.LastUsedAt, k.Version);
 }
 
 /// <summary>A new Data API key with its secret, which is shown this once and never stored.</summary>

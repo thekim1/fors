@@ -1,0 +1,43 @@
+{
+  "messages": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-x",
+    "content": [],
+    "stop_reason": "refusal",
+    "stop_sequence": null,
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 3
+    },
+    "stop_details": {
+      "type": "refusal",
+      "category": "cyber"
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-msg_1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "claude-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": null
+        },
+        "finish_reason": "content_filter"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 3,
+      "total_tokens": 13,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+}

@@ -10,6 +10,7 @@ import { formatDateTime } from '@/utils/format'
 import { EMAIL_FAILURE_TEXT } from '@/utils/labels'
 import { splitAddresses } from '@/utils/emailAddresses'
 import AsyncState from '../ui/AsyncState.vue'
+import FormError from '../shared/FormError.vue'
 import InlineError from '../ui/InlineError.vue'
 import TextAreaField from '../ui/TextAreaField.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -22,7 +23,7 @@ const props = defineProps<{ department: Department }>()
 
 const auth = useAuthStore()
 const ui = useUiStore()
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({ addresses: 'dept-email-addresses' })
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors({ addresses: 'dept-email-addresses' })
 
 const email = ref<DepartmentEmail | null>(null)
 const loading = ref(false)
@@ -58,13 +59,18 @@ function change(): void {
   void nextTick(markSaved)
 }
 
+async function loadNew(): Promise<void> {
+  email.value = await api.departments.email(props.department.id)
+  change()
+}
+
 async function submit(): Promise<void> {
   if (busy.value) return
   const list = splitAddresses(addresses.value)
   if (!validate({ addresses: enabled.value && !list.length && 'Enter at least one email address, or turn this off.' })) return
   busy.value = true
   try {
-    email.value = await api.departments.updateEmail(props.department.id, { enabled: enabled.value, addresses: list })
+    email.value = await api.departments.updateEmail(props.department.id, { enabled: enabled.value, addresses: list, version: email.value?.version })
     ui.notify('Email notifications saved')
     open.value = false
   } catch (e) {
@@ -101,7 +107,7 @@ async function submit(): Promise<void> {
 
     <UiDrawer v-model:open="open" :unsaved="unsaved" title="Email notifications" :subtitle="department.name">
       <form id="department-email-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
-        <InlineError v-if="formError" :message="formError" />
+        <FormError :message="formError" :changed="changed" :load="loadNew" />
         <div class="flex items-start justify-between gap-4 rounded-tile bg-surface-2 p-4">
           <span class="flex flex-col">
             <span id="dept-email-on" class="font-medium">Send email notifications</span>

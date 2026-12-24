@@ -40,6 +40,7 @@ public sealed class DataAccessService(AdminContext ctx, IOptions<DataApiLinkOpti
     {
         var key = await FindAsync(id, ct);
         if (key.RevokedAt is not null) { throw new ApiFaultException(409, "The key is revoked and cannot be changed."); }
+        await ctx.EnsureUnchangedAsync(key.Version, input.Version, AuditEntities.DataApiKey, id, ct);
         await EnsureValidAsync(input, id, ct);
         var before = DataApiKeyAudit.Of(key);
         Apply(key, input);

@@ -13,7 +13,7 @@ namespace Fors.Infrastructure.Providers.OpenAI;
 /// function tools on <c>/v1/chat/completions</c> (gpt-5.6, GPT-6: "Function tools with reasoning_effort are not
 /// supported … use /v1/responses"). The client keeps speaking Chat Completions; the request is translated to a
 /// Responses request and the answer (or stream) back, the way LiteLLM and Bifrost bridge these models.
-/// Content the Responses API cannot take (audio, n &gt; 1) throws <see cref="NotSupportedException"/>.
+/// What the Responses API cannot take (audio, n &gt; 1) throws <see cref="RequestTranslationException"/>.
 /// </summary>
 public static partial class ResponsesBridge
 {
@@ -53,18 +53,18 @@ public static partial class ResponsesBridge
         ArgumentNullException.ThrowIfNull(chat);
         if (chat["n"] is JsonValue n && n.TryGetValue<int>(out var count) && count > 1)
         {
-            throw new NotSupportedException("This model answers tool calls through the Responses API, which returns one choice: n must be 1.");
+            throw RequestTranslationException.Parameter("n", "This model answers tool calls through the Responses API, which returns one choice: n must be 1.");
         }
 
-        if (chat["audio"] is not null || (chat["modalities"] as JsonArray)?.Any(m => m?.GetValue<string>() == "audio") == true)
+        if (chat["audio"] is not null || (chat["modalities"] as JsonArray)?.Any(m => m is JsonValue v && v.TryGetValue<string>(out var modality) && modality == "audio") == true)
         {
-            throw new NotSupportedException("This model answers tool calls through the Responses API, which cannot return audio.");
+            throw RequestTranslationException.Parameter("modalities", "This model answers tool calls through the Responses API, which cannot return audio.");
         }
 
         var result = new JsonObject
         {
             ["model"] = chat["model"]?.DeepClone(),
-            ["input"] = Input(chat["messages"] as JsonArray),
+            ["input"] = Input(ChatFields.List(chat, "messages", ChatPath.Root) ?? []),
             // Chat Completions stores nothing unless asked; the Responses API stores by default.
             ["store"] = chat["store"]?.DeepClone() ?? false,
         };
@@ -96,7 +96,7 @@ public static partial class ResponsesBridge
         var text = new JsonObject();
         if (chat["response_format"] is JsonObject format)
         {
-            text["format"] = format["type"]?.GetValue<string>() == "json_schema" && format["json_schema"] is JsonObject schema
+            text["format"] = ChatFields.Text(format, "type", new ChatPath("response_format")) == "json_schema" && format["json_schema"] is JsonObject schema
                 ? Merge(new JsonObject { ["type"] = "json_schema" }, schema)
                 : format.DeepClone();
         }
@@ -113,7 +113,7 @@ public static partial class ResponsesBridge
 
         if (chat["tools"] is JsonArray tools)
         {
-            result["tools"] = new JsonArray([.. tools.OfType<JsonObject>().Select(Tool)]);
+            result["tools"] = new JsonArray([.. tools.Select((_, i) => Tool(tools, i))]);
         }
 
         if (chat["tool_choice"] is { } choice && ToolChoice(choice) is { } mapped)
@@ -230,22 +230,24 @@ public static partial class ResponsesBridge
         },
     }.ToJsonString();
 
-    private static JsonArray Input(JsonArray? messages)
+    private static JsonArray Input(JsonArray messages)
     {
         var input = new JsonArray();
         var customCalls = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var m in (messages ?? []).OfType<JsonObject>())
+        for (var i = 0; i < messages.Count; i++)
         {
-            switch (m["role"]?.GetValue<string>())
+            var at = new ChatPath("messages", i);
+            var m = ChatFields.Item(messages, i, at);
+            switch (ChatFields.Text(m, "role", at))
             {
                 case "system" or "developer":
-                    input.Add(new JsonObject { ["role"] = m["role"]!.DeepClone(), ["content"] = TextOf(m["content"]) });
+                    input.Add(new JsonObject { ["role"] = m["role"]!.DeepClone(), ["content"] = TextOf(m["content"], at) });
                     break;
                 case "user":
-                    input.Add(new JsonObject { ["role"] = "user", ["content"] = UserContent(m["content"]) });
+                    input.Add(new JsonObject { ["role"] = "user", ["content"] = UserContent(m["content"], at) });
                     break;
                 case "assistant":
-                    var text = TextOf(m["content"]);
+                    var text = TextOf(m["content"], at);
                     if (!string.IsNullOrEmpty(text))
                     {
                         input.Add(new JsonObject { ["role"] = "assistant", ["content"] = text });
@@ -256,7 +258,7 @@ public static partial class ResponsesBridge
                     {
                         if (call["custom"] is JsonObject custom)
                         {
-                            customCalls.Add(call["id"]?.GetValue<string>() ?? string.Empty);
+                            customCalls.Add(ChatFields.Text(call, "id", at with { Child = "tool_calls" }) ?? string.Empty);
                             input.Add(new JsonObject
                             {
                                 ["type"] = "custom_tool_call", ["call_id"] = call["id"]?.DeepClone(),
@@ -268,19 +270,19 @@ public static partial class ResponsesBridge
                             input.Add(new JsonObject
                             {
                                 ["type"] = "function_call", ["call_id"] = call["id"]?.DeepClone(),
-                                ["name"] = call["function"]?["name"]?.DeepClone(), ["arguments"] = call["function"]?["arguments"]?.DeepClone() ?? "{}",
+                                ["name"] = (call["function"] as JsonObject)?["name"]?.DeepClone(), ["arguments"] = (call["function"] as JsonObject)?["arguments"]?.DeepClone() ?? "{}",
                             });
                         }
                     }
 
                     break;
                 case "tool":
-                    var callId = m["tool_call_id"]?.GetValue<string>();
+                    var callId = ChatFields.Text(m, "tool_call_id", at);
                     input.Add(new JsonObject
                     {
                         ["type"] = callId is not null && customCalls.Contains(callId) ? "custom_tool_call_output" : "function_call_output",
                         ["call_id"] = callId,
-                        ["output"] = TextOf(m["content"]),
+                        ["output"] = TextOf(m["content"], at),
                     });
                     break;
             }
@@ -289,38 +291,47 @@ public static partial class ResponsesBridge
         return input;
     }
 
-    private static JsonNode UserContent(JsonNode? content)
+    private static JsonNode UserContent(JsonNode? content, ChatPath message)
     {
         if (content is not JsonArray parts)
         {
-            return TextOf(content);
+            return TextOf(content, message);
         }
 
         var result = new JsonArray();
-        foreach (var part in parts.OfType<JsonObject>())
+        for (var i = 0; i < parts.Count; i++)
         {
-            switch (part["type"]?.GetValue<string>())
+            var at = message with { Child = "content", ChildIndex = i };
+            var part = ChatFields.Item(parts, i, at);
+            switch (ChatFields.Text(part, "type", at))
             {
                 case "text":
                     result.Add(new JsonObject { ["type"] = "input_text", ["text"] = part["text"]?.DeepClone() });
                     break;
                 case "image_url":
-                    var image = new JsonObject { ["type"] = "input_image", ["image_url"] = (part["image_url"]?["url"] ?? part["image_url"])?.DeepClone() };
-                    image["detail"] = part["image_url"]?["detail"]?.DeepClone() ?? "auto";
+                    var image = new JsonObject { ["type"] = "input_image", ["image_url"] = ((part["image_url"] as JsonObject)?["url"] ?? part["image_url"])?.DeepClone() };
+                    image["detail"] = (part["image_url"] as JsonObject)?["detail"]?.DeepClone() ?? "auto";
                     result.Add(image);
                     break;
                 case "file" when part["file"] is JsonObject file:
                     result.Add(Merge(new JsonObject { ["type"] = "input_file" }, file));
                     break;
-                default:
-                    throw new NotSupportedException($"This model answers tool calls through the Responses API, which cannot take '{part["type"]?.GetValue<string>()}' content.");
+                case var type:
+                    throw RequestTranslationException.Content(at.Of("type"), $"This model answers tool calls through the Responses API, which cannot take '{type}' content.");
             }
         }
 
         return result;
     }
 
-    private static JsonObject Tool(JsonObject tool) => tool["type"]?.GetValue<string>() switch
+    private static JsonObject Tool(JsonArray tools, int index)
+    {
+        var at = new ChatPath("tools", index);
+        var tool = ChatFields.Item(tools, index, at);
+        return Tool(tool, ChatFields.Text(tool, "type", at), at);
+    }
+
+    private static JsonObject Tool(JsonObject tool, string? toolType, ChatPath at) => toolType switch
     {
         "function" when tool["function"] is JsonObject fn => Merge(new JsonObject
         {
@@ -330,20 +341,20 @@ public static partial class ResponsesBridge
             ["strict"] = false,
         }, fn),
         "custom" when tool["custom"] is JsonObject custom => Merge(new JsonObject { ["type"] = "custom" }, custom),
-        var type => throw new NotSupportedException($"This model answers tool calls through the Responses API; tools of type '{type}' cannot be translated."),
+        var type => throw RequestTranslationException.Parameter(at.Of("type"), $"This model answers tool calls through the Responses API; tools of type '{type}' cannot be translated."),
     };
 
     private static JsonNode? ToolChoice(JsonNode choice) => choice switch
     {
         JsonValue => choice.DeepClone(), // "auto", "none", "required"
-        JsonObject { } o when o["function"]?["name"] is { } name => new JsonObject { ["type"] = "function", ["name"] = name.DeepClone() },
-        JsonObject { } o when o["custom"]?["name"] is { } name => new JsonObject { ["type"] = "custom", ["name"] = name.DeepClone() },
+        JsonObject { } o when (o["function"] as JsonObject)?["name"] is { } name => new JsonObject { ["type"] = "function", ["name"] = name.DeepClone() },
+        JsonObject { } o when (o["custom"] as JsonObject)?["name"] is { } name => new JsonObject { ["type"] = "custom", ["name"] = name.DeepClone() },
         JsonObject { } o when o["allowed_tools"] is JsonObject allowed => new JsonObject
         {
             ["type"] = "allowed_tools",
             ["mode"] = allowed["mode"]?.DeepClone() ?? "auto",
             ["tools"] = new JsonArray([.. (allowed["tools"] as JsonArray ?? []).OfType<JsonObject>().Select(t =>
-                t["function"]?["name"] is { } fn ? new JsonObject { ["type"] = "function", ["name"] = fn.DeepClone() } : t.DeepClone())]),
+                (t["function"] as JsonObject)?["name"] is { } fn ? new JsonObject { ["type"] = "function", ["name"] = fn.DeepClone() } : t.DeepClone())]),
         },
         _ => null,
     };
@@ -358,10 +369,11 @@ public static partial class ResponsesBridge
         return target;
     }
 
-    private static string TextOf(JsonNode? content) => content switch
+    private static string TextOf(JsonNode? content, ChatPath message) => content switch
     {
         JsonValue v when v.TryGetValue<string>(out var s) => s,
-        JsonArray parts => string.Concat(parts.OfType<JsonObject>().Select(p => p["text"]?.GetValue<string>())),
+        JsonArray parts => string.Concat(parts.Select((_, i) => (At: message with { Child = "content", ChildIndex = i }, Index: i))
+            .Select(p => ChatFields.Text(ChatFields.Item(parts, p.Index, p.At), "text", p.At))),
         _ => string.Empty,
     };
 }

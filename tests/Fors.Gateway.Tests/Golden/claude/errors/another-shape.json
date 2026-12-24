@@ -1,0 +1,17 @@
+{
+  "messages": {
+    "error": {
+      "type": 5,
+      "message": {
+        "text": "x"
+      }
+    }
+  },
+  "chatCompletions": {
+    "error": {
+      "message": "Upstream provider error",
+      "type": "upstream_error",
+      "code": null
+    }
+  }
+}

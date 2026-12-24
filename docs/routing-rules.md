@@ -33,7 +33,8 @@ After **Create rule** the rule shows up in the list, in the order the gateway ch
 
 How it behaves: the target is tried first (with its own provider order from the route). The fallbacks are tried only when the call fails
 in a way that can be retried (a timeout, 408, 409, 429, a 5xx or a provider configuration error), and never after the response has started
-streaming. Other client errors (such as 400) are returned as they are. The response header `x-fors-fallbacks` counts the extra attempts and
+streaming. Other client errors (such as 400) are returned as they are, except when the gateway cannot translate the request for a model
+(for example `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions)): the next target gets it. The response header `x-fors-fallbacks` counts the extra attempts and
 `x-fors-rule` names the rule. Providers whose circuit breaker is open are moved last, so the fallback is tried before a known-broken primary.
 Only transient failures (timeouts, connection errors, 408, 409, 429, 5xx) count toward the circuit breaker; an upstream 403 or 404 may
 concern one model only and falls back to the next provider without opening the circuit.
@@ -50,6 +51,11 @@ error instead of a stream. An error later in the stream is passed on, and the re
 event in that time, counted from the request, and tries the next one. The last candidate has no such limit, so the setting never fails a request
 that would have been answered. Set it well above the longest wait you see (reasoning models can think for minutes before the first
 event), since the provider may still bill the abandoned attempt.
+A provider that stops in the middle is a failed one too. If the connection breaks while a complete (not streamed) answer is read, or the answer is
+larger than `Gateway:MaxResponseBodyBytes` (default 268435456, 256 MB; at most 1 GB), the next provider is tried and the failure counts toward the circuit. The
+first provider may still bill the answer that never arrived. A stream whose provider sends nothing at all for `Gateway:StreamIdleTimeout` (default
+`00:10:00`; at most 1 hour, `00:00:00` turns it off) ends as `stream_interrupted`, or before the first event as a timeout with a fallback. Keep-alive
+comments count as something sent, and the time a slow client takes does not count.
 A failure that says when to come back (`Retry-After` or `retry-after-ms`, as Azure OpenAI and OpenAI send with a 429) puts that
 one model deployment on **cooldown** for that long instead, shared by all gateway instances: it goes last, like an open circuit,
 so requests stop paying a wasted round trip to a deployment that is out of quota. A cooldown is a quota, not a health problem,

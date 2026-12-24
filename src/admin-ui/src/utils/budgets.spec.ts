@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Budget, BudgetAlert } from '@/api/types'
 import { alertSpentOf, budgetKind, budgetSpentOf, isTokenQuota } from './budgets'
 
-const base = { id: 'b', scope: 'Team', scopeId: 't', scopeName: 'Team', period: 'Monthly', alertThresholds: [80], isActive: true, periodStart: '', periodEnd: '', percentUsed: 0, unit: 'Usd', limitTokens: 0, spentTokens: 0, residency: null } as const
+const base = { id: 'b', version: 1, scope: 'Team', scopeId: 't', scopeName: 'Team', period: 'Monthly', alertThresholds: [80], isActive: true, periodStart: '', periodEnd: '', percentUsed: 0, unit: 'Usd', limitTokens: 0, spentTokens: 0, residency: null } as const
 
 describe('budget amounts', () => {
   it('shows a cost budget in USD', () => {

@@ -2,9 +2,11 @@ using Fors.Domain.Providers;
 
 namespace Fors.Domain.Entities;
 
-public sealed class ProviderAccount
+public sealed class ProviderAccount : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
 
     /// <summary>Unique slug, e.g. <c>ollama-local</c>, <c>azure-swc</c>.</summary>
     public required string Name { get; set; }

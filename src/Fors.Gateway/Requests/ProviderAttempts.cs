@@ -87,7 +87,8 @@ public sealed partial class ProviderAttempts(
                     .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, body, state.Streamed, credential, clientWantsStreamUsage, request.Upload,
                         options.CurrentValue.PromptCaching,
                         // Only while another provider can take over: a slow answer is better than none.
-                        state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero), ct);
+                        state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero,
+                        options.CurrentValue.StreamIdleTimeout, options.CurrentValue.MaxResponseBodyBytes), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -100,10 +101,15 @@ public sealed partial class ProviderAttempts(
             // A stream has sent its first event here.
             var answered = time.GetTimestamp();
             state.AddUpstreamTime(answered - sent);
-            lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
+            if (result is not ProviderFailure { Kind: FailureKind.Unsupported }) // not sent: says nothing about the provider
+            {
+                lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
+            }
+
             switch (result)
             {
-                case ProviderFailure failure when failure.CanFallBack:
+                // A request that only this provider cannot take goes to the next one; after the last one the client is told why.
+                case ProviderFailure failure when failure.CanFallBack && !(failure.AnotherMayAccept && i == candidates.Count - 1):
                     var last = i == candidates.Count - 1;
                     var again = last && failure.IsRetryable && retriesLeft > 0;
                     await outcomes.RecordFailureAsync(state, deployment, failure, followed: !last || again);
@@ -165,6 +171,7 @@ public sealed partial class ProviderAttempts(
     private async Task RelayAnswerAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderJsonResult json, CatalogSnapshot snapshot, CancellationToken ct)
     {
         var usage = RequestEstimates.OrUnreported(json.Usage, GatewayEndpoints.Info(state.Endpoint), state.Sent);
+        state.Answered = usage;
         await outcomes.RecordSuccessAsync(state, deployment.ProviderAccount!);
         if (await guard.GuardAnswerAsync(http, state, snapshot, state.Key!, json.Body, ct) is { } withheld)
         {
@@ -289,7 +296,7 @@ public sealed partial class ProviderAttempts(
             status = 499;
             outcome = RequestOutcome.ClientCancelled;
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException)
+        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or InvalidDataException)
         {
             // Upstream broke mid-stream (or sent what a translator cannot read); headers are already sent, so no fallback is possible.
             LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, ex.GetType().Name);
@@ -338,7 +345,7 @@ public sealed partial class ProviderAttempts(
         {
             await read;
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or JsonException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or JsonException or InvalidDataException)
         {
             // The caller reports the write that failed.
         }

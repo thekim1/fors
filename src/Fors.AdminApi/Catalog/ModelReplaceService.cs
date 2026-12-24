@@ -41,9 +41,8 @@ public sealed class ModelReplaceService(AdminContext ctx, ModelReferenceService 
     /// Moves every route target, routing rule target and fallback from the model to the replacement and disables the model,
     /// in one transaction. A dry run does the same work and saves nothing, so it lists what the replacement would.
     /// </summary>
-    public async Task<ReplaceModelResultDto> ReplaceAsync(Guid id, ReplaceModelRequest input, CancellationToken ct)
+    public Task<ReplaceModelResultDto> ReplaceAsync(Guid id, ReplaceModelRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
-        ArgumentNullException.ThrowIfNull(input);
         if (id == input.ReplacementId)
         {
             throw new ApiFaultException(400, "Choose another model as the replacement.");
@@ -76,7 +75,7 @@ public sealed class ModelReplaceService(AdminContext ctx, ModelReferenceService 
         old.IsEnabled = false;
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, before, ModelAudit.Of(old), ModelReferenceService.Affected, ct);
         return result;
-    }
+    }, ct);
 
     private static ModelDeployment Replacement(List<ModelDeployment> all, ModelDeployment old, Guid id)
     {

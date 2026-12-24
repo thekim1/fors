@@ -27,26 +27,33 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         await ctx.Db.ProviderAccounts.Include(p => p.Deployments).SingleOrDefaultAsync(p => p.Id == id, ct)
         ?? throw NotFound.Provider();
 
-    public async Task<ProviderDto> CreateProviderAsync(ProviderRequest input, CancellationToken ct)
+    public Task<ProviderDto> CreateProviderAsync(ProviderRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var p = new ProviderAccount { Name = input.Name, BaseUrl = input.BaseUrl, CreatedAt = ctx.Now };
         Apply(p, input);
         ctx.Db.ProviderAccounts.Add(p);
         await ctx.SaveAsync(AuditActions.Create, AuditEntities.Provider, p.Id, null, ProviderAudit.Of(p), InvalidationKind.Config, ct);
         return ProviderDto.Of(p);
-    }
+    }, ct);
 
     public async Task<ProviderDto> UpdateProviderAsync(Guid id, ProviderRequest input, CancellationToken ct)
     {
+        var provider = await SaveProviderAsync(id, input, ct);
+        if (input.Credential is not null) { await EndAccountPauseAsync(id, ct); }
+        return provider;
+    }
+
+    private Task<ProviderDto> SaveProviderAsync(Guid id, ProviderRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
+    {
         var p = await ProviderAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(p.Version, input.Version, AuditEntities.Provider, id, ct);
         var before = ProviderAudit.Of(p);
         var renamed = !string.Equals(p.Name, input.Name, StringComparison.OrdinalIgnoreCase);
         if (renamed) { await references.RenameProviderAsync(p, input.Name, ct); }
         Apply(p, input);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Provider, id, before, ProviderAudit.Of(p), renamed ? ModelReferenceService.Affected : [InvalidationKind.Config], ct);
-        if (input.Credential is not null) { await EndAccountPauseAsync(id, ct); }
         return ProviderDto.Of(p);
-    }
+    }, ct);
 
     /// <summary>
     /// A new credential deserves a try at once: ends a pause for a rejected credential or an empty account, but not a circuit
@@ -87,7 +94,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
     /// Deletes the provider. With <paramref name="deleteModels"/> its models go too, in the same transaction and each with
     /// its own audit entry; refused while a route or routing rule uses one of them, as for a single model.
     /// </summary>
-    public async Task DeleteProviderAsync(Guid id, bool deleteModels, CancellationToken ct)
+    public Task DeleteProviderAsync(Guid id, bool deleteModels, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var p = await ProviderAsync(id, ct);
         if (p.Deployments.Count > 0)
@@ -101,7 +108,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
 
         ctx.Db.ProviderAccounts.Remove(p);
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Provider, id, ProviderAudit.Of(p), null, InvalidationKind.Config, ct);
-    }
+    }, ct);
 
     public const string CredentialForNewAddressMessage =
         "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address.";
@@ -156,7 +163,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).Include(m => m.Prices).SingleOrDefaultAsync(m => m.Id == id, ct)
         ?? throw NotFound.Model();
 
-    public async Task<ModelDto> CreateModelAsync(ModelRequest input, CancellationToken ct)
+    public Task<ModelDto> CreateModelAsync(ModelRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var provider = await ProviderAsync(input.ProviderId, ct);
         await EnsureModelNameFreeAsync(input.Name.Trim(), null, provider.Id, ct);
@@ -167,11 +174,12 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         ctx.Db.ModelDeployments.Add(m);
         await ctx.SaveAsync(AuditActions.Create, AuditEntities.Model, m.Id, null, ModelAudit.Of(m), ModelReferenceService.Affected, ct);
         return await DtoAsync(m, ct);
-    }
+    }, ct);
 
-    public async Task<ModelDto> UpdateModelAsync(Guid id, ModelRequest input, CancellationToken ct)
+    public Task<ModelDto> UpdateModelAsync(Guid id, ModelRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var m = await ModelAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(m.Version, input.Version, AuditEntities.Model, id, ct);
         await EnsureKindCanChangeAsync(m, input.Kind, ct);
         await EnsureModelNameFreeAsync(input.Name.Trim(), id, m.ProviderAccountId, ct);
         var renamed = !string.Equals(m.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -185,7 +193,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         Apply(m, input, m.ProviderAccount!);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Model, id, before, ModelAudit.Of(m), renamed ? ModelReferenceService.Affected : [InvalidationKind.Config], ct);
         return await DtoAsync(m, ct);
-    }
+    }, ct);
 
     /// <summary>Turns a model on or off, as the update would, without sending the whole model.</summary>
     public async Task<ModelDto> SetModelEnabledAsync(Guid id, bool enabled, CancellationToken ct)
@@ -200,13 +208,13 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         return await DtoAsync(m, ct);
     }
 
-    public async Task DeleteModelAsync(Guid id, CancellationToken ct)
+    public Task DeleteModelAsync(Guid id, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var m = await ModelAsync(id, ct);
         await EnsureNotUsedAsync("The model", "deleted", [id], (await ModelNames.LoadAsync(ctx.Db, ct)).Of(m), ct);
         ctx.Db.ModelDeployments.Remove(m);
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Model, id, ModelAudit.Of(m), null, InvalidationKind.Config, ct);
-    }
+    }, ct);
 
     /// <summary>A route only holds models of its own kind, so a model in a route keeps its kind.</summary>
     public async Task EnsureKindCanChangeAsync(ModelDeployment m, ModelKind kind, CancellationToken ct)
@@ -298,7 +306,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
     private async Task<RouteAlias> RouteAsync(Guid id, CancellationToken ct) =>
         await Routes().SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw NotFound.Route();
 
-    public async Task<RouteDto> CreateRouteAsync(RouteRequest input, CancellationToken ct)
+    public Task<RouteDto> CreateRouteAsync(RouteRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var r = new RouteAlias { Name = input.Name.Trim() };
         await EnsureRouteNameFreeAsync(r.Name, null, ct);
@@ -306,26 +314,27 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         ctx.Db.RouteAliases.Add(r);
         await ctx.SaveAsync(AuditActions.Create, AuditEntities.Route, r.Id, null, RouteAudit.Of(r), InvalidationKind.Config, ct);
         return RouteDto.Of(r);
-    }
+    }, ct);
 
-    public async Task<RouteDto> UpdateRouteAsync(Guid id, RouteRequest input, CancellationToken ct)
+    public Task<RouteDto> UpdateRouteAsync(Guid id, RouteRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var r = await RouteAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(r.Version, input.Version, AuditEntities.Route, id, ct);
         if (!string.Equals(r.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase)) { await EnsureRouteNotUsedAsync(r, "renamed", ct); }
         await EnsureRouteNameFreeAsync(input.Name.Trim(), id, ct);
         var before = RouteAudit.Of(r);
         await ApplyRouteAsync(r, input, ct);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Route, id, before, RouteAudit.Of(r), InvalidationKind.Config, ct);
         return RouteDto.Of(r);
-    }
+    }, ct);
 
-    public async Task DeleteRouteAsync(Guid id, CancellationToken ct)
+    public Task DeleteRouteAsync(Guid id, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var r = await RouteAsync(id, ct);
         await EnsureRouteNotUsedAsync(r, "deleted", ct);
         ctx.Db.RouteAliases.Remove(r);
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Route, id, RouteAudit.Of(r), null, InvalidationKind.Config, ct);
-    }
+    }, ct);
 
     private Task EnsureRouteNotUsedAsync(RouteAlias r, string action, CancellationToken ct) =>
         EnsureNotUsedAsync("The route", action, [], new HashSet<string>(StringComparer.OrdinalIgnoreCase) { r.Name }, ct);

@@ -1,0 +1,218 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Jämför Umeå och Luleå."
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "refusal": null,
+        "tool_calls": [
+          {
+            "id": "c1",
+            "type": "function",
+            "function": {
+              "name": "vader",
+              "arguments": "{\"ort\":\"Umeå\"}"
+            }
+          },
+          {
+            "id": "c2",
+            "type": "function",
+            "function": {
+              "name": "klocka",
+              "arguments": ""
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "c1",
+        "content": "-3 grader"
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "c2",
+        "content": [
+          {
+            "type": "text",
+            "text": "12:00"
+          },
+          {
+            "type": "text",
+            "text": "onsdag"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": "Jag hämtar en bild.",
+        "tool_calls": [
+          {
+            "id": "c3",
+            "type": "function",
+            "function": {
+              "name": "kamera",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "c3",
+        "content": [
+          {
+            "type": "text",
+            "text": "Torget"
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,iVBORw0KGgo="
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": "Vad ser du?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "vader"
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "klocka"
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "kamera"
+        }
+      }
+    ]
+  },
+  "messages": {
+    "model": "claude-x",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Jämför Umeå och Luleå."
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "c1",
+            "name": "vader",
+            "input": {
+              "ort": "Umeå"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "c2",
+            "name": "klocka",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "c1",
+            "content": "-3 grader"
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "c2",
+            "content": "12:00\nonsdag"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Jag hämtar en bild."
+          },
+          {
+            "type": "tool_use",
+            "id": "c3",
+            "name": "kamera",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "c3",
+            "content": [
+              {
+                "type": "text",
+                "text": "Torget"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "media_type": "image/png",
+                  "data": "iVBORw0KGgo="
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Vad ser du?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096,
+    "tools": [
+      {
+        "name": "vader",
+        "input_schema": {
+          "type": "object"
+        }
+      },
+      {
+        "name": "klocka",
+        "input_schema": {
+          "type": "object"
+        }
+      },
+      {
+        "name": "kamera",
+        "input_schema": {
+          "type": "object"
+        }
+      }
+    ]
+  }
+}

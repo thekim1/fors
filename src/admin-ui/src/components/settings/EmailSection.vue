@@ -2,15 +2,16 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import { isApiError } from '@/api/client'
-import { NOTIFICATION_TOPICS, type EmailSecurity, type EmailSettings, type EmailTest, type NotificationTopic } from '@/api/types'
+import { NOTIFICATION_TOPICS, type ChangedProblem, type EmailSecurity, type EmailSettings, type EmailTest, type NotificationTopic } from '@/api/types'
 import { useDirty } from '@/composables/useDirty'
 import { useUiStore } from '@/stores/ui'
 import { splitAddresses } from '@/utils/emailAddresses'
 import { formatDateTime } from '@/utils/format'
 import { EMAIL_FAILURE_TEXT, EMAIL_SECURITY_LABEL, NOTIFICATION_TOPIC_LABEL } from '@/utils/labels'
-import { problemMessage } from '@/utils/problem'
+import { changedMessage, changedProblem, problemMessage } from '@/utils/problem'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
+import FormError from '@/components/shared/FormError.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import SaveBar from '@/components/ui/SaveBar.vue'
 import SelectField from '@/components/ui/SelectField.vue'
@@ -46,6 +47,7 @@ const lists = ref<Draft[]>([])
 /** By field as the API names it, in lower case: `host`, `recipients[0].addresses`. */
 const errors = ref<Record<string, string>>({})
 const formError = ref<string | null>(null)
+const changed = ref<ChangedProblem | null>(null)
 const testTo = ref('')
 const testing = ref(false)
 const testError = ref<string | null>(null)
@@ -77,14 +79,17 @@ function show(value: EmailSettings): void {
   lists.value = value.recipients.map((r) => ({ key: nextKey++, id: r.id ?? null, name: r.name, addresses: r.addresses.join('\n'), topics: [...r.topics] }))
   errors.value = {}
   formError.value = null
+  changed.value = null
   reset()
 }
+
+const loadNew = async (): Promise<void> => show(await api.settings.email())
 
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
-    show(await api.settings.email())
+    await loadNew()
   } catch (e) {
     loadError.value = e
   } finally {
@@ -132,10 +137,11 @@ async function save(): Promise<void> {
   saving.value = true
   formError.value = null
   try {
-    show(await api.settings.updateEmail({ enabled: enabled.value, ...server.value, recipients: recipients.value }))
+    show(await api.settings.updateEmail({ enabled: enabled.value, ...server.value, recipients: recipients.value, version: settings.value?.version }))
     ui.notify('Email notifications saved')
   } catch (e) {
-    formError.value = await refuse(e)
+    changed.value = changedProblem(e)
+    formError.value = changed.value ? changedMessage(changed.value) : await refuse(e)
   } finally {
     saving.value = false
   }
@@ -234,7 +240,7 @@ onMounted(load)
           </div>
         </section>
 
-        <InlineError v-if="formError" :message="formError" />
+        <FormError :message="formError" :changed="changed" :load="loadNew" />
         <SaveBar :changes="changes" :saving="saving" @save="save" @discard="show(settings!)" />
       </form>
 

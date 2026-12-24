@@ -1,0 +1,48 @@
+{
+  "messages": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-x",
+    "content": [
+      {
+        "type": "text",
+        "text": "Hej "
+      },
+      {
+        "type": "text",
+        "text": "då."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 3
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-msg_1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "claude-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Hej då."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 3,
+      "total_tokens": 13,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+}

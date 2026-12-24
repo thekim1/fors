@@ -12,6 +12,21 @@ succeeds, the admin API logs a warning, and the response carries `Fors-Change-Pr
 change when their cache expires (`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default). The admin UI
 shows this as a notice.
 
+## Simultaneous changes
+
+Two people who change the same thing at the same time do not overwrite each other. Everything a form edits has a `version`, a number that
+every save raises: providers, models, routes, routing rules, keys, budgets, departments and their email settings, teams, integrations,
+Data API keys, and each form under *Settings* (`network`, `retention`, `personal-data`, `email`).
+
+- Send the `version` you read with the `PUT`. If the item has been changed since, nothing is saved and the answer is 409
+  `{ code: "changed_meanwhile", version, changedBy?, changedAt? }`: read the item again and make the change to that. `version` is the current one.
+  `changedBy` and `changedAt` come from the audit log, so only gateway admins get them, and only when the log says who it was.
+- Without `version`, a `PUT` replaces what is there, as before. Two saves at the very same instant are the exception: one of them gets the 409.
+- Draining a provider, and what the nightly jobs observe about a provider or model, does not raise the version: no form holds those values. Switching a
+  routing rule on or off does, since its form has the switch.
+- Changing what a name stands for (providers, models, routes, and the routing rules that name them) happens one at a time. Of two simultaneous
+  requests to create the same name, one succeeds and the other gets the usual error.
+
 ## Authentication (BFF)
 - `GET /bff/login?returnUrl=/path` → 302 to OIDC provider (Keycloak in dev, Entra ID/AD FS in prod). Every sign-in starts
   here: a challenge from any other page outside `/api` is redirected to it. While the admin API has no usable identity
@@ -617,7 +632,7 @@ and invalidate the gateway catalogue.
   prices: Price[] }], routes: [{ name, description, kind, isEnabled,
   targets: [{ modelName, priority, weight }] }], routingRules?: [{ name, description?, isEnabled, priority, condition?, chain,
   targets: [{ model, weight }], fallbacks?: string[] }] }`. Only **global** routing rules are transferred (key/team/department ids differ between
-  environments), and not untouched templates (every installation has them); rules are matched by name, created or updated, never deleted by import, and each is validated like one saved through the API (an invalid rule fails the whole import).
+  environments), and not untouched templates (every installation has them); names are matched whatever their case; rules are matched by name, created or updated, never deleted by import, and each is validated like one saved through the API (an invalid rule fails the whole import).
   Documents without `routingRules` (older exports) still import. Changing the kind of a model that a route uses → 409
   "Modelltypen kan inte ändras när modellen används i en rutt." (same as `PUT /api/models/{id}`).
   References use stable names; database IDs in model configuration are ignored on import. A model's name is unique per
@@ -710,8 +725,10 @@ and invalidate the gateway catalogue.
   `max_residency_not_met` (403, see [residency ceiling](#residency-ceiling-per-request)), `context_length_exceeded`,
   `all_providers_failed`, `invalid_request` (also for a body that is not valid JSON or repeats a property, such as two
   `model` fields),
-  `internal_error` (500: an unexpected failure inside the gateway after the request was accepted; it is recorded as usage
-  with outcome `ProviderError`, nothing is charged and the budget reservation is released; quote the `request_id`).
+  `service_unavailable` (503 with `Retry-After`: Postgres or Redis cannot be reached, see the
+  [runbook](runbook.md#when-postgres-or-redis-is-down); recorded with outcome `Rejected` when the key is known),
+  `internal_error` (500: an unexpected failure inside the gateway; with a valid key it is recorded as usage
+  with outcome `ProviderError`, the budget reservation is released and nothing is charged unless a provider had already answered; quote the `request_id`).
 - Model names: a model is addressed by its public name (the plain name while one provider has it) or `<provider>/<model>`
   (always). A plain name several providers share, with no route of that name, is refused with 400 `model_ambiguous`
   listing the `<provider>/<model>` choices; the gateway never picks a provider by itself. `GET /api/models` returns each
@@ -758,9 +775,12 @@ gateway does not understand is refused, never ignored.
   A provider-side refusal is returned with the provider's status, but only its `message`, `type`, `code` and `param`, in
   the client's error shape (OpenAI, or Anthropic on `/v1/messages`) with the gateway's `request_id`; the rest of the
   provider's body (inner errors, deployment or organisation names) is dropped, and a body that is not JSON becomes
-  *The provider rejected the request.* (`provider_rejected`). One the gateway raises itself is
-  `unsupported_content` (400): a Chat Completions request to a Claude model contains a part the Messages API cannot
-  take (audio, video, an OpenAI `file_id`, or a file other than PDF or plain text). An audio upload with no `file`, or
+  *The provider rejected the request.* (`provider_rejected`). The gateway raises three itself, with the field in `param`,
+  when it cannot translate a Chat Completions request for the model
+  ([table for Claude models](calling-the-gateway.md#claude-models-through-chat-completions)): `unsupported_content` (400: audio,
+  video, an OpenAI `file_id`, or a file other than PDF or plain text), `unsupported_parameter` (400: `n: 2`, `logprobs` …) and
+  `invalid_request` (400: a field of the wrong type). The first two are returned only when no other target of the alias can take the
+  request. An audio upload with no `file`, or
   one that is not `multipart/form-data`, gets `invalid_request` (400) or `unsupported_media_type` (415); one over the
   limit gets `request_too_large` (413).
 

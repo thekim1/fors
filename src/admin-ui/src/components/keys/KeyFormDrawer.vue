@@ -2,6 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CreateKeyResponse, VirtualKey } from '@/api/types'
 import { useDirty } from '@/composables/useDirty'
+import { api } from '@/api'
+import { useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useAuthStore } from '@/stores/auth'
 import { useIntegrationsStore } from '@/stores/integrations'
@@ -15,7 +17,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
-import InlineError from '@/components/ui/InlineError.vue'
+import FormError from '@/components/shared/FormError.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -45,7 +47,7 @@ const integrations = useIntegrationsStore()
 
 const draft = ref(toKeyDraft(null))
 const choices = useKeyChoices(draft)
-const { errors, formError, clear, validate, applyServerError } = useFormErrors(KEY_FIELDS)
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors(KEY_FIELDS)
 const policyErrors = ref<PolicyErrors>({})
 const busy = ref(false)
 const isEdit = computed(() => !!props.existing)
@@ -78,21 +80,26 @@ const advancedSummary = computed(() => changedSettings(draft.value, integration.
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({ ...draft.value }))
 
+const { edited, start, loadNew } = useEdited<VirtualKey>((id) => api.keys.get(id), fill)
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    policyErrors.value = {}
+    start(props.existing)
     advancedOpen.value = false
-    draft.value = toKeyDraft(props.existing ?? props.copyOf, !props.existing)
     void teams.load()
     if (!integrations.loaded && !integrations.loading) void integrations.load()
     choices.load()
-    void nextTick(markSaved)
   },
   { immediate: true },
 )
+
+function fill(key: VirtualKey | null): void {
+  clear()
+  policyErrors.value = {}
+  draft.value = toKeyDraft(key ?? props.copyOf, !key)
+  void nextTick(markSaved)
+}
 
 /** A closed section cannot take the focus, and would hide what is wrong. */
 function openForErrors(): void {
@@ -125,8 +132,8 @@ async function submit(): Promise<void> {
   }
   busy.value = true
   try {
-    if (props.existing) {
-      const key = await keys.update(props.existing.id, { ...body, isEnabled })
+    if (edited.value) {
+      const key = await keys.update(edited.value.id, { ...body, isEnabled, version: edited.value.version })
       emit('update:open', false)
       emit('saved', key)
     } else {
@@ -154,7 +161,7 @@ async function submit(): Promise<void> {
   >
     <AsyncState :loading="teams.loading" :error="teams.error" :empty="false" @retry="teams.load()">
       <form id="key-form" class="flex flex-col gap-8" novalidate @submit.prevent="submit">
-        <InlineError v-if="formError" :message="formError" />
+        <FormError :message="formError" :changed="changed" :load="loadNew" />
         <p v-if="lockedCredential" class="m-0 flex items-start gap-2 text-small text-fg-2" role="note">
           <AppIcon name="info" :size="18" class="mt-px shrink-0" />
           This is {{ existing?.integrationName ?? 'an integration' }}’s credential key. Only gateway admins can change it; you can rotate or revoke it.

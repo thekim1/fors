@@ -75,6 +75,10 @@ public sealed record EmailSettingsRequest(
     [property: Required, MaxLength(EmailSettingsLimits.MaxLists)] List<EmailRecipientsDto> Recipients)
     : EmailServerRequest(Host, Port, Security, UserName, Password, FromAddress, ConsoleUrl)
 {
+    /// <inheritdoc cref="EditRequest.Version"/>
+    [Range(0, int.MaxValue)]
+    public int? Version { get; init; }
+
     protected override bool IsComplete => Enabled;
 
     public override IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -153,7 +157,7 @@ public sealed record EmailTestRequest(
 /// <param name="LastFailure">Why the last email was not delivered, or not to everyone; null once one is, or the settings are saved.</param>
 public sealed record EmailSettingsDto(
     bool Enabled, string Host, int Port, EmailSecurity Security, string? UserName, bool PasswordSet, string FromAddress, string? ConsoleUrl,
-    IReadOnlyList<EmailRecipientsDto> Recipients, DateTimeOffset? UpdatedAt, DateTimeOffset? LastSentAt, EmailFailure? LastFailure, DateTimeOffset? LastFailureAt);
+    IReadOnlyList<EmailRecipientsDto> Recipients, DateTimeOffset? UpdatedAt, DateTimeOffset? LastSentAt, EmailFailure? LastFailure, DateTimeOffset? LastFailureAt, int Version = 0);
 
 /// <param name="Sent">The mail server took the message. It can still be stopped on the way.</param>
 /// <param name="StatusCode">The mail server's SMTP status code, when it refused with one.</param>

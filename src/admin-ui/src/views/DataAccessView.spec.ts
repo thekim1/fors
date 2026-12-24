@@ -28,6 +28,7 @@ vi.mock('@/api', () => ({
 
 const key = (overrides: Partial<DataApiKey> = {}): DataApiKey => ({
   id: 'k1',
+  version: 1,
   name: 'Power BI finance',
   description: null,
   prefix: 'fors-dk-Ab12',

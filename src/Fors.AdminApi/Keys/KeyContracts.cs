@@ -42,7 +42,7 @@ public sealed record KeyRequest(
     bool? RequireMaxResidency = null,
     Guid? IntegrationId = null,
     [property: EnumDataType(typeof(IntegrationRole))] IntegrationRole? IntegrationRole = null,
-    [property: MaxLength(20)] List<string>? IntegrationScopes = null) : AdminRequest, IValidatableObject
+    [property: MaxLength(20)] List<string>? IntegrationScopes = null) : EditRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -120,7 +120,7 @@ public sealed record KeyDto(
     Guid? RotatedToKeyId, bool CanReveal, IReadOnlyList<string> AllowedIpRanges, bool AllowProviderTools, bool AllowProviderStorage,
     int? MaxConcurrentRequests = null, RequestPolicy? RequestPolicy = null, ContentGuardPolicy ContentGuardPolicy = ContentGuardPolicy.Off,
     bool RequireMaxResidency = false, Guid? IntegrationId = null, string? IntegrationName = null, IntegrationRole IntegrationRole = IntegrationRole.None,
-    IReadOnlyList<string>? IntegrationScopes = null)
+    IReadOnlyList<string>? IntegrationScopes = null, int Version = 0)
 {
     /// <summary>
     /// The key; <c>canReveal</c> is false for a key assigned to an integration (it has no usable secret) and for keys created
@@ -132,7 +132,7 @@ public sealed record KeyDto(
         k.GetStatus(now), k.IsEnabled, k.CreatedAt, k.CreatedBy, k.CreatedByName, k.ExpiresAt, k.RevokedAt, k.GraceUntil, k.LastUsedAt,
         k.AllowedModels, k.AllowedResidencies, k.AllowedProviders, k.PiiPolicy, k.AttachmentPolicy, k.RequestsPerMinute, k.TokensPerMinute,
         k.RotatedToKeyId, k.EncryptedSecret is not null, k.AllowedIpRanges, k.AllowProviderTools, k.AllowProviderStorage, k.MaxConcurrentRequests,
-        k.RequestPolicy, k.ContentGuardPolicy, k.RequireMaxResidency, k.IntegrationId, k.Integration?.Name, k.IntegrationRole, k.IntegrationScopes);
+        k.RequestPolicy, k.ContentGuardPolicy, k.RequireMaxResidency, k.IntegrationId, k.Integration?.Name, k.IntegrationRole, k.IntegrationScopes, k.Version);
 }
 
 /// <summary>A new key with its secret, which is shown this once; null for a key assigned to an integration, which has none.</summary>

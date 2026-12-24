@@ -8,6 +8,7 @@ import { useDepartmentsStore } from '@/stores/departments'
 import { useKeysStore } from '@/stores/keys'
 import { useTeamsStore } from '@/stores/teams'
 import { useUiStore } from '@/stores/ui'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { MENU, PERIOD_LABEL, RESIDENCY, SCOPE_LABEL } from '@/utils/labels'
 import { alertSpentOf, budgetKind, budgetSpentOf, isTokenQuota } from '@/utils/budgets'
@@ -21,6 +22,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import FilterBar from '@/components/ui/FilterBar.vue'
 import type { BarFilter, FilterOption } from '@/components/ui/filterBox'
+import FormError from '@/components/shared/FormError.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import MenuButton from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -48,7 +50,6 @@ const ackError = ref<unknown>(null)
 const ackBusy = ref<string | null>(null)
 
 const drawerOpen = ref(false)
-const editing = ref<Budget | null>(null)
 const saving = ref(false)
 const deleteOpen = ref(false)
 const optionsError = ref<unknown>(null)
@@ -62,7 +63,7 @@ const form = reactive({
   thresholds: '50, 80, 100',
   isActive: true,
 })
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors({
   scopeId: 'budget-scope-id',
   limitUsd: 'budget-limit',
   alertThresholds: 'budget-thresholds',
@@ -149,9 +150,10 @@ function setScope(scope: BudgetScope): void {
 // Closing the drawer with unsaved changes asks first (UiDrawer's `unsaved`).
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({ ...form }))
 
-async function openForm(budget: Budget | null): Promise<void> {
+const { edited: editing, start, loadNew } = useEdited<Budget>(fromStore(budgets), fill)
+
+function fill(budget: Budget | null): void {
   clear()
-  editing.value = budget
   form.scope = budget?.scope ?? 'Team'
   form.scopeId = budget?.scopeId ?? ''
   form.unit = budget?.unit ?? 'Usd'
@@ -161,6 +163,10 @@ async function openForm(budget: Budget | null): Promise<void> {
   form.thresholds = budget ? budget.alertThresholds.join(', ') : '50, 80, 100'
   form.isActive = budget?.isActive ?? true
   markSaved()
+}
+
+async function openForm(budget: Budget | null): Promise<void> {
+  start(budget)
   drawerOpen.value = true
   await loadOwners(form.scope)
 }
@@ -204,7 +210,7 @@ async function save(): Promise<void> {
     isActive: form.isActive,
   }
   try {
-    if (editing.value) await budgets.update(editing.value.id, request)
+    if (editing.value) await budgets.update(editing.value.id, { ...request, version: editing.value.version })
     else await budgets.create(request)
     ui.notify(editing.value ? 'Budget saved' : 'Budget created')
     drawerOpen.value = false
@@ -291,12 +297,12 @@ async function remove(): Promise<void> {
       <UiBadge :tone="editing.isActive ? 'ok' : 'neutral'" :label="editing.isActive ? 'Active' : 'Inactive'" />
     </template>
     <form id="budget-form" class="flex flex-col gap-5" novalidate @submit.prevent="save">
-      <InlineError v-if="formError" :message="formError" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
       <SegmentedControl :model-value="form.scope" :options="scopeOptions" label="Applies to" mode="radio" @update:model-value="setScope" />
       <InlineError v-if="optionsError" :message="problemMessage(optionsError)" />
       <PickField :key="form.scope" v-model="form.scopeId" :label="ownerLabel" :options="ownerOptions" :placeholder="`Search ${ownerLabel.toLowerCase()}s`" :error="errors.scopeId" />
       <SegmentedControl v-model="form.unit" :options="unitOptions" label="Counts" mode="radio" />
-      <TextField v-model="form.limit"
+      <TextField id="budget-limit" v-model="form.limit"
         short
         :label="form.unit === 'Tokens' ? 'Limit (tokens)' : 'Limit (USD)'"
         :inputmode="form.unit === 'Tokens' ? 'numeric' : 'decimal'"
@@ -313,7 +319,7 @@ async function remove(): Promise<void> {
         hint="For example On-prem models only: requests served elsewhere do not use the quota."
       />
       <SelectField v-model="form.period" label="Period" :options="periodOptions" />
-      <TextField v-model="form.thresholds" short label="Alert levels (%)" :error="errors.alertThresholds" hint="An alert opens when spend passes each level, for example 50, 80, 100." />
+      <TextField id="budget-thresholds" v-model="form.thresholds" short label="Alert levels (%)" :error="errors.alertThresholds" hint="An alert opens when spend passes each level, for example 50, 80, 100." />
       <CheckField v-model="form.isActive" label="Active" description="Inactive budgets are kept but not enforced." />
     </form>
     <template #footer>

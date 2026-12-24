@@ -13,7 +13,7 @@ public sealed record IntegrationRequest(
     [property: Required, StringLength(100, MinimumLength = 1)] string Name,
     Guid OwnerTeamId,
     [property: StringLength(1000)] string? Description = null,
-    bool IsActive = true) : AdminRequest;
+    bool IsActive = true) : EditRequest;
 
 /// <summary>
 /// An integration with its owner team and how many keys (not revoked) it has of each kind. Every key manager can list
@@ -22,11 +22,11 @@ public sealed record IntegrationRequest(
 /// <param name="CredentialKeys">Keys that are not revoked, of each kind.</param>
 public sealed record IntegrationDto(
     Guid Id, string Name, string? Description, Guid OwnerTeamId, string? OwnerTeamName, Guid? OwnerDepartmentId, string? OwnerDepartmentName,
-    bool IsActive, DateTimeOffset CreatedAt, string? CreatedBy, int CredentialKeys, int AssignedKeys)
+    bool IsActive, DateTimeOffset CreatedAt, string? CreatedBy, int CredentialKeys, int AssignedKeys, int Version = 0)
 {
     public static IntegrationDto Of(Integration i, int credentialKeys, int assignedKeys) => new(
         i.Id, i.Name, i.Description, i.OwnerTeamId, i.OwnerTeam?.Name, i.OwnerTeam?.DepartmentId, i.OwnerTeam?.Department?.Name,
-        i.IsActive, i.CreatedAt, i.CreatedBy, credentialKeys, assignedKeys);
+        i.IsActive, i.CreatedAt, i.CreatedBy, credentialKeys, assignedKeys, i.Version);
 }
 
 /// <summary>A manifest (docs/integrations.md, <i>Provisioning from a manifest</i>) to preview or import.</summary>

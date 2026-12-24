@@ -1,0 +1,10 @@
+{
+  "messages": "<html>Bad gateway</html>",
+  "chatCompletions": {
+    "error": {
+      "message": "Upstream provider error",
+      "type": "upstream_error",
+      "code": null
+    }
+  }
+}

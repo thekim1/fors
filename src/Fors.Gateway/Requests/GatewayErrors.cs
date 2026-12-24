@@ -46,6 +46,7 @@ public static class GatewayErrorCodes
 
     /// <summary>Unexpected failure inside the gateway after the request was accepted (it is accounted; nothing is charged).</summary>
     public const string InternalError = "internal_error";
+    public const string ServiceUnavailable = "service_unavailable";
 }
 
 /// <summary>
@@ -88,6 +89,8 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
     public static GatewayError JsonRequired { get; } = new(415, GatewayErrorCodes.UnsupportedMediaType, "Content-Type must be application/json.");
     public static GatewayError RequestTooLarge { get; } = new(413, GatewayErrorCodes.RequestTooLarge, "The request is too large.");
     public static GatewayError InvalidJson { get; } = new(400, GatewayErrorCodes.InvalidRequest, "The request is not valid JSON.");
+    public static GatewayError BodyIncomplete { get; } = new(400, GatewayErrorCodes.InvalidRequest,
+        "The request body ended before all of it had arrived. Send the request again.");
     public static GatewayError MissingModel { get; } = new(400, GatewayErrorCodes.InvalidRequest,
         "The 'model' field is missing. Give a model alias, for example 'fors/chat-standard'.");
     public static GatewayError ImageStreamingNotSupported { get; } = new(400, GatewayErrorCodes.InvalidRequest,
@@ -203,6 +206,11 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
         GatewayErrorCodes.AllProvidersFailed, $"All {attempts} attempt{(attempts == 1 ? "" : "s")} for '{model}' failed. Last error: {lastReason ?? "unknown"}.");
     public static GatewayError InternalError { get; } = new(500, GatewayErrorCodes.InternalError,
         "An internal error occurred in the gateway. Try again; if it persists, contact your administrator and give the request id.");
+
+    /// <summary>Postgres or Redis is away. <c>Retry-After</c> is <see cref="OutageRetryAfterSeconds"/>.</summary>
+    public static GatewayError ServiceUnavailable { get; } = new(503, GatewayErrorCodes.ServiceUnavailable,
+        "The gateway cannot check the API key or its budget right now. Try again in a few seconds.");
+    public const string OutageRetryAfterSeconds = "5";
 
     // Live sessions (WebSocket)
     public static GatewayError WebSocketRequired { get; } = new(400, GatewayErrorCodes.InvalidRequest,

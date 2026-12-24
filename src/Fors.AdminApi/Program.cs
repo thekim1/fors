@@ -4,6 +4,7 @@ using Npgsql;
 using Scalar.AspNetCore;
 using Fors.AdminApi;
 using Fors.AdminApi.Catalog;
+using Fors.AdminApi.Common;
 using Fors.AdminApi.Integrations;
 using Fors.AdminApi.Security;
 using Fors.AdminApi.Settings;
@@ -26,9 +27,13 @@ builder.AddForsWebDefaults(maxRequestBodySize: 1024 * 1024, errors =>
 {
     errors.Title = "The action could not be completed";
     // Concurrent edits and unique or foreign key violations are the caller's to resolve, not internal errors.
-    errors.Translators.Add(exception => exception is DbUpdateConcurrencyException or DbUpdateException { InnerException: PostgresException { SqlState: "23505" or "23503" } }
-        ? new ApiFaultException(StatusCodes.Status409Conflict, "The change conflicts with existing data.")
-        : null);
+    errors.Translators.Add(exception => exception switch
+    {
+        DbUpdateConcurrencyException => EditVersions.Changed(),
+        DbUpdateException { InnerException: PostgresException { SqlState: "23505" or "23503" } } =>
+            new ApiFaultException(StatusCodes.Status409Conflict, "The change conflicts with existing data."),
+        _ => null,
+    });
 });
 // The admin UI's types are generated from this document (scripts/Update-ApiTypes.ps1).
 builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, context, _) =>

@@ -150,6 +150,10 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
         {
             return (null, GatewayError.RequestTooLarge);
         }
+        catch (IOException)
+        {
+            return (null, GatewayError.BodyIncomplete); // the client stopped sending, or sent too slowly
+        }
         catch (JsonException)
         {
             return (null, GatewayError.InvalidJson);

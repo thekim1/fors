@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useDirty } from '@/composables/useDirty'
 import type { ModelKind, Route } from '@/api/types'
 import { MODEL_KINDS } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useModelsStore } from '@/stores/models'
 import { useRoutesStore } from '@/stores/routes'
@@ -10,6 +11,7 @@ import { useUiStore } from '@/stores/ui'
 import { KIND_LABEL } from '@/utils/labels'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
+import FormError from '../shared/FormError.vue'
 import InlineError from '../ui/InlineError.vue'
 import InUseLinks from '../shared/InUseLinks.vue'
 import SelectField from '../ui/SelectField.vue'
@@ -30,7 +32,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved'
 const routes = useRoutesStore()
 const models = useModelsStore()
 const ui = useUiStore()
-const { errors, formError, inUse, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, inUse, changed, clear, validate, applyServerError } = useFormErrors({
   name: 'route-name',
   description: 'route-desc',
   kind: 'route-kind',
@@ -59,21 +61,26 @@ function addTarget(): void {
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({ name: name.value, description: description.value, kind: kind.value, isEnabled: isEnabled.value, targets: targets.value.map((t) => ({ ...t, uid: 0 })) }))
 
+const { edited, start, loadNew } = useEdited<Route>(fromStore(routes), fill)
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    name.value = props.route?.name ?? ''
-    description.value = props.route?.description ?? ''
-    kind.value = props.route?.kind ?? 'Chat'
-    isEnabled.value = props.route?.isEnabled ?? true
-    targets.value = (props.route?.targets ?? []).map((t) => ({ uid: nextUid++, modelId: t.modelId, priority: String(t.priority), weight: String(t.weight) }))
-    if (!props.route) addTarget()
-    void nextTick(markSaved)
+    start(props.route)
   },
   { immediate: true },
 )
+
+function fill(route: Route | null): void {
+  clear()
+  name.value = route?.name ?? ''
+  description.value = route?.description ?? ''
+  kind.value = route?.kind ?? 'Chat'
+  isEnabled.value = route?.isEnabled ?? true
+  targets.value = (route?.targets ?? []).map((t) => ({ uid: nextUid++, modelId: t.modelId, priority: String(t.priority), weight: String(t.weight) }))
+  if (!route) addTarget()
+  void nextTick(markSaved)
+}
 
 watch(kind, () => {
   const valid = new Set(modelOptions.value.map((o) => o.value))
@@ -108,7 +115,7 @@ async function submit(): Promise<void> {
       isEnabled: isEnabled.value,
       targets: targets.value.map((t) => ({ modelId: t.modelId, priority: Number(t.priority), weight: Number(t.weight) })),
     }
-    const saved = props.route ? await routes.update(props.route.id, body) : await routes.create(body)
+    const saved = edited.value ? await routes.update(edited.value.id, { ...body, version: edited.value.version }) : await routes.create(body)
     ui.notify('Route saved')
     emit('saved', saved)
     emit('update:open', false)
@@ -123,7 +130,7 @@ async function submit(): Promise<void> {
 <template>
   <UiDrawer :unsaved="unsaved" wide :open="open" :title="route ? 'Edit route' : 'New route'" @update:open="emit('update:open', $event)">
     <form id="route-form" class="flex flex-col gap-6" novalidate @submit.prevent="submit">
-      <InlineError v-if="formError" :message="formError"><InUseLinks :problem="inUse" /></InlineError>
+      <FormError :message="formError" :changed="changed" :load="loadNew"><InUseLinks :problem="inUse" /></FormError>
       <TextField id="route-name" v-model="name" label="Name" mono :error="errors.name" hint="The model name clients put in their requests." />
       <TextField id="route-desc" v-model="description" label="Description" hint="Optional." :error="errors.description" />
       <SelectField id="route-kind" v-model="kind" label="Kind" :options="kindOptions" :error="errors.kind" />

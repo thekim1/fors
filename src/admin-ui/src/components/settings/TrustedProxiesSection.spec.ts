@@ -18,6 +18,7 @@ vi.mock('@/api', () => ({
 }))
 
 const settings = (overrides: Partial<NetworkSettings> = {}): NetworkSettings => ({
+  version: 1,
   trustedProxies: [],
   updatedAt: null,
   observed: { remoteAddress: '10.0.0.5', forwardedFor: '203.0.113.7' },
@@ -86,7 +87,7 @@ describe('TrustedProxiesSection', () => {
     expect(wrapper.text()).toContain('Only list proxies you operate')
     await button(wrapper, 'Save proxies').trigger('click')
     await flushPromises()
-    expect(updateNetwork).toHaveBeenCalledWith(['10.0.0.5'])
+    expect(updateNetwork).toHaveBeenCalledWith(['10.0.0.5'], 1)
     expect(wrapper.find('[data-test=save-bar]').exists()).toBe(false)
     expect(wrapper.emitted('dirty')).toEqual([[true], [false]])
   })

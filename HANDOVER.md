@@ -15,7 +15,7 @@ Everything in the original scope and the routing rules feature is implemented, t
 | Setup mode (the admin console's sign-in set in a browser wizard; thekim1/fors#100) | Done in 0.11.0, see [docs/identity-and-roles.md](docs/identity-and-roles.md#setup-mode). A deployment that sets `Oidc:Authority` never sees it. Known gap: the Data API does not follow the wizard (`FORS_DATA_AUTHORITY`) |
 | The rename to Fors (gateway) and Källa (RAG platform), licence Apache-2.0 | Done in 0.12.0 (thekim1/fors#114); the old names are refused from 0.16.0 (#172) |
 | Admin UI (`src/admin-ui`) | Done: Vue 3, Pinia, Reka UI, Tailwind v4, English, light/dark/Lumen. Follows Källa's [layout rules](docs/admin-ui.md#layout-rules); the design system and its shared components are copied by Källa (*Shared with Källa* there), so offer a change to them to Källa too |
-| Aspire AppHost, Compose publish with mandatory hardening, backup/restore | Done; `deploy/Test-Deployment.ps1` passes |
+| Aspire AppHost for development, hardened Compose files, backup/restore | Done; `deploy/Test-Deployment.ps1` passes |
 | Data-plane performance | Benchmarked and optimised, see [docs/performance.md](docs/performance.md) (`benchmarks/Fors.Benchmarks`) |
 | Tests | Domain, gateway, admin API, integration (Testcontainers), UI (Vitest) and Playwright e2e (72 tests, five of them only on a stack in setup mode; in CI through `tests/e2e/run-on-trial-stack.sh`, locally also via `scripts/Start-E2E.ps1`) all pass |
 
@@ -72,6 +72,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 
 ## Open items
 
+0. **Improvement plans:** what a review of the whole repository found, with goals, steps and decisions, in
+   [docs/improvement-plans.md](docs/improvement-plans.md). Its *Order* table says what is done.
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open
    menus, sheets, filter box and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
@@ -95,12 +97,9 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
    done and removed). Not checked: the pages as department admin, viewer or team admin, and tables and charts with real
    traffic (the demo scenario in `tests/e2e/specs/demo.spec.ts`).
 
-9. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
-    [docs/agentgateway-comparison.md](docs/agentgateway-comparison.md)); the translator is covered by unit tests only.
-
 ## Conventions and gotchas
 
-- **Toolchain:** .NET SDK 10.0.403, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.
+- **Toolchain:** .NET SDK as in `.github/actions/toolchain/action.yml`, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.
 - **UI under WSL:** `src/admin-ui/node_modules` holds Windows binaries, so `npm test` / `npm run build` fail in WSL. Copy the UI without `node_modules` to a scratch directory, `npm ci` there and
   `rsync -a --delete --exclude node_modules --exclude dist <repo>/src/admin-ui/ <scratch>/ui/` before each run. Never run `npm ci` in the repo copy. Gate: `npm run lint -- --max-warnings 0`, `npm run typecheck`, `npm test`, `npm run build`.
 - **CI minutes are limited:** run `scripts/Test-BeforePush.ps1` before pushing, open pull requests as drafts until the
@@ -118,13 +117,18 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
     usage must read totals before that boundary and records from it on (`GatewayQueries.CostsIn`, `UsageQueries.Facts`, the Data API
     aggregate SQL). Only the database function `fors_retention_step` deletes usage, refused-key, failed-attempt, alert or audit rows; change it in a new
     migration (`CREATE OR REPLACE`), never by granting `DELETE` to an app role.
+  - Something an admin form edits is `IVersioned`: its request derives from `EditRequest`, its answer has `Version`, its `PUT` calls `EnsureUnchangedAsync`
+    and its form uses `useEdited` and `FormError` (*Simultaneous changes* in [docs/architecture.md](docs/architecture.md)). `SimultaneousEditTests` fails for a `PUT`
+    without a version. A new column that a job writes goes in `EditVersions.NotInForms`. In `GatewaySettings`, each form has a version column of its own,
+    which `app-roles.sql` must let the admin role update.
   - Gateway-wide settings live in the single `GatewaySettings` row; the gateway reads it with the catalogue (trusted proxies), so a
     change the gateway must see publishes `InvalidationKind.Config`.
   - Provider failures carry a `ProviderFailureCause`, which decides the `FailureKind`: only `Transient` counts toward the circuit breaker;
     `ClientError` is answered without fallback; `CredentialRejected` and `OutOfCredit` pause the provider. A provider's error text may quote
     the request: never store or log it, and never let words a client can influence pause a provider (`ProviderFailureCauses`).
   - A usage record names only the last provider tried. Failures before it are in `FailedAttempts` (`FollowedCount`); provider statistics add the two.
-  - Every accepted gateway request is accounted exactly once (`RequestAccounting.AccountAsync`); new failure paths must go through it.
+  - Every request with an authenticated key is accounted exactly once (`RequestAccounting.AccountAsync`), and an exception that leaves the pipeline is accounted
+    by the handler (`RequestRefusals.AccountUnexpectedAsync`); new failure paths must go through one of them.
     Estimates of a request's usage are made only in `RequestEstimates`; a new unit of usage goes there, not in the handler.
     The HTTP, live-session and model-list entry points share their stages (`RequestAuthenticator`, `RequestAdmission`,
     `RequestRouting`, `ProviderOutcomes`, `RequestRefusals`), not copies.
@@ -155,7 +159,6 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
   Never use `dotnet run` for the AppHost. Project-local skills are in `.agents/skills`.
 - **Dev secrets:** from the Aspire user-secret store; never print them or save browser auth state. This machine's secrets set `Seed:Enabled=False` and `FakeLlm:Enabled=False`; `scripts/Start-E2E.ps1` overrides both.
 - **Moving the AppHost changes the Docker volume identity:** set `DevelopmentVolumes:Postgres` (and `Ollama`) in user secrets to reuse existing data (see README).
-- **Compose:** never deploy `deploy/generated/docker-compose.yaml` without `deploy/compose.hardening.yaml`.
 - **Playwright:** artifacts (trace, screenshot, video) are off on purpose so show-once keys cannot be captured; the helper paces admin requests to stay under the 120 requests/minute limit.
 - **Packages:** central package management in `Directory.Packages.props`. Keycloak hosting exists only as a preview package. The AppHost SDK supplies `Aspire.Hosting.AppHost` implicitly (no PackageVersion for it).
   Testcontainers: use `TestPostgres` from `tests/Fors.TestKit` (image constant, migrate before the host starts); shared test auth, XSRF clients and `CapturingLoggerProvider` live there too.

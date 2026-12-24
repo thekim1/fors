@@ -6,6 +6,7 @@ using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Gateway.Realtime;
 using Fors.Gateway.Requests;
+using Fors.TestKit;
 
 namespace Fors.Gateway.Tests;
 
@@ -54,6 +55,26 @@ public sealed class RealtimeRelayTests
 
         (await closed).ShouldBe(WebSocketCloseStatus.EndpointUnavailable);
         reason.ShouldBe(RealtimeEndReason.ProviderFailed);
+    }
+
+    [Fact]
+    public async Task When_the_periodic_check_fails_nothing_of_the_session_runs_on_and_no_failure_is_lost()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var clientPair = await SocketPair.OpenAsync(ct);
+        using var upstream = new FailsWhenStoppedWebSocket();
+        using var logs = new CapturingLoggerProvider();
+        var session = new ModelDeployment { Name = "p/realtime", UpstreamModel = "gpt-realtime", Kind = ModelKind.Realtime };
+        using var relay = new RealtimeRelay(clientPair.Server, upstream, new RealtimeEventPolicy(session, _ => null, PiiPolicy.Off, onPrem: false),
+            new RealtimeMeter(), 64 * 1024, logs.CreateLogger("relay"));
+
+        var failure = await Should.ThrowAsync<TimeoutException>(() =>
+            relay.RunAsync(TimeSpan.FromMilliseconds(20), _ => throw new TimeoutException("the check"), CancellationToken.None, ct));
+
+        failure.Message.ShouldBe("the check"); // the failure that came first, not the one it led to
+        upstream.Stopped.ShouldBeTrue();
+        clientPair.Server.State.ShouldBe(WebSocketState.Aborted); // its read was cancelled
+        logs.Entries.ShouldHaveSingleItem().Exception.ShouldBeOfType<InvalidOperationException>();
     }
 
     private static async Task AnswerCloseAsync(WebSocket provider, CancellationToken ct)
@@ -113,19 +134,37 @@ public sealed class RealtimeRelayTests
         }
     }
 
-    /// <summary>A provider connection that has dropped: reading it fails as a lost TCP connection does.</summary>
-    private sealed class DroppedWebSocket : WebSocket
+    /// <summary>A silent provider connection whose read fails, a moment later, when the relay stops it.</summary>
+    private sealed class FailsWhenStoppedWebSocket : SilentWebSocket
     {
-        public override WebSocketCloseStatus? CloseStatus => null;
-        public override string? CloseStatusDescription => null;
-        public override WebSocketState State => WebSocketState.Aborted;
-        public override string? SubProtocol => null;
+        public bool Stopped { get; private set; }
 
+        public override async ValueTask<ValueWebSocketReceiveResult> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(50, CancellationToken.None);
+            Stopped = true;
+            throw new InvalidOperationException("the read");
+        }
+    }
+
+    /// <summary>A provider connection that has dropped: reading it fails as a lost TCP connection does.</summary>
+    private sealed class DroppedWebSocket : SilentWebSocket
+    {
         public override async ValueTask<ValueWebSocketReceiveResult> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken)
         {
             await Task.Yield();
             throw new WebSocketException(WebSocketError.ConnectionClosedPrematurely);
         }
+    }
+
+    /// <summary>A connection that takes what is sent and closed, and leaves reading to the test.</summary>
+    private abstract class SilentWebSocket : WebSocket
+    {
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override WebSocketState State => WebSocketState.Aborted;
+        public override string? SubProtocol => null;
 
         public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;

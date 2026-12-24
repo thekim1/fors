@@ -55,6 +55,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
     public async Task<KeyDto> UpdateAsync(Guid id, KeyRequest input, CancellationToken ct)
     {
         var key = await FindAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(key.Version, input.Version, AuditEntities.VirtualKey, id, ct);
         EnsureIntegrationUnchanged(key, input);
         var before = KeyAudit.Of(key);
         Apply(key, input);

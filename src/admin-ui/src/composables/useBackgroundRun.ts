@@ -52,23 +52,24 @@ export function useBackgroundRun<T extends RunState>({ read, start, finished, on
 
   function follow(since: string | null, looksLeft = MAX_IDLE_LOOKS): void {
     clearTimeout(poll)
-    if (looksLeft === 0 || unmounted) return
-    poll = setTimeout(async () => {
-      let running = false
-      try {
-        const state = await read()
-        if (unmounted) return
-        show(state)
-        running = state.running
-        if (!running && state.lastRunAt !== since) {
-          ui.notify(finished(state))
-          return
-        }
-      } catch {
-        // The next look shows the state.
+    if (looksLeft > 0 && !unmounted) poll = setTimeout(() => void look(since, looksLeft), POLL_MS)
+  }
+
+  async function look(since: string | null, looksLeft: number): Promise<void> {
+    let running = false
+    try {
+      const state = await read()
+      if (unmounted) return
+      show(state)
+      running = state.running
+      if (!running && state.lastRunAt !== since) {
+        ui.notify(finished(state))
+        return
       }
-      follow(since, running ? looksLeft : looksLeft - 1)
-    }, POLL_MS)
+    } catch {
+      // The next look shows the state.
+    }
+    follow(since, running ? looksLeft : looksLeft - 1)
   }
 
   async function runNow(): Promise<void> {
