@@ -1,0 +1,91 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Svara kort."
+      },
+      {
+        "role": "developer",
+        "content": [
+          {
+            "type": "text",
+            "text": "Använd svenska."
+          },
+          {
+            "type": "text",
+            "text": "Inga listor."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": "Vad är en detaljplan?"
+      },
+      {
+        "role": "assistant",
+        "content": "En karta med regler."
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vem beslutar?"
+          }
+        ]
+      }
+    ],
+    "max_completion_tokens": 500,
+    "temperature": 0.2,
+    "top_p": 0.9,
+    "top_k": 40,
+    "stop": "SLUT",
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    }
+  },
+  "messages": {
+    "model": "claude-x",
+    "system": "Svara kort.\n\nAnvänd svenska.\nInga listor.",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vad är en detaljplan?"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "En karta med regler."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vem beslutar?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 500,
+    "temperature": 0.2,
+    "top_p": 0.9,
+    "top_k": 40,
+    "stop_sequences": [
+      "SLUT"
+    ],
+    "stream": true
+  }
+}

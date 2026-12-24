@@ -1,0 +1,52 @@
+{
+  "messages": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-x",
+    "content": [
+      {
+        "type": "thinking",
+        "thinking": "Hm.",
+        "signature": "x"
+      },
+      {
+        "type": "text",
+        "text": "Fyra."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 40,
+      "output_tokens_details": {
+        "thinking_tokens": 25
+      }
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-msg_1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "claude-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Fyra."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 40,
+      "total_tokens": 50,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+}

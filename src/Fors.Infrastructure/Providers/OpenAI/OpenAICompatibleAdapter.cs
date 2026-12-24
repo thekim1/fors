@@ -91,9 +91,9 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         {
             body = ResponsesBridge.ToResponsesRequest(call.Body);
         }
-        catch (NotSupportedException ex)
+        catch (RequestTranslationException ex)
         {
-            return UnsupportedContent(ex);
+            return Untranslatable(ex);
         }
 
         using var timeout = CreateTimeout(call, cancellationToken);

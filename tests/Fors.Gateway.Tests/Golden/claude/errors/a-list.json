@@ -1,0 +1,14 @@
+{
+  "messages": [
+    {
+      "error": "x"
+    }
+  ],
+  "chatCompletions": {
+    "error": {
+      "message": "Upstream provider error",
+      "type": "upstream_error",
+      "code": null
+    }
+  }
+}
