@@ -311,6 +311,10 @@ before, a single one had the whole text normalised, with three copies of it.
 `PiiReferenceTests` compares the answers with the earlier regular expressions on random text. Text without a digit or `@` was, and
 is, skipped by a vectorised scan. A key whose PII policy is Off is not scanned.
 
+**Filters of the administrators' own** are searched for in all text of those keys. Ten that start with fixed text add 0.6 µs to the
+message, 36 µs to the document and the log, and no memory (short runs of the same benchmark). They are compiled when the configuration
+loads, not per request, and saving refuses a set that takes more than 3 ms for 64 000 characters. Without filters nothing is added.
+
 ## Memory and the garbage collector (2026-11-02)
 
 **Redis command tracing kept every traced request in memory.** The 2026-10-27 baseline's 1.0–1.7 GB under load was not the

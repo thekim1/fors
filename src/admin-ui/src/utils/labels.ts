@@ -13,6 +13,7 @@ import type {
   ModelKind,
   PiiAction,
   PiiCategory,
+  PiiFilterMode,
   PiiPolicy,
   PriceMode,
   ProviderCapability,
@@ -119,6 +120,14 @@ export const PII_CATEGORY_LABEL: Record<PiiCategory, string> = {
   Email: 'Email address',
   Phone: 'Phone number',
   Iban: 'IBAN',
+}
+
+/** A category as it is shown: a built-in one by its label, an administrator's filter by its own name. */
+export const piiCategoryLabel = (category: string): string => PII_CATEGORY_LABEL[category as PiiCategory] ?? category
+
+export const PII_FILTER_MODE_LABEL: Record<PiiFilterMode, string> = {
+  RecordOnly: 'Record only',
+  Detect: 'Follow the key’s PII policy',
 }
 
 /** What happened to a request with PII, by the key's policy. */

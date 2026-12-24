@@ -59,10 +59,12 @@ public sealed record PiiIncidentDto(
     RequestOutcome Outcome, int StatusCode, string? RoutingRuleName);
 
 /// <summary>How many values of one category a request contained.</summary>
-public sealed record PiiFindingDto(PiiCategory Category, int Count);
+/// <param name="Category">A built-in kind (<see cref="PiiCategory"/>) or the name of an administrator's filter, which may be gone by now.</param>
+public sealed record PiiFindingDto(string Category, int Count);
 
 /// <summary>Requests (and values found) per category; a request with several categories counts once in each.</summary>
-public sealed record PiiCategoryCountDto(PiiCategory Category, long Requests, long Occurrences);
+/// <param name="Category">A built-in kind (<see cref="PiiCategory"/>) or a filter's name.</param>
+public sealed record PiiCategoryCountDto(string Category, long Requests, long Occurrences);
 
 public sealed record PiiActionCountDto(PiiPolicy Action, long Requests);
 

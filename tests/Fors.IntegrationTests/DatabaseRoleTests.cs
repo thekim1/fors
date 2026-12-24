@@ -41,7 +41,7 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
             VALUES (now(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'ChatCompletions', 'm', 1, 1, 0, 0, 0, 0, 0, 0)
             """);
         // Its own settings it may change.
-        await ExecuteAsync(admin, """UPDATE "GatewaySettings" SET "UsageRetentionDays" = 400, "TrustedProxies" = '{10.0.0.5}' """);
+        await ExecuteAsync(admin, """UPDATE "GatewaySettings" SET "UsageRetentionDays" = 400, "TrustedProxies" = '{10.0.0.5}', "PiiFilters" = '[]', "PiiExceptions" = '{}' """);
     }
 
     [Fact]

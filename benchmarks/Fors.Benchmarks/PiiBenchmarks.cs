@@ -13,6 +13,7 @@ namespace Fors.Benchmarks;
 public class PiiBenchmarks
 {
     private string _text = null!;
+    private PiiFilterSet _filters = null!;
 
     /// <summary>message: 0.5 KB; document: 64 KB of prose with sections, dates and amounts; log: 64 KB of timestamps, ids and numbers.</summary>
     [Params("message", "document", "log")]
@@ -37,8 +38,13 @@ public class PiiBenchmarks
         }
 
         _text = text.ToString(0, length);
+        _filters = PiiFilterSet.Create([.. Enumerable.Range(1, 10).Select(i => new PiiFilter($"Filter {i}", $@"\bREF{i}-\d{{4,8}}\b", $"REF{i}", PiiFilterMode.Detect))], []);
+        _ = PiiDetector.Detect(_text, filters: _filters);
     }
 
     [Benchmark(Description = "Detect")]
     public int Detect() => PiiDetector.Detect(PiiDetector.Canonical(_text)).Count;
+
+    [Benchmark(Description = "Detect, ten filters of the administrators' own")]
+    public int DetectWithFilters() => PiiDetector.Detect(PiiDetector.Canonical(_text), filters: _filters).Count;
 }

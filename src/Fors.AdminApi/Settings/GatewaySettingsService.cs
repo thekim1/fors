@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Common;
 using Fors.AdminApi.Security;
+using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Networking;
+using Fors.Domain.Pii;
 using Fors.Domain.Usage;
 using Fors.Infrastructure.Security;
 using Fors.Infrastructure.Stores;
@@ -84,6 +86,32 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
             new ObservedConnectionDto(http.Connection.RemoteIpAddress is { } remote ? NetworkRanges.Normalize(remote).ToString() : null,
                 string.IsNullOrWhiteSpace(forwarded) ? null : forwarded[..Math.Min(forwarded.Length, 500)]));
     }
+
+    public async Task<PiiSettingsDto> GetPiiAsync(CancellationToken ct) => PiiDto(await ReadAsync(ct));
+
+    public async Task<PiiSettingsDto> SetPiiAsync(PiiSettingsRequest input, CancellationToken ct)
+    {
+        var settings = await ChangeAsync(PiiSettingsAudit.Of, s =>
+        {
+            s.PiiFilters = [.. input.ToFilters()];
+            s.PiiExceptions = [.. input.ToExceptions()];
+        }, [InvalidationKind.Config], ct); // the gateways compile the filters with the catalogue
+        return PiiDto(settings);
+    }
+
+    /// <summary>What the detector finds in a text with these filters, exactly as the gateway would.</summary>
+    public static PiiTestDto TestPii(PiiTestRequest input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var text = PiiDetector.Canonical(input.Text);
+        var matches = PiiDetector.Detect(text, filters: PiiFilterSet.Create(input.ToFilters(), input.ToExceptions()));
+        return new PiiTestDto(
+            [.. matches.Select(m => new PiiTestMatchDto(m.Filter?.Name ?? m.Category.ToString()!, text.Substring(m.Start, m.Length), m.RecordOnly))],
+            PiiDetector.Redact(text, matches));
+    }
+
+    private static PiiSettingsDto PiiDto(GatewaySettings s) =>
+        new(Enum.GetValues<PiiCategory>(), [.. s.PiiFilters.Select(PiiFilterDto.Of)], s.PiiExceptions, s.UpdatedAt);
 
     /// <summary>The settings row, or the defaults while none has been saved.</summary>
     private async Task<GatewaySettings> ReadAsync(CancellationToken ct) =>

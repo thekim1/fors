@@ -227,7 +227,7 @@ for (const theme of themes) {
   test(`settings: every section passes axe and reflows in ${theme}`, async ({ page }) => {
     await login(page)
     await useTheme(page, theme)
-    for (const section of ['retention', 'request-logging', 'model-prices', 'missing-costs', 'model-availability', 'alerts', 'branding', 'sign-in', 'version']) {
+    for (const section of ['retention', 'personal-data', 'request-logging', 'model-prices', 'missing-costs', 'model-availability', 'alerts', 'branding', 'sign-in', 'version']) {
       await page.setViewportSize({ width: 1280, height: 900 })
       await ready(page, `/settings/${section}`)
       await scan(page, `${theme}: /settings/${section}`)

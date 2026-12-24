@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using Fors.AdminApi.Common;
+using Fors.Domain;
 using Fors.Domain.Networking;
+using Fors.Domain.Pii;
 using Fors.Domain.Usage;
 
 namespace Fors.AdminApi.Settings;
@@ -29,6 +31,104 @@ public sealed record NetworkSettingsRequest(
         }
     }
 }
+
+/// <summary>A kind of personal data the administrators define.</summary>
+/// <param name="Name">Shown in PII incidents and in the client's error: letters, digits, spaces, hyphens, underscores.</param>
+/// <param name="Pattern">A regular expression, matched without regard to case. No lookarounds or back references.</param>
+/// <param name="Placeholder">What a match is replaced with when a key's policy is Redact, without the brackets.</param>
+public sealed record PiiFilterDto(
+    [property: Required] string Name, [property: Required] string Pattern, [property: Required] string Placeholder,
+    [property: EnumDataType(typeof(PiiFilterMode))] PiiFilterMode Mode)
+{
+    public PiiFilter ToFilter() => new((Name ?? "").Trim(), Pattern ?? "", (Placeholder ?? "").Trim(), Mode);
+
+    public static PiiFilterDto Of(PiiFilter f)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        return new(f.Name, f.Pattern, f.Placeholder, f.Mode);
+    }
+}
+
+/// <summary>Filters and exceptions as they are saved or tried out; validated alike, so a draft that can be tested can be saved.</summary>
+public abstract record PiiFiltersRequest(
+    [property: Required, MaxLength(PiiFilterSet.MaxFilters)] List<PiiFilterDto> Filters,
+    [property: Required, MaxLength(PiiFilterSet.MaxExceptions)] List<string> Exceptions) : AdminRequest, IValidatableObject
+{
+    public IReadOnlyList<PiiFilter> ToFilters() => [.. Filters.Select(f => f.ToFilter())];
+
+    public IReadOnlyList<string> ToExceptions() => [.. Exceptions.Select(e => e.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Filters is null || Exceptions is null || Filters.Count > PiiFilterSet.MaxFilters || Exceptions.Count > PiiFilterSet.MaxExceptions)
+        {
+            yield break; // the attributes say so
+        }
+
+        var errors = false;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < Filters.Count; i++)
+        {
+            if (Filters[i] is not { } dto)
+            {
+                errors = true;
+                yield return new ValidationResult("A filter is missing.", [$"{nameof(Filters)}[{i}]"]);
+                continue;
+            }
+
+            var filter = dto.ToFilter();
+            foreach (var (error, field) in new[]
+            {
+                (PiiFilterSet.NameError(filter.Name) ?? (names.Add(filter.Name) ? null : "Another filter has this name."), nameof(PiiFilterDto.Name)),
+                (PiiFilterSet.PatternError(filter.Pattern), nameof(PiiFilterDto.Pattern)),
+                (PiiFilterSet.PlaceholderError(filter.Placeholder), nameof(PiiFilterDto.Placeholder)),
+            })
+            {
+                if (error is not null)
+                {
+                    errors = true;
+                    yield return new ValidationResult(error, [$"{nameof(Filters)}[{i}].{field}"]);
+                }
+            }
+        }
+
+        foreach (var exception in Exceptions)
+        {
+            if (PiiFilterSet.ExceptionError(exception) is { } error)
+            {
+                errors = true;
+                yield return new ValidationResult(error, [nameof(Exceptions)]);
+            }
+        }
+
+        if (!errors && PiiFilterSet.FindTooSlow(ToFilters()) is { } slow)
+        {
+            yield return new ValidationResult(
+                "Together the filters are too slow for every request to run, and this one takes the most time. Start the pattern with fixed text, and avoid wide gaps such as .{0,200}.",
+                [$"{nameof(Filters)}[{Filters.FindIndex(f => f.ToFilter() == slow)}].{nameof(PiiFilterDto.Pattern)}"]);
+        }
+    }
+}
+
+public sealed record PiiSettingsRequest(List<PiiFilterDto> Filters, List<string> Exceptions) : PiiFiltersRequest(Filters, Exceptions);
+
+/// <summary>A text to try filters on, saved or not. It is neither stored nor logged.</summary>
+public sealed record PiiTestRequest(
+    [property: Required, MaxLength(PiiTestRequest.MaxTextLength)] string Text, List<PiiFilterDto> Filters, List<string> Exceptions) : PiiFiltersRequest(Filters, Exceptions)
+{
+    public const int MaxTextLength = 20_000;
+}
+
+/// <param name="BuiltIn">What is always looked for in requests of keys with a PII policy.</param>
+/// <param name="Exceptions">Email addresses, *@domain and phone numbers that are not flagged.</param>
+public sealed record PiiSettingsDto(IReadOnlyList<PiiCategory> BuiltIn, IReadOnlyList<PiiFilterDto> Filters, IReadOnlyList<string> Exceptions, DateTimeOffset? UpdatedAt);
+
+/// <param name="Category">A built-in kind (<see cref="PiiCategory"/>) or a filter's name.</param>
+/// <param name="RecordOnly">Found by a filter that only records.</param>
+public sealed record PiiTestMatchDto(string Category, string Value, bool RecordOnly);
+
+/// <param name="Redacted">The text as a key with the policy Redact would send it on.</param>
+public sealed record PiiTestDto(IReadOnlyList<PiiTestMatchDto> Matches, string Redacted);
 
 /// <summary>
 /// The gateway's alert webhook. <c>Configured</c> is null when the gateway does not say (unreachable, or before 0.16.0);

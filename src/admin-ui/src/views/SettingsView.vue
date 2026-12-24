@@ -9,6 +9,7 @@ import BrandingSection from '@/components/settings/BrandingSection.vue'
 import MissingCostsSection from '@/components/settings/MissingCostsSection.vue'
 import ModelAvailabilitySection from '@/components/settings/ModelAvailabilitySection.vue'
 import ModelPricesSection from '@/components/settings/ModelPricesSection.vue'
+import PersonalDataSection from '@/components/settings/PersonalDataSection.vue'
 import RequestLogSection from '@/components/settings/RequestLogSection.vue'
 import RetentionSection from '@/components/settings/RetentionSection.vue'
 import SignInSection from '@/components/settings/SignInSection.vue'
@@ -65,6 +66,7 @@ async function go(id: string): Promise<void> {
       <div class="max-w-[680px]">
         <TrustedProxiesSection v-if="current.id === 'trusted-proxies'" @dirty="dirty = $event" />
         <RetentionSection v-else-if="current.id === 'retention'" @dirty="dirty = $event" />
+        <PersonalDataSection v-else-if="current.id === 'personal-data'" @dirty="dirty = $event" />
         <RequestLogSection v-else-if="current.id === 'request-logging'" />
         <ModelPricesSection v-else-if="current.id === 'model-prices'" />
         <MissingCostsSection v-else-if="current.id === 'missing-costs'" />

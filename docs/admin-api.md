@@ -482,6 +482,12 @@ and invalidate the gateway catalogue.
   sign-in is then not configured. Read-only: the stored values change only in setup mode (thekim1/fors#100), which
   audits each change (`Settings`, entity id `sign-in`, with whether a secret is set and when, never the secret) and publishes
   a configuration change. `Oidc:RoleGroups` is always a deployment value. `updatedAt`: when the stored values last changed.
+- `GET /api/settings/personal-data` *(gateway-admin)* → `{ builtIn: PiiCategory[], filters: [{ name, pattern, placeholder, mode }], exceptions: string[], updatedAt }`
+  · `PUT /api/settings/personal-data` `{ filters, exceptions }` replaces both. `mode` is `Detect` (follow the key's PII policy) or `RecordOnly`. At most 50
+  filters and 200 exceptions (an email address, `*@domain` or a phone number). 400 names the field (`filters[0].pattern`), also for a pattern
+  that is too slow. Audited (`Settings`); the gateways apply it within seconds. · `POST /api/settings/personal-data/test` `{ text, filters, exceptions }`
+  → `{ matches: [{ category, value, recordOnly }], redacted }`: what is found in the text (at most 20 000 characters) with these filters, saved or not; the
+  text is neither stored nor logged. See [Personal data](personal-data.md#your-own-filters-and-exceptions).
 - `GET /api/settings/request-log` *(gateway-admin)* → `{ active, until, updatedAt }` · `PUT /api/settings/request-log`
   `{ logAllRequests, noTimeLimit }` *(gateway-admin)*. Whether the gateways log successful requests too (normally only refused,
   failed and cancelled ones; every request is a usage record either way). Switched on, it lasts 24 hours unless `noTimeLimit` is
@@ -539,7 +545,7 @@ and invalidate the gateway catalogue.
   → `{ from, to, items: PiiIncident[], total, totalIncidents, categories: [{ category, requests, occurrences }], actions: [{ action, requests }] }`
   where `PiiIncident = { requestId, timestamp, keyId, keyPrefix, keyName, teamId, teamName, departmentId, departmentName, endpoint, requestedModel, providerName, action, categories: [{ category, count }], outcome, statusCode, routingRuleName }`.
   An incident is a usage record with PII found (`piiCategories` set), newest first; this includes policy `Allow` (detected and sent on).
-  `category` is `Personnummer|Samordningsnummer|Email|Phone|Iban`, `action` is `Allow|Redact|Block|RerouteToOnPrem` (case-insensitive;
+  `category` is `Personnummer|Samordningsnummer|Email|Phone|Iban` or the name of an administrator's filter (which may be gone by now), `action` is `Allow|Redact|Block|RerouteToOnPrem` (case-insensitive;
   anything else is 400). `items`/`total` honour every filter; `categories`, `actions` and `totalIncidents` cover the period and the
   department/team/key filters only. Default period: the last 30 days, at most one year. Keys with PII policy `Off` are not scanned and have no incidents.
 - `GET /api/usage/export.csv?from=&to=&departmentId=&teamId=&keyId=&model=&provider=` → CSV: ansvarskod, förvaltning, team, nyckel, requests, tokens, kostnad USD.

@@ -5,7 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace Fors.Domain.Pii;
 
-public readonly record struct PiiMatch(PiiCategory Category, int Start, int Length);
+/// <summary>A value found: of a built-in <paramref name="Category"/>, or by an administrator's <paramref name="Filter"/>.</summary>
+public readonly record struct PiiMatch(PiiCategory? Category, int Start, int Length, PiiFilter? Filter = null)
+{
+    /// <summary>Counted only: the text is sent on as if this had not been found.</summary>
+    public bool RecordOnly => Filter?.Mode == PiiFilterMode.RecordOnly;
+}
 
 /// <summary>
 /// Lightweight, deterministic PII detector tuned for Swedish public-sector data. A personnummer is never given up to avoid a
@@ -132,13 +137,29 @@ public static partial class PiiDetector
     /// numbers in ordinary text cost a comparison and no regular expression.
     /// </summary>
     /// <param name="labelled">The text is the value of something called a personnummer (a field's name): see <see cref="Labels"/>.</param>
-    public static IReadOnlyList<PiiMatch> Detect(string? text, bool labelled = false)
+    /// <param name="filters">The administrators' own filters and exceptions.</param>
+    public static IReadOnlyList<PiiMatch> Detect(string? text, bool labelled = false, PiiFilterSet? filters = null)
     {
         if (string.IsNullOrEmpty(text))
         {
             return [];
         }
 
+        var matches = DetectBuiltIn(text, labelled);
+        if (filters is null || ReferenceEquals(filters, PiiFilterSet.Empty))
+        {
+            return matches;
+        }
+
+        // An exception never hides a personnummer or an IBAN, nor what a filter of their own finds.
+        matches.RemoveAll(m => m.Category is { } category && filters.IsException(category, text.AsSpan(m.Start, m.Length)));
+        filters.Find(text, matches);
+        matches.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return matches;
+    }
+
+    private static List<PiiMatch> DetectBuiltIn(string text, bool labelled)
+    {
         // Personnummer, IBAN and phone numbers all need a digit and an e-mail address needs '@': two vectorised scans let
         // most prose skip everything below.
         var firstDigit = text.AsSpan().IndexOfAnyInRange('0', '9');
@@ -298,7 +319,7 @@ public static partial class PiiDetector
         // The usual forms are not checked against the check digit: people paste made-up and mistyped numbers, and those must be
         // caught too. The others also occur as times, amounts and references: 0701234567 is a mobile number.
         digits = digits[..count];
-        var category = Category(digits);
+        var category = PersonCategory(digits);
         if (category is not null)
         {
             return form == Form.Usual || LuhnValid(digits[^10..]) || labelled || LabelBefore(text, start, adjacent: false)
@@ -484,31 +505,30 @@ public static partial class PiiDetector
                 || ending.Equals("jpeg", StringComparison.OrdinalIgnoreCase) || ending.Equals("gif", StringComparison.OrdinalIgnoreCase)
                 || ending.Equals("svg", StringComparison.OrdinalIgnoreCase) || ending.Equals("webp", StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>
+    /// <paramref name="text"/> with every match replaced, except those only recorded. Matches that overlap (a filter's and a
+    /// built-in one) become one, so nothing of either is left.
+    /// </summary>
     public static string Redact(string text, IReadOnlyList<PiiMatch> matches)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(matches);
-        if (matches.Count == 0)
-        {
-            return text;
-        }
-
         var sb = new StringBuilder(text.Length);
         var pos = 0;
-        foreach (var m in matches.OrderBy(m => m.Start))
+        foreach (var m in matches.Where(m => !m.RecordOnly && m.Length > 0).OrderBy(m => m.Start))
         {
-            if (m.Start < pos || m.Length == 0)
+            if (m.Start >= pos)
             {
-                continue;
+                sb.Append(text, pos, m.Start - pos).Append(Placeholder(m));
             }
 
-            sb.Append(text, pos, m.Start - pos).Append(Placeholder(m.Category));
-            pos = m.Start + m.Length;
+            pos = Math.Max(pos, m.Start + m.Length);
         }
 
-        sb.Append(text, pos, text.Length - pos);
-        return sb.ToString();
+        return pos == 0 ? text : sb.Append(text, pos, text.Length - pos).ToString();
     }
+
+    private static string Placeholder(PiiMatch match) => match.Filter is { } filter ? $"[{filter.Placeholder}]" : Placeholder(match.Category!.Value);
 
     public static string Placeholder(PiiCategory category) => category switch
     {
@@ -542,7 +562,7 @@ public static partial class PiiDetector
     }
 
     /// <summary>Personnummer, samordningsnummer (day + 60), or null when the ten or twelve digits start with no real date.</summary>
-    private static PiiCategory? Category(ReadOnlySpan<char> digits)
+    private static PiiCategory? PersonCategory(ReadOnlySpan<char> digits)
     {
         var ten = digits[^10..];
         var yy = TwoDigits(ten);

@@ -3,6 +3,7 @@ using Fors.AdminApi.Catalog;
 using Fors.AdminApi.RoutingRules;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Domain.Pii;
 using Fors.Domain.Routing;
 using Fors.Infrastructure.Stores;
 
@@ -19,6 +20,11 @@ public sealed record RetentionSettingsAudit(int UsageRetentionDays, int? AuditRe
 public sealed record NetworkSettingsAudit(IReadOnlyList<string> TrustedProxies)
 {
     public static NetworkSettingsAudit Of(GatewaySettings s) => new([.. s.TrustedProxies]);
+}
+
+public sealed record PiiSettingsAudit(IReadOnlyList<PiiFilter> PiiFilters, IReadOnlyList<string> PiiExceptions)
+{
+    public static PiiSettingsAudit Of(GatewaySettings s) => new([.. s.PiiFilters], [.. s.PiiExceptions]);
 }
 
 public sealed record RequestLogSettingsAudit(bool LogAllRequests, DateTimeOffset? LogAllRequestsUntil)

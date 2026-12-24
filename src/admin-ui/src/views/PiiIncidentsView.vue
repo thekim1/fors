@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { PII_CATEGORIES, type PiiAction, type PiiCategory } from '@/api/types'
+import { PII_CATEGORIES, type PiiAction } from '@/api/types'
 import { KEY_ROLES } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
 import { useUsageStore } from '@/stores/usage'
@@ -9,7 +9,7 @@ import { useDepartmentsStore } from '@/stores/departments'
 import { useTeamsStore } from '@/stores/teams'
 import { useKeysStore } from '@/stores/keys'
 import { IS_DAY, IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
-import { OUTCOME_LABEL, PII_ACTION_LABEL, PII_CATEGORY_LABEL } from '@/utils/labels'
+import { OUTCOME_LABEL, PII_ACTION_LABEL, piiCategoryLabel } from '@/utils/labels'
 import { formatNumber, quietZero } from '@/utils/format'
 import { PERIODS, periodInstants } from '@/utils/period'
 import DateTimeText from '@/components/shared/DateTimeText.vue'
@@ -35,7 +35,7 @@ const query = useQueryFilters(
   { period: '30d', from: '', to: '', department: '', team: '', key: '', category: '', action: '' },
   {
     period: ONE_OF(PERIODS), from: IS_DAY, to: IS_DAY, department: IS_ID, team: IS_ID, key: IS_ID,
-    category: ONE_OF(PII_CATEGORIES), action: ONE_OF(ACTIONS),
+    category: (v) => /^\p{L}[\p{L}0-9 _-]{0,29}$/u.test(v), action: ONE_OF(ACTIONS),
   },
 )
 const { filters } = query
@@ -54,11 +54,13 @@ const keyOptions = computed(() => {
   if (!canListKeys.value && filters.key) options.push({ value: filters.key, label: report.value?.items.find((i) => i.keyId === filters.key)?.keyName ?? 'One key' })
   return options
 })
-const categoryOptions = PII_CATEGORIES.map((c) => ({ value: c, label: PII_CATEGORY_LABEL[c] }))
+// The built-in categories, and each filter of the administrators' own that found something in the period.
+const categories = computed(() => [...new Set<string>([...PII_CATEGORIES, ...(report.value?.categories.map((c) => c.category) ?? []), ...(filters.category ? [filters.category] : [])])])
+const categoryOptions = computed(() => categories.value.map((c) => ({ value: c, label: piiCategoryLabel(c) })))
 const actionOptions = ACTIONS.map((a) => ({ value: a, label: PII_ACTION_LABEL[a].label }))
 const chips = computed<BarFilter[]>(() => [
   { key: 'department', label: 'Department', plural: 'Departments', any: 'All departments', options: departmentOptions.value },
-  { key: 'category', label: 'Category', plural: 'Categories', any: 'All categories', options: categoryOptions },
+  { key: 'category', label: 'Category', plural: 'Categories', any: 'All categories', options: categoryOptions.value },
   { key: 'action', label: 'Action', plural: 'Actions', any: 'All actions', options: actionOptions },
   { key: 'team', label: 'Team', plural: 'Teams', any: 'All teams', options: teamOptions.value },
   ...(canListKeys.value || filters.key ? [{ key: 'key', label: 'Key', plural: 'Keys', any: 'All keys', options: keyOptions.value }] : []),
@@ -75,7 +77,7 @@ watch(() => [filters.department, filters.team], () => {
 const report = computed(() => usage.piiIncidents)
 const filtered = computed(() => filters.category !== '' || filters.action !== '')
 const categoryTiles = computed(() =>
-  PII_CATEGORIES.map((c) => {
+  categories.value.map((c) => {
     const row = report.value?.categories.find((x) => x.category === c)
     return { category: c, requests: row?.requests ?? 0, occurrences: row?.occurrences ?? 0 }
   }),
@@ -94,7 +96,7 @@ async function load(): Promise<void> {
     ...(filters.department && { departmentId: filters.department }),
     ...(filters.team && { teamId: filters.team }),
     ...(filters.key && { keyId: filters.key }),
-    ...(filters.category && { category: filters.category as PiiCategory }),
+    ...(filters.category && { category: filters.category }),
     ...(filters.action && { action: filters.action as PiiAction }),
     page: page.value,
     pageSize: PAGE_SIZE,
@@ -155,7 +157,7 @@ onMounted(() => {
           <SummaryTile title="Requests with PII" :value="formatNumber(report.totalIncidents)" :quiet="!report.totalIncidents" />
           <SummaryTile
             title="Most found"
-            :value="mostFound ? PII_CATEGORY_LABEL[mostFound.category] : '—'"
+            :value="mostFound ? piiCategoryLabel(mostFound.category) : '—'"
             :quiet="!mostFound"
             :detail="mostFound ? `${formatNumber(mostFound.requests)} ${mostFound.requests === 1 ? 'request' : 'requests'}` : 'None found'"
           />
@@ -174,7 +176,7 @@ onMounted(() => {
           <tbody>
             <tr><th scope="colgroup" colspan="3" class="pt-3 pb-1 text-left font-medium text-fg-2">By category</th></tr>
             <tr v-for="tile in categoryTiles" :key="tile.category" class="border-b border-border">
-              <th scope="row" class="py-1.5 pr-4 text-left font-normal">{{ PII_CATEGORY_LABEL[tile.category] }}</th>
+              <th scope="row" class="py-1.5 pr-4 text-left font-normal">{{ piiCategoryLabel(tile.category) }}</th>
               <td class="py-1.5 pr-4 text-right tabular" :class="quietZero(tile.requests)">{{ formatNumber(tile.requests) }}</td>
               <td class="py-1.5 text-right tabular" :class="quietZero(tile.occurrences)">{{ formatNumber(tile.occurrences) }}</td>
             </tr>
@@ -213,7 +215,7 @@ onMounted(() => {
           <template #cell-categories="{ row }">
             <ul class="flex flex-wrap gap-1">
               <li v-for="f in row.categories" :key="f.category">
-                <UiBadge :dot="false">{{ PII_CATEGORY_LABEL[f.category] }} × {{ formatNumber(f.count) }}</UiBadge>
+                <UiBadge :dot="false">{{ piiCategoryLabel(f.category) }} × {{ formatNumber(f.count) }}</UiBadge>
               </li>
             </ul>
           </template>

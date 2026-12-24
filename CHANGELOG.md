@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Your own personal data filters.** Gateway admins can add patterns to look for, such as case numbers, and email addresses, domains
+  and phone numbers that never count, under *Settings > Personal data* (`GET`/`PUT /api/settings/personal-data`). They apply to every key
+  with a PII policy, either only recorded or by the key's policy, and can be tried on a text before saving. A personnummer cannot be
+  excepted. A pattern that would slow requests down is refused when it is saved. In `GET /api/usage/pii-incidents`, `category` can now also
+  be a filter's name. The migration `PersonalDataFilters` adds two columns to `GatewaySettings` and the admin role may update
+  them. **Rolling update: yes**; filters take effect on each gateway once it is updated, so add them after the update.
 - **Personal data: fewer false positives, and more ways to write a personnummer are found.** For keys with a PII policy
   (`docs/personal-data.md`):
   - Personnummer: everything found before is still found. New are `900101 - 1234`, `1990-01-01-1239`, a minus sign for the hyphen, and

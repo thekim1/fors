@@ -17,6 +17,12 @@ public static class SettingsEndpoints
         settings.MapPut("/network", (NetworkSettingsRequest input, GatewaySettingsService service, HttpContext http, CancellationToken ct) =>
             service.SetNetworkAsync(http, input, ct))
             .WithName("SetNetworkSettings").WithSummary("Replaces the trusted reverse proxies; the gateways apply them on their next request");
+        settings.MapGet("/personal-data", (GatewaySettingsService service, CancellationToken ct) => service.GetPiiAsync(ct))
+            .WithName("GetPersonalDataSettings").WithSummary("The administrators' own personal data filters, and the addresses and numbers that are not flagged");
+        settings.MapPut("/personal-data", (PiiSettingsRequest input, GatewaySettingsService service, CancellationToken ct) => service.SetPiiAsync(input, ct))
+            .WithName("SetPersonalDataSettings").WithSummary("Replaces the filters and exceptions; the gateways apply them within seconds, to every key with a PII policy");
+        settings.MapPost("/personal-data/test", (PiiTestRequest input) => TypedResults.Ok(GatewaySettingsService.TestPii(input)))
+            .WithName("TestPersonalDataFilters").WithSummary("What is found in a text with these filters, saved or not; the text is neither stored nor logged");
         settings.MapGet("/sign-in", (SignInSettingsService service, CancellationToken ct) => service.GetAsync(ct))
             .WithName("GetSignInSettings").WithSummary("The admin console's sign-in values and where each comes from; of the client secret only whether it is set");
         settings.MapGet("/request-log", (GatewaySettingsService service, CancellationToken ct) => service.GetRequestLogAsync(ct))

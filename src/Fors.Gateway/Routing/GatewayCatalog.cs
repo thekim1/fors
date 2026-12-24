@@ -7,6 +7,7 @@ using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Keys;
 using Fors.Domain.Networking;
+using Fors.Domain.Pii;
 using Fors.Domain.Providers;
 using Fors.Domain.Routing;
 using Fors.Gateway.Authentication;
@@ -29,7 +30,8 @@ public sealed class CatalogSnapshot
         ImmutableArray<IPNetwork> trustedProxies = default,
         DateTimeOffset? logAllRequestsUntil = null,
         string? organisationName = null,
-        string? oidcAuthority = null)
+        string? oidcAuthority = null,
+        PiiFilterSet? piiFilters = null)
     {
         Providers = providers;
         OrganisationName = string.IsNullOrWhiteSpace(organisationName) ? null : organisationName;
@@ -72,6 +74,7 @@ public sealed class CatalogSnapshot
         _previousKeys = KeyRotation.PreviousKeys(KeyReplacements);
         Rules = rules ?? RoutingRuleSet.Empty;
         RuleErrors = ruleErrors ?? [];
+        PiiFilters = piiFilters ?? PiiFilterSet.Empty;
     }
 
     public IReadOnlyList<ProviderAccount> Providers { get; }
@@ -136,6 +139,9 @@ public sealed class CatalogSnapshot
     public RoutingRuleSet Rules { get; }
 
     public IReadOnlyList<RuleBuildError> RuleErrors { get; }
+
+    /// <summary>The administrators' own kinds of personal data and their exceptions, compiled; reused by the next snapshot unless they changed.</summary>
+    public PiiFilterSet PiiFilters { get; }
 
     /// <summary>Decrypted provider credentials, cached for this snapshot's lifetime (see <see cref="ProviderCredentials"/>).</summary>
     internal ProviderCredentials Credentials { get; } = new();
@@ -226,6 +232,9 @@ public sealed partial class GatewayCatalog : IDisposable
         Interlocked.Increment(ref _generation);
         _snapshot = null;
     }
+
+    /// <summary>The compiled filters of the last load, kept so that a reload without a change compiles nothing.</summary>
+    private volatile PiiFilterSet _piiFilters = PiiFilterSet.Empty;
 
     /// <summary>The snapshot in memory, possibly past its TTL; null before the first load and right after a change.</summary>
     public CatalogSnapshot? Current => _snapshot;
@@ -323,6 +332,9 @@ public sealed partial class GatewayCatalog : IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Routing rule '{Rule}' ({RuleId}) is ignored: {Error}")]
     private static partial void LogRuleIgnored(ILogger logger, string rule, Guid ruleId, string error);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Personal data filter '{Filter}' is ignored: {Error}")]
+    private static partial void LogFilterIgnored(ILogger logger, string filter, string error);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rerank model '{Model}' of provider '{Provider}' has no request address (no publisher, or an address off the provider's resource) and is not routed; set it in the admin UI")]
     private static partial void LogRerankWithoutAddress(ILogger logger, string model, string provider);
 
@@ -413,11 +425,23 @@ public sealed partial class GatewayCatalog : IDisposable
             LogRuleIgnored(_logger, error.RuleName, error.RuleId, error.Message);
         }
 
+        var filters = PiiFilterSet.Create(settings.PiiFilters, settings.PiiExceptions, _piiFilters);
+        if (!ReferenceEquals(filters, _piiFilters))
+        {
+            foreach (var (name, error) in filters.Ignored)
+            {
+                LogFilterIgnored(_logger, name, error);
+            }
+
+            _piiFilters = filters;
+        }
+
         var snapshot = new CatalogSnapshot(providers, routes, budgets, now, replacements, rules, ruleErrors,
             trustedProxies: [.. NetworkRanges.ParseValid(settings.TrustedProxies)],
             logAllRequestsUntil: settings.LogAllRequests ? settings.LogAllRequestsUntil ?? DateTimeOffset.MaxValue : null,
             organisationName: organisationName,
-            oidcAuthority: oidcAuthority);
+            oidcAuthority: oidcAuthority,
+            piiFilters: _piiFilters);
         foreach (var name in snapshot.DuplicateNames)
         {
             LogDuplicateName(_logger, name);

@@ -11,6 +11,9 @@ using Fors.Domain.Requests;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Stores;
 using Fors.TestKit;
+using Fors.Domain.Pii;
+using Fors.Domain.Entities;
+using Fors.Gateway.Routing;
 
 namespace Fors.Gateway.Tests;
 
@@ -440,6 +443,58 @@ public sealed class GatewayTests(GatewayFixture fixture)
             var requests = await fixture.UpstreamRequestsAsync(e => e.RequestMessage?.Body?.Contains("[PERSONNUMMER]", StringComparison.Ordinal) == true);
             requests.ShouldAllBe(e => !e.RequestMessage!.Body!.Contains("19121212-1212", StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public async Task Filters_of_the_administrators_own_follow_the_keys_policy()
+    {
+        // Values no other test sends: the settings row is shared with the tests that run at the same time.
+        await SetPiiFiltersAsync([new("Fågelnummer", @"\bZQX-\d{4}\b", "FÅGEL"), new("Provfilter", @"\bZQY-\d{4}\b", "PROV", PiiFilterMode.RecordOnly)], ["zqx@umea.se"]);
+        try
+        {
+            var redact = await fixture.CreateKeyAsync(k => k.PiiPolicy = PiiPolicy.Redact);
+            using var redacted = await fixture.SendAsync(redact, "eu/ok", prompt: "Nr ZQX-1234, ZQY-1234, zqx@umea.se");
+            redacted.Headers.GetValues("x-fors-pii").Single().ShouldBe("redacted");
+            (await fixture.UsageAsync(redacted)).PiiCategories.ShouldBe("Fågelnummer:1,Provfilter:1");
+            (await fixture.UpstreamRequestsAsync(e => e.RequestMessage?.Body?.Contains("Nr [FÅGEL], ZQY-1234, zqx@umea.se", StringComparison.Ordinal) == true)).ShouldNotBeEmpty();
+
+            var block = await fixture.CreateKeyAsync(k => k.PiiPolicy = PiiPolicy.Block);
+            using var blocked = await fixture.SendAsync(block, "eu/ok", prompt: "ZQX-1234");
+            blocked.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+            // Only recorded: the request goes on, and the record says so.
+            using var recorded = await fixture.SendAsync(block, "eu/ok", prompt: "ZQY-1234 zqx@umea.se");
+            recorded.StatusCode.ShouldBe(HttpStatusCode.OK);
+            recorded.Headers.GetValues("x-fors-pii").Single().ShouldBe("detected");
+            var usage = await fixture.UsageAsync(recorded);
+            usage.PiiActionApplied.ShouldBe(PiiPolicy.Allow);
+            usage.PiiCategories.ShouldBe("Provfilter:1");
+
+            var off = await fixture.CreateKeyAsync(k => k.PiiPolicy = PiiPolicy.Off);
+            using var unscanned = await fixture.SendAsync(off, "eu/ok", prompt: "ZQX-1234");
+            unscanned.Headers.Contains("x-fors-pii").ShouldBeFalse();
+        }
+        finally
+        {
+            await SetPiiFiltersAsync([], []);
+        }
+    }
+
+    private async Task SetPiiFiltersAsync(PiiFilter[] filters, string[] exceptions)
+    {
+        var defaults = new GatewaySettings();
+        var json = System.Text.Json.JsonSerializer.Serialize(filters, System.Text.Json.JsonSerializerOptions.Web);
+        using (var scope = fixture.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO "GatewaySettings" ("Id", "TrustedProxies", "AuditRetentionDays", "LogAllRequests", "PiiFilters", "PiiExceptions")
+                 VALUES ({GatewaySettings.SingletonId}, {defaults.TrustedProxies.ToArray()}, {defaults.AuditRetentionDays}, {defaults.LogAllRequests}, {json}::jsonb, {exceptions})
+                 ON CONFLICT ("Id") DO UPDATE SET "PiiFilters" = excluded."PiiFilters", "PiiExceptions" = excluded."PiiExceptions"
+                 """, TestContext.Current.CancellationToken);
+        }
+
+        fixture.Services.GetRequiredService<GatewayCatalog>().Invalidate();
     }
 
     [Fact]

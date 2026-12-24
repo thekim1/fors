@@ -19,9 +19,11 @@ public sealed class RealtimeEventPolicy(
     Func<string, ModelDeployment?> resolveTranscriptionModel,
     PiiPolicy piiPolicy,
     bool onPrem,
-    bool allowProviderTools = false)
+    bool allowProviderTools = false,
+    PiiFilterSet? piiFilters = null)
 {
     private readonly Dictionary<PiiCategory, int> _pii = [];
+    private readonly Dictionary<string, int> _piiFiltersFound = new(StringComparer.Ordinal);
 
     /// <summary>The rules of a session with <paramref name="session"/> for <paramref name="key"/>.</summary>
     internal static RealtimeEventPolicy For(RequestState state, VirtualKey key, CatalogSnapshot snapshot, ModelDeployment session)
@@ -30,7 +32,7 @@ public sealed class RealtimeEventPolicy(
         var provider = session.ProviderAccount!;
         var transcription = new RoutingConstraints(state.Endpoint, RouteSelector.EffectiveResidencies(key.AllowedResidencies, null, state.MaxResidency), null, key.AllowedProviders);
         return new RealtimeEventPolicy(session, name => SameProviderTranscription(snapshot, key, provider, transcription, name),
-            key.PiiPolicy, provider.Residency == DataResidency.OnPrem, key.AllowProviderTools);
+            key.PiiPolicy, provider.Residency == DataResidency.OnPrem, key.AllowProviderTools, snapshot.PiiFilters);
     }
 
     /// <summary>The separately priced model transcribing the input of a conversation session now, once the client chose one.</summary>
@@ -39,7 +41,7 @@ public sealed class RealtimeEventPolicy(
     /// <summary>The key's policy, once PII was found in any event.</summary>
     public PiiPolicy? PiiApplied { get; private set; }
 
-    public string? PiiCategories => _pii.Count == 0 ? null : new PiiScanResult(_pii).Summary;
+    public string? PiiCategories => new PiiScanResult(_pii, _piiFiltersFound).Summary;
 
     /// <summary>Applies the rules to <paramref name="evt"/> (rewriting it in place). Returns audio bytes found, or a rejection.</summary>
     public (GatewayError? Rejection, long AudioBytes) Apply(JsonObject evt, RealtimeClientEvent kind)
@@ -72,7 +74,7 @@ public sealed class RealtimeEventPolicy(
             return (null, audio);
         }
 
-        var scan = PiiJsonScanner.Scan(evt, redact: piiPolicy == PiiPolicy.Redact);
+        var scan = PiiJsonScanner.Scan(evt, redact: piiPolicy == PiiPolicy.Redact, piiFilters);
         if (!scan.HasPii)
         {
             return (null, audio);
@@ -83,7 +85,13 @@ public sealed class RealtimeEventPolicy(
             _pii[category] = _pii.GetValueOrDefault(category) + count;
         }
 
-        PiiApplied = piiPolicy;
+        foreach (var (name, count) in scan.Filters ?? new Dictionary<string, int>())
+        {
+            _piiFiltersFound[name] = _piiFiltersFound.GetValueOrDefault(name) + count;
+        }
+
+        // As for a request: what is only recorded goes on unchanged. The session's record says the strictest that happened.
+        PiiApplied = scan.OnlyRecorded ? PiiApplied ?? PiiPolicy.Allow : piiPolicy;
         return PiiJsonScanner.Decide(piiPolicy, scan) switch
         {
             PiiDecision.Block => (GatewayError.EventPiiBlocked(scan.Summary), 0),

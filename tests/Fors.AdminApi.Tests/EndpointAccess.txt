@@ -83,6 +83,9 @@
 /api/settings/model-prices/run POST: admin
 /api/settings/network GET: admin
 /api/settings/network PUT: admin
+/api/settings/personal-data GET: admin
+/api/settings/personal-data PUT: admin
+/api/settings/personal-data/test POST: admin
 /api/settings/request-log GET: admin
 /api/settings/request-log PUT: admin
 /api/settings/retention GET: admin

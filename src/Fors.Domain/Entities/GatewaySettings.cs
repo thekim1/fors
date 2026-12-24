@@ -30,6 +30,12 @@ public sealed class GatewaySettings
     /// <summary>Whether every request is logged at <paramref name="now"/>.</summary>
     public bool LogsAllRequestsAt(DateTimeOffset now) => LogAllRequests && (LogAllRequestsUntil is not { } until || now < until);
 
+    /// <summary>The administrators' own kinds of personal data, for every key with a PII policy.</summary>
+    public List<Pii.PiiFilter> PiiFilters { get; set; } = [];
+
+    /// <summary>Email addresses (or <c>*@domain</c>) and phone numbers that are not personal data, such as a switchboard's.</summary>
+    public List<string> PiiExceptions { get; set; } = [];
+
     public DateTimeOffset? UpdatedAt { get; set; }
 
     /// <summary>

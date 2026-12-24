@@ -111,6 +111,9 @@ both live only in the page's memory, go only in the request bodies to `/bff/setu
 session storage or a log, and are dropped when the session ends or setup is saved. The secret field is a password field
 that the browser is asked not to fill in.
 
+**Settings › Personal data** (gateway-admin): the organisation's own filters for keys with a PII policy, what never to flag, and
+a box to try them on a text before saving ([Personal data](personal-data.md#your-own-filters-and-exceptions)).
+
 **Settings › Sign-in** (gateway-admin) shows the sign-in values as they apply, read only: each with its source, and of
 the client secret only whether it is set, when, and its expiry date (`GET /api/settings/sign-in`). They change only in
 setup mode or in the deployment.
