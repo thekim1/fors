@@ -97,9 +97,6 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
    done and removed). Not checked: the pages as department admin, viewer or team admin, and tables and charts with real
    traffic (the demo scenario in `tests/e2e/specs/demo.spec.ts`).
 
-9. **Test gap:** no golden-file tests for the OpenAI <-> Anthropic translation (the one item left from
-    [docs/agentgateway-comparison.md](docs/agentgateway-comparison.md)); the translator is covered by unit tests only.
-
 ## Conventions and gotchas
 
 - **Toolchain:** .NET SDK as in `.github/actions/toolchain/action.yml`, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.

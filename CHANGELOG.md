@@ -10,6 +10,14 @@
 - **Fix: names are given out once.** Two simultaneous requests could create a model and a route with the same name, or save a rule for a model that was being deleted. A configuration import
   now matches names whatever their case; before, `GPT-4o` in the document could fail on, or duplicate, an existing `gpt-4o`. No nightly job can undo an
   administrator's change that was saved while it ran.
+- **Nothing in a Chat Completions request to a Claude model is dropped silently.** `response_format` with a JSON schema, `reasoning_effort`,
+  `parallel_tool_calls`, a tool's `strict` and pictures in tool results are translated; they used to disappear. What Claude has no
+  counterpart for and would change the answer (`n: 2`, `logprobs`, penalties, `json_object`, `functions`, unknown parameters …) goes to the alias's
+  next target, or is refused with 400 `unsupported_parameter` or `unsupported_content` and the field's name
+  ([table](docs/calling-the-gateway.md#claude-models-through-chat-completions)). A field of the wrong type is 400 `invalid_request` instead of 500.
+  An answer that filled the context window or stopped following its schema has `finish_reason: "length"`, not `stop`.
+  **Requests that worked because a parameter was ignored can now be refused**: see the [upgrade guide](docs/upgrade-guide.md). No migration.
+  **Rolling update: yes.**
 - **Usage is not stored twice when the database's answer is lost.** If a batch of usage records was saved but the connection broke before the database could
   say so, and the usage journal was full or unavailable, the gateway saved the batch again. It now looks for records that are already there on every
   retry. The log at a shutdown that runs out of time also counts the records being written, not only those in the queue. No migration.

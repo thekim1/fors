@@ -95,7 +95,8 @@ error, and your application decides whether to ask again. A proxy in front of th
 
 ## Tools
 
-Function tools work as in the provider's own API, also when the alias points at Claude: the gateway translates them.
+Function tools work as in the provider's own API, also when the alias points at Claude: the gateway
+[translates them](#claude-models-through-chat-completions).
 
 ```python
 import json
@@ -151,6 +152,34 @@ print(message.content[0].text)
 
 You need it only for what the Messages API has and Chat Completions does not. For plain chat, Claude answers the OpenAI
 SDK too.
+
+## Claude models through Chat Completions
+
+The gateway translates `/v1/chat/completions` for Claude models. A parameter is translated, refused with 400 and its name
+(`param` in the error), or ignored because the answer is as good without it. If the alias has a target of another provider,
+that one gets what Claude cannot take, and you see an answer instead of the 400.
+
+| Parameter | For a Claude model |
+|---|---|
+| `messages` | Text, pictures, PDF and text files, tool calls and their results (also with pictures). System and developer messages are put first. `name` and a picture's `detail` are ignored. Audio, video, other files and an OpenAI `file_id` are refused (`unsupported_content`) |
+| `max_completion_tokens`, `max_tokens` | Translated; 4,096 when you send neither |
+| `temperature`, `top_p`, `top_k`, `stop`, `stream` | Translated. Claude's `temperature` ends at 1, and newer models refuse these three sampling parameters |
+| `stream_options` | `include_usage` works as usual |
+| `tools`, `tool_choice` | Functions, with `strict`. Newer models refuse `required` and a named function in `tool_choice`. Other types of tools and `allowed_tools` are refused |
+| `parallel_tool_calls` | `false` gives at most one call in an answer |
+| `response_format` | `json_schema` is translated, and Claude always follows the schema. `json_object` is refused: send a schema |
+| `reasoning_effort` | `low` to `max` set Claude's effort, `minimal` is `low`, and `none` turns thinking off. Models without the setting refuse it, and models that always think refuse `none` |
+| `n`, `frequency_penalty`, `presence_penalty`, `logit_bias`, `logprobs`, `top_logprobs`, `modalities`, `verbosity` | Refused (`unsupported_parameter`), except with the value they have when left out, such as `n: 1` |
+| `metadata`, `prediction`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `seed`, `service_tier`, `store`, `user` | Ignored by the translation |
+| `functions`, `function_call` | Refused: use `tools` |
+| Anything else | Refused (`unsupported_parameter`) |
+
+Claude accepts [fewer JSON Schema features](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules)
+than OpenAI: objects need `additionalProperties: false`, and `minimum`, `maximum` and `oneOf`, for example, are refused. The error
+names what is wrong. For a tool, leaving out `strict` avoids it.
+
+`finish_reason` is `length` when an answer was cut short, also when it stopped following its schema: do not parse it.
+Claude's thinking is not in the answer, but its tokens are in the usage. Use `/v1/messages` to see it.
 
 ## Embeddings
 

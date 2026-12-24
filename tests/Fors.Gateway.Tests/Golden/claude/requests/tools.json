@@ -1,0 +1,85 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Vad blir vädret i Umeå?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "vader",
+          "description": "Vädret på en ort",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ort": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ort"
+            ],
+            "additionalProperties": false
+          },
+          "strict": true
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "klocka",
+          "strict": false
+        }
+      }
+    ],
+    "tool_choice": "auto",
+    "parallel_tool_calls": true
+  },
+  "messages": {
+    "model": "claude-x",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vad blir vädret i Umeå?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096,
+    "tools": [
+      {
+        "name": "vader",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "ort": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ort"
+          ],
+          "additionalProperties": false
+        },
+        "description": "Vädret på en ort",
+        "strict": true
+      },
+      {
+        "name": "klocka",
+        "input_schema": {
+          "type": "object"
+        }
+      }
+    ],
+    "tool_choice": {
+      "type": "auto"
+    }
+  }
+}

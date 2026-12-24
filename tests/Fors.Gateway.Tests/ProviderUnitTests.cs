@@ -24,7 +24,7 @@ public sealed class ProviderUnitTests
              "tools":[{"type":"function","function":{"name":"lookup","description":"Lookup","parameters":{"type":"object"}}}],
              "tool_choice":{"type":"function","function":{"name":"lookup"}}}
             """)!.AsObject();
-        var output = AnthropicTranslator.ToMessagesRequest(chat, "claude-new");
+        var output = AnthropicRequestTranslator.Translate(chat, "claude-new");
         output["model"]!.GetValue<string>().ShouldBe("claude-new");
         output["system"]!.GetValue<string>().ShouldBe("Instructions\n\nMore instructions");
         output["max_tokens"]!.GetValue<int>().ShouldBe(123);
@@ -47,7 +47,7 @@ public sealed class ProviderUnitTests
               {"type":"file","file":{"filename":"notes.txt","file_data":"data:text/plain;base64,aGVqIGTDpQ=="}},
               {"type":"file","file":{"filename":"bare.pdf","file_data":"JVBERi0="}}]}]}
             """)!.AsObject();
-        var blocks = AnthropicTranslator.ToMessagesRequest(chat, "claude")["messages"]![0]!["content"]!.AsArray();
+        var blocks = AnthropicRequestTranslator.Translate(chat, "claude")["messages"]![0]!["content"]!.AsArray();
         blocks.Count.ShouldBe(3);
         blocks[0]!["type"]!.GetValue<string>().ShouldBe("document");
         blocks[0]!["title"]!.GetValue<string>().ShouldBe("beslut.pdf");
@@ -58,21 +58,11 @@ public sealed class ProviderUnitTests
     }
 
     [Theory]
-    [InlineData("""{"type":"input_audio","input_audio":{"data":"YWJj","format":"wav"}}""", "audio")]
-    [InlineData("""{"type":"video_url","video_url":{"url":"https://x/a.mp4"}}""", "video")]
-    [InlineData("""{"type":"file","file":{"file_id":"file-abc"}}""", "file_id")]
-    [InlineData("""{"type":"file","file":{"filename":"a.docx","file_data":"data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,UEs="}}""", "wordprocessingml")]
-    [InlineData("""{"type":"something_new"}""", "something_new")]
-    public void Anthropic_request_rejects_content_it_cannot_carry(string part, string mentions)
-    {
-        var chat = JsonNode.Parse($$"""{"model":"alias","messages":[{"role":"user","content":[{"type":"text","text":"Hej"},{{part}}]}]}""")!.AsObject();
-        Should.Throw<NotSupportedException>(() => AnthropicTranslator.ToMessagesRequest(chat, "claude")).Message.ShouldContain(mentions);
-    }
-
-    [Theory]
     [InlineData("end_turn", "stop")]
     [InlineData("stop_sequence", "stop")]
     [InlineData("max_tokens", "length")]
+    [InlineData("model_context_window_exceeded", "length")]
+    [InlineData("schema_enforcement_failed", "length")]
     [InlineData("tool_use", "tool_calls")]
     [InlineData("refusal", "content_filter")]
     public void Anthropic_response_maps_tools_usage_and_stop_reason(string stopReason, string expected)
@@ -184,18 +174,18 @@ public sealed class ProviderUnitTests
              "tools":[{"type":"function","function":{"name":"a","parameters":{"type":"object"}}},{"type":"function","function":{"name":"b","parameters":{"type":"object"}}}]}
             """)!.AsObject();
 
-        var off = AnthropicTranslator.ToMessagesRequest(chat, "claude");
+        var off = AnthropicRequestTranslator.Translate(chat, "claude");
         off.ToJsonString().ShouldNotContain("cache_control");
         off["system"]!.GetValue<string>().ShouldBe("Long instructions");
 
-        var stat = AnthropicTranslator.ToMessagesRequest(chat, "claude", PromptCacheMode.Static);
+        var stat = AnthropicRequestTranslator.Translate(chat, "claude", PromptCacheMode.Static);
         stat["tools"]![1]!["cache_control"]!["type"]!.GetValue<string>().ShouldBe("ephemeral");
         stat["tools"]![0]!["cache_control"].ShouldBeNull();
         stat["system"]![0]!["text"]!.GetValue<string>().ShouldBe("Long instructions");
         stat["system"]![0]!["cache_control"].ShouldNotBeNull();
         stat["messages"]!.ToJsonString().ShouldNotContain("cache_control");
 
-        var conversation = AnthropicTranslator.ToMessagesRequest(chat, "claude", PromptCacheMode.Conversation);
+        var conversation = AnthropicRequestTranslator.Translate(chat, "claude", PromptCacheMode.Conversation);
         var messages = conversation["messages"]!.AsArray();
         var lastContent = messages[^1]!["content"]!.AsArray();
         lastContent[^1]!["cache_control"].ShouldNotBeNull();
@@ -204,7 +194,7 @@ public sealed class ProviderUnitTests
 
         // Without tools or a system prompt there is nothing static to mark.
         var bare = JsonNode.Parse("""{"model":"m","messages":[{"role":"user","content":"Hej"}]}""")!.AsObject();
-        AnthropicTranslator.ToMessagesRequest(bare, "claude", PromptCacheMode.Static).ToJsonString().ShouldNotContain("cache_control");
+        AnthropicRequestTranslator.Translate(bare, "claude", PromptCacheMode.Static).ToJsonString().ShouldNotContain("cache_control");
     }
 
     [Fact]

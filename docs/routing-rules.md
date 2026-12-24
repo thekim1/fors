@@ -33,7 +33,8 @@ After **Create rule** the rule shows up in the list, in the order the gateway ch
 
 How it behaves: the target is tried first (with its own provider order from the route). The fallbacks are tried only when the call fails
 in a way that can be retried (a timeout, 408, 409, 429, a 5xx or a provider configuration error), and never after the response has started
-streaming. Other client errors (such as 400) are returned as they are. The response header `x-fors-fallbacks` counts the extra attempts and
+streaming. Other client errors (such as 400) are returned as they are, except when the gateway cannot translate the request for a model
+(for example `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions)): the next target gets it. The response header `x-fors-fallbacks` counts the extra attempts and
 `x-fors-rule` names the rule. Providers whose circuit breaker is open are moved last, so the fallback is tried before a known-broken primary.
 Only transient failures (timeouts, connection errors, 408, 409, 429, 5xx) count toward the circuit breaker; an upstream 403 or 404 may
 concern one model only and falls back to the next provider without opening the circuit.
