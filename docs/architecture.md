@@ -85,6 +85,15 @@ spend, including grace-period keys. Redis counters rebuild from persisted usage 
 cold start. Pricing uses effective-date USD rates, and every cost is recorded and reported in USD only (SEK was
 removed in 0.8.1).
 
+### Simultaneous changes
+
+Everything an admin form edits is `IVersioned`: a `Version` that `EditVersions.Raise` raises on each save and that EF Core checks in the `UPDATE`
+(a concurrency token). A form sends the version it was filled with; `AdminContext.EnsureUnchangedAsync` refuses an older one with a 409, and
+the token catches two saves at the same instant. Jobs that write to the same rows save their own columns beside an edit
+(`AdminContext.SaveObservedAsync`) or do their work again (`DailyJob`). Names that others refer to (providers, models, routes, and the rules that
+name them) change one at a time, under a transaction-level advisory lock (`AdminContext.ChangeNamesAsync`), and gateways are told after the commit.
+What a client sees is in [admin-api.md](admin-api.md#simultaneous-changes).
+
 Usage records go from the request into a bounded in-memory queue; a background writer copies them to Postgres in batches,
 off the request path. **Usage journal** (`Gateway:UsageJournal`, `UsageWriter`/`IUsageJournal`): when Postgres refuses a
 batch (`Spill`, the default), the writer puts it in Redis (`fors:usage-journal*`) and keeps draining the queue there, so a

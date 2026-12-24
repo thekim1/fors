@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **People who change the same thing at the same time no longer overwrite each other.** If someone else saved a change while you had a form open, nothing is
+  saved: the form says who changed it and when, keeps what you typed and offers to load the new values. For every form in the admin UI, *Settings* included.
+  In the admin API, what these forms edit has a `version`; a `PUT` with an older one is answered 409 `changed_meanwhile`
+  ([Simultaneous changes](docs/admin-api.md#simultaneous-changes)). `version` is optional, so scripts keep working. The migration `EditVersions` adds a column to thirteen
+  tables, and the admin role may update those in `GatewaySettings` and `EmailSettings`. **Rolling update: yes.**
+- **Fix: names are given out once.** Two simultaneous requests could create a model and a route with the same name, or save a rule for a model that was being deleted. A configuration import
+  now matches names whatever their case; before, `GPT-4o` in the document could fail on, or duplicate, an existing `gpt-4o`. No nightly job can undo an
+  administrator's change that was saved while it ran.
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody

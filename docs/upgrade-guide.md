@@ -11,6 +11,15 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
+## Next release
+
+- **Rolling update: yes.** The migration `EditVersions` adds a number to thirteen tables without rewriting them. While instances of both releases run, a change saved
+  through an old one is not noticed by a form that was opened before it; this is as it was until now.
+- The admin role gets the right to update the new columns from `app-roles.sql`, which the usual upgrade applies. Where the roles are kept by hand, apply it
+  before the new admin API starts, or saving under *Settings* fails.
+- Scripts that call the admin API need no change: `version` is optional in a `PUT`. Send it to not overwrite someone else's change
+  ([Simultaneous changes](admin-api.md#simultaneous-changes)).
+
 ## 0.16.0: alerts in Teams and Slack, and the names from before Fors are gone
 
 - **Rolling update: yes** from 0.12.2 up to 0.15.1 (with the notes of the releases in between). The

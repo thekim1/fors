@@ -12,6 +12,21 @@ succeeds, the admin API logs a warning, and the response carries `Fors-Change-Pr
 change when their cache expires (`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default). The admin UI
 shows this as a notice.
 
+## Simultaneous changes
+
+Two people who change the same thing at the same time do not overwrite each other. Everything a form edits has a `version`, a number that
+every save raises: providers, models, routes, routing rules, keys, budgets, departments and their email settings, teams, integrations,
+Data API keys, and each form under *Settings* (`network`, `retention`, `personal-data`, `email`).
+
+- Send the `version` you read with the `PUT`. If the item has been changed since, nothing is saved and the answer is 409
+  `{ code: "changed_meanwhile", version, changedBy?, changedAt? }`: read the item again and make the change to that. `version` is the current one.
+  `changedBy` and `changedAt` come from the audit log, so only gateway admins get them, and only when the log says who it was.
+- Without `version`, a `PUT` replaces what is there, as before. Two saves at the very same instant are the exception: one of them gets the 409.
+- Draining a provider, and what the nightly jobs observe about a provider or model, does not raise the version: no form holds those values. Switching a
+  routing rule on or off does, since its form has the switch.
+- Changing what a name stands for (providers, models, routes, and the routing rules that name them) happens one at a time. Of two simultaneous
+  requests to create the same name, one succeeds and the other gets the usual error.
+
 ## Authentication (BFF)
 - `GET /bff/login?returnUrl=/path` → 302 to OIDC provider (Keycloak in dev, Entra ID/AD FS in prod). Every sign-in starts
   here: a challenge from any other page outside `/api` is redirected to it. While the admin API has no usable identity
@@ -617,7 +632,7 @@ and invalidate the gateway catalogue.
   prices: Price[] }], routes: [{ name, description, kind, isEnabled,
   targets: [{ modelName, priority, weight }] }], routingRules?: [{ name, description?, isEnabled, priority, condition?, chain,
   targets: [{ model, weight }], fallbacks?: string[] }] }`. Only **global** routing rules are transferred (key/team/department ids differ between
-  environments), and not untouched templates (every installation has them); rules are matched by name, created or updated, never deleted by import, and each is validated like one saved through the API (an invalid rule fails the whole import).
+  environments), and not untouched templates (every installation has them); names are matched whatever their case; rules are matched by name, created or updated, never deleted by import, and each is validated like one saved through the API (an invalid rule fails the whole import).
   Documents without `routingRules` (older exports) still import. Changing the kind of a model that a route uses → 409
   "Modelltypen kan inte ändras när modellen används i en rutt." (same as `PUT /api/models/{id}`).
   References use stable names; database IDs in model configuration are ignored on import. A model's name is unique per
