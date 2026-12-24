@@ -34,6 +34,10 @@ import type {
   IntegrationPreset,
   IntegrationRequest,
   NetworkSettings,
+  PiiSettings,
+  PiiSettingsRequest,
+  PiiTestRequest,
+  PiiTestResult,
   RequestLogSettings,
   RetentionSettings,
   KeyFilter,
@@ -227,6 +231,9 @@ export const api = {
   settings: {
     network: () => http.get<NetworkSettings>('/api/settings/network'),
     updateNetwork: (trustedProxies: string[]) => http.put<NetworkSettings>('/api/settings/network', { trustedProxies }),
+    personalData: () => http.get<PiiSettings>('/api/settings/personal-data'),
+    updatePersonalData: (input: PiiSettingsRequest) => http.put<PiiSettings>('/api/settings/personal-data', input),
+    testPersonalData: (input: PiiTestRequest) => http.post<PiiTestResult>('/api/settings/personal-data/test', input),
     requestLog: () => http.get<RequestLogSettings>('/api/settings/request-log'),
     updateRequestLog: (logAllRequests: boolean, noTimeLimit: boolean) =>
       http.put<RequestLogSettings>('/api/settings/request-log', { logAllRequests, noTimeLimit }),

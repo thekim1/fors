@@ -162,4 +162,12 @@ describe('PiiIncidentsView', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ period: '7d', category: 'Email' })
   })
+
+  it('shows and filters by an administrator’s own filter, by its name', async () => {
+    piiIncidents.mockResolvedValue(report([incident({ categories: [{ category: 'KS-ärende', count: 2 }] })], { categories: [{ category: 'KS-ärende', requests: 9, occurrences: 12 }] }))
+    const { wrapper } = await mountView('/pii?category=KS-%C3%A4rende')
+    expect(piiIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'KS-ärende' }))
+    expect(wrapper.findAll('[data-testid="pii-counts"] tbody tr').map((r) => r.text()).join(' ')).toContain('KS-ärende912')
+    expect(wrapper.text()).toContain('KS-ärende × 2')
+  })
 })

@@ -26,6 +26,12 @@ export const SETTINGS_GROUPS = [
         keywords: ['delete', 'purge', 'gdpr', 'days'],
       },
       {
+        id: 'personal-data',
+        label: 'Personal data',
+        description: 'Your own kinds of personal data to look for, and what not to flag.',
+        keywords: ['pii', 'filter', 'personnummer', 'regex', 'pattern', 'redact', 'exception', 'false positive'],
+      },
+      {
         id: 'request-logging',
         label: 'Request logging',
         description: 'Whether the gateway log has a line for every request or only for those with a problem.',

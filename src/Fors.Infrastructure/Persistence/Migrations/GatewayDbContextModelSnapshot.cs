@@ -445,6 +445,18 @@ namespace Fors.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LogAllRequestsUntil")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<List<string>>("PiiExceptions")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("ARRAY[]::text[]");
+
+                    b.Property<string>("PiiFilters")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<DateTimeOffset?>("RetentionLastRunAt")
                         .HasColumnType("timestamp with time zone");
 

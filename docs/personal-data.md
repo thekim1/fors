@@ -43,6 +43,31 @@ content parts, and numbers with letters in them (reservnummer).
 - **Email addresses**, but not image names (`icon@2x.png`) and `git@` addresses.
 - **IBANs** (mod-97 checked).
 
+### Your own filters and exceptions
+
+Gateway admins add their own under **Settings › Personal data** (`PUT /api/settings/personal-data`). They are gateway-wide: they
+apply to every key whose PII policy is not Off, within seconds of saving, and changes are in the audit log.
+
+**Your own filters** find something your organisation treats as personal data, such as a case number:
+
+| Field | Example | |
+|---|---|---|
+| Name | `Diarienummer` | Shown in PII incidents, and to the client when a request is blocked. Do not put anything secret in it. |
+| Pattern | `\bKS-\d{4}/\d{5}\b` | A regular expression, matched without regard to case. Lookarounds and back references are not supported. |
+| Replaced with | `DIARIENUMMER` | What *Redact* sends on, in brackets. |
+| When it matches | *Record only* | *Record only*: matches show in PII incidents and the request goes on as if nothing was found. *Follow the key's PII policy*: like the built-in kinds. |
+
+Start a new filter with *Record only*, look at *PII incidents* for a few days, and then let it follow the policy. **Try it** on the same
+page shows what is found in a text with the filters as they are on the page, saved or not; the text is neither stored nor logged.
+
+**Never flag** lists email addresses (`info@example.se`), whole domains (`*@example.se`) and phone numbers (your switchboard, however
+it is written) that do not count. Nothing else can be excepted: **a personnummer always counts**, whatever the filters and exceptions say.
+
+Filters are searched for in all text of those keys' requests, so they must be fast. The patterns run in an engine whose time grows
+only with the length of the text, and saving measures them: a pattern that is too slow is refused. Slow ones start with something
+common and have a wide gap, such as `[a-z].{0,100}\d{6}`. Start with fixed text (`KS-`) or `\b`. At most 50 filters and 200 exceptions.
+Should a filter ever take longer than 250 ms on a text, the whole text counts as a match rather than being let through.
+
 Detection is a safety net, not a guarantee that no personal data reaches a provider. The values themselves are never
 stored or logged, only the categories and counts (`Personnummer:2,Email:1`).
 

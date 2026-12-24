@@ -131,14 +131,14 @@ public sealed class GatewayRequestHandler(
         bool? piiDetected = null;
         if (key.PiiPolicy != PiiPolicy.Off)
         {
-            var decision = ScanForPii(http, state, key.PiiPolicy, body);
+            var decision = ScanForPii(http, state, key.PiiPolicy, body, snapshot.PiiFilters);
             if (decision == PiiDecision.Block)
             {
                 await refusals.RejectAsync(http, state, GatewayError.PiiBlocked(state.PiiCategories), RequestOutcome.PiiBlocked);
                 return;
             }
 
-            piiDetected = state.PiiAction is not null;
+            piiDetected = state.PiiAction is not null && !state.PiiOnlyRecorded;
             restrictTo = decision == PiiDecision.ForwardOnPremOnly ? DataResidency.OnPrem : null;
         }
 
@@ -153,7 +153,7 @@ public sealed class GatewayRequestHandler(
         //    (provider allow-list, residency, PII restriction, health) still applies to the models the rules chose.
         if (piiDetected is null && snapshot.Rules.Count > 0 && snapshot.Rules.References("pii_detected"))
         {
-            piiDetected = PiiJsonScanner.Scan(body, redact: false).HasPii; // signal only: no policy action is taken
+            piiDetected = PiiJsonScanner.Scan(body, redact: false, snapshot.PiiFilters) is { HasPii: true, OnlyRecorded: false }; // signal only: no policy action is taken
         }
 
         var routing = await routes.ApplyRoutingAsync(http, state, snapshot, key, model, body, state.Sent.InputTokens, piiDetected, ct);
@@ -251,14 +251,16 @@ public sealed class GatewayRequestHandler(
     /// Scans the body for personal data (redacting it when the policy says so) and reports what was found in the usage record
     /// and in <c>x-fors-pii</c>.
     /// </summary>
-    private static PiiDecision ScanForPii(HttpContext http, RequestState state, PiiPolicy policy, JsonObject body)
+    private static PiiDecision ScanForPii(HttpContext http, RequestState state, PiiPolicy policy, JsonObject body, PiiFilterSet filters)
     {
-        var scan = PiiJsonScanner.Scan(body, redact: policy == PiiPolicy.Redact);
+        var scan = PiiJsonScanner.Scan(body, redact: policy == PiiPolicy.Redact, filters);
         var decision = PiiJsonScanner.Decide(policy, scan);
         state.PiiCategories = scan.Summary;
         if (scan.HasPii)
         {
-            state.PiiAction = policy;
+            // Found only by filters that record: the request goes on unchanged, which is what Allow says.
+            state.PiiOnlyRecorded = scan.OnlyRecorded;
+            state.PiiAction = scan.OnlyRecorded ? PiiPolicy.Allow : policy;
             http.Response.Headers[GatewayHeaders.Pii] = decision switch
             {
                 PiiDecision.ForwardRedacted => "redacted",

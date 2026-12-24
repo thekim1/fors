@@ -895,14 +895,30 @@ export type PiiCategory = (typeof PII_CATEGORY_VALUES)[number]
 
 /** Requests (and values found) per category; a request with several categories counts once in each. */
 export interface PiiCategoryCountDto {
-  category: PiiCategory
+  /** A built-in kind (PiiCategory) or a filter's name. */
+  category: string
   requests: number
   occurrences: number
 }
 
+/** A kind of personal data the administrators define. */
+export interface PiiFilterDto {
+  /** Shown in PII incidents and in the client's error: letters, digits, spaces, hyphens, underscores. */
+  name: string
+  /** A regular expression, matched without regard to case. No lookarounds or back references. */
+  pattern: string
+  /** What a match is replaced with when a key's policy is Redact, without the brackets. */
+  placeholder: string
+  mode: PiiFilterMode
+}
+
+export const PII_FILTER_MODE_VALUES = ['Detect', 'RecordOnly'] as const
+export type PiiFilterMode = (typeof PII_FILTER_MODE_VALUES)[number]
+
 /** How many values of one category a request contained. */
 export interface PiiFindingDto {
-  category: PiiCategory
+  /** A built-in kind (PiiCategory) or the name of an administrator's filter, which may be gone by now. */
+  category: string
   count: number
 }
 
@@ -940,6 +956,41 @@ export interface PiiIncidentReportDto {
 
 export const PII_POLICY_VALUES = ['Off', 'Allow', 'Redact', 'Block', 'RerouteToOnPrem'] as const
 export type PiiPolicy = (typeof PII_POLICY_VALUES)[number]
+
+export interface PiiSettingsDto {
+  /** What is always looked for in requests of keys with a PII policy. */
+  builtIn: PiiCategory[]
+  filters: PiiFilterDto[]
+  /** Email addresses, *@domain and phone numbers that are not flagged. */
+  exceptions: string[]
+  updatedAt: IsoDateTime | null
+}
+
+export interface PiiSettingsRequest {
+  filters: PiiFilterDto[]
+  exceptions: string[]
+}
+
+export interface PiiTestDto {
+  matches: PiiTestMatchDto[]
+  /** The text as a key with the policy Redact would send it on. */
+  redacted: string
+}
+
+export interface PiiTestMatchDto {
+  /** A built-in kind (PiiCategory) or a filter's name. */
+  category: string
+  value: string
+  /** Found by a filter that only records. */
+  recordOnly: boolean
+}
+
+/** A text to try filters on, saved or not. It is neither stored nor logged. */
+export interface PiiTestRequest {
+  text: string
+  filters: PiiFilterDto[]
+  exceptions: string[]
+}
 
 /** The price; `source` is where it came from (e.g. `models.dev anthropic/claude-opus-4-5`), null when an admin entered it. */
 export interface PriceDto {

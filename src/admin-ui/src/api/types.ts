@@ -9,7 +9,7 @@ export type {
   AttachmentPolicy, AttentionItem, AttentionKind, AttentionSeverity, BudgetPeriod, BudgetScope, BudgetUnit,
   CircuitRequest, CircuitState, ConditionError, ConfigImportResult, ContentGuardPolicy, DataResidency,
   DiscoveredModel, DrainRequest, ImpactKey, ImpactUse, IntegrationRequest, IntegrationRole, IsoDateTime,
-  KeyRotationMode, KeyStatus, ModelKind, ParameterProfile, PiiCategory, PiiPolicy, PriceMode, PriceRates,
+  KeyRotationMode, KeyStatus, ModelKind, ParameterProfile, PiiCategory, PiiFilterMode, PiiPolicy, PiiSettingsRequest, PiiTestRequest, PriceMode, PriceRates,
   ProviderAuthMode, ProviderFailureCause, ProviderStatus, ProviderType, ReplaceModelRequest, ReplacedKey,
   RequestOutcome, RequestPolicy, RoutingRuleReorderRequest, RoutingScope, RuleProblem, StatsBucket, TargetProblem,
   UnlistedModelUse, UnlistedSeverity, UsageSummaryRow,
@@ -309,6 +309,9 @@ export interface BudgetFilter {
 
 export type ObservedConnection = Api.ObservedConnectionDto
 export type NetworkSettings = Api.NetworkSettingsDto
+export type PiiSettings = Api.PiiSettingsDto
+export type PiiFilter = Api.PiiFilterDto
+export type PiiTestResult = Api.PiiTestDto
 export type LatestRelease = Api.LatestReleaseDto
 export type ModelPriceSync = Api.ModelListSyncDto
 export type VersionInfo = Api.VersionInfoDto
@@ -421,7 +424,8 @@ export interface PiiIncidentsQuery {
   keyId?: string
   teamId?: string
   departmentId?: string
-  category?: Api.PiiCategory
+  /** A built-in category or a filter’s name. */
+  category?: string
   action?: PiiAction
   page?: number
   pageSize?: number

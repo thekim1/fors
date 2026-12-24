@@ -6,6 +6,7 @@ using Fors.Domain.Usage;
 using Fors.Gateway.Realtime;
 using Fors.Gateway.Requests;
 using Fors.Infrastructure.Providers;
+using Fors.Domain.Pii;
 
 namespace Fors.Gateway.Tests;
 
@@ -157,6 +158,23 @@ public sealed class RealtimeProtocolTests
         meter.AddAudio(32_000); // one second of 16 kHz PCM16
         meter.Add(usage);
         meter.Snapshot().Session.AudioSeconds.ShouldBe(4.93m); // the provider's duration wins
+    }
+
+    [Fact]
+    public void Live_text_goes_through_the_administrators_own_filters()
+    {
+        var session = new ModelDeployment { Name = "live", UpstreamModel = "live", Kind = ModelKind.Realtime };
+        var filters = PiiFilterSet.Create([new("Kund", @"K\d{4}", "KUND"), new("Prov", @"P\d{4}", "PROV", PiiFilterMode.RecordOnly)], []);
+        var policy = new RealtimeEventPolicy(session, _ => null, PiiPolicy.Block, onPrem: false, piiFilters: filters);
+        static JsonObject Item(string text) => (JsonObject)JsonNode.Parse($$$"""{"type":"conversation.item.create","item":{"type":"message","role":"user","content":[{"type":"input_text","text":"{{{text}}}"}]}}""")!;
+
+        policy.Apply(Item("P1234"), RealtimeClientEvent.ConversationItemCreate).Rejection.ShouldBeNull();
+        policy.PiiApplied.ShouldBe(PiiPolicy.Allow);
+        policy.Apply(Item("K1234"), RealtimeClientEvent.ConversationItemCreate).Rejection.ShouldNotBeNull();
+        policy.Apply(Item("P1234"), RealtimeClientEvent.ConversationItemCreate).Rejection.ShouldBeNull();
+
+        policy.PiiApplied.ShouldBe(PiiPolicy.Block);
+        policy.PiiCategories.ShouldBe("Kund:1,Prov:2");
     }
 
     [Fact]

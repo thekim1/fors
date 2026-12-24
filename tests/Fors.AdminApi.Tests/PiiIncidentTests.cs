@@ -62,7 +62,7 @@ public sealed class PiiIncidentTests(AdminFixture fixture)
     }
 
     [Theory]
-    [InlineData("category=ssn")]
+    [InlineData("category=a:b")]
     [InlineData("action=off")]
     [InlineData("action=1")]
     [InlineData("pageSize=500")]
@@ -75,8 +75,24 @@ public sealed class PiiIncidentTests(AdminFixture fixture)
 
     [Fact]
     public void Category_summary_is_parsed_and_unknown_parts_are_skipped() =>
-        PiiIncidentService.ParseCategories("Personnummer:2,Bogus:1,Email,Phone:x, Iban:3").Select(f => $"{f.Category}:{f.Count}")
-            .ShouldBe(["Personnummer:2", "Email:1", "Iban:3"]);
+        PiiIncidentService.ParseCategories("Personnummer:2,1x:1,Email,Phone:x, Iban:3,KS-ärende 2:4").Select(f => $"{f.Category}:{f.Count}")
+            .ShouldBe(["Personnummer:2", "Email:1", "Iban:3", "KS-ärende 2:4"]);
+
+    [Fact]
+    public async Task Filters_of_their_own_are_categories_too()
+    {
+        using var admin = await fixture.ClientAsync();
+        var own = await fixture.OrganisationAsync(admin);
+        var key = await KeyAsync(admin, own.Team);
+        var now = DateTimeOffset.UtcNow;
+        var shorter = await AddAsync(key, own, now.AddMinutes(-2), PiiPolicy.Redact, "Email:1,Nummer:2", RequestOutcome.Success);
+        await AddAsync(key, own, now.AddMinutes(-1), PiiPolicy.Redact, "KS Nummer:1", RequestOutcome.Success); // ends with the other's name
+
+        var report = await GetAsync(admin, $"keyId={key}&category=Nummer");
+
+        report["items"]!.AsArray().ShouldHaveSingleItem()!["requestId"]!.GetValue<string>().ShouldBe(shorter);
+        report["categories"]!.AsArray().Select(c => $"{c!["category"]}:{c["occurrences"]}").ShouldBe(["Email:1", "KS Nummer:1", "Nummer:2"]);
+    }
 
     private static async Task<JsonNode> GetAsync(HttpClient client, string query)
     {

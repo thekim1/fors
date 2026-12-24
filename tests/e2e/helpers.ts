@@ -130,6 +130,7 @@ async function send(page: Page, method: 'POST' | 'PUT' | 'DELETE', path: string,
 }
 
 export const mutate = (page: Page, path: string, body?: unknown) => send(page, 'POST', path, body)
+export const replace = (page: Page, path: string, body: unknown) => send(page, 'PUT', path, body)
 export const remove = (page: Page, path: string) => send(page, 'DELETE', path)
 
 export async function testKey(page: Page): Promise<{ id: string; secret: string }> {

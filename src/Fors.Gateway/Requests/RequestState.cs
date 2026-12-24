@@ -40,6 +40,9 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
     public PiiPolicy? PiiAction { get; set; }
     public string? PiiCategories { get; set; }
 
+    /// <summary>All of <see cref="PiiCategories"/> was found by filters that only record.</summary>
+    public bool PiiOnlyRecorded { get; set; }
+
     /// <summary>What the content guard flagged (<c>request:…</c>, <c>answer:…</c>), for the usage record.</summary>
     public string? GuardFlags { get; set; }
     public BudgetReservation? Reservation { get; set; }

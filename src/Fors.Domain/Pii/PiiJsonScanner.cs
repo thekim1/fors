@@ -4,13 +4,41 @@ using System.Text.Json.Nodes;
 
 namespace Fors.Domain.Pii;
 
-public sealed record PiiScanResult(IReadOnlyDictionary<PiiCategory, int> Counts)
+/// <param name="Counts">How many of each built-in kind.</param>
+/// <param name="Filters">How many each filter of the administrators' own found, by its name.</param>
+/// <param name="OnlyRecorded">All of it was found by filters that only record, so no policy applies.</param>
+public sealed record PiiScanResult(IReadOnlyDictionary<PiiCategory, int> Counts, IReadOnlyDictionary<string, int>? Filters = null, bool OnlyRecorded = false)
 {
-    public bool HasPii => Counts.Count > 0;
+    /// <summary>The length of the column it is stored in.</summary>
+    public const int MaxSummaryLength = 200;
 
-    public string? Summary => HasPii
-        ? string.Join(',', Counts.OrderBy(c => c.Key).Select(c => $"{c.Key}:{c.Value}"))
-        : null;
+    public bool HasPii => Counts.Count > 0 || Filters is { Count: > 0 };
+
+    /// <summary><c>Personnummer:2,Email:1,Diarienummer:1</c>: built-in kinds first, then as many filters as there is room for.</summary>
+    public string? Summary
+    {
+        get
+        {
+            if (!HasPii)
+            {
+                return null;
+            }
+
+            var summary = string.Join(',', Counts.OrderBy(c => c.Key).Select(c => $"{c.Key}:{c.Value}"));
+            foreach (var (name, count) in (Filters ?? new Dictionary<string, int>()).OrderBy(f => f.Key, StringComparer.Ordinal))
+            {
+                var next = summary.Length == 0 ? $"{name}:{count}" : $"{summary},{name}:{count}";
+                if (next.Length > MaxSummaryLength)
+                {
+                    break;
+                }
+
+                summary = next;
+            }
+
+            return summary;
+        }
+    }
 }
 
 /// <summary>What the gateway must do with a request after PII scanning.</summary>
@@ -76,12 +104,12 @@ public static class PiiJsonScanner
         && (text.Length >= MinRawBase64Length || text.AsSpan().Contains(";base64,", StringComparison.OrdinalIgnoreCase))
         && !text.AsSpan().ContainsAny(' ', '\n');
 
-    public static PiiScanResult Scan(JsonNode? body, bool redact)
+    public static PiiScanResult Scan(JsonNode? body, bool redact, PiiFilterSet? filters = null)
     {
-        var scan = new Finder(redact);
+        var scan = new Finder(redact, filters ?? PiiFilterSet.Empty);
         Walk(body, name: null, free: false, scan);
         scan.Redact();
-        return new PiiScanResult(scan.Counts);
+        return new PiiScanResult(scan.Counts, scan.Filters, scan.OnlyRecorded && scan.Filters is not null);
     }
 
     /// <summary>
@@ -100,7 +128,7 @@ public static class PiiJsonScanner
     public static PiiDecision Decide(PiiPolicy policy, PiiScanResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (!result.HasPii)
+        if (!result.HasPii || result.OnlyRecorded)
         {
             return PiiDecision.Forward;
         }
@@ -241,16 +269,21 @@ public static class PiiJsonScanner
     }
 
     /// <summary>Counts what the detector finds and, when redacting, notes the replacements: the tree cannot change while it is walked.</summary>
-    private sealed class Finder(bool redact) : IVisitor
+    private sealed class Finder(bool redact, PiiFilterSet filters) : IVisitor
     {
         private readonly List<(JsonValue Value, string Text)> _values = [];
         private readonly List<(JsonObject Parent, string Name, string Text)> _names = [];
 
         public Dictionary<PiiCategory, int> Counts { get; } = [];
 
+        public Dictionary<string, int>? Filters { get; private set; }
+
+        /// <summary>Something was found, and all of it only to be recorded.</summary>
+        public bool OnlyRecorded { get; private set; } = true;
+
         public void Text(JsonValue value, string text, string? name)
         {
-            if (Find(text, name, peopleOnly: false) is { } redacted)
+            if (Find(text, name, number: false) is { } redacted)
             {
                 _values.Add((value, redacted));
             }
@@ -259,7 +292,8 @@ public static class PiiJsonScanner
         public void FreeNumber(JsonValue value, string? name)
         {
             // Only whole numbers of ten or twelve digits can be a personnummer; an amount or a time is no phone number.
-            if (value.ToJsonString() is { Length: 10 or 12 } digits && Find(digits, name, peopleOnly: true) is { } redacted)
+            var digits = value.ToJsonString();
+            if ((digits.Length is 10 or 12 || filters.HasFilters) && Find(digits, name, number: true) is { } redacted)
             {
                 _values.Add((value, redacted));
             }
@@ -267,7 +301,7 @@ public static class PiiJsonScanner
 
         public void FreeName(JsonObject parent, string name)
         {
-            if (Find(name, name: null, peopleOnly: false) is { } redacted)
+            if (Find(name, name: null, number: false) is { } redacted)
             {
                 _names.Add((parent, name, redacted));
             }
@@ -295,22 +329,34 @@ public static class PiiJsonScanner
         }
 
         /// <summary>Counts what is found in <paramref name="original"/>; the redacted text when something was and it is to be replaced.</summary>
-        private string? Find(string original, string? name, bool peopleOnly)
+        private string? Find(string original, string? name, bool number)
         {
             // Look-alike digits and invisible characters are folded first; a redacted value is written in that form.
             var text = PiiDetector.Canonical(original);
-            var matches = PiiDetector.Detect(text, PiiDetector.IsPersonnummerLabel(name));
-            if (peopleOnly)
+            var matches = PiiDetector.Detect(text, PiiDetector.IsPersonnummerLabel(name), filters);
+            if (number)
             {
-                matches = [.. matches.Where(m => m.Category is PiiCategory.Personnummer or PiiCategory.Samordningsnummer)];
+                matches = [.. matches.Where(m => m.Filter is not null || m.Category is PiiCategory.Personnummer or PiiCategory.Samordningsnummer)];
             }
 
+            var replace = false;
             foreach (var m in matches)
             {
-                Counts[m.Category] = Counts.GetValueOrDefault(m.Category) + 1;
+                if (m.Category is { } category)
+                {
+                    Counts[category] = Counts.GetValueOrDefault(category) + 1;
+                }
+                else
+                {
+                    Filters ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                    Filters[m.Filter!.Name] = Filters.GetValueOrDefault(m.Filter.Name) + 1;
+                }
+
+                replace |= !m.RecordOnly;
             }
 
-            return redact && matches.Count > 0 ? PiiDetector.Redact(text, matches) : null;
+            OnlyRecorded &= !replace;
+            return redact && replace ? PiiDetector.Redact(text, matches) : null;
         }
     }
 }

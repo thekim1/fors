@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Common;
 using Fors.Domain;
+using Fors.Domain.Pii;
 
 namespace Fors.AdminApi.Reports;
 
@@ -20,8 +21,10 @@ public sealed class PiiIncidentService(AdminContext ctx)
         ArgumentNullException.ThrowIfNull(query);
         var (skip, take) = ReportQuery.Pagination(query.Page, query.PageSize);
         var (start, end) = ReportQuery.Range(query.From, query.To, ctx.Now);
-        PiiCategory? category = query.Category is null ? null
-            : EnumQuery.TryParse<PiiCategory>(query.Category, out var parsedCategory) ? parsedCategory
+        // A built-in kind or a filter's name. A filter may have been removed since, so any possible name is accepted.
+        var category = query.Category is null ? null
+            : EnumQuery.TryParse<PiiCategory>(query.Category, out var parsedCategory) ? parsedCategory.ToString()
+            : PiiFilterSet.NameError(query.Category) is null ? query.Category
             : throw new ApiFaultException(400, "The PII category is invalid.");
         PiiPolicy? action = query.Action is null ? null
             : EnumQuery.TryParse<PiiPolicy>(query.Action, out var parsedAction) && parsedAction != PiiPolicy.Off ? parsedAction
@@ -35,7 +38,7 @@ public sealed class PiiIncidentService(AdminContext ctx)
 
         // The summary: one row per distinct category string ("Personnummer:2,Email:1"), split here; there are few of them.
         var combinations = await incidents.GroupBy(u => u.PiiCategories!).Select(g => new { g.Key, Requests = g.LongCount() }).ToListAsync(ct);
-        var categories = new Dictionary<PiiCategory, (long Requests, long Occurrences)>();
+        var categories = new Dictionary<string, (long Requests, long Occurrences)>();
         foreach (var combination in combinations)
         {
             foreach (var finding in ParseCategories(combination.Key))
@@ -50,9 +53,9 @@ public sealed class PiiIncidentService(AdminContext ctx)
         var filtered = incidents;
         if (category is { } c)
         {
-            // Category names are distinct and none ends with another, so "Name:" only matches that category.
-            var token = c.ToString() + ":";
-            filtered = filtered.Where(u => u.PiiCategories!.Contains(token));
+            // Between commas, because one filter's name may end with another's.
+            var token = $",{c}:";
+            filtered = filtered.Where(u => ("," + u.PiiCategories).Contains(token));
         }
         if (action is { } a) { filtered = filtered.Where(u => u.PiiActionApplied == a); }
         var total = await filtered.CountAsync(ct);
@@ -60,7 +63,7 @@ public sealed class PiiIncidentService(AdminContext ctx)
             .ToListAsync(ct);
 
         return new PiiIncidentReportDto(start, end, [.. rows.Select(Incident)], total, combinations.Sum(x => x.Requests),
-            [.. categories.OrderBy(x => x.Key).Select(x => new PiiCategoryCountDto(x.Key, x.Value.Requests, x.Value.Occurrences))],
+            [.. categories.OrderBy(x => Enum.TryParse<PiiCategory>(x.Key, out var kind) ? (int)kind : int.MaxValue).ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => new PiiCategoryCountDto(x.Key, x.Value.Requests, x.Value.Occurrences))],
             [.. actions.OrderBy(x => x.Action)]);
     }
 
@@ -73,10 +76,10 @@ public sealed class PiiIncidentService(AdminContext ctx)
             var colon = part.IndexOf(':', StringComparison.Ordinal);
             var name = colon < 0 ? part : part[..colon];
             var count = 1;
-            if (Enum.TryParse<PiiCategory>(name, ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
+            if ((Enum.GetNames<PiiCategory>().Contains(name, StringComparer.Ordinal) || PiiFilterSet.NameError(name) is null)
                 && (colon < 0 || int.TryParse(part.AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out count)))
             {
-                findings.Add(new PiiFindingDto(parsed, count));
+                findings.Add(new PiiFindingDto(name, count));
             }
         }
 

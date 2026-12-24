@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Fors.Domain.Entities;
+using Fors.Domain.Pii;
 using Fors.Domain.Requests;
 using Fors.Domain.Usage;
 
@@ -207,6 +208,16 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.UsageRetentionDays).HasDefaultValue(RetentionPolicy.DefaultDays);
             e.Property(x => x.RetentionLastRunError).HasMaxLength(500);
+            // Replaced as a whole, never changed in place. The defaults let app-roles.sql make the row without naming them.
+            e.Property(x => x.PiiFilters).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
+                new ValueConverter<List<PiiFilter>, string>(
+                    f => System.Text.Json.JsonSerializer.Serialize(f, PolicyJson),
+                    s => System.Text.Json.JsonSerializer.Deserialize<List<PiiFilter>>(s, PolicyJson) ?? new List<PiiFilter>()),
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<PiiFilter>>(
+                    (a, b) => ReferenceEquals(a, b) || (a != null && b != null && a.SequenceEqual(b)),
+                    f => f.Count,
+                    f => f.ToList()));
+            e.Property(x => x.PiiExceptions).HasDefaultValueSql("ARRAY[]::text[]");
         });
 
         modelBuilder.Entity<Branding>(e =>
