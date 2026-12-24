@@ -55,7 +55,10 @@ public static class AdminServices
         services.AddSingleton<IntegrationKeyStore>();
         services.AddScoped<DataAccessService>();
         services.AddScoped<BudgetAdminService>();
+        services.AddScoped<RoutingRuleValidator>();
         services.AddScoped<RoutingRuleService>();
+        services.AddScoped<RoutingRuleTester>();
+        services.AddScoped<RoutingRuleImporter>();
         services.AddScoped<ModelReferenceService>();
         services.AddScoped<ImpactService>();
         services.AddScoped<ModelReplaceService>();
