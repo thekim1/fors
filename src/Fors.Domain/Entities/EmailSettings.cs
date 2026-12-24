@@ -57,7 +57,7 @@ public sealed record EmailRecipients(Guid Id, string Name, IReadOnlyList<string>
 /// </summary>
 public sealed class EmailNotification
 {
-    /// <summary><see cref="EmailRecipients.Id"/>.</summary>
+    /// <summary><see cref="EmailRecipients.Id"/>, or the department's id for a department's own recipients.</summary>
     public Guid RecipientsId { get; set; }
 
     /// <summary>The kind of the <i>Needs attention</i> item, by name.</summary>

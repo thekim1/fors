@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { confirmDialog, login, ready, replace } from '../helpers'
+import { confirmDialog, login, ready, replace, testTeam } from '../helpers'
 
 test.afterEach(async ({ page }) => { await page.close() })
 
@@ -50,4 +50,31 @@ test('email notifications: a test that fails says why, mistakes are marked, and 
     const { host, port, security, fromAddress, consoleUrl, recipients } = before
     await replace(page, '/api/settings/email', { enabled: false, host, port, security, userName: null, password: null, fromAddress, consoleUrl, recipients })
   }
+})
+
+test('a department turns its own email notifications on and off, and keeps the addresses', async ({ page }) => {
+  await login(page)
+  const { departmentId } = await testTeam(page)
+  const section = page.locator('[data-test=department-email]')
+  const change = async (address: string | null) => {
+    await section.getByRole('button', { name: 'Change email notifications' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Email notifications' })
+    await drawer.getByRole('switch', { name: 'Send email notifications' }).click()
+    if (address !== null) await drawer.getByLabel('Email addresses').fill(address)
+    await drawer.getByRole('button', { name: 'Save changes' }).click()
+    return drawer
+  }
+  await ready(page, `/organisation/${departmentId}`)
+  await expect(section.getByText('Off', { exact: true })).toBeVisible()
+  const drawer = await change('nobody')
+  await expect(drawer.getByText('“nobody” is not an email address.')).toBeVisible()
+  await drawer.getByLabel('Email addresses').fill('department@example.se')
+  await drawer.getByRole('button', { name: 'Save changes' }).click()
+  await expect(drawer).toBeHidden()
+  await expect(section.getByText('On', { exact: true })).toBeVisible()
+  await ready(page, `/organisation/${departmentId}`)
+  await expect(section.getByText('department@example.se')).toBeVisible()
+  await change(null)
+  await expect(section.getByText('Off', { exact: true })).toBeVisible()
+  await expect(section.getByText('department@example.se')).toBeVisible()
 })

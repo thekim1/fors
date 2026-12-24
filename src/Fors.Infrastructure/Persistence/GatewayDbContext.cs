@@ -28,6 +28,7 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
     public DbSet<Branding> Branding => Set<Branding>();
     public DbSet<SignInSettings> SignInSettings => Set<SignInSettings>();
     public DbSet<EmailSettings> EmailSettings => Set<EmailSettings>();
+    public DbSet<DepartmentEmail> DepartmentEmails => Set<DepartmentEmail>();
     public DbSet<EmailNotification> EmailNotifications => Set<EmailNotification>();
     public DbSet<SetupSession> SetupSessions => Set<SetupSession>();
     public DbSet<SetupTest> SetupTests => Set<SetupTest>();
@@ -271,6 +272,13 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
                     s => System.Text.Json.JsonSerializer.Deserialize<List<EmailRecipients>>(s, PolicyJson) ?? new List<EmailRecipients>()),
                 new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<EmailRecipients>>(
                     (a, b) => ReferenceEquals(a, b), r => r.Count, r => r));
+        });
+
+        modelBuilder.Entity<DepartmentEmail>(e =>
+        {
+            e.HasKey(x => x.DepartmentId);
+            e.HasOne<Department>().WithOne().HasForeignKey<DepartmentEmail>(x => x.DepartmentId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.LastFailure).HasConversion<string>().HasMaxLength(40);
         });
 
         modelBuilder.Entity<EmailNotification>(e =>

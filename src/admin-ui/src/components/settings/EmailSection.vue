@@ -5,6 +5,7 @@ import { isApiError } from '@/api/client'
 import { NOTIFICATION_TOPICS, type EmailSecurity, type EmailSettings, type EmailTest, type NotificationTopic } from '@/api/types'
 import { useDirty } from '@/composables/useDirty'
 import { useUiStore } from '@/stores/ui'
+import { splitAddresses } from '@/utils/emailAddresses'
 import { formatDateTime } from '@/utils/format'
 import { EMAIL_FAILURE_TEXT, EMAIL_SECURITY_LABEL, NOTIFICATION_TOPIC_LABEL } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
@@ -55,7 +56,7 @@ const server = computed(() => ({
   password: password.value || null, fromAddress: fromAddress.value.trim(), consoleUrl: consoleUrl.value.trim() || null,
 }))
 const recipients = computed(() => lists.value.map(({ id, name, addresses, topics }) => ({
-  id, name: name.trim(), addresses: addresses.split(/[\n,;]/).map((a) => a.trim()).filter(Boolean), topics,
+  id, name: name.trim(), addresses: splitAddresses(addresses), topics,
 })))
 const { changes, dirty, reset } = useDirty(() => ({ enabled: enabled.value, ...server.value, recipients: recipients.value }))
 watch(dirty, (value) => emit('dirty', value))
@@ -181,7 +182,8 @@ onMounted(load)
 
         <section aria-labelledby="email-lists-h">
           <h3 id="email-lists-h" class="m-0 text-body font-semibold text-fg">Who is told about what</h3>
-          <p class="mb-4 mt-1 text-small text-fg-2">Use shared mailboxes rather than people’s own addresses where you can: they keep working when someone leaves.</p>
+          <p class="mb-4 mt-1 text-small text-fg-2">Use shared mailboxes rather than people’s own addresses where you can: they keep working when someone leaves.
+            Departments set their own recipients under Organisation, for their own keys and budgets; that needs this to be on, with or without lists here.</p>
           <ul v-if="lists.length" class="mb-4 flex list-none flex-col gap-4 p-0">
             <li v-for="(l, i) in lists" :key="l.key" data-test="email-list">
               <fieldset class="m-0 flex min-w-0 flex-col gap-4 rounded-tile border border-border p-4">

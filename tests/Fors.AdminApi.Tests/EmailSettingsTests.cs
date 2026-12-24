@@ -164,8 +164,9 @@ public sealed class EmailSettingsTests(AdminFixture fixture) : IAsyncLifetime
         }))).ShouldBe(["HOST", "SECURITY", "FROMADDRESS", "CONSOLEURL", "RECIPIENTS[1].NAME", "RECIPIENTS[2].ADDRESSES", "RECIPIENTS[3].ADDRESSES", "RECIPIENTS[4].TOPICS"], ignoreOrder: true);
 
         void Empty(JsonObject b) { b["host"] = ""; b["fromAddress"] = ""; b["userName"] = null; b["password"] = null; b["recipients"] = new JsonArray(); }
-        (await RefusedAsync(Settings(Empty))).ShouldBe(["HOST", "FROMADDRESS", "RECIPIENTS"], ignoreOrder: true);
+        (await RefusedAsync(Settings(Empty))).ShouldBe(["HOST", "FROMADDRESS"], ignoreOrder: true);
         await SaveAsync(Settings(b => { Empty(b); b["enabled"] = false; })); // switched off it may be unfinished
+        await SaveAsync(Settings(b => b["recipients"] = new JsonArray())); // only departments with recipients of their own
     }
 
     [Fact]

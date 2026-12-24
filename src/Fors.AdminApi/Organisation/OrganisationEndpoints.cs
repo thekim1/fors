@@ -1,3 +1,4 @@
+using Fors.AdminApi.Notifications;
 using Fors.AdminApi.Security;
 
 namespace Fors.AdminApi.Organisation;
@@ -28,6 +29,14 @@ public static class OrganisationEndpoints
             return TypedResults.NoContent();
         }).RequireAuthorization(AdminPolicies.Admin).WithName("DeleteDepartment")
             .WithSummary("Deletes an empty department; routingRules=delete|deactivate says what happens to its routing rules");
+        // Who is emailed is not for viewers.
+        api.MapGet("/departments/{id:guid}/email", async (Guid id, DepartmentEmailService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.GetAsync(id, ct)))
+            .RequireAuthorization(AdminPolicies.Manage).WithName("GetDepartmentEmail");
+        api.MapPut("/departments/{id:guid}/email", async (Guid id, DepartmentEmailRequest input, DepartmentEmailService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.SetAsync(id, input, ct)))
+            .RequireAuthorization(AdminPolicies.Manage).WithName("UpdateDepartmentEmail")
+            .WithSummary("Whether the department is emailed about its own keys and budgets, and where");
         api.MapPost("/teams", async (TeamRequest input, OrganisationService service, CancellationToken ct) =>
         {
             var team = await service.CreateTeamAsync(input, ct);

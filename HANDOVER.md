@@ -55,7 +55,8 @@ done: an e2e test of the review dialog.
 
 [docs/email-notifications.md](docs/email-notifications.md); code in `src/Fors.AdminApi/Notifications/`. `EmailNotifier` emails what is new in
 `AttentionService`'s list, so a new `AttentionKind` needs a topic and a text in `EmailText` (a test says so) and then goes out by itself. The
-gateway's `AlertNotifier` (Teams, Slack, JSON) is separate. Possible next: lists limited to a department's budgets and keys.
+gateway's `AlertNotifier` (Teams, Slack, JSON) is separate. A department's own recipients (`DepartmentEmails`, not on `Departments`: the gateway and Data API roles read that table) are told what
+`AttentionService` lists for a department admin of it (`AdminContext.ActAsDepartment`), so scoping is in one place.
 
 ## Scheduled jobs in the admin API
 

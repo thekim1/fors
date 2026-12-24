@@ -18,6 +18,8 @@
 /api/departments POST: read + admin
 /api/departments/{id:guid} DELETE: read + admin
 /api/departments/{id:guid} PUT: read + admin
+/api/departments/{id:guid}/email GET: read + manage
+/api/departments/{id:guid}/email PUT: read + manage
 /api/integrations/ GET: manage-keys
 /api/integrations/ POST: manage-keys + admin
 /api/integrations/import POST: manage-keys + admin

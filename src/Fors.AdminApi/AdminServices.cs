@@ -116,6 +116,7 @@ public static class AdminServices
         services.AddSingleton<ModelListSync>();
         services.AddHostedService(sp => sp.GetRequiredService<ModelListSync>());
         services.AddScoped<EmailSettingsService>();
+        services.AddScoped<DepartmentEmailService>();
         services.AddSingleton<EmailPasswordProtector>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddSingleton<EmailNotifier>();

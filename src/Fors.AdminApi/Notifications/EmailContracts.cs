@@ -89,11 +89,6 @@ public sealed record EmailSettingsRequest(
             yield break;
         }
 
-        if (Enabled && Recipients.Count == 0)
-        {
-            yield return new ValidationResult("Add at least one list of recipients, or turn email notifications off.", [nameof(Recipients)]);
-        }
-
         for (var i = 0; i < Recipients.Count; i++)
         {
             foreach (var (error, field) in Errors(Recipients[i]))
