@@ -101,6 +101,7 @@ dotnet run -c Release --project benchmarks\Fors.Benchmarks -- check
 | `PipelineBenchmarks` | A full request through the real gateway (same `Program`, DI and middleware) on Postgres, with in-memory or Redis stores. The provider is an instant in-process stub, so the time is gateway overhead only. The key has rate limits and key/team/förvaltning budgets so every step runs. |
 | `ProviderBenchmarks` | The provider leg: serialise, call upstream, read JSON or SSE, write to the client. OpenAI-compatible, Anthropic passthrough and Anthropic translation. |
 | `RequestBenchmarks` | Parsing the client body, PII scan, per-attempt rewrite and serialisation (0.5 KB and 64 KB requests). |
+| `PiiBenchmarks` | The personal data detector on text with numbers in it but no personal data: a 0.5 KB message, a 64 KB document and a 64 KB log. |
 | `RoutingBenchmarks` | Model resolution and candidate selection, budget lookup (with 0 and 10 000 rotated keys), key hashing. |
 | `ClientAddressBenchmarks` | Resolving the client address behind trusted proxies and checking a key's address allow-list, with and without the features in use. |
 | `check` | The regression guard, described below. |
@@ -294,6 +295,21 @@ The Redis rows are mostly round trips, which cost more in Docker on WSL2 (0.3–
 | Hash presented key (HMAC-SHA256) | 0.87 µs | 0.3 KB |
 | Resolve client address, no trusted proxies / through a proxy (2 hops) | 0.4 / 50 ns | 0 / 72 B |
 | Key address allow-list: none / 5 networks, last matching | 0.1 / 6.2 ns | 0 B |
+
+## Personal data detection (2026-12-24)
+
+The detector ran four regular expressions over the whole text. It now makes one pass over the runs of digits and tries a pattern
+only where a value can start. Look-alike characters of ordinary text (no-break space, long dash, `m²`) are replaced one for one;
+before, a single one had the whole text normalised, with three copies of it.
+
+| `PiiBenchmarks` | Before | After |
+|---|---:|---:|
+| Message, 0.5 KB | 3.3 µs, 3.5 KB | 0.9 µs, 1.1 KB |
+| Document, 64 KB | 399 µs, 385 KB | 120 µs, 128 KB |
+| Log, 64 KB | 1 083 µs, 16 KB | 447 µs, 3 KB |
+
+`PiiReferenceTests` compares the answers with the earlier regular expressions on random text. Text without a digit or `@` was, and
+is, skipped by a vectorised scan. A key whose PII policy is Off is not scanned.
 
 ## Memory and the garbage collector (2026-11-02)
 
