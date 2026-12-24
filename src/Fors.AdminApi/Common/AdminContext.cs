@@ -70,14 +70,20 @@ public sealed partial class AdminContext
     /// <summary>
     /// Lets a background job read what a gateway admin sees. Only outside a request, where there is no user whose rights this could replace.
     /// </summary>
-    public void ActAsSystem()
+    public void ActAsSystem() => ActAs(new Claim(ClaimTypes.Role, AdminRoles.GatewayAdmin));
+
+    /// <summary>As <see cref="ActAsSystem"/>, with the rights of a department admin of one department: the same scoping as for a person decides what is read.</summary>
+    public void ActAsDepartment(string costCenterCode) =>
+        ActAs(new Claim(ClaimTypes.Role, AdminRoles.DepartmentAdmin), new Claim(AdminClaims.DepartmentCodes, costCenterCode));
+
+    private void ActAs(params Claim[] claims)
     {
         if (_http.HttpContext is not null)
         {
             throw new InvalidOperationException("A request acts as its signed-in user.");
         }
 
-        _system = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AdminRoles.GatewayAdmin)], "system"));
+        _system = new ClaimsPrincipal(new ClaimsIdentity(claims, "system"));
     }
 
     public bool IsAdmin => User.IsInRole(AdminRoles.GatewayAdmin);

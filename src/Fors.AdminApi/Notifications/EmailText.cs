@@ -34,7 +34,16 @@ public static class EmailText
         "This is a test from Fors. Email notifications can reach this address.\n" + Link(consoleUrl));
 
     /// <param name="items">Most severe first, at least one.</param>
-    public static EmailMessage Notification(IReadOnlyList<string> to, string listName, IReadOnlyList<AttentionItem> items, string? consoleUrl)
+    public static EmailMessage Notification(IReadOnlyList<string> to, string listName, IReadOnlyList<AttentionItem> items, string? consoleUrl) =>
+        Compose(to, items, consoleUrl,
+            $"Sent to the list \"{Clean(listName)}\". You are told once about each thing. A gateway admin changes this in Fors under Settings > Email notifications.");
+
+    /// <summary>As <see cref="Notification"/>, about one department's own keys and budgets.</summary>
+    public static EmailMessage ForDepartment(IReadOnlyList<string> to, string department, IReadOnlyList<AttentionItem> items, string? consoleUrl) =>
+        Compose(to, items, consoleUrl,
+            $"Sent for the department \"{Clean(department)}\". You are told once about each thing. A department admin changes this in Fors under Organisation.");
+
+    private static EmailMessage Compose(IReadOnlyList<string> to, IReadOnlyList<AttentionItem> items, string? consoleUrl, string why)
     {
         ArgumentNullException.ThrowIfNull(items);
         var subject = items.Count == 1
@@ -62,8 +71,7 @@ public static class EmailText
         }
 
         body.Append(Link(consoleUrl));
-        body.Append(CultureInfo.InvariantCulture,
-            $"\n-- \nSent to the list \"{Clean(listName)}\". You are told once about each thing. A gateway admin changes this in Fors under Settings > Email notifications.\n");
+        body.Append("\n-- \n").Append(why).Append('\n');
         return new EmailMessage(to, subject, body.ToString());
     }
 

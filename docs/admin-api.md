@@ -159,6 +159,9 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
     ([Department scope](identity-and-roles.md#department-scope)). Omitted = unchanged, `[]` clears. At most 50, each 1 to
     256 characters without control characters; trimmed, duplicates removed ignoring case.
 - `DELETE /api/departments/{id}` → 204 (409 if it has teams)
+- `GET /api/departments/{id}/email` *(gateway-admin; department-admin for their own, else 404)* → `{ enabled, addresses: string[], serverReady, updatedAt, lastSentAt,
+  lastFailure: EmailFailure|null, lastFailureAt }`; `serverReady`: a gateway admin has turned email notifications on. · `PUT` the same with `{ enabled, addresses }`: at most
+  20, at least one when enabled. Audited on the department by number of addresses and domains. See [Email notifications](email-notifications.md#departments).
 - `GET /api/teams?departmentId=` → `Team[]` where `Team = { id, departmentId, departmentName, name, description, isActive, keyCount, createdAt, requestPolicy: RequestPolicy|null, code: string|null }`
   (team admins get their own teams; every other role the teams of its departments)
 - `POST /api/teams` `{ departmentId, name, description?, requestPolicy?, code? }` → 201 `Team`
@@ -578,7 +581,7 @@ and invalidate the gateway catalogue.
 | `ModelsUnlisted` | provider | Critical when a route or rule fails because of it, else Warning | `models`; `failing`: those routes and rules |
 | `RouteFails`, `RuleFails` | route, rule | Critical | Not repeated when `ModelsUnlisted` names it |
 | `BudgetAlert` | alert, not acknowledged | Critical at 100 % in the current period, else Warning | `alert`: as in `GET /api/alerts` |
-| `EmailFailing` | the empty id | Warning | `message`: the `EmailFailure`; until an email is delivered or the settings are saved |
+| `EmailFailing` | the empty id, or the department whose recipients were refused | Warning | `message`: the `EmailFailure`; until an email is delivered or the settings are saved |
 | `KeyExpiring` | active key that expires within 14 days | Warning | `context`: team; `expiresAt` |
 | `ModelRetiring` | enabled model that retires within 60 days, or has | Warning from 30 days before, else Notice | `context`: provider; `retiresOn` |
 | `RuleIgnored` | enabled rule the gateway does not use | Warning | `message`: why |

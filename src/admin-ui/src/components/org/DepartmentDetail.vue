@@ -9,6 +9,7 @@ import MenuButton, { type MenuItem } from '../ui/MenuButton.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiMeter from '../ui/UiMeter.vue'
+import DepartmentEmail from './DepartmentEmail.vue'
 
 const props = defineProps<{
   department: Department
@@ -125,5 +126,7 @@ const summary = computed(() => `${plural(props.department.teamCount, 'team')} ·
         </template>
       </DataTable>
     </div>
+
+    <DepartmentEmail v-if="canManageTeams" :department="department" />
   </section>
 </template>

@@ -28,12 +28,27 @@ An email holds names (of departments, teams, keys, providers, models, routes and
 holds prompts, answers, credentials, personal data that was found, or a provider's error text. Email is outside Fors, though: everyone
 on the list, and whoever runs the mail servers on the way, can read those names.
 
+## Departments
+
+Each department can also be emailed about its own keys and budgets, at addresses it chooses. A department admin opens **Organisation**,
+the department, and *Email notifications › Change*: a switch, and up to 20 addresses. Gateway admins can do the same for every department.
+
+- **What:** a key in the department that expires within 14 days, and a budget or token quota of the department, its teams or keys that passes an
+  alert level: what the department's admins see under *Needs attention*, and nothing about other departments.
+- **It needs the mail server:** nothing is sent until a gateway admin has turned email notifications on, and the page says so. The gateway's own
+  lists can be empty.
+- **A wrong address** in one department stops nobody else's emails. It shows on the department's page and as *Emails not delivered* on the
+  Overview, for the department's admins and the gateway admins.
+- Off keeps the addresses. An inactive department is not emailed. Viewers and team admins cannot see the addresses.
+
+A list under Settings with the topics *Budgets* or *Keys* is still told about every department.
+
 ## Set it up
 
 1. **Mail server.** Use your organisation's own SMTP server or relay. Fill in its address, port, encryption, and a user name and password if
    it wants them. *Sender address* must be one the server lets Fors send from.
 2. **Send a test** at the bottom of the page. It uses what is typed, saved or not, and says what the server answered.
-3. **Add a list** with a name, one or more addresses, and what they are told about. A shared mailbox is better than a person's own address:
+3. **Add a list**, unless only departments are to be emailed, with a name, one or more addresses, and what they are told about. A shared mailbox is better than a person's own address:
    it keeps working when someone leaves, and stores no name in Fors.
 4. Tick **Send email notifications** and save.
 

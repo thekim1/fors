@@ -69,7 +69,8 @@ const VIEWS: Record<AttentionKind, (item: AttentionItem) => Omit<AttentionView, 
   }),
   EmailFailing: (item) => ({
     label: 'Emails not delivered', icon: 'notifications', body: EMAIL_FAILURE_TEXT[item.message as EmailFailure] ?? 'The last email was not delivered.',
-    action: 'Open settings', to: { name: 'settings', params: { section: 'email' } },
+    // The empty id is the gateway's own mail server and lists; any other is a department's recipients.
+    ...(/^[0-]*$/.test(item.id) ? { action: 'Open settings', to: { name: 'settings', params: { section: 'email' } } } : { action: 'Open department', to: { name: 'organisation', params: { department: item.id } } }),
   }),
   KeyExpiring: (item) => ({
     label: 'Key expires soon', icon: 'key', body: `The key of ${item.context} stops working ${formatDateTime(item.expiresAt)}. Rotate it or change its date.`, action: 'Open key',

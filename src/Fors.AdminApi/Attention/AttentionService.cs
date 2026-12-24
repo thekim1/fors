@@ -33,7 +33,7 @@ public sealed class AttentionService(
 
     public async Task<AttentionItem[]> ListAsync(CancellationToken ct)
     {
-        List<AttentionItem> items = [.. await AlertsAsync(ct), .. await KeysAsync(ct)];
+        List<AttentionItem> items = [.. await AlertsAsync(ct), .. await KeysAsync(ct), .. await DepartmentEmailsAsync(ct)];
         if (ctx.IsAdmin)
         {
             items.AddRange(await CatalogAsync(ct));
@@ -63,6 +63,12 @@ public sealed class AttentionService(
             .Select(k => new { k.Id, k.Name, Team = k.Team!.Name, k.ExpiresAt }).ToListAsync(ct);
         return keys.Select(k => new AttentionItem(AttentionKind.KeyExpiring, AttentionSeverity.Warning, k.Id, k.Name, k.Team, ExpiresAt: k.ExpiresAt));
     }
+
+    /// <summary>Departments whose own recipients were refused; a mail server that fails for everyone is the gateway admins'.</summary>
+    private async Task<IEnumerable<AttentionItem>> DepartmentEmailsAsync(CancellationToken ct) =>
+        (await ctx.Db.DepartmentEmails.AsNoTracking().Where(e => e.Enabled && e.LastFailure != null && ctx.Db.EmailSettings.Any(s => s.Enabled))
+            .Join(ctx.Departments(), e => e.DepartmentId, d => d.Id, (e, d) => new { d.Id, d.Name, e.LastFailure }).ToListAsync(ct))
+        .Select(e => new AttentionItem(AttentionKind.EmailFailing, AttentionSeverity.Warning, e.Id, e.Name, Message: e.LastFailure.ToString()));
 
     private async Task<List<AttentionItem>> CatalogAsync(CancellationToken ct)
     {

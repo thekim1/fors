@@ -44,7 +44,7 @@ async function mountView(departments: Department[], teams: Team[]) {
   teamsList.mockResolvedValue(teams)
   const router = await pageRouter('organisation')
   const wrapper = mount(OrganisationView, {
-    global: { plugins: [pinia, router], stubs: { DepartmentFormDrawer: true, TeamFormDrawer: true, UiDialog: inlineOverlay } },
+    global: { plugins: [pinia, router], stubs: { DepartmentEmail: true, DepartmentFormDrawer: true, TeamFormDrawer: true, UiDialog: inlineOverlay } },
   })
   await flushPromises()
   return wrapper

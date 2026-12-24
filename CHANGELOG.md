@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
+  its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
+  a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody
+  else's emails. New API: `GET`/`PUT /api/departments/{id}/email`; `EmailFailing` in `GET /api/attention` can be about a department. The migration
+  `DepartmentEmails` adds a table that only the admin role can read. **Rolling update: yes.**
 - **Email notifications.** Gateway admins can have what needs attention emailed: providers, budgets, routes and routing rules, models, keys
   and prices. Under *Settings > Email notifications* they set the mail server (SMTP), the lists of recipients and what each list is told
   about, and send a test ([Email notifications](docs/email-notifications.md)). Each list gets one email with what is new, and is told once about each

@@ -117,6 +117,9 @@ a box to try them on a text before saving ([Personal data](personal-data.md#your
 **Settings › Email notifications** (gateway-admin): the mail server, and lists of recipients with what each is told about, from
 *Needs attention* below ([Email notifications](email-notifications.md)).
 
+**Organisation › a department › Email notifications** (department-admin for their own, gateway-admin for all): a switch and the addresses that are
+emailed about the department's own keys and budgets ([Departments](email-notifications.md#departments)).
+
 **Settings › Sign-in** (gateway-admin) shows the sign-in values as they apply, read only: each with its source, and of
 the client secret only whether it is set, when, and its expiry date (`GET /api/settings/sign-in`). They change only in
 setup mode or in the deployment.
@@ -138,7 +141,7 @@ the cause does; there is nothing to tick off, except budget alerts, which are ac
 | *Model no longer offered* | a provider's models that are used but not in its list, and what fails because of them | [Review](#models-a-provider-no-longer-offers) |
 | *Route fails*, *Routing rule fails* | every target is disabled, drained or no longer offered | the route or rule |
 | *Budget alert* | a threshold that was passed; red while the budget is used up | acknowledge it, or raise the limit |
-| *Emails not delivered* | email notifications are on, but the mail server did not take the last one | [the settings](email-notifications.md#when-an-email-does-not-arrive) |
+| *Emails not delivered* | email notifications are on, but the mail server did not take the last one, or refused a department's recipients | [the settings, or the department](email-notifications.md#when-an-email-does-not-arrive) |
 | *Key expires soon* | within 14 days | [rotate it](#key-expiry-and-rotation), or change its date |
 | *Model retires* | within 60 days, or already; yellow from 30 days before | [replace it](#changing-or-replacing-a-model) |
 | *Routing rule ignored*, *… needs an owner*, *Routing rule* | the rule is invalid, belongs to nobody, or names a model that does not exist | the rule |

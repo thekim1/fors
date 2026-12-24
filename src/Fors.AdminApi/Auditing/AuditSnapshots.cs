@@ -36,8 +36,17 @@ public sealed record EmailSettingsAudit(
     IReadOnlyList<EmailRecipientsAudit> Recipients)
 {
     public static EmailSettingsAudit Of(EmailSettings s) => new(s.Enabled, s.Host, s.Port, s.Security, s.UserName, s.EncryptedPassword is not null, s.FromAddress, s.ConsoleUrl,
-        [.. s.Recipients.Select(r => new EmailRecipientsAudit(r.Name, r.Addresses.Count,
-            [.. r.Addresses.Select(a => a[(a.IndexOf('@', StringComparison.Ordinal) + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase)], r.Topics))]);
+        [.. s.Recipients.Select(r => new EmailRecipientsAudit(r.Name, r.Addresses.Count, DomainsOf(r.Addresses), r.Topics))]);
+
+    /// <summary>What the audit log keeps of addresses, beside how many they are.</summary>
+    public static IReadOnlyList<string> DomainsOf(IEnumerable<string> addresses) =>
+        [.. addresses.Select(a => a[(a.IndexOf('@', StringComparison.Ordinal) + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase)];
+}
+
+/// <summary>A department's email notifications, on the department's audit entries.</summary>
+public sealed record DepartmentEmailAudit(bool EmailNotifications, int Addresses, IReadOnlyList<string> Domains)
+{
+    public static DepartmentEmailAudit Of(DepartmentEmail e) => new(e.Enabled, e.Addresses.Count, EmailSettingsAudit.DomainsOf(e.Addresses));
 }
 
 public sealed record EmailRecipientsAudit(string Name, int Addresses, IReadOnlyList<string> Domains, IReadOnlyList<NotificationTopic> Topics);

@@ -35,7 +35,7 @@ GRANT SELECT ("Authority") ON "SignInSettings" TO fors_gateway;
 GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "DataApiKeys", "ProviderAccounts", "ModelDeployments", "ModelPrices",
   "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
   "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys",
-  "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "EmailNotifications", "__EFMigrationsHistory" TO fors_admin;
+  "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "DepartmentEmails", "EmailNotifications", "__EFMigrationsHistory" TO fors_admin;
 GRANT INSERT, UPDATE, DELETE ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts",
   "ModelDeployments", "ModelPrices", "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets",
   "Budgets", "DataApiKeys" TO fors_admin;
@@ -49,6 +49,8 @@ GRANT UPDATE ("Authority", "ClientId", "RoleClaim", "DepartmentClaim", "TeamClai
 GRANT UPDATE ("Enabled", "Host", "Port", "Security", "UserName", "EncryptedPassword", "FromAddress", "ConsoleUrl", "Recipients", "UpdatedAt",
   "LastSentAt", "LastFailure", "LastFailureAt", "RunningUntil") ON "EmailSettings" TO fors_admin;
 GRANT INSERT, UPDATE, DELETE ON "EmailNotifications" TO fors_admin;
+-- A department's own recipients; the row goes with its department.
+GRANT INSERT, UPDATE ON "DepartmentEmails" TO fors_admin;
 -- Setup mode's short-lived sessions and test sign-ins (deleted when their opening ends).
 GRANT INSERT, UPDATE, DELETE ON "SetupSessions", "SetupTests" TO fors_admin;
 GRANT INSERT ON "AuditLog", "DataProtectionKeys" TO fors_admin;

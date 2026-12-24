@@ -26,6 +26,8 @@ import type {
   DataApiKey,
   DataApiKeyRequest,
   Department,
+  DepartmentEmail,
+  DepartmentEmailRequest,
   DiscoveryResult,
   EmailSettings,
   EmailSettingsRequest,
@@ -125,6 +127,8 @@ export const api = {
     /** `routingRules` is required when the department has routing rules (the API answers 409 with the list otherwise). */
     remove: (deptId: string, routingRules?: RoutingRulesChoice) =>
       http.del(buildUrl(`/api/departments/${id(deptId)}`, { routingRules })),
+    email: (deptId: string) => http.get<DepartmentEmail>(`/api/departments/${id(deptId)}/email`),
+    updateEmail: (deptId: string, body: DepartmentEmailRequest) => http.put<DepartmentEmail>(`/api/departments/${id(deptId)}/email`, body),
   },
   teams: {
     list: (departmentId?: string) => http.get<Team[]>('/api/teams', { departmentId }),

@@ -67,6 +67,7 @@ for (const theme of themes) {
       await ready(page, '/organisation')
       await open('new department drawer', () => page.getByRole('button', { name: 'New department' }).click(), 'New department')
       await open('add team drawer', () => page.getByRole('button', { name: 'Add team' }).click(), 'Add team')
+      await open('department email drawer', () => page.getByRole('button', { name: 'Change email notifications' }).click(), 'Email notifications')
 
       await ready(page, '/routing-rules')
       await open('new rule drawer', () => page.getByRole('button', { name: 'New rule' }).click(), 'New rule')

@@ -321,6 +321,24 @@ export interface DepartmentDto {
   memberGroups: string[]
 }
 
+export interface DepartmentEmailDto {
+  enabled: boolean
+  addresses: string[]
+  /** Whether a gateway admin has turned email notifications on. Until then nothing is sent, whatever is set here. */
+  serverReady: boolean
+  updatedAt: IsoDateTime | null
+  lastSentAt: IsoDateTime | null
+  lastFailure: EmailFailure | null
+  lastFailureAt: IsoDateTime | null
+}
+
+export interface DepartmentEmailRequest {
+  /** Whether the department is emailed about its own keys and budgets. */
+  enabled: boolean
+  /** Kept while it is off. At least one to turn it on. */
+  addresses: string[]
+}
+
 export interface DepartmentRequest {
   name: string
   costCenterCode: string
