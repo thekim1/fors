@@ -98,7 +98,7 @@ cold start. Pricing uses effective-date USD rates, and every cost is recorded an
 removed in 0.8.1).
 
 Usage records go from the request into a bounded in-memory queue; a background writer copies them to Postgres in batches,
-off the request path. **Usage journal** (`Gateway:UsageJournal`, `UsageWriter`/`IUsageJournal`): when Postgres refuses a
+off the request path. **Usage journal** (`Gateway:UsageJournal`, `UsageJournalLoop`/`IUsageJournal`): when Postgres refuses a
 batch (`Spill`, the default), the writer puts it in Redis (`fors:usage-journal*`) and keeps draining the queue there, so a
 database outage neither drops records nor holds up requests; journaled batches are written when Postgres is back (a
 separate loop, every 2 s), deduplicated by request id. A gateway instance that stops leaves its batches behind; after
