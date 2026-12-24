@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Admin UI: provider and model forms, and the Usage page, rebuilt inside.** They look and work as before, with two corrections: a price typed for a new
+  model counts as an unsaved change, so closing the form asks first, and an empty address no longer also asks for the provider's credential. No migration.
+  **Rolling update: yes.**
 - **People who change the same thing at the same time no longer overwrite each other.** If someone else saved a change while you had a form open, nothing is
   saved: the form says who changed it and when, keeps what you typed and offers to load the new values. For every form in the admin UI, *Settings* included.
   In the admin API, what these forms edit has a `version`; a `PUT` with an older one is answered 409 `changed_meanwhile`
