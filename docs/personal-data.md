@@ -11,18 +11,37 @@ detection, set the key's policy (*Keys*, edit the key) to one of:
 | Block | The request is refused with `pii_blocked`. |
 | On-prem (`RerouteToOnPrem`) | The request may only go to on-prem models. |
 
-What is detected, in all text a client sends (chat messages as a string or as content parts, a message's `name`, the
+What is searched is all text a client sends: chat messages as a string or as content parts, a message's `name`, the
 request's `user` field, Responses input, Anthropic messages including plain-text and custom-content documents, the
-transcription `prompt`, realtime text events; not file contents such as images, PDFs or base64 files). Text is compared
-in a canonical form: full-width and other non-ASCII digits count as digits, no-break spaces as spaces and Unicode dashes as
-`-`, and invisible characters (zero-width space, soft hyphen, word joiner) are ignored. A redacted value is sent on in that
-form.
+transcription `prompt` and realtime text events. In a tool call's input and in `metadata`, field names and numbers are
+searched too, whatever the field is called. File contents (images, PDFs, base64), URLs and the model's answers are not. Text
+is compared in a canonical form: full-width and other non-ASCII digits count as digits, no-break spaces as spaces, Unicode
+dashes and minus signs as `-`, and invisible characters (zero-width space, soft hyphen, word joiner) are ignored. A redacted
+value is sent on in that form.
 
-- **Personnummer and samordningsnummer** (day + 60) with a real calendar date, as `YYMMDD-NNNN`, `YYMMDD+NNNN`, `YYMMDD NNNN`,
-  `YYYYMMDD-NNNN`, `YYYYMMDD NNNN` or `YYYYMMDDNNNN` (century 18, 19 or 20). These are caught even when the check digit is
-  wrong, because people paste made-up and mistyped numbers. A bare 10-digit number (`YYMMDDNNNN`) must also have a valid
-  check digit (Luhn): without it, a mobile number such as `0701234567` would look like a personnummer.
-- **Email addresses, Swedish phone numbers and IBANs** (mod-97 checked).
+### Personnummer and samordningsnummer
+
+With a PII policy on, a personnummer is never given up to avoid a false positive. The date must exist (for a
+samordningsnummer: day + 60), and then:
+
+| Written as | Found |
+|---|---|
+| `YYMMDD-NNNN`, `YYMMDD+NNNN`, `YYMMDD NNNN`, `YYMMDD - NNNN`, the same with `YYYYMMDD`, and `YYYYMMDDNNNN` | Always, also with a wrong check digit: people paste made-up and mistyped numbers |
+| `YYMMDDNNNN`, `YYYY-MM-DD-NNNN` (also with blanks, `.` or `/`), `YYYYMMDD_NNNN`, a tab or several blanks before the last four | When the check digit is right, or a label stands before it |
+| Any of these with a date that does not exist | When a label stands right before it |
+
+A label is a word such as *personnummer*, *personnr*, *pnr*, *samordningsnummer* or *personal identity number* in the 40
+characters before the number, or the name of the field that holds it. The price is that a timestamp such as
+`20240315-1430` counts as a personnummer. Not found: digits spread out one by one, a number split over two messages or
+content parts, and numbers with letters in them (reservnummer).
+
+### Other personal data
+
+- **Phone numbers**: Swedish ones with `+46`, `0046` or a leading 0. Dates, decimals, coordinates and digits inside a longer id
+  do not count. Without any separator a mobile number is always found, a landline number (`090161000`) only after a word
+  such as *telefon* or *ring*, because article numbers look the same.
+- **Email addresses**, but not image names (`icon@2x.png`) and `git@` addresses.
+- **IBANs** (mod-97 checked).
 
 Detection is a safety net, not a guarantee that no personal data reaches a provider. The values themselves are never
 stored or logged, only the categories and counts (`Personnummer:2,Email:1`).

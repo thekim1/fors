@@ -27,6 +27,8 @@ public class PiiDetectorTests
     [InlineData("pnr 199001011234")] // YYYYMMDDNNNN
     [InlineData("pnr 200512241234 tack")]
     [InlineData("pnr 18991231-0000")]
+    [InlineData("Anna 900101 - 1234")]
+    [InlineData("Anna 19900101 -1234")]
     public void Detects_personnummer_with_separator_or_century_without_luhn(string text) =>
         PiiDetector.Detect(text).ShouldContain(m => m.Category == PiiCategory.Personnummer);
 
@@ -114,6 +116,97 @@ public class PiiDetectorTests
     [Fact]
     public void Invalid_iban_is_ignored() =>
         PiiDetector.Detect("SE45 5000 0000 0583 9825 7467").ShouldNotContain(m => m.Category == PiiCategory.Iban);
+
+    // Right check digit (900101-1239), no label: other ways to write it than the usual ones.
+    [Theory]
+    [InlineData("19900101 - 1239")]
+    [InlineData("900101 -1239")]
+    [InlineData("900101-\n1239")] // broken over two lines
+    [InlineData("19900101\t1239")] // two spreadsheet columns
+    [InlineData("19900101  1239")]
+    [InlineData("1990-01-01-1239")]
+    [InlineData("1990-01-01 1239")]
+    [InlineData("1990-01-011239")]
+    [InlineData("1990 01 01 1239")]
+    [InlineData("1990.01.01-1239")]
+    [InlineData("1990/01/01-1239")]
+    [InlineData("90-01-01-1239")]
+    [InlineData("900101/1239")]
+    [InlineData("19900101_1239")]
+    [InlineData("900101\u22121239")] // minus sign
+    public void Detects_personnummer_in_unusual_forms(string value)
+    {
+        var text = PiiDetector.Canonical($"Hej, {value} är det.");
+        PiiDetector.Redact(text, PiiDetector.Detect(text)).ShouldBe("Hej, [PERSONNUMMER] är det.");
+    }
+
+    // The label settles it: wrong check digits, and dates that do not exist, are typing mistakes then.
+    [Theory]
+    [InlineData("personnummer 9001011234")]
+    [InlineData("Pnr: 9001011234")]
+    [InlineData("PERSONNR 900101/1234")]
+    [InlineData("Barnets personnummer är 1990-01-01-1234")]
+    [InlineData("personnummer: 19901301-1234")] // month 13
+    [InlineData("pnr 9002301234")] // 30 February
+    [InlineData("personnummer 9001011239, 9101011234")]
+    [InlineData("personnummer 0701231234")] // also the shape of a mobile number
+    [InlineData("personal identity number 9001011234")]
+    [InlineData("{\"pnr\":\"9001011234\"}")]
+    [InlineData("{\"personnummer\": 9001011234}")]
+    public void A_label_makes_it_a_personnummer_whatever_the_check_digit(string text) =>
+        PiiDetector.Detect(text).ShouldContain(m => m.Category == PiiCategory.Personnummer && m.Length >= 10);
+
+    [Theory]
+    [InlineData("skåpnr 9001011234")] // ends in "pnr", but is another word
+    [InlineData("personnummer 900101-1234, org.nr 556677-8899")] // no such date, and not what the label is about
+    [InlineData("Klart 2024-03-15\n1239 rader")] // a date and a number on the next line
+    public void A_label_is_only_about_the_number_after_it(string text) =>
+        PiiDetector.Detect(text).Count(m => m.Category == PiiCategory.Personnummer).ShouldBe(text.Contains("900101-", StringComparison.Ordinal) ? 1 : 0);
+
+    [Theory]
+    [InlineData("Datum 15-03-2024 och 08-04-2025")]
+    [InlineData("Skapad 2024-07-31 2040")]
+    [InlineData("Mätvärde 3.0123456789")]
+    [InlineData("Koordinat 63.04310463, 20.08123456")]
+    [InlineData("commit 9f0701234567ab03")]
+    [InlineData("id 550e8400-e29b-41d4-a716-077099928330")]
+    [InlineData("Artikel 018270040")]
+    [InlineData("Ärendenummer 0204009762")]
+    [InlineData("Fakturanummerserie 043132718305")]
+    [InlineData("Bytes 01 02 03 04 05 06")]
+    [InlineData("![logo](icon@2x.png)")]
+    [InlineData("git clone git@github.com:org/repo.git")]
+    public void Dates_measurements_and_ids_are_not_personal_data(string text) => PiiDetector.Detect(text).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("08-123 456 78")] // Stockholm
+    [InlineData("08-12 34 56")]
+    [InlineData("08-123 45 67")]
+    [InlineData("+46 8 123 456 78")]
+    [InlineData("090-16 10 00")]
+    [InlineData("090/16 10 00")]
+    [InlineData("0920-123 45")]
+    [InlineData("0701234567")]
+    [InlineData("070-123 45 67")]
+    [InlineData("070 123 45 67")]
+    [InlineData("+46701234567")]
+    [InlineData("0046 70 123 45 67")]
+    [InlineData("+46 (0)70-123 45 67")]
+    public void Phone_numbers_are_redacted_whole(string value)
+    {
+        foreach (var (before, after) in new[] { ("Kontakt: ", "."), ("(", ")"), ("tel", ", tack"), ("5,", ",x") })
+        {
+            var text = before + value + after;
+            PiiDetector.Redact(text, PiiDetector.Detect(text)).ShouldBe(before + "[TELEFON]" + after, text);
+        }
+    }
+
+    [Fact]
+    public void A_bare_landline_number_needs_a_word_that_says_so()
+    {
+        PiiDetector.Detect("Telefon 090161000").ShouldHaveSingleItem().Category.ShouldBe(PiiCategory.Phone);
+        PiiDetector.Detect("Artikel 090161000").ShouldBeEmpty();
+    }
 
     [Fact]
     public void Text_without_pii_returns_nothing() =>
@@ -262,6 +355,58 @@ public class PiiJsonScannerTests
         result.Counts[PiiCategory.Personnummer].ShouldBe(1);
         body["messages"]![0]!["name"]!.GetValue<string>().ShouldBe("[PERSONNUMMER]");
         body["tools"]![0]!["function"]!["name"]!.GetValue<string>().ShouldBe("lookup_199001011234");
+    }
+
+    [Theory]
+    [InlineData("""{"id":"19900101-1234"}""", "19900101-1234")]
+    [InlineData("""{"name":"19900101-1234","type":"19900101-1234"}""", "19900101-1234")]
+    [InlineData("""{"data":"data: 19900101-1234"}""", "19900101-1234")]
+    [InlineData("""{"pnr":199001011234}""", "199001011234")] // a number
+    [InlineData("""{"person":{"nr":[9001011239]}}""", "9001011239")]
+    [InlineData("""{"personal_identity_number":"9001011234"}""", "9001011234")] // wrong check digit; the field's name says what it is
+    [InlineData("""{"personnummer":9001011234}""", "9001011234")]
+    [InlineData("""{"19900101-1234":{"status":"ok"}}""", "19900101-1234")] // the field's name itself
+    public void Scan_reads_everything_in_a_tool_calls_input_and_metadata(string data, string value)
+    {
+        foreach (var request in new[]
+        {
+            """{"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"lookup","input":DATA}]}]}""",
+            """{"messages":[],"metadata":DATA}""",
+        })
+        {
+            var body = JsonNode.Parse(request.Replace("DATA", data, StringComparison.Ordinal))!;
+
+            PiiJsonScanner.Scan(body, redact: false).Counts[PiiCategory.Personnummer].ShouldBeGreaterThan(0);
+            PiiJsonScanner.Scan(body, redact: true).HasPii.ShouldBeTrue();
+
+            body.ToJsonString().ShouldNotContain(value);
+            body.ToJsonString().ShouldContain("[PERSONNUMMER]");
+            PiiJsonScanner.Scan(body, redact: false).HasPii.ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public void Scan_leaves_files_amounts_and_the_requests_own_numbers_alone()
+    {
+        var file = new string('A', 300) + "1212121212" + new string('B', 300);
+        var body = JsonNode.Parse($$$"""
+            {"seed":199001011234,"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"19900101-1234","name":"f",
+              "input":{"file":"{{{file}}}","small":"data:image/png;base64,QUJD191212121212","amount":1250,"unix":1731234567,"phone":701234567}}]}]}
+            """)!;
+        var before = body.ToJsonString();
+
+        PiiJsonScanner.Scan(body, redact: true).HasPii.ShouldBeFalse();
+        body.ToJsonString().ShouldBe(before);
+    }
+
+    [Fact]
+    public void Redacted_field_names_stay_unique()
+    {
+        var body = JsonNode.Parse("""{"metadata":{"19900101-1234":"a","19910101-1234":"b"}}""")!;
+
+        PiiJsonScanner.Scan(body, redact: true).Counts[PiiCategory.Personnummer].ShouldBe(2);
+
+        body.ToJsonString().ShouldBe("""{"metadata":{"[PERSONNUMMER]":"a","[PERSONNUMMER] 2":"b"}}""");
     }
 
     [Theory]

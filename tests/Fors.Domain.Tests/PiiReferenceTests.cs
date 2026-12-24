@@ -3,7 +3,11 @@ using Fors.Domain.Pii;
 
 namespace Fors.Domain.Tests;
 
-/// <summary>The detector's single pass finds what the regular expressions in <see cref="PiiReference"/> find.</summary>
+/// <summary>
+/// Whatever is changed in the detector, it must not lose a personnummer: every one the regular expressions in
+/// <see cref="PiiReference"/> find is inside a match, so it is redacted whole. It may find more. So for IBANs. Phone numbers and e-mail
+/// addresses have stricter rules than the reference; see <see cref="PiiDetectorTests"/>.
+/// </summary>
 public class PiiReferenceTests
 {
     [Theory]
@@ -11,7 +15,7 @@ public class PiiReferenceTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public void Finds_the_same_as_the_reference_in_random_text(int seed)
+    public void Finds_every_personnummer_of_the_reference_in_random_text(int seed)
     {
         // Mostly the characters these values consist of, so shapes meet, overlap and end in the middle of each other.
         const string Characters = "0011234569 -+()SE@.a";
@@ -33,7 +37,7 @@ public class PiiReferenceTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public void Finds_the_same_as_the_reference_among_real_shapes(int seed)
+    public void Finds_every_personnummer_of_the_reference_among_real_shapes(int seed)
     {
         var random = new Random(seed);
         var found = 0;
@@ -43,7 +47,7 @@ public class PiiReferenceTests
             found += Compare(string.Join(random.GetItems(PiiSamples.Between, 1)[0], parts));
         }
 
-        found.ShouldBeGreaterThan(25_000); // the comparison is about values, not about text without any
+        found.ShouldBeGreaterThan(10_000); // the comparison is about values, not about text without any
     }
 
     [Theory]
@@ -67,8 +71,16 @@ public class PiiReferenceTests
 
     private static int Compare(string text)
     {
-        var expected = PiiReference.Detect(text);
-        PiiDetector.Detect(text).ShouldBe(expected, $"\"{text}\"");
+        var expected = PiiReference.Detect(text).Where(m => m.Category is not (PiiCategory.Phone or PiiCategory.Email)).ToList();
+        var found = PiiDetector.Detect(text);
+        foreach (var match in expected)
+        {
+            if (!found.Any(m => m.Start <= match.Start && m.Start + m.Length >= match.Start + match.Length))
+            {
+                Assert.Fail($"{match} is not found in \"{text}\"");
+            }
+        }
+
         return expected.Count;
     }
 }

@@ -8,9 +8,9 @@ namespace Fors.Domain.Pii;
 public readonly record struct PiiMatch(PiiCategory Category, int Start, int Length);
 
 /// <summary>
-/// Lightweight, deterministic PII detector tuned for Swedish public-sector data. Matches are validated
-/// (real calendar dates and, for bare 10-digit personnummer, Luhn; mod-97 for IBAN) to keep false positives low.
-/// Pluggable: a future NER/Presidio based detector can implement the same contract.
+/// Lightweight, deterministic PII detector tuned for Swedish public-sector data. A personnummer is never given up to avoid a
+/// false positive: the usual forms count whatever the check digit. Other kinds of value must look like one where they stand
+/// (a date, a decimal, part of a longer id is not a phone number).
 /// </summary>
 public static partial class PiiDetector
 {
@@ -18,7 +18,8 @@ public static partial class PiiDetector
     private static partial Regex EmailRegex();
 
     // Anchored (\G) and tried only where such a value can start, see Detect.
-    [GeneratedRegex(@"\G(?:(?:\+46|0046)[\s-]?\(?0?\)?[\s-]?[1-9]\d{0,2}|0[1-9]\d{0,2})[\s-]?\d{2,3}[\s-]?\d{2}[\s-]?\d{2,3}(?![\d])", RegexOptions.CultureInvariant, 250)]
+    // Area codes have three or four digits, except 08; 07 is for mobile numbers written in pairs. Then groups of two or three.
+    [GeneratedRegex(@"\G(?:(?:\+46|0046)[ -]?\(?0?\)?[ -]?[1-9]\d{0,2}|0(?:[1-9]\d{1,2}|[78]))\)?[ /-]?\d{2,3}(?:[ -]?\d{2,3}){1,3}(?![\d])", RegexOptions.CultureInvariant, 250)]
     private static partial Regex PhoneAt();
 
     [GeneratedRegex(@"\G[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?(?![A-Za-z0-9])", RegexOptions.CultureInvariant, 250)]
@@ -80,6 +81,7 @@ public static partial class PiiDetector
                 case UnicodeCategory.Format:
                     break;
                 case UnicodeCategory.DashPunctuation:
+                case var _ when c is '\u2212' or '\u2043' or '\u02D7':
                     sb.Append('-');
                     break;
                 case UnicodeCategory.DecimalDigitNumber when c > '9':
@@ -109,6 +111,7 @@ public static partial class PiiDetector
         '\u00B9' => '1',
         '\u00B2' => '2',
         '\u00B3' => '3',
+        '\u2212' or '\u2043' or '\u02D7' => '-', // minus sign, hyphen bullet, modifier minus: not dashes to Unicode
         >= '\uFF00' and <= '\uFFEF' => c,
         _ => CharUnicodeInfo.GetUnicodeCategory(c) switch
         {
@@ -119,7 +122,7 @@ public static partial class PiiDetector
         },
     };
 
-    private static bool MayFold(char c) => c is >= '\uFF00' and <= '\uFFEF' || CharUnicodeInfo.GetUnicodeCategory(c) is
+    private static bool MayFold(char c) => c is >= '\uFF00' and <= '\uFFEF' or '\u2212' or '\u2043' or '\u02D7' || CharUnicodeInfo.GetUnicodeCategory(c) is
         UnicodeCategory.Format or UnicodeCategory.DashPunctuation or UnicodeCategory.DecimalDigitNumber or UnicodeCategory.OtherNumber or
         UnicodeCategory.SpaceSeparator or UnicodeCategory.Surrogate;
 
@@ -128,7 +131,8 @@ public static partial class PiiDetector
     /// One pass over the runs of digits: a run's length and neighbours decide which kinds of value can start there, so most
     /// numbers in ordinary text cost a comparison and no regular expression.
     /// </summary>
-    public static IReadOnlyList<PiiMatch> Detect(string? text)
+    /// <param name="labelled">The text is the value of something called a personnummer (a field's name): see <see cref="Labels"/>.</param>
+    public static IReadOnlyList<PiiMatch> Detect(string? text, bool labelled = false)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -151,7 +155,7 @@ public static partial class PiiDetector
         {
             if (firstDigit >= 0)
             {
-                ScanNumbers(text, firstDigit, ref people, ref ibans, ref phones);
+                ScanNumbers(text, firstDigit, labelled, ref people, ref ibans, ref phones);
             }
 
             AddAll(matches, people);
@@ -160,7 +164,10 @@ public static partial class PiiDetector
             {
                 foreach (var m in EmailRegex().EnumerateMatches(text))
                 {
-                    Add(matches, new PiiMatch(PiiCategory.Email, m.Index, m.Length));
+                    if (IsEmail(text.AsSpan(m.Index, m.Length)))
+                    {
+                        Add(matches, new PiiMatch(PiiCategory.Email, m.Index, m.Length));
+                    }
                 }
             }
 
@@ -168,15 +175,15 @@ public static partial class PiiDetector
         }
         catch (RegexMatchTimeoutException)
         {
-            // Fail closed: treat pathological input as containing PII so policies (block/reroute) apply.
-            return [new PiiMatch(PiiCategory.Personnummer, 0, 0)];
+            // Fail closed: treat pathological input as containing PII, all of it, so block, reroute and redact all apply.
+            return [new PiiMatch(PiiCategory.Personnummer, 0, text.Length)];
         }
 
         matches.Sort((a, b) => a.Start.CompareTo(b.Start));
         return matches;
     }
 
-    private static void ScanNumbers(string text, int start, ref List<PiiMatch>? people, ref List<PiiMatch>? ibans, ref List<PiiMatch>? phones)
+    private static void ScanNumbers(string text, int start, bool labelled, ref List<PiiMatch>? people, ref List<PiiMatch>? ibans, ref List<PiiMatch>? phones)
     {
         var span = text.AsSpan();
         int personEnd = 0, ibanEnd = 0, phoneEnd = 0; // where the previous candidate of each kind ended: the next starts after it
@@ -186,12 +193,19 @@ public static partial class PiiDetector
             var end = length < 0 ? span.Length : start + length;
             var before = start > 0 ? span[start - 1] : ' ';
 
-            if (start >= personEnd && PersonnummerLength(span[start..], end - start) is var person and > 0)
+            if (FindPersonnummer(text, start, end - start, labelled, out var form) is { } person)
             {
-                personEnd = start + person;
-                if (ClassifyPersonnummer(span.Slice(start, person)) is { } category)
+                if (start >= personEnd)
                 {
-                    (people ??= []).Add(new PiiMatch(category, start, person));
+                    (people ??= []).Add(person);
+                    personEnd = start + person.Length;
+                }
+                else if (form == Form.Usual && start + person.Length > personEnd)
+                {
+                    // An unusual form ran into this one ("54 10 651003+6276"): one match over both, so no digit is left out.
+                    var first = people![^1].Start;
+                    personEnd = start + person.Length;
+                    people[^1] = new PiiMatch(person.Category, first, personEnd - first);
                 }
             }
 
@@ -211,7 +225,7 @@ public static partial class PiiDetector
             if (phoneStart >= phoneEnd && StartsPhone(span, start, before) && MatchAt(PhoneAt(), text, phoneStart) is var phone and > 0)
             {
                 phoneEnd = phoneStart + phone;
-                if (CountDigits(span.Slice(phoneStart, phone)) is >= 8 and <= 13)
+                if (IsPhone(span, phoneStart, phone))
                 {
                     (phones ??= []).Add(new PiiMatch(PiiCategory.Phone, phoneStart, phone));
                 }
@@ -252,27 +266,223 @@ public static partial class PiiDetector
         return digits;
     }
 
-    /// <summary>
-    /// The length of the personnummer shape <paramref name="text"/> starts with, whatever its digits say; 0 when it has none.
-    /// <paramref name="run"/> is the number of digits it starts with: 10 or 12, or 6 or 8 followed by <c>-</c>, <c>+</c> or a
-    /// space and exactly four more.
-    /// </summary>
-    private static int PersonnummerLength(ReadOnlySpan<char> text, int run)
+    /// <summary>Names for a personnummer in text and in field names. Right before a number they settle what it is.</summary>
+    private static readonly SearchValues<string> Labels = SearchValues.Create(
+        ["personnummer", "personnr", "persnr", "pers.nr", "pers nr", "person-nr", "person nr", "pnr", "samordningsnummer", "samordningsnr", "samordn.nr",
+            "identity number", "personal number", "personal id"],
+        StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a field called <paramref name="name"/> holds a personnummer (<c>pnr</c>, <c>personal_identity_number</c>).</summary>
+    public static bool IsPersonnummerLabel(string? name) =>
+        name is { Length: > 0 and <= 100 } && LabelEnd(name.Replace('_', ' ')) >= 0;
+
+    /// <summary>How sure the way a number is written makes it: what else is needed to call it a personnummer.</summary>
+    private enum Form
     {
-        if (run is 8 or 12 && text[..2] is not ("18" or "19" or "20"))
+        /// <summary>YYMMDD-NNNN (also with blanks around the hyphen), YYMMDD+NNNN, YYMMDD NNNN, all with an optional century, and YYYYMMDDNNNN: always one, if the date exists.</summary>
+        Usual,
+
+        /// <summary>Bare ten digits, 1990-01-01-1234, 19900101_1234...: with a right check digit or a label.</summary>
+        Unusual,
+    }
+
+    /// <summary>The personnummer starting at <paramref name="start"/>, where a run of <paramref name="run"/> digits starts; null when there is none.</summary>
+    private static PiiMatch? FindPersonnummer(string text, int start, int run, bool labelled, out Form form)
+    {
+        Span<char> digits = stackalloc char[12];
+        if (!TryReadPersonnummer(text.AsSpan(start), run, digits, out var count, out var length, out form))
         {
-            return 0;
+            return null;
         }
 
-        return run switch
+        // The usual forms are not checked against the check digit: people paste made-up and mistyped numbers, and those must be
+        // caught too. The others also occur as times, amounts and references: 0701234567 is a mobile number.
+        digits = digits[..count];
+        var category = Category(digits);
+        if (category is not null)
         {
-            10 or 12 => run,
-            6 or 8 when text.Length >= run + 5 && text[run] is '-' or '+' or ' '
-                && !text.Slice(run + 1, 4).ContainsAnyExceptInRange('0', '9')
-                && (text.Length == run + 5 || !char.IsAsciiDigit(text[run + 5])) => run + 5,
-            _ => 0,
-        };
+            return form == Form.Usual || LuhnValid(digits[^10..]) || labelled || LabelBefore(text, start, adjacent: false)
+                ? new PiiMatch(category.Value, start, length)
+                : null;
+        }
+
+        // No such date: a mistyped personnummer only when the text says so right before it.
+        return labelled || LabelBefore(text, start, adjacent: true) ? new PiiMatch(PiiCategory.Personnummer, start, length) : null;
     }
+
+    /// <summary>Reads a birth date and four digits, however they are separated, and nothing about whether the date exists.</summary>
+    private static bool TryReadPersonnummer(ReadOnlySpan<char> text, int run, Span<char> digits, out int count, out int length, out Form form)
+    {
+        (count, length, form) = (0, 0, Form.Usual);
+        if (run is not (2 or 4 or 6 or 8 or 10 or 12) || (run is 4 or 8 or 12 && text[..2] is not ("18" or "19" or "20")))
+        {
+            return false;
+        }
+
+        text[..run].CopyTo(digits);
+        count = length = run;
+        if (run is 10 or 12)
+        {
+            form = run == 10 ? Form.Unusual : Form.Usual;
+            return true;
+        }
+
+        if (run is 2 or 4)
+        {
+            // 1990-01-01, 90 01 01, 1990/01/01: the same separator twice, two digits after each.
+            if (text.Length < run + 6 || text[run] is not ('-' or ' ' or '/' or '.') || text[run + 3] != text[run]
+                || !IsDigits(text.Slice(run + 1, 2)) || !IsDigits(text.Slice(run + 4, 2)))
+            {
+                return false;
+            }
+
+            text.Slice(run + 1, 2).CopyTo(digits[run..]);
+            text.Slice(run + 4, 2).CopyTo(digits[(run + 2)..]);
+            count = run + 4;
+            length = run + 6;
+            form = Form.Unusual;
+        }
+
+        // Between the date and the four digits: '-' or '+' with blanks around it, up to three blanks, '_', '/' or (1990-01-011234) nothing.
+        var last = length;
+        while (last < text.Length && last - length < 3 && text[last] is ' ' or '\t' or '\n' or '\r')
+        {
+            last++;
+        }
+
+        if (last < text.Length && text[last] is '-' or '+' or '_' or '/')
+        {
+            last++;
+            for (var blanks = 0; last < text.Length && blanks < 3 && text[last] is ' ' or '\t' or '\n' or '\r'; blanks++)
+            {
+                last++;
+            }
+        }
+        else if (text[length..last].ContainsAny('\n', '\r'))
+        {
+            return false; // a date at the end of a line and a number on the next
+        }
+
+        if (last == length && run is 6 or 8)
+        {
+            return false;
+        }
+
+        if (text.Length < last + 4 || !IsDigits(text.Slice(last, 4)) || (text.Length > last + 4 && char.IsAsciiDigit(text[last + 4])))
+        {
+            return false;
+        }
+
+        if (text[length..last] is not ("-" or "+" or " " or " - " or " -" or "- " or " + "))
+        {
+            form = Form.Unusual;
+        }
+
+        text.Slice(last, 4).CopyTo(digits[count..]);
+        count += 4;
+        length = last + 4;
+        return true;
+    }
+
+    private static bool IsDigits(ReadOnlySpan<char> text) => !text.ContainsAnyExceptInRange('0', '9');
+
+    /// <summary>Whether a label (<see cref="Labels"/>) stands in the 40 characters before <paramref name="start"/>; <paramref name="adjacent"/>: with no digit in between.</summary>
+    private static bool LabelBefore(string text, int start, bool adjacent)
+    {
+        var window = text.AsSpan(Math.Max(0, start - 40), Math.Min(40, start));
+        var end = LabelEnd(window);
+        return end >= 0 && !(adjacent && window[end..].ContainsAnyInRange('0', '9'));
+    }
+
+    /// <summary>Where the last label in <paramref name="text"/> ends (roughly: at its first letters); -1 when there is none.</summary>
+    private static int LabelEnd(ReadOnlySpan<char> text)
+    {
+        var end = -1;
+        for (var from = 0; from < text.Length && text[from..].IndexOfAny(Labels) is var at and >= 0;)
+        {
+            var start = from + at;
+            from = start + 1;
+
+            // "pnr" is short enough to end other words (skåpnr); the others may be part of a compound.
+            if (start == 0 || !char.IsLetter(text[start - 1]) || text[start + 1] is not ('n' or 'N'))
+            {
+                end = start + 3;
+            }
+        }
+
+        return end;
+    }
+
+    /// <summary>Words that say a bare number is a phone number.</summary>
+    private static readonly SearchValues<string> PhoneLabels = SearchValues.Create(
+        ["tel", "tfn", "ring", "phone", "mobil", "växel", " nummer", "numret", "fax", "sms", "call", "kontakt", "nås"], StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether what has the shape of a phone number is one where it stands: not a date, a decimal or part of a longer id.</summary>
+    private static bool IsPhone(ReadOnlySpan<char> text, int start, int length)
+    {
+        var value = text.Slice(start, length);
+        var count = CountDigits(value);
+        if (value[0] == '+' || value.StartsWith("0046"))
+        {
+            return count is >= 9 and <= 13;
+        }
+
+        // 0 and seven to nine digits; mobile numbers always nine.
+        if (count is < 8 or > 10 || (value[1] == '7' && !char.IsAsciiDigit(value[2]) && count != 10))
+        {
+            return false;
+        }
+
+        var before = start > 0 ? text[start - 1] : ' ';
+        var beforeThat = start > 1 ? text[start - 2] : ' ';
+        var after = start + length < text.Length ? text[start + length] : ' ';
+        if ((before is '.' or '-' or ':' && char.IsAsciiHexDigit(beforeThat)) // 3.0123456789, 2024-07-31 2040, the end of a GUID
+            || (after is '.' or ':' && start + length + 1 < text.Length && char.IsAsciiDigit(text[start + length + 1]))
+            || InsideId(text, start, start + length))
+        {
+            return false;
+        }
+
+        // 08-04-2025 is a date.
+        if (length == 10 && !char.IsAsciiDigit(value[2]) && value[2] == value[5] && value[6..8] is "19" or "20" && TwoDigits(value[3..]) <= 12)
+        {
+            return false;
+        }
+
+        // Written without any separator only a mobile number is recognisable; 018270040 is an article number as often as not.
+        return !IsDigits(value) || (count == 10 && value[1] == '7')
+            || text[Math.Max(0, start - 40)..start].IndexOfAny(PhoneLabels) >= 0;
+    }
+
+    /// <summary>Whether letters and further digits continue on either side: a hash or another id (9f0701234567ab), unlike tel0701234567.</summary>
+    private static bool InsideId(ReadOnlySpan<char> text, int start, int end)
+    {
+        for (var i = start - 1; i >= 0 && char.IsAsciiLetterOrDigit(text[i]); i--)
+        {
+            if (char.IsAsciiDigit(text[i]))
+            {
+                return true;
+            }
+        }
+
+        for (var i = end; i < text.Length && char.IsAsciiLetterOrDigit(text[i]); i++)
+        {
+            if (char.IsAsciiDigit(text[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Not a file (icon@2x.png: none of these is a top-level domain) and not a git server's shared account.</summary>
+    private static bool IsEmail(ReadOnlySpan<char> value) =>
+        !value.StartsWith("git@", StringComparison.OrdinalIgnoreCase)
+        && !(value[(value.LastIndexOf('.') + 1)..] is var ending
+            && (ending.Equals("png", StringComparison.OrdinalIgnoreCase) || ending.Equals("jpg", StringComparison.OrdinalIgnoreCase)
+                || ending.Equals("jpeg", StringComparison.OrdinalIgnoreCase) || ending.Equals("gif", StringComparison.OrdinalIgnoreCase)
+                || ending.Equals("svg", StringComparison.OrdinalIgnoreCase) || ending.Equals("webp", StringComparison.OrdinalIgnoreCase)));
 
     public static string Redact(string text, IReadOnlyList<PiiMatch> matches)
     {
@@ -331,31 +541,10 @@ public static partial class PiiDetector
         matches.Add(candidate);
     }
 
-    /// <summary>The category of a value with a personnummer's shape (<see cref="PersonnummerLength"/>), or null when it is none.</summary>
-    private static PiiCategory? ClassifyPersonnummer(ReadOnlySpan<char> value)
+    /// <summary>Personnummer, samordningsnummer (day + 60), or null when the ten or twelve digits start with no real date.</summary>
+    private static PiiCategory? Category(ReadOnlySpan<char> digits)
     {
-        Span<char> digits = stackalloc char[12];
-        var count = 0;
-        foreach (var c in value)
-        {
-            if (char.IsAsciiDigit(c))
-            {
-                digits[count++] = c;
-            }
-        }
-
-        var hasCentury = count == 12;
-        var hasSeparator = value.Length > count;
-        var ten = digits[(count - 10)..count];
-
-        // A century (12 digits) or a separator makes the shape unmistakable, so the check digit is not required: people
-        // paste made-up or mistyped numbers and those must be caught too. A bare 10-digit number without separator is
-        // ambiguous (0701234567 is a mobile number), so it also needs a valid Luhn check digit.
-        if (!hasCentury && !hasSeparator && !LuhnValid(ten))
-        {
-            return null;
-        }
-
+        var ten = digits[^10..];
         var yy = TwoDigits(ten);
         var mm = TwoDigits(ten[2..]);
         var dd = TwoDigits(ten[4..]);
@@ -371,7 +560,7 @@ public static partial class PiiDetector
             return null;
         }
 
-        var validDate = hasCentury
+        var validDate = digits.Length == 12
             ? dd <= DateTime.DaysInMonth((TwoDigits(digits) * 100) + yy, mm)
             : dd <= DateTime.DaysInMonth(1900 + yy, mm) || dd <= DateTime.DaysInMonth(2000 + yy, mm);
         return validDate ? category : null;
