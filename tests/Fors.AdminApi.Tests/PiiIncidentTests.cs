@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Fors.AdminApi.Reports;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Domain.Pii;
 using Fors.Infrastructure.Persistence;
 
 namespace Fors.AdminApi.Tests;
@@ -20,7 +21,8 @@ public sealed class PiiIncidentTests(AdminFixture fixture)
         var key = await KeyAsync(admin, own.Team);
         var otherKey = await KeyAsync(admin, other.Team);
         var now = DateTimeOffset.UtcNow;
-        var redacted = await AddAsync(key, own, now.AddMinutes(-3), PiiPolicy.Redact, "Personnummer:2,Email:1", RequestOutcome.Success);
+        var redacted = await AddAsync(key, own, now.AddMinutes(-3), PiiPolicy.Redact, "Personnummer:2,Email:1", RequestOutcome.Success,
+            PiiHints.CheckDigitWrong | PiiHints.MaybeTimestamp | (PiiHints)(1 << 30)); // a newer gateway's fact this version does not know
         var allowed = await AddAsync(key, own, now.AddMinutes(-2), PiiPolicy.Allow, "Phone:1", RequestOutcome.Success);
         var blocked = await AddAsync(key, own, now.AddMinutes(-1), PiiPolicy.Block, "Personnummer:1", RequestOutcome.PiiBlocked);
         await AddAsync(key, own, now.AddMinutes(-1), null, null, RequestOutcome.Success); // nothing found: not an incident
@@ -38,6 +40,8 @@ public sealed class PiiIncidentTests(AdminFixture fixture)
         first["teamId"]!.GetValue<Guid>().ShouldBe(own.Team);
         first["endpoint"]!.GetValue<string>().ShouldBe("/v1/chat/completions");
         first["categories"]!.AsArray().Select(c => $"{c!["category"]}:{c["count"]}").ShouldBe(["Personnummer:2", "Email:1"]);
+        first["hints"]!.AsArray().Select(h => h!.GetValue<string>()).ShouldBe(["CheckDigitWrong", "MaybeTimestamp"]);
+        items[1]!["hints"]!.AsArray().ShouldBeEmpty(); // a record from before they were stored
 
         var categories = report["categories"]!.AsArray().ToDictionary(c => c!["category"]!.GetValue<string>());
         categories["Personnummer"]!["requests"]!.GetValue<long>().ShouldBe(2);
@@ -109,7 +113,7 @@ public sealed class PiiIncidentTests(AdminFixture fixture)
         return (await AdminFixture.ReadAsync(response, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
     }
 
-    private async Task<string> AddAsync(Guid key, (Guid Department, Guid Team, string Code) owner, DateTimeOffset at, PiiPolicy? action, string? categories, RequestOutcome outcome)
+    private async Task<string> AddAsync(Guid key, (Guid Department, Guid Team, string Code) owner, DateTimeOffset at, PiiPolicy? action, string? categories, RequestOutcome outcome, PiiHints? hints = null)
     {
         var requestId = "req_" + Guid.NewGuid().ToString("N");
         using var scope = fixture.Services.CreateScope();
@@ -118,7 +122,7 @@ public sealed class PiiIncidentTests(AdminFixture fixture)
         {
             RequestId = requestId, Timestamp = at, VirtualKeyId = key, TeamId = owner.Team, DepartmentId = owner.Department,
             Endpoint = GatewayEndpoint.ChatCompletions, RequestedModel = "test/model", Outcome = outcome,
-            StatusCode = outcome == RequestOutcome.Success ? 200 : 422, PiiActionApplied = action, PiiCategories = categories,
+            StatusCode = outcome == RequestOutcome.Success ? 200 : 422, PiiActionApplied = action, PiiCategories = categories, PiiHints = hints,
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return requestId;

@@ -7,7 +7,9 @@ namespace Fors.Domain.Pii;
 /// <param name="Counts">How many of each built-in kind.</param>
 /// <param name="Filters">How many each filter of the administrators' own found, by its name.</param>
 /// <param name="OnlyRecorded">All of it was found by filters that only record, so no policy applies.</param>
-public sealed record PiiScanResult(IReadOnlyDictionary<PiiCategory, int> Counts, IReadOnlyDictionary<string, int>? Filters = null, bool OnlyRecorded = false)
+/// <param name="Hints">Facts about what was found that help tell a false positive, never the values.</param>
+public sealed record PiiScanResult(IReadOnlyDictionary<PiiCategory, int> Counts, IReadOnlyDictionary<string, int>? Filters = null, bool OnlyRecorded = false,
+    PiiHints Hints = PiiHints.None)
 {
     /// <summary>The length of the column it is stored in.</summary>
     public const int MaxSummaryLength = 200;
@@ -109,7 +111,7 @@ public static class PiiJsonScanner
         var scan = new Finder(redact, filters ?? PiiFilterSet.Empty);
         Walk(body, name: null, free: false, scan);
         scan.Redact();
-        return new PiiScanResult(scan.Counts, scan.Filters, scan.OnlyRecorded && scan.Filters is not null);
+        return new PiiScanResult(scan.Counts, scan.Filters, scan.OnlyRecorded && scan.Filters is not null, scan.Hints);
     }
 
     /// <summary>
@@ -146,7 +148,8 @@ public static class PiiJsonScanner
     private interface IVisitor
     {
         /// <param name="name">The property the value (or the array it is in) belongs to.</param>
-        void Text(JsonValue value, string text, string? name);
+        /// <param name="free">It is in data a client made up (see <see cref="IsFreeData"/>).</param>
+        void Text(JsonValue value, string text, string? name, bool free);
 
         /// <summary>A number or a property's name in data a client made up (see <see cref="IsFreeData"/>).</summary>
         void FreeNumber(JsonValue value, string? name);
@@ -218,7 +221,7 @@ public static class PiiJsonScanner
             case JsonValue value when value.TryGetValue<string>(out var text):
                 if (!free || !IsFile(text))
                 {
-                    visitor.Text(value, text, name);
+                    visitor.Text(value, text, name, free);
                 }
 
                 break;
@@ -251,7 +254,7 @@ public static class PiiJsonScanner
     {
         public List<string> Parts { get; } = [];
 
-        public void Text(JsonValue value, string text, string? name)
+        public void Text(JsonValue value, string text, string? name, bool free)
         {
             if (!string.IsNullOrWhiteSpace(text))
             {
@@ -281,9 +284,11 @@ public static class PiiJsonScanner
         /// <summary>Something was found, and all of it only to be recorded.</summary>
         public bool OnlyRecorded { get; private set; } = true;
 
-        public void Text(JsonValue value, string text, string? name)
+        public PiiHints Hints { get; private set; }
+
+        public void Text(JsonValue value, string text, string? name, bool free)
         {
-            if (Find(text, name, number: false) is { } redacted)
+            if (Find(text, name, number: false, free) is { } redacted)
             {
                 _values.Add((value, redacted));
             }
@@ -293,7 +298,7 @@ public static class PiiJsonScanner
         {
             // Only whole numbers of ten or twelve digits can be a personnummer; an amount or a time is no phone number.
             var digits = value.ToJsonString();
-            if ((digits.Length is 10 or 12 || filters.HasFilters) && Find(digits, name, number: true) is { } redacted)
+            if ((digits.Length is 10 or 12 || filters.HasFilters) && Find(digits, name, number: true, free: true) is { } redacted)
             {
                 _values.Add((value, redacted));
             }
@@ -301,7 +306,7 @@ public static class PiiJsonScanner
 
         public void FreeName(JsonObject parent, string name)
         {
-            if (Find(name, name: null, number: false) is { } redacted)
+            if (Find(name, name: null, number: false, free: true) is { } redacted)
             {
                 _names.Add((parent, name, redacted));
             }
@@ -329,7 +334,7 @@ public static class PiiJsonScanner
         }
 
         /// <summary>Counts what is found in <paramref name="original"/>; the redacted text when something was and it is to be replaced.</summary>
-        private string? Find(string original, string? name, bool number)
+        private string? Find(string original, string? name, bool number, bool free)
         {
             // Look-alike digits and invisible characters are folded first; a redacted value is written in that form.
             var text = PiiDetector.Canonical(original);
@@ -353,6 +358,7 @@ public static class PiiJsonScanner
                 }
 
                 replace |= !m.RecordOnly;
+                Hints |= m.Hints | (free ? PiiHints.InToolData : PiiHints.None);
             }
 
             OnlyRecorded &= !replace;

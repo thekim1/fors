@@ -1,3 +1,5 @@
+using Fors.Domain.Pii;
+
 namespace Fors.Domain.Entities;
 
 /// <summary>
@@ -77,6 +79,9 @@ public sealed class UsageRecord
 
     /// <summary>e.g. <c>Personnummer:2,Email:1</c>. Never the matched values.</summary>
     public string? PiiCategories { get; set; }
+
+    /// <summary>Facts about what was found, to tell a false positive; null when nothing was found or on records from before they were stored.</summary>
+    public PiiHints? PiiHints { get; set; }
 
     /// <summary>
     /// What the content guard flagged, e.g. <c>request:prompt_injection</c> or <c>answer:S1,S10</c> (categories only, never

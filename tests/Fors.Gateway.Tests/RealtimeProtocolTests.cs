@@ -175,6 +175,11 @@ public sealed class RealtimeProtocolTests
 
         policy.PiiApplied.ShouldBe(PiiPolicy.Block);
         policy.PiiCategories.ShouldBe("Kund:1,Prov:2");
+        policy.PiiHints.ShouldBe(PiiHints.None);
+
+        policy.Apply(Item("090-16 10 00"), RealtimeClientEvent.ConversationItemCreate);
+        policy.Apply(Item("info@umea.se"), RealtimeClientEvent.ConversationItemCreate);
+        policy.PiiHints.ShouldBe(PiiHints.LandlineNumber | PiiHints.SharedMailbox);
     }
 
     [Fact]

@@ -91,6 +91,9 @@ public sealed class PiiIncidentService(AdminContext ctx)
         var u = row.Record;
         return new PiiIncidentDto(u.RequestId, u.Timestamp, u.VirtualKeyId, row.KeyPrefix, row.KeyName, u.TeamId, row.TeamName, u.DepartmentId,
             row.DepartmentName, GatewayEndpoints.Info(u.Endpoint).ClientPath, u.RequestedModel, u.ProviderName, u.PiiActionApplied ?? PiiPolicy.Allow,
-            ParseCategories(u.PiiCategories), u.Outcome, u.StatusCode, u.RoutingRuleName);
+            ParseCategories(u.PiiCategories), u.Outcome, u.StatusCode, u.RoutingRuleName,
+            [.. AllHints.Where(h => u.PiiHints is { } hints && hints.HasFlag(h))]);
     }
+
+    private static readonly PiiHints[] AllHints = [.. Enum.GetValues<PiiHints>().Where(h => h != PiiHints.None)];
 }

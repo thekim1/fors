@@ -256,6 +256,7 @@ public sealed class GatewayRequestHandler(
         var scan = PiiJsonScanner.Scan(body, redact: policy == PiiPolicy.Redact, filters);
         var decision = PiiJsonScanner.Decide(policy, scan);
         state.PiiCategories = scan.Summary;
+        state.PiiHints = scan.Hints;
         if (scan.HasPii)
         {
             // Found only by filters that record: the request goes on unchanged, which is what Allow says.

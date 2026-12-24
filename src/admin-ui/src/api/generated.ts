@@ -922,6 +922,10 @@ export interface PiiFindingDto {
   count: number
 }
 
+/** What helps an administrator tell a real value from a false positive, without the value: facts from this list only. They are stored as one number (PiiHints? UsageRecord.PiiHints), so nothing of the text can end up there. A request with several values has the facts of all of them. The numbers are stored: never reuse or change one. */
+export const PII_HINTS_VALUES = ['None', 'CheckDigitRight', 'CheckDigitWrong', 'Labelled', 'MaybeTimestamp', 'NoSuchDate', 'MobileNumber', 'LandlineNumber', 'PhoneDigitsOnly', 'SharedMailbox', 'TestOrInternalAddress', 'InToolData', 'CheckTimedOut'] as const
+export type PiiHints = (typeof PII_HINTS_VALUES)[number]
+
 /** A request in which PII was detected (any policy except `Off`: `Allow` counts as "detected and forwarded"). */
 export interface PiiIncidentDto {
   requestId: string
@@ -941,6 +945,8 @@ export interface PiiIncidentDto {
   outcome: RequestOutcome
   statusCode: number
   routingRuleName: string | null
+  /** Facts that help tell a false positive, never the values; empty on requests from before they were stored. */
+  hints: PiiHints[]
 }
 
 /** One page of incidents matching every filter, plus the breakdown per category and action for the period and owner filters only (so the tiles still show every category while one is selected). */

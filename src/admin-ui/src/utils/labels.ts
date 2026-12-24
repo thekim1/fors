@@ -14,6 +14,7 @@ import type {
   PiiAction,
   PiiCategory,
   PiiFilterMode,
+  PiiHint,
   PiiPolicy,
   PriceMode,
   ProviderCapability,
@@ -120,6 +121,22 @@ export const PII_CATEGORY_LABEL: Record<PiiCategory, string> = {
   Email: 'Email address',
   Phone: 'Phone number',
   Iban: 'IBAN',
+}
+
+/** Facts about what was found that help tell a false positive. A fixed list: the values are never stored. */
+export const PII_HINT_LABEL: Record<PiiHint, string> = {
+  CheckDigitRight: 'Check digit right',
+  CheckDigitWrong: 'Check digit wrong',
+  Labelled: 'Called a personal identity number in the text',
+  MaybeTimestamp: 'Could be a date and time',
+  NoSuchDate: 'No such birth date',
+  MobileNumber: 'Mobile number',
+  LandlineNumber: 'Landline number',
+  PhoneDigitsOnly: 'Phone number written as digits only',
+  SharedMailbox: 'Shared mailbox, such as info@',
+  TestOrInternalAddress: 'Test or internal email address',
+  InToolData: 'In tool call input or metadata',
+  CheckTimedOut: 'A text took too long to check, so all of it counted',
 }
 
 /** A category as it is shown: a built-in one by its label, an administrator's filter by its own name. */

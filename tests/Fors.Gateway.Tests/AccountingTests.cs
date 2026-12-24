@@ -293,7 +293,7 @@ public sealed class AccountingTests(GatewayFixture fixture)
             ModelDeploymentId = (Guid?)Guid.NewGuid(), UpstreamModel = "gpt-x", InputTokens = 12, CachedInputTokens = 3, OutputTokens = 45,
             AudioSeconds = 61.5m, CostUsd = 0.00012345m, LatencyMs = 250, UpstreamMs = (int?)200, TimeToFirstTokenMs = (int?)90, ProviderFirstTokenMs = (int?)70,
             Outcome = RequestOutcome.PiiBlocked, FallbackCount = 1, Streamed = true, PiiActionApplied = (PiiPolicy?)PiiPolicy.Redact,
-            PiiCategories = "Email:1", ErrorCode = "x", RoutingRuleId = (Guid?)Guid.NewGuid(), RoutingRuleName = "rule",
+            PiiCategories = "Email:1", PiiHints = (Fors.Domain.Pii.PiiHints?)Fors.Domain.Pii.PiiHints.SharedMailbox, ErrorCode = "x", RoutingRuleId = (Guid?)Guid.NewGuid(), RoutingRuleName = "rule",
             CacheWriteInputTokens = 4, ReasoningTokens = 30, AudioInputTokens = 5, AudioOutputTokens = 6, Images = 2,
         });
         var sparse = Record(second);

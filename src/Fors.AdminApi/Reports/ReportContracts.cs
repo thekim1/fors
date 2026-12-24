@@ -1,4 +1,5 @@
 using Fors.Domain;
+using Fors.Domain.Pii;
 
 namespace Fors.AdminApi.Reports;
 
@@ -53,10 +54,11 @@ public sealed record MissingCostsRequest(DateTimeOffset? From, DateTimeOffset? T
 public sealed record MissingCostsFilledDto(long Requests, decimal CostUsd, bool More);
 
 /// <summary>A request in which PII was detected (any policy except <c>Off</c>: <c>Allow</c> counts as "detected and forwarded").</summary>
+/// <param name="Hints">Facts that help tell a false positive, never the values; empty on requests from before they were stored.</param>
 public sealed record PiiIncidentDto(
     string RequestId, DateTimeOffset Timestamp, Guid KeyId, string KeyPrefix, string KeyName, Guid TeamId, string TeamName, Guid DepartmentId,
     string DepartmentName, string Endpoint, string RequestedModel, string? ProviderName, PiiPolicy Action, IReadOnlyList<PiiFindingDto> Categories,
-    RequestOutcome Outcome, int StatusCode, string? RoutingRuleName);
+    RequestOutcome Outcome, int StatusCode, string? RoutingRuleName, IReadOnlyList<PiiHints> Hints);
 
 /// <summary>How many values of one category a request contained.</summary>
 /// <param name="Category">A built-in kind (<see cref="PiiCategory"/>) or the name of an administrator's filter, which may be gone by now.</param>

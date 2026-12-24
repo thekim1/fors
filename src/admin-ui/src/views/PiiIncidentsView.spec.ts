@@ -44,6 +44,7 @@ function incident(overrides: Partial<PiiIncident> = {}): PiiIncident {
     outcome: 'Success',
     statusCode: 200,
     routingRuleName: null,
+    hints: [],
     ...overrides,
   }
 }
@@ -99,7 +100,7 @@ describe('PiiIncidentsView', () => {
     expect(rows[0]!.text()).toContain('Personal identity number × 2')
     expect(rows[0]!.text()).toContain('Redacted')
     expect(rows[1]!.text()).toContain('PII blocked')
-    expect(wrapper.findAllComponents(RouterLinkStub)[0]!.props('to')).toEqual({ name: 'usage', query: { request: 'req_1' } })
+    expect(rows[0]!.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'usage', query: { request: 'req_1' } })
     expect(wrapper.find('[data-testid="pii-explainer"]').exists()).toBe(false)
   })
 
@@ -161,6 +162,14 @@ describe('PiiIncidentsView', () => {
     await choosePeriod(wrapper, '7d')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ period: '7d', category: 'Email' })
+  })
+
+  it('shows the facts that help tell a false positive, and links a gateway admin to the exceptions', async () => {
+    piiIncidents.mockResolvedValue(report([incident({ hints: ['CheckDigitWrong', 'MaybeTimestamp'] }), incident({ requestId: 'req_2' })]))
+    const { wrapper } = await mountView()
+    expect(wrapper.findAll('[data-test=pii-hints]').map((p) => p.text())).toEqual(['Check digit wrong · Could be a date and time'])
+    expect(wrapper.find('[data-test=pii-exceptions-link]').exists()).toBe(true)
+    expect((await mountView('/pii', 'viewer')).wrapper.find('[data-test=pii-exceptions-link]').exists()).toBe(false)
   })
 
   it('shows and filters by an administrator’s own filter, by its name', async () => {

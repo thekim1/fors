@@ -81,6 +81,7 @@ public sealed partial class RealtimeSessions(
             await accounting.ReleaseAsync(session.Budget.Extra, session.State.RequestId);
             session.State.PiiAction = session.Policy.PiiApplied;
             session.State.PiiCategories = session.Policy.PiiCategories;
+            session.State.PiiHints = session.Policy.PiiHints;
         }
     }
 

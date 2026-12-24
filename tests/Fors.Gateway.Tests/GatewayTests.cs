@@ -434,6 +434,8 @@ public sealed class GatewayTests(GatewayFixture fixture)
         var usage = await fixture.UsageAsync(response);
         usage.PiiActionApplied.ShouldBe(policy);
         usage.PiiCategories.ShouldNotBeNull().ShouldContain("Personnummer");
+        var hints = usage.PiiHints.ShouldNotBeNull();
+        (hints.HasFlag(PiiHints.CheckDigitRight) || hints.HasFlag(PiiHints.CheckDigitWrong)).ShouldBeTrue();
         if (status == 200)
         {
             response.Headers.GetValues("x-fors-provider").Single().ShouldBe(provider);

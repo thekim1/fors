@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { PII_CATEGORIES, type PiiAction } from '@/api/types'
+import { PII_CATEGORIES, type PiiAction, type PiiHint } from '@/api/types'
 import { KEY_ROLES } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
 import { useUsageStore } from '@/stores/usage'
@@ -9,7 +9,7 @@ import { useDepartmentsStore } from '@/stores/departments'
 import { useTeamsStore } from '@/stores/teams'
 import { useKeysStore } from '@/stores/keys'
 import { IS_DAY, IS_ID, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
-import { OUTCOME_LABEL, PII_ACTION_LABEL, piiCategoryLabel } from '@/utils/labels'
+import { OUTCOME_LABEL, PII_ACTION_LABEL, PII_HINT_LABEL, piiCategoryLabel } from '@/utils/labels'
 import { formatNumber, quietZero } from '@/utils/format'
 import { PERIODS, periodInstants } from '@/utils/period'
 import DateTimeText from '@/components/shared/DateTimeText.vue'
@@ -119,6 +119,8 @@ function clearListFilters(): void {
   filters.action = ''
 }
 
+const hintText = (hints: readonly PiiHint[]) => hints.map((h) => PII_HINT_LABEL[h]).join(' · ')
+
 const columns: Column[] = [
   { key: 'timestamp', label: 'Time' },
   { key: 'keyName', label: 'Key' },
@@ -140,7 +142,7 @@ onMounted(() => {
 <template>
   <PageHeader
     title="PII incidents"
-    description="Requests in which the gateway found personal data, and what it did. Only the category and count are stored, never the values."
+    description="Requests in which the gateway found personal data, and what it did. The values are never stored, only what kind they were, how many, and a few facts that help tell a false positive."
   />
 
   <FilterBar
@@ -198,6 +200,10 @@ onMounted(() => {
           PII scanning is set per key. A key with PII policy <strong>Off</strong> is not scanned, so its requests never show up here.
           Choose Allow (detect and record), Redact, Block or On-prem on the key to start recording incidents.
         </p>
+        <p v-if="auth.hasRole('gateway-admin') && report.totalIncidents > 0" class="mb-3 text-fg-2" data-test="pii-exceptions-link">
+          Email addresses and phone numbers that should not count, such as a switchboard’s, are listed under
+          <RouterLink :to="{ name: 'settings', params: { section: 'personal-data' } }" class="text-accent-ink underline">Settings › Personal data</RouterLink>.
+        </p>
         <DataTable
           :columns="columns"
           :rows="report.items"
@@ -218,6 +224,7 @@ onMounted(() => {
                 <UiBadge :dot="false">{{ piiCategoryLabel(f.category) }} × {{ formatNumber(f.count) }}</UiBadge>
               </li>
             </ul>
+            <p v-if="row.hints.length" class="mb-0 mt-1 max-w-xs text-caption text-fg-2" data-test="pii-hints">{{ hintText(row.hints) }}</p>
           </template>
           <template #cell-action="{ row }"><UiBadge :tone="PII_ACTION_LABEL[row.action].tone" :label="PII_ACTION_LABEL[row.action].label" /></template>
           <template #cell-model="{ row }">

@@ -543,7 +543,9 @@ and invalidate the gateway catalogue.
   [Requests from before a model had a price](providers-and-models.md#requests-from-before-a-model-had-a-price).
 - `GET /api/usage/pii-incidents?from=&to=&keyId=&teamId=&departmentId=&category=&action=&page=1&pageSize=50` (any role, own departments)
   → `{ from, to, items: PiiIncident[], total, totalIncidents, categories: [{ category, requests, occurrences }], actions: [{ action, requests }] }`
-  where `PiiIncident = { requestId, timestamp, keyId, keyPrefix, keyName, teamId, teamName, departmentId, departmentName, endpoint, requestedModel, providerName, action, categories: [{ category, count }], outcome, statusCode, routingRuleName }`.
+  where `PiiIncident = { requestId, timestamp, keyId, keyPrefix, keyName, teamId, teamName, departmentId, departmentName, endpoint, requestedModel, providerName, action, categories: [{ category, count }], outcome, statusCode, routingRuleName, hints }`.
+  `hints` are facts that help tell a false positive, from a fixed list (`CheckDigitWrong`, `MaybeTimestamp`, `SharedMailbox`, …; see
+  [Real or a false positive?](personal-data.md#real-or-a-false-positive)), never the values.
   An incident is a usage record with PII found (`piiCategories` set), newest first; this includes policy `Allow` (detected and sent on).
   `category` is `Personnummer|Samordningsnummer|Email|Phone|Iban` or the name of an administrator's filter (which may be gone by now), `action` is `Allow|Redact|Block|RerouteToOnPrem` (case-insensitive;
   anything else is 400). `items`/`total` honour every filter; `categories`, `actions` and `totalIncidents` cover the period and the
