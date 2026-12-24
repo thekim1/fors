@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **What works when Postgres or Redis is down is now decided, and in the runbook** ([table](docs/runbook.md#when-postgres-or-redis-is-down)).
+  - Postgres away: keys the gateway has in memory work for up to 60 minutes instead of one (`Gateway:KeyStaleMinutes`, 0 turns it off), as long as Redis is
+    connected, since revocations arrive that way. A changed configuration that cannot be loaded no longer stops requests. `/health/ready` answers 200
+    `Degraded` instead of 503 once a gateway has its configuration, so a load balancer keeps it in service.
+  - Redis away: requests are refused at once, since no budget can be checked, instead of failing after a timeout.
+  - What cannot be served gets the new error 503 `service_unavailable` with `Retry-After` instead of 500 `internal_error`, and counts as `Rejected`, not as a
+    provider error ([Error codes](docs/errors.md)).
+  - A key revoked, or a setting changed, while a gateway had lost Redis is noticed when the connection is back, not up to a minute later.
+
+  No migration. **Rolling update: yes.**
 - **A provider that breaks in the middle of an answer no longer fails the request.** When the connection broke while a complete answer was read, the client got
   `internal_error`; now the route's next model is tried and the failure counts in the provider statistics and the circuit
   ([Fallback](docs/routing-rules.md)). A provider that hangs can no longer hold a request forever: a stream in which nothing at all arrives for 10 minutes ends

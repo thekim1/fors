@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Options;
 using Fors.Domain;
+using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Requests;
 
 /// <summary>
 /// The last resort of the client API: an exception nothing else answered (authentication, the model list, the context) becomes the
-/// documented 500 <c>internal_error</c> with the request id, instead of an empty answer. Requests with an authenticated key are accounted
-/// before it gets here (<see cref="RequestRefusals.AccountUnexpectedAsync"/>).
+/// documented 500 <c>internal_error</c> with the request id, or 503 <c>service_unavailable</c> when Postgres or Redis is away, instead of an
+/// empty answer. Requests with an authenticated key are accounted before it gets here (<see cref="RequestRefusals.AccountUnexpectedAsync"/>).
 /// </summary>
 public sealed partial class UnexpectedErrorMiddleware(RequestDelegate next, IOptionsMonitor<GatewayOptions> options, ILogger<UnexpectedErrorMiddleware> logger)
 {
@@ -25,12 +26,26 @@ public sealed partial class UnexpectedErrorMiddleware(RequestDelegate next, IOpt
                 return;
             }
 
-            LogFailed(logger, ex, RequestIdMiddleware.Get(http));
             http.Response.ContentLength = null;
             var endpoint = http.GetEndpoint()?.Metadata.GetMetadata<GatewayEndpointInfo>()?.Endpoint ?? GatewayEndpoint.ChatCompletions;
-            await GatewayErrors.WriteAsync(http, endpoint, GatewayError.InternalError, options.CurrentValue.ErrorDocsUrl);
+            var error = GatewayError.InternalError;
+            if (StoreOutage.IsOutage(ex))
+            {
+                LogOutage(logger, ex.GetType().Name, RequestIdMiddleware.Get(http));
+                http.Response.Headers.RetryAfter = GatewayError.OutageRetryAfterSeconds;
+                error = GatewayError.ServiceUnavailable;
+            }
+            else
+            {
+                LogFailed(logger, ex, RequestIdMiddleware.Get(http));
+            }
+
+            await GatewayErrors.WriteAsync(http, endpoint, error, options.CurrentValue.ErrorDocsUrl);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId} refused before its key was known: Postgres or Redis cannot be reached ({ExceptionType})")]
+    private static partial void LogOutage(ILogger logger, string exceptionType, string requestId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Request {RequestId} failed unexpectedly outside the accounted pipeline")]
     private static partial void LogFailed(ILogger logger, Exception ex, string requestId);

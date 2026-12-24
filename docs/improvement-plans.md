@@ -15,7 +15,7 @@ Every plan follows the repository's rules: draft pull request, `scripts/Test-Bef
 |---|---|---|---|---|
 | 1 | Account for every request | M | | Done |
 | 2 | Handle providers that break or stall mid-answer | M | | Done |
-| 3 | Defined behaviour when Postgres or Redis is down | M | 1 | |
+| 3 | Defined behaviour when Postgres or Redis is down | M | 1 | Done |
 | 4 | Usage writer: no duplicates, no shared state, smaller parts | M (2 PRs) | | |
 | 5 | OpenAI to Claude translation without silent loss | M | | |
 | 6 | Safe simultaneous edits in the admin API and UI | L (2-3 PRs) | | |
@@ -24,32 +24,6 @@ Every plan follows the repository's rules: draft pull request, `scripts/Test-Bef
 | 9 | Maintainability clean-up | M (small PRs) | | |
 
 ---
-
-## 3. Defined behaviour when Postgres or Redis is down (M)
-
-**Goal.** What works during an outage is decided, documented and tested, for each store.
-
-**Now**
-- [T] Postgres down: a key in constant use stops working after twice `KeyCacheSeconds` (60 s by default). A failed refresh does not
-  extend the entry (`KeyAuthenticator.cs:223`). The docs say a database outage does not hold up requests.
-- [R] Redis down: requests fail with whatever exception comes first; neither documented nor tested.
-- [R] `RedisInvalidationBus` does nothing on reconnect, so a revocation sent while the connection was down is only noticed when the
-  cache entry ages, up to 60 s later.
-- [R] While Postgres is down after a configuration change, requests queue one by one to reload the catalogue.
-
-**Steps**
-1. Keep serving a cached key while the database cannot be reached, up to `Gateway:KeyStaleMinutes`, but only while Redis is connected.
-   Without Redis, keep today's limit. See decision 1.
-2. On `ConnectionRestored`, invalidate keys and configuration once.
-3. Redis down: answer 503 `service_unavailable` with `Retry-After` at once (fail closed: no request without its budget check), and add
-   the code to `docs/errors.md`.
-4. After a failed catalogue load, keep the previous snapshot and try again after a short pause instead of on every request.
-5. A table in the runbook: store, what still works, for how long, what the operator does.
-
-**Tests.** A cached key outlives the outage; revocation reaches a gateway that lost Redis for a moment; Redis stopped and started under load; Postgres
-stopped for longer than the cache time.
-
-**Done when** the runbook table exists and each cell has a test.
 
 ## 4. Usage writer: no duplicates, no shared state, smaller parts (M, 2 PRs)
 

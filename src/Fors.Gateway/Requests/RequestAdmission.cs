@@ -6,8 +6,11 @@ using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Requests;
 
-/// <summary>Whether a request may be made now: the key's rate limits and the budgets. A refused request is answered and accounted.</summary>
-public sealed class RequestAdmission(IRateLimiter rateLimiter, IAdmissionStore admission, BudgetService budgets, RequestRefusals refusals)
+/// <summary>
+/// Whether a request may be made now: the key's rate limits and the budgets. A refused request is answered and accounted. While Redis is down
+/// every request is refused (503) at once, since nothing can be checked.
+/// </summary>
+public sealed class RequestAdmission(IRateLimiter rateLimiter, IAdmissionStore admission, BudgetService budgets, ISharedStoreHealth stores, RequestRefusals refusals)
 {
     /// <summary>
     /// Counts the request against the key's per-minute limits and, with <paramref name="inFlight"/>, takes one of the
@@ -15,6 +18,12 @@ public sealed class RequestAdmission(IRateLimiter rateLimiter, IAdmissionStore a
     /// </summary>
     internal async Task<bool> AcquireRateLimitAsync(HttpContext http, RequestState state, VirtualKey key, CancellationToken ct, bool inFlight = true)
     {
+        if (stores.IsDown)
+        {
+            await refusals.RejectOutageAsync(http, state);
+            return false;
+        }
+
         var request = RateLimitFor(key, inFlight);
         var rate = await rateLimiter.AcquireAsync(request.KeyId, request.RequestsPerMinute, request.TokensPerMinute, request.MaxConcurrent, request.LeaseId, ct);
         return await ApplyRateLimitAsync(http, state, key, request, rate);
@@ -38,6 +47,12 @@ public sealed class RequestAdmission(IRateLimiter rateLimiter, IAdmissionStore a
 
             state.Reservation = BudgetReservation.None;
             return true;
+        }
+
+        if (stores.IsDown)
+        {
+            await refusals.RejectOutageAsync(http, state);
+            return false;
         }
 
         var request = RateLimitFor(key, inFlight: true);

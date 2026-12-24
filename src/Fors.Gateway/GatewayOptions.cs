@@ -16,6 +16,13 @@ public sealed class GatewayOptions
     public int KeyCacheSeconds { get; set; } = 30;
 
     /// <summary>
+    /// How long a key that is already in memory keeps working while the database cannot be reached. Only while Redis is connected, since
+    /// revocations arrive that way; without it a key works for at most twice <see cref="KeyCacheSeconds"/>. 0 always keeps that limit.
+    /// </summary>
+    [Range(0, 24 * 60)]
+    public int KeyStaleMinutes { get; set; } = 60;
+
+    /// <summary>
     /// Failed authentications (missing or unknown key) one client address may cause per minute before the gateway stops
     /// looking keys up for it: until the minute ends only keys already in the cache are accepted from that address, and
     /// the rest get 429. Protects the database from floods of made-up keys. IPv6 clients count per /64. 0 turns it off.

@@ -196,7 +196,8 @@ public sealed record ResolvedModel(string Name, ModelKind Kind, IReadOnlyList<Ro
 /// <summary>
 /// Loads and caches the routing catalogue. An admin change (via <see cref="IInvalidationBus"/>) drops the snapshot, so
 /// the next request loads a fresh one. When the snapshot merely ages past the TTL it keeps being served while one
-/// background refresh replaces it, so requests never wait on the catalogue queries for routine expiry.
+/// background refresh replaces it, so requests never wait on the catalogue queries for routine expiry. When a change cannot be loaded,
+/// because the database is away, the configuration from before it serves until it can.
 /// </summary>
 public sealed partial class GatewayCatalog : IDisposable
 {
@@ -207,6 +208,19 @@ public sealed partial class GatewayCatalog : IDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly IDisposable _subscription;
     private volatile CatalogSnapshot? _snapshot;
+
+    /// <summary>The last snapshot loaded, also after a change dropped it from <see cref="_snapshot"/>.</summary>
+    private volatile CatalogSnapshot? _lastLoaded;
+
+    /// <summary>The last load failed: the background refresh tries again, and requests do not wait for it.</summary>
+    private volatile bool _loadFailed;
+
+    /// <summary>How long a request waits for the database, and the pause between background refreshes that fail.</summary>
+    private static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(5), RetryPause = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long a background refresh, with the database context's retries, may take.</summary>
+    private static readonly TimeSpan RefreshLimit = TimeSpan.FromSeconds(30);
+
     private int _generation;
     private int _refreshing;
 
@@ -239,6 +253,9 @@ public sealed partial class GatewayCatalog : IDisposable
     /// <summary>The snapshot in memory, possibly past its TTL; null before the first load and right after a change.</summary>
     public CatalogSnapshot? Current => _snapshot;
 
+    /// <summary>Whether the configuration has been loaded since the start.</summary>
+    public bool HasLoaded => _lastLoaded is not null;
+
     public async Task<CatalogSnapshot> GetAsync(CancellationToken cancellationToken)
     {
         var current = _snapshot;
@@ -254,20 +271,42 @@ public sealed partial class GatewayCatalog : IDisposable
             return current;
         }
 
-        await _lock.WaitAsync(cancellationToken);
+        var previous = ttl > TimeSpan.Zero ? _lastLoaded : null;
+        if (previous is not null && _loadFailed)
+        {
+            RefreshInBackground(ttl);
+            return previous;
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(LoadWait);
         try
         {
-            current = _snapshot;
-            if (current is not null && IsFresh(current, ttl))
+            await _lock.WaitAsync(limit.Token);
+            try
             {
-                return current;
+                current = _snapshot;
+                return current is not null && IsFresh(current, ttl) ? current : await LoadAndCacheAsync(limit.Token);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && (limit.IsCancellationRequested || StoreOutage.IsOutage(ex)))
+        {
+            if (previous is not null)
+            {
+                _loadFailed = true;
+                LogServingPrevious(_logger, ex.GetType().Name);
             }
 
-            return await LoadAndCacheAsync(cancellationToken);
-        }
-        finally
-        {
-            _lock.Release();
+            if (ttl > TimeSpan.Zero)
+            {
+                RefreshInBackground(ttl); // has longer than a request, so also a slow first load gets done
+            }
+
+            return previous ?? throw new StoreUnavailableException("The configuration cannot be loaded.", ex);
         }
     }
 
@@ -279,6 +318,8 @@ public sealed partial class GatewayCatalog : IDisposable
     {
         var generation = Volatile.Read(ref _generation);
         var loaded = await LoadAsync(cancellationToken);
+        _lastLoaded = loaded;
+        _loadFailed = false;
         if (generation == Volatile.Read(ref _generation))
         {
             _snapshot = loaded;
@@ -301,9 +342,10 @@ public sealed partial class GatewayCatalog : IDisposable
                 await _lock.WaitAsync();
                 try
                 {
-                    if (_snapshot is { } current && _time.GetUtcNow() - current.LoadedAt >= ttl)
+                    if (_snapshot is not { } current || _time.GetUtcNow() - current.LoadedAt >= ttl)
                     {
-                        await LoadAndCacheAsync(CancellationToken.None);
+                        using var limit = new CancellationTokenSource(RefreshLimit);
+                        await LoadAndCacheAsync(limit.Token);
                     }
                 }
                 finally
@@ -313,8 +355,9 @@ public sealed partial class GatewayCatalog : IDisposable
             }
             catch (Exception ex)
             {
-                // Keep serving the previous snapshot; the next request after the TTL tries again.
+                // Keep serving the previous snapshot; the next request after the pause tries again.
                 LogRefreshFailed(_logger, ex);
+                await Task.Delay(RetryPause);
             }
             finally
             {
@@ -322,6 +365,9 @@ public sealed partial class GatewayCatalog : IDisposable
             }
         });
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The changed configuration cannot be loaded ({ExceptionType}); serving the one from before the change until it can")]
+    private static partial void LogServingPrevious(ILogger logger, string exceptionType);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Background catalogue refresh failed; serving the previous snapshot")]
     private static partial void LogRefreshFailed(ILogger logger, Exception ex);
