@@ -21,7 +21,7 @@ namespace Fors.Gateway.Requests;
 /// <see cref="RequestAdmission"/>, the models in <see cref="RequestRouting"/>, refusals in <see cref="RequestRefusals"/>. Reading the request is in
 /// <see cref="RequestBodyReader"/>, the usage and budget estimates in <see cref="RequestEstimates"/>, the content guard in
 /// <see cref="ContentGuardStage"/>, the provider calls in <see cref="ProviderAttempts"/> and accounting in
-/// <see cref="RequestAccounting"/>. Once a budget is reserved, every path accounts exactly once.
+/// <see cref="RequestAccounting"/>. Once the key is authenticated, every path accounts exactly once and leaves nothing reserved.
 /// </summary>
 public sealed class GatewayRequestHandler(
     RequestAuthenticator authenticator, RequestAdmission admission, RequestRouting routes, RequestRefusals refusals,
@@ -65,6 +65,25 @@ public sealed class GatewayRequestHandler(
         }
 
         state.Authenticated(http.Request, authenticated);
+
+        // From here on the request has an owner: whatever happens, it ends in one usage record and holds no budget.
+        try
+        {
+            await RunAsync(http, state, info, authenticated, now, ct);
+        }
+        catch (Exception ex) when (!state.Accounted)
+        {
+            if (!await refusals.AccountUnexpectedAsync(http, state, ex))
+            {
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Everything after authentication. An exception that leaves it is accounted by <see cref="HandleAsync"/>.</summary>
+    private async Task RunAsync(HttpContext http, RequestState state, GatewayEndpointInfo info, AuthenticatedKey authenticated, DateTimeOffset now, CancellationToken ct)
+    {
+        var endpoint = info.Endpoint;
         // With x-fors-on-behalf-of, the request is made as the assigned key from here on (docs/integrations.md).
         var key = authenticated.Key;
 
@@ -192,18 +211,8 @@ public sealed class GatewayRequestHandler(
             }
         }
 
-        // 9. Attempt candidates in order. From here on the reservation must be reconciled whatever happens.
-        try
-        {
-            await attempts.RunAsync(http, state, snapshot, request, selected, ct);
-        }
-        catch (Exception ex) when (!state.Accounted)
-        {
-            if (!await refusals.AccountUnexpectedAsync(http, state, snapshot, ex))
-            {
-                throw;
-            }
-        }
+        // 9. Attempt candidates in order.
+        await attempts.RunAsync(http, state, snapshot, request, selected, ct);
     }
 
     /// <summary>Why the endpoint or the key does not allow this request, or null. May remove storage fields from the body.</summary>

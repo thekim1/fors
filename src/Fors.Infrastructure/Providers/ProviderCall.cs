@@ -7,7 +7,8 @@ namespace Fors.Infrastructure.Providers;
 /// <summary>
 /// One upstream call attempt. <see cref="Body"/> is already rewritten for the target deployment; for an upload it holds the
 /// form's text fields and <see cref="Upload"/> the files. <see cref="StreamStartTimeout"/> is how long a stream may take to send
-/// its first event; zero for no limit of its own.
+/// its first event; zero for no limit of its own. <see cref="StreamIdleTimeout"/> is how long it may send nothing at all, from its headers on;
+/// zero for no limit. A complete answer larger than <see cref="MaxAnswerBytes"/> is a failure.
 /// </summary>
 public sealed record ProviderCall(
     ProviderAccount Provider,
@@ -19,7 +20,13 @@ public sealed record ProviderCall(
     bool ClientRequestedStreamUsage,
     UploadedFiles? Upload = null,
     PromptCacheMode PromptCaching = PromptCacheMode.Off,
-    TimeSpan StreamStartTimeout = default);
+    TimeSpan StreamStartTimeout = default,
+    TimeSpan StreamIdleTimeout = default,
+    int MaxAnswerBytes = ProviderCall.DefaultMaxAnswerBytes)
+{
+    /// <summary>Room for ten large pictures as base64.</summary>
+    public const int DefaultMaxAnswerBytes = 256 * 1024 * 1024;
+}
 
 /// <summary>
 /// Prompt-cache markers the gateway adds when it translates an OpenAI-format request for Anthropic (a client using

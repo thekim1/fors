@@ -72,6 +72,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 
 ## Open items
 
+0. **Improvement plans:** what a review of the whole repository found, with goals, steps and decisions, in
+   [docs/improvement-plans.md](docs/improvement-plans.md). Its *Order* table says what is done.
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open
    menus, sheets, filter box and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
@@ -124,7 +126,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
     `ClientError` is answered without fallback; `CredentialRejected` and `OutOfCredit` pause the provider. A provider's error text may quote
     the request: never store or log it, and never let words a client can influence pause a provider (`ProviderFailureCauses`).
   - A usage record names only the last provider tried. Failures before it are in `FailedAttempts` (`FollowedCount`); provider statistics add the two.
-  - Every accepted gateway request is accounted exactly once (`RequestAccounting.AccountAsync`); new failure paths must go through it.
+  - Every request with an authenticated key is accounted exactly once (`RequestAccounting.AccountAsync`), and an exception that leaves the pipeline is accounted
+    by the handler (`RequestRefusals.AccountUnexpectedAsync`); new failure paths must go through one of them.
     Estimates of a request's usage are made only in `RequestEstimates`; a new unit of usage goes there, not in the handler.
     The HTTP, live-session and model-list entry points share their stages (`RequestAuthenticator`, `RequestAdmission`,
     `RequestRouting`, `ProviderOutcomes`, `RequestRefusals`), not copies.

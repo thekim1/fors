@@ -102,6 +102,26 @@ public sealed class IntegrationFixture : IAsyncLifetime
         return client;
     }
 
+    /// <summary>
+    /// Another gateway on the same database, Redis and fake provider, whose network to them goes through <paramref name="postgres"/> and
+    /// <paramref name="redis"/>, so a test can cut it.
+    /// </summary>
+    public WebApplicationFactory<Gateway::Program> GatewayBehind(CuttableProxy postgres, CuttableProxy redis, params (string Key, string Value)[] settings) =>
+        new WebApplicationFactory<Gateway::Program>().WithWebHostBuilder(b =>
+        {
+            Configure(b);
+            b.UseSetting("ConnectionStrings:gatewaydb", new Npgsql.NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Host = "127.0.0.1", Port = postgres.Port, Timeout = 3 }.ConnectionString);
+            b.UseSetting("ConnectionStrings:redis", $"127.0.0.1:{redis.Port},user=gateway,password={RedisPassword},abortConnect=false");
+            foreach (var (key, value) in settings)
+            {
+                b.UseSetting(key, value);
+            }
+        });
+
+    public CuttableProxy PostgresProxy() => new(_postgres.Hostname, _postgres.GetMappedPublicPort(5432));
+
+    public CuttableProxy RedisProxy() => new(RedisHost, RedisPort);
+
     public Task<System.Net.WebSockets.WebSocket> GatewayRealtimeAsync(string secret, string model, string path = "/v1/realtime")
     {
         var client = _gateway.Server.CreateWebSocketClient();

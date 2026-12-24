@@ -6,6 +6,34 @@
   say so, and the usage journal was full or unavailable, the gateway saved the batch again. It now looks for records that are already there on every
   retry. The log at a shutdown that runs out of time also counts the records being written, not only those in the queue. No migration.
   **Rolling update: yes.**
+- **Data API: the security feed no longer reads the same usage records at every poll.** The cursor of `/v1/security/requests` now also moves past requests
+  that do not belong in the feed, and a page reads at most 50 000 records. A page can be empty while `hasMore` is true: go by `hasMore`
+  ([Incremental feeds](docs/data-access.md#incremental-feeds)). Old cursors work as before. No migration. **Rolling update: yes.**
+- **Live audio: when the periodic budget check of a session fails, the session is stopped before it is billed.** Before, audio could still pass while the
+  usage was counted, and a second failure was lost. An upload form with too long headers now gets 400 `invalid_request` instead of an answer about the
+  file's size. **Rolling update: yes.**
+- **What works when Postgres or Redis is down is now decided, and in the runbook** ([table](docs/runbook.md#when-postgres-or-redis-is-down)).
+  - Postgres away: keys the gateway has in memory work for up to 60 minutes instead of one (`Gateway:KeyStaleMinutes`, 0 turns it off), as long as Redis is
+    connected, since revocations arrive that way. A changed configuration that cannot be loaded no longer stops requests. `/health/ready` answers 200
+    `Degraded` instead of 503 once a gateway has its configuration, so a load balancer keeps it in service.
+  - Redis away: requests are refused at once, since no budget can be checked, instead of failing after a timeout.
+  - What cannot be served gets the new error 503 `service_unavailable` with `Retry-After` instead of 500 `internal_error`, and counts as `Rejected`, not as a
+    provider error ([Error codes](docs/errors.md)).
+  - A key revoked, or a setting changed, while a gateway had lost Redis is noticed when the connection is back, not up to a minute later.
+
+  No migration. **Rolling update: yes.**
+- **A provider that breaks in the middle of an answer no longer fails the request.** When the connection broke while a complete answer was read, the client got
+  `internal_error`; now the route's next model is tried and the failure counts in the provider statistics and the circuit
+  ([Fallback](docs/routing-rules.md)). A provider that hangs can no longer hold a request forever: a stream in which nothing at all arrives for 10 minutes ends
+  as `stream_interrupted` (`Gateway:StreamIdleTimeout`, `00:00:00` turns it off). Complete answers over 256 MB are refused (`Gateway:MaxResponseBodyBytes`).
+  No migration. **Rolling update: yes.**
+- **Fix: a request that fails inside the gateway no longer locks part of a budget.** When Redis failed after a request was admitted, or the client left while
+  the content guard worked, the reserved amount stayed counted until the budget's period ended, and the request was missing from Usage. Every request with a
+  valid key now ends in one usage record and holds nothing, live sessions included. No migration. **Rolling update: yes.**
+- **Every gateway failure has the documented JSON error.** Some, such as the database being away during authentication, were an empty 500; they are now
+  `internal_error` with the `request_id` ([Error codes](docs/errors.md)). A body the client stopped sending is 400 `invalid_request`.
+- **An answer the provider gave is charged when the client leaves before getting it**, also when it left while the content guard checked the answer; that was free
+  before.
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody
