@@ -3,7 +3,7 @@ import type { OpsProviderHealth, Route, TargetProblem } from '@/api/types'
 import { buildTiers, landingTiers, routeHasNoWorkingTarget, routeHasUnhealthyTarget, targetStatus } from './tiers'
 
 const route = (problems: (TargetProblem | null)[], isEnabled = true): Route => ({
-  id: 'r', name: 'fors/chat', description: null, kind: 'Chat', isEnabled,
+  id: 'r', version: 1, name: 'fors/chat', description: null, kind: 'Chat', isEnabled,
   targets: problems.map((problem, i) => ({ modelId: `m${i}`, modelName: `m${i}`, providerName: 'openai', residency: 'Eu', priority: i, weight: 1, problem })),
 })
 const healthy = new Map([['openai', { name: 'openai', isEnabled: true, isDrained: false, circuitState: 'Closed' } as OpsProviderHealth]])

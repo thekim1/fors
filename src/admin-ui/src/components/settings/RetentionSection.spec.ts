@@ -20,6 +20,7 @@ vi.mock('@/api', () => ({
 }))
 
 const settings = (overrides: Partial<RetentionSettings> = {}): RetentionSettings => ({
+  version: 1,
   usageRetentionDays: 365,
   auditRetentionDays: 365,
   usageRetainedFrom: null,
@@ -67,7 +68,7 @@ describe('RetentionSection', () => {
     expect(wrapper.text()).toContain('older than 180 days')
     await button(wrapper, 'Save retention').trigger('click')
     await flushPromises()
-    expect(updateRetention).toHaveBeenCalledWith(180, 730)
+    expect(updateRetention).toHaveBeenCalledWith(180, 730, 1)
   })
 
   it('keeps the audit log for ever when ticked', async () => {
@@ -80,7 +81,7 @@ describe('RetentionSection', () => {
     expect(wrapper.text()).toContain('Audit entries are kept for ever.')
     await button(wrapper, 'Save retention').trigger('click')
     await flushPromises()
-    expect(updateRetention).toHaveBeenCalledWith(365, null)
+    expect(updateRetention).toHaveBeenCalledWith(365, null, 1)
   })
 
   it.each(['30', '4000', 'abc'])('refuses %s days before asking', async (days) => {

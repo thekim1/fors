@@ -4,6 +4,7 @@ import { useDirty } from '@/composables/useDirty'
 import { useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Department, Team } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useTeamsStore } from '@/stores/teams'
 import { useUiStore } from '@/stores/ui'
@@ -14,6 +15,7 @@ import { emptyPolicyDraft, fromPolicyDraft, toPolicyDraft, type PolicyErrors } f
 import RequestPolicyFields from '../policy/RequestPolicyFields.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import CheckField from '../ui/CheckField.vue'
+import FormError from '../shared/FormError.vue'
 import InlineError from '../ui/InlineError.vue'
 import SelectField from '../ui/SelectField.vue'
 import TextField from '../ui/TextField.vue'
@@ -32,7 +34,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved'
 const teams = useTeamsStore()
 const ui = useUiStore()
 const router = useRouter()
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors({
   departmentId: 'team-dept',
   name: 'team-name',
   description: 'team-desc',
@@ -61,27 +63,32 @@ const title = computed(() => (step.value === 'done' ? 'Team created' : props.tea
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => (step.value === 'done' ? {} : { departmentId: departmentId.value, name: name.value, description: description.value, code: code.value, isActive: isActive.value, budget: budget.value, policy: policy.value }))
 
+const { edited, start, loadNew } = useEdited<Team>(fromStore(teams), fill)
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
+    start(props.team)
     step.value = 'form'
     created.value = null
     budgetError.value = null
     budgetLimit.value = null
-    departmentId.value = props.team?.departmentId ?? props.defaultDepartmentId ?? props.departments[0]?.id ?? ''
-    name.value = props.team?.name ?? ''
-    description.value = props.team?.description ?? ''
-    code.value = props.team?.code ?? ''
-    isActive.value = props.team?.isActive ?? true
-    budget.value = ''
-    policy.value = toPolicyDraft(props.team?.requestPolicy)
-    policyErrors.value = {}
-    void nextTick(markSaved)
   },
   { immediate: true },
 )
+
+function fill(team: Team | null): void {
+  clear()
+  departmentId.value = team?.departmentId ?? props.defaultDepartmentId ?? props.departments[0]?.id ?? ''
+  name.value = team?.name ?? ''
+  description.value = team?.description ?? ''
+  code.value = team?.code ?? ''
+  isActive.value = team?.isActive ?? true
+  budget.value = ''
+  policy.value = toPolicyDraft(team?.requestPolicy)
+  policyErrors.value = {}
+  void nextTick(markSaved)
+}
 
 function budgetProblem(): string | false {
   if (props.team || budget.value.trim() === '') return false
@@ -101,8 +108,9 @@ async function submit(): Promise<void> {
   busy.value = true
   try {
     const desc = description.value.trim() || null
-    if (props.team) {
-      const saved = await teams.update(props.team.id, { name: name.value.trim(), description: desc, isActive: isActive.value, requestPolicy: parsed.policy, code: code.value.trim() })
+    if (edited.value) {
+      const { id, version } = edited.value
+      const saved = await teams.update(id, { version, name: name.value.trim(), description: desc, isActive: isActive.value, requestPolicy: parsed.policy, code: code.value.trim() })
       ui.notify('Team saved')
       emit('saved', saved)
       emit('update:open', false)
@@ -138,7 +146,7 @@ function go(name: 'keys' | 'budgets'): void {
 <template>
   <UiDrawer :unsaved="unsaved" :open="open" :title="title" @update:open="emit('update:open', $event)">
     <form v-if="step === 'form'" id="team-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
-      <InlineError v-if="formError" :message="formError" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
       <SelectField
         v-if="!team"
         id="team-dept"

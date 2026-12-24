@@ -7,6 +7,7 @@ export function rule(overrides: Partial<RoutingRule> = {}): RoutingRule {
   counter += 1
   return {
     id: `r${counter}`,
+    version: 1,
     name: `Rule ${counter}`,
     description: null,
     isEnabled: true,

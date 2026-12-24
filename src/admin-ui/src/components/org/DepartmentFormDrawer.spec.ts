@@ -12,6 +12,7 @@ vi.mock('@/stores/departments', () => ({
 
 const existing: Department = {
   id: 'd1',
+  version: 1,
   name: 'Individ- och familjeomsorgen',
   costCenterCode: '3000',
   isActive: true,
@@ -49,6 +50,7 @@ describe('DepartmentFormDrawer', () => {
       costCenterCode: '3000',
       isActive: true,
       memberGroups: ['IFO-medarbetare', 'Teknik'],
+      version: 1,
     })
   })
 

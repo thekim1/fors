@@ -4,6 +4,7 @@ import { api } from '@/api'
 import { useDirty } from '@/composables/useDirty'
 import type { DataResidency, Model, ModelKind, ParameterProfile, Price, Provider, ProviderAuthMode, SharedNameProblem } from '@/api/types'
 import { DATA_RESIDENCIES, MODEL_KINDS, PARAMETER_PROFILES } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
@@ -18,6 +19,7 @@ import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import DataTable, { type Column } from '../ui/DataTable.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
+import FormError from '../shared/FormError.vue'
 import InlineError from '../ui/InlineError.vue'
 import InUseLinks from '../shared/InUseLinks.vue'
 import MenuButton from '../ui/MenuButton.vue'
@@ -42,7 +44,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'delete
 
 const models = useModelsStore()
 const ui = useUiStore()
-const { errors, formError, inUse, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, inUse, changed, clear, validate, applyServerError } = useFormErrors({
   providerId: 'model-provider',
   name: 'model-name',
   upstreamModel: 'model-upstream',
@@ -180,6 +182,7 @@ async function loadPrices(): Promise<void> {
 }
 
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
+const { edited, start, loadNew } = useEdited<Model>(fromStore(models), fill)
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({
   providerId: providerId.value, name: name.value, upstreamModel: upstreamModel.value, kind: kind.value, parameterProfile: parameterProfile.value,
   contextWindow: contextWindow.value, maxOutputTokens: maxOutputTokens.value, isEnabled: isEnabled.value, autoUpdatePrice: autoUpdatePrice.value,
@@ -192,36 +195,39 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    const m = props.model
-    providerId.value = m?.providerId ?? props.providers[0]?.id ?? ''
-    name.value = m?.name ?? ''
-    upstreamModel.value = m?.upstreamModel ?? ''
-    kind.value = m?.kind ?? 'Chat'
-    parameterProfile.value = m?.parameterProfile ?? 'Standard'
-    contextWindow.value = m?.contextWindow != null ? String(m.contextWindow) : ''
-    maxOutputTokens.value = m?.maxOutputTokens != null ? String(m.maxOutputTokens) : ''
-    isEnabled.value = m?.isEnabled ?? true
-    autoUpdatePrice.value = m?.autoUpdatePrice ?? true
-    description.value = m?.description ?? ''
-    baseModel.value = m?.baseModel ?? ''
-    residency.value = m?.residencyOverride ?? ''
-    publisher.value = m?.publisher ?? ''
-    requestBaseUrl.value = m?.requestBaseUrl ?? ''
-    requestAuthMode.value = m?.requestAuthMode ?? ''
-    features.value = [...(m?.features ?? [])]
-    retiresOn.value = m?.retiresOnOverride ?? ''
-    priceDraft.value = emptyPriceDraft()
-    priceErrors.value = {}
+    start(props.model)
     prices.value = []
     asking.value = null
     replacing.value = false
-    if (m) void loadImpact()
+    if (props.model) void loadImpact()
     void loadPrices()
-    void nextTick(markSaved)
   },
   { immediate: true },
 )
+
+function fill(m: Model | null): void {
+  clear()
+  providerId.value = m?.providerId ?? props.providers[0]?.id ?? ''
+  name.value = m?.name ?? ''
+  upstreamModel.value = m?.upstreamModel ?? ''
+  kind.value = m?.kind ?? 'Chat'
+  parameterProfile.value = m?.parameterProfile ?? 'Standard'
+  contextWindow.value = m?.contextWindow != null ? String(m.contextWindow) : ''
+  maxOutputTokens.value = m?.maxOutputTokens != null ? String(m.maxOutputTokens) : ''
+  isEnabled.value = m?.isEnabled ?? true
+  autoUpdatePrice.value = m?.autoUpdatePrice ?? true
+  description.value = m?.description ?? ''
+  baseModel.value = m?.baseModel ?? ''
+  residency.value = m?.residencyOverride ?? ''
+  publisher.value = m?.publisher ?? ''
+  requestBaseUrl.value = m?.requestBaseUrl ?? ''
+  requestAuthMode.value = m?.requestAuthMode ?? ''
+  features.value = [...(m?.features ?? [])]
+  retiresOn.value = m?.retiresOnOverride ?? ''
+  priceDraft.value = emptyPriceDraft()
+  priceErrors.value = {}
+  void nextTick(markSaved)
+}
 
 function requestUrlProblem(): string | false {
   const value = requestBaseUrl.value.trim()
@@ -263,11 +269,11 @@ async function submit(confirmed: { impactSeen?: boolean; sharedName?: boolean } 
   priceErrors.value = withPrice ? validatePrice(priceDraft.value) : {}
   if (!ok || Object.keys(priceErrors.value).length > 0) return
   busy.value = true
-  const renamed = name.value.trim() !== props.model?.name
+  const renamed = name.value.trim() !== edited.value?.name
   try {
-    const change: ImpactChange | null = !props.model ? null
-      : props.model.isEnabled && !isEnabled.value ? 'disable'
-      : name.value.trim().toLowerCase() !== props.model.name.toLowerCase() ? 'rename' : null
+    const change: ImpactChange | null = !edited.value ? null
+      : edited.value.isEnabled && !isEnabled.value ? 'disable'
+      : name.value.trim().toLowerCase() !== edited.value.name.toLowerCase() ? 'rename' : null
     if (change && !confirmed.impactSeen) {
       const found = await loadImpact()
       if (!found || hasImpact(found)) {
@@ -295,7 +301,7 @@ async function submit(confirmed: { impactSeen?: boolean; sharedName?: boolean } 
       ...(foundry.value ? { publisher: publisher.value.trim() } : {}),
       ...(confirmed.sharedName ? { confirmSharedName: true } : {}),
     }
-    if (props.model) await models.update(props.model.id, body)
+    if (edited.value) await models.update(edited.value.id, { ...body, version: edited.value.version })
     else await models.create({ ...body, providerId: providerId.value, ...(withPrice ? { price: toNewPrice(priceDraft.value) } : {}) })
     // Another provider's model may have got or lost its provider/ prefix (publicName).
     if (renamed && models.loaded) await models.load()
@@ -332,7 +338,7 @@ async function priceAdded(): Promise<void> {
       </span>
     </template>
     <form id="model-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
-      <InlineError v-if="formError" :message="formError"><InUseLinks :problem="inUse" /></InlineError>
+      <FormError :message="formError" :changed="changed" :load="loadNew"><InUseLinks :problem="inUse" /></FormError>
       <SelectField v-if="!model" id="model-provider" v-model="providerId" label="Provider" :options="providerOptions" placeholder="Choose a provider" :error="errors.providerId" />
       <TextField id="model-name" v-model="name" label="Name" mono :error="errors.name" hint="The name clients can request directly." />
       <TextField id="model-upstream" v-model="upstreamModel" label="Upstream model" mono :error="errors.upstreamModel" hint="The model or deployment name at the provider." />

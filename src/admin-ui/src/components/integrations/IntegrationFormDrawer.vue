@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDirty } from '@/composables/useDirty'
 import type { Integration } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useIntegrationsStore } from '@/stores/integrations'
 import { useTeamsStore } from '@/stores/teams'
@@ -9,7 +10,7 @@ import { isBlank } from '@/utils/validation'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
-import InlineError from '@/components/ui/InlineError.vue'
+import FormError from '@/components/shared/FormError.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -24,7 +25,7 @@ const emit = defineEmits<{
 const store = useIntegrationsStore()
 const teams = useTeamsStore()
 const ids = { name: 'integration-name', description: 'integration-description', ownerTeamId: 'integration-owner' } as const
-const { errors, formError, clear, validate, applyServerError } = useFormErrors(ids)
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors(ids)
 
 const values = reactive({ name: '', description: '', ownerTeamId: '', isActive: true })
 const busy = ref(false)
@@ -42,21 +43,25 @@ const ownerHint = computed(() => {
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({ ...values }))
 
+const { edited, start, loadNew } = useEdited<Integration>(fromStore(store), fill)
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    const i = props.existing
-    values.name = i?.name ?? ''
-    values.description = i?.description ?? ''
-    values.ownerTeamId = i?.ownerTeamId ?? ''
-    values.isActive = i?.isActive ?? true
+    start(props.existing)
     void teams.load()
-    void nextTick(markSaved)
   },
   { immediate: true },
 )
+
+function fill(i: Integration | null): void {
+  clear()
+  values.name = i?.name ?? ''
+  values.description = i?.description ?? ''
+  values.ownerTeamId = i?.ownerTeamId ?? ''
+  values.isActive = i?.isActive ?? true
+  void nextTick(markSaved)
+}
 
 async function submit(): Promise<void> {
   if (busy.value) return
@@ -73,7 +78,7 @@ async function submit(): Promise<void> {
   }
   busy.value = true
   try {
-    const saved = props.existing ? await store.update(props.existing.id, body) : await store.create(body)
+    const saved = edited.value ? await store.update(edited.value.id, { ...body, version: edited.value.version }) : await store.create(body)
     emit('update:open', false)
     emit('saved', saved, !props.existing)
   } catch (e) {
@@ -93,7 +98,7 @@ async function submit(): Promise<void> {
   >
     <AsyncState :loading="teams.loading" :error="teams.error" :empty="false" @retry="teams.load()">
       <form id="integration-form" class="flex flex-col gap-8" novalidate @submit.prevent="submit">
-        <InlineError v-if="formError" :message="formError" />
+        <FormError :message="formError" :changed="changed" :load="loadNew" />
         <FieldGroup legend="Integration">
           <TextField :id="ids.name" v-model="values.name" label="Name" autocomplete="off" :error="errors.name" hint="Shown to key managers when they assign a key to it." />
           <TextField :id="ids.description" v-model="values.description" label="Description (optional)" :error="errors.description" />

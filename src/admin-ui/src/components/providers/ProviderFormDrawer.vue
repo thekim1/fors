@@ -4,6 +4,7 @@ import { api } from '@/api'
 import { useDirty } from '@/composables/useDirty'
 import type { DataResidency, Provider, ProviderAuthMode, ProviderCapability, ProviderType } from '@/api/types'
 import { DATA_RESIDENCIES, PROVIDER_AUTH_MODES, PROVIDER_CAPABILITIES, PROVIDER_TYPES } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
@@ -14,6 +15,7 @@ import { formatDateTime } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import { toggled } from '@/utils/toggled'
 import CheckField from '../ui/CheckField.vue'
+import FormError from '../shared/FormError.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import InlineError from '../ui/InlineError.vue'
 import MenuButton from '../ui/MenuButton.vue'
@@ -38,7 +40,7 @@ watch(discoverOpen, (open) => {
 })
 const models = useModelsStore()
 const ui = useUiStore()
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors({
   name: 'prov-name',
   displayName: 'prov-display',
   type: 'prov-type',
@@ -89,9 +91,10 @@ const typeOptions = PROVIDER_TYPES.map((v) => ({ value: v, label: PROVIDER_TYPE_
 const authOptions = PROVIDER_AUTH_MODES.map((v) => ({ value: v, label: AUTH_MODE_LABEL[v] }))
 const residencyOptions = DATA_RESIDENCIES.map((v) => ({ value: v, label: `${RESIDENCY[v].glyph} ${RESIDENCY[v].label}` }))
 const modelCount = computed(() => props.provider?.deploymentCount ?? 0)
+const { edited, start, loadNew } = useEdited<Provider>(fromStore(providers), fill)
 /** Discovery uses the saved provider, so unsaved edits (a new URL or key) are saved first. */
 const dirty = computed(() => {
-  const p = props.provider
+  const p = edited.value
   if (!p) return false
   return (
     name.value.trim() !== p.name ||
@@ -132,16 +135,15 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    fill(props.provider)
+    start(props.provider)
     drainError.value = null
     asking.value = null
-    void nextTick(markSaved)
   },
   { immediate: true },
 )
 
 function fill(p: Provider | null): void {
+  clear()
   name.value = p?.name ?? ''
   displayName.value = p?.displayName ?? ''
   type.value = p?.type ?? 'OpenAICompatible'
@@ -156,6 +158,7 @@ function fill(p: Provider | null): void {
   autoUpdatePrices.value = p?.autoUpdatePrices ?? true
   riksbankExchangeRate.value = p?.riksbankExchangeRate ?? false
   disableUnlistedModels.value = p?.disableUnlistedModels ?? false
+  void nextTick(markSaved)
 }
 
 function toggleCapability(capability: ProviderCapability, on: boolean): void {
@@ -182,7 +185,7 @@ function origin(url: string): string | null {
 
 // The server refuses to keep a stored credential when the address moves to another scheme, host or port.
 function credentialProblem(): string | false {
-  const p = props.provider
+  const p = edited.value
   if (!p?.hasCredential || clearCredential.value || credential.value || origin(baseUrl.value) === origin(p.baseUrl)) return false
   return "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address."
 }
@@ -192,9 +195,9 @@ function timeoutProblem(): string | false {
   return timeoutSeconds.value.trim() !== '' && Number.isFinite(value) && value >= 1 && value <= 900 ? false : 'Enter a timeout between 1 and 900 seconds.'
 }
 
-const renamed = computed(() => !!props.provider && name.value.trim() !== '' && name.value.trim().toLowerCase() !== props.provider.name.toLowerCase())
+const renamed = computed(() => !!edited.value && name.value.trim() !== '' && name.value.trim().toLowerCase() !== edited.value.name.toLowerCase())
 const renameNote = computed(
-  () => `Routing rules and keys follow to the new name when you save. Clients that call ${props.provider?.name}/<model> must change to ${name.value.trim()}/<model>.`,
+  () => `Routing rules and keys follow to the new name when you save. Clients that call ${edited.value?.name}/<model> must change to ${name.value.trim()}/<model>.`,
 )
 
 const askAction = (): Promise<void> => (asking.value === 'delete' ? remove() : asking.value === 'drain' ? drain() : submit(discoverAfter, true))
@@ -212,7 +215,7 @@ async function submit(thenDiscover = false, impactSeen = false): Promise<void> {
   busy.value = true
   const reloadModels = renamed.value && models.loaded // their providerName and publicName change
   try {
-    const change: ImpactChange | null = !props.provider ? null : props.provider.isEnabled && !isEnabled.value ? 'disable' : renamed.value ? 'rename' : null
+    const change: ImpactChange | null = !edited.value ? null : edited.value.isEnabled && !isEnabled.value ? 'disable' : renamed.value ? 'rename' : null
     if (change && !impactSeen) {
       const found = await loadImpact()
       if (!found || hasImpact(found)) {
@@ -236,11 +239,11 @@ async function submit(thenDiscover = false, impactSeen = false): Promise<void> {
       disableUnlistedModels: disableUnlistedModels.value,
       ...(clearCredential.value ? { credential: '' } : credential.value ? { credential: credential.value } : {}),
     }
-    const saved = props.provider ? await providers.update(props.provider.id, body) : await providers.create(body)
+    const saved = edited.value ? await providers.update(edited.value.id, { ...body, version: edited.value.version }) : await providers.create(body)
     if (reloadModels) await models.load()
     ui.notify('Provider saved')
     if (thenDiscover) {
-      fill(saved) // the server may rewrite the URL (a Foundry project endpoint becomes …/openai/v1)
+      start(saved) // the server may rewrite the URL (a Foundry project endpoint becomes …/openai/v1)
       discoverOpen.value = true
     } else {
       emit('update:open', false)
@@ -293,7 +296,7 @@ async function remove(): Promise<void> {
       </span>
     </template>
     <form id="provider-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
-      <InlineError v-if="formError" :message="formError" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
       <TextField id="prov-name" v-model="name" label="Name" mono :error="errors.name" hint="Shown in routes and reports." />
       <InlineError v-if="renamed" tone="warn" title="Clients may need a change" :message="renameNote" data-test="rename-note" />
       <TextField id="prov-display" v-model="displayName" label="Display name" hint="Optional." :error="errors.displayName" />

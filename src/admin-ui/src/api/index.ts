@@ -238,7 +238,7 @@ export const api = {
   },
   settings: {
     network: () => http.get<NetworkSettings>('/api/settings/network'),
-    updateNetwork: (trustedProxies: string[]) => http.put<NetworkSettings>('/api/settings/network', { trustedProxies }),
+    updateNetwork: (trustedProxies: string[], version: number) => http.put<NetworkSettings>('/api/settings/network', { trustedProxies, version }),
     personalData: () => http.get<PiiSettings>('/api/settings/personal-data'),
     updatePersonalData: (input: PiiSettingsRequest) => http.put<PiiSettings>('/api/settings/personal-data', input),
     testPersonalData: (input: PiiTestRequest) => http.post<PiiTestResult>('/api/settings/personal-data/test', input),
@@ -246,8 +246,8 @@ export const api = {
     updateRequestLog: (logAllRequests: boolean, noTimeLimit: boolean) =>
       http.put<RequestLogSettings>('/api/settings/request-log', { logAllRequests, noTimeLimit }),
     retention: () => http.get<RetentionSettings>('/api/settings/retention'),
-    updateRetention: (usageRetentionDays: number, auditRetentionDays: number | null) =>
-      http.put<RetentionSettings>('/api/settings/retention', { usageRetentionDays, auditRetentionDays }),
+    updateRetention: (usageRetentionDays: number, auditRetentionDays: number | null, version: number) =>
+      http.put<RetentionSettings>('/api/settings/retention', { usageRetentionDays, auditRetentionDays, version }),
     runRetention: () => http.post<RetentionSettings>('/api/settings/retention/run'),
     alerts: () => http.get<AlertSettings>('/api/settings/alerts'),
     sendTestAlert: () => http.post<AlertTest>('/api/settings/alerts/test'),

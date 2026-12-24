@@ -7,8 +7,9 @@ import { useDirty } from '@/composables/useDirty'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useUiStore } from '@/stores/ui'
 import { formatDate, formatDateTime, formatNumber } from '@/utils/format'
-import { problemMessage } from '@/utils/problem'
+import { changedProblem, problemMessage } from '@/utils/problem'
 import { isBlank, parseInteger } from '@/utils/validation'
+import FormError from '@/components/shared/FormError.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
@@ -24,7 +25,7 @@ const MAX_DAYS = 3650
 const emit = defineEmits<{ (e: 'dirty', value: boolean): void }>()
 const ui = useUiStore()
 const ids = { usageRetentionDays: 'retention-usage', auditRetentionDays: 'retention-audit' } as const
-const { errors, validate } = useFormErrors(ids)
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors(ids)
 
 const { status: settings, loading, loadError, load, runNow, runError, starting } = useBackgroundRun<RetentionSettings>({
   read: () => api.settings.retention(),
@@ -38,6 +39,8 @@ const { status: settings, loading, loadError, load, runNow, runError, starting }
 const usageDays = ref('365')
 const auditDays = ref('365')
 const auditForever = ref(false)
+/** Of the settings the form was filled with; `settings` is read again while a run is followed. */
+let version = 0
 const pending = ref<{ usage: number; audit: number | null }>({ usage: 365, audit: 365 })
 const confirmOpen = ref(false)
 
@@ -53,17 +56,16 @@ const consequence = computed(() => {
 
 /** The saved settings into the form, as its saved state. */
 function fill(value: RetentionSettings): void {
+  clear()
   settings.value = value
+  version = value.version
   usageDays.value = String(value.usageRetentionDays)
   auditForever.value = value.auditRetentionDays === null
   auditDays.value = String(value.auditRetentionDays ?? 365)
   reset()
 }
 
-function discard(): void {
-  if (settings.value) fill(settings.value)
-  validate({ usageRetentionDays: null, auditRetentionDays: null })
-}
+const loadNew = async (): Promise<void> => fill(await api.settings.retention())
 
 function daysError(value: string): string | null {
   const parsed = parseInteger(value)
@@ -79,9 +81,15 @@ function review(): void {
   confirmOpen.value = true
 }
 
+// A refusal from the server is shown in the confirmation dialog; that somebody else changed it, in the form.
 async function save(): Promise<void> {
-  fill(await api.settings.updateRetention(pending.value.usage, pending.value.audit))
-  ui.notify('Data retention saved')
+  try {
+    fill(await api.settings.updateRetention(pending.value.usage, pending.value.audit, version))
+    ui.notify('Data retention saved')
+  } catch (e) {
+    if (!changedProblem(e)) throw e
+    applyServerError(e)
+  }
 }
 </script>
 
@@ -130,7 +138,8 @@ async function save(): Promise<void> {
         </ul>
       </details>
 
-      <SaveBar :changes="changes" consequence="You confirm the change first; it applies from the next run" @save="review" @discard="discard" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
+      <SaveBar :changes="changes" consequence="You confirm the change first; it applies from the next run" @save="review" @discard="fill(settings!)" />
     </form>
 
     <div v-if="settings" class="mt-6 flex flex-col gap-2 border-t border-border pt-4 text-small text-fg-2">

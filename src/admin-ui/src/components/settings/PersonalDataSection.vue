@@ -2,13 +2,14 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import { isApiError } from '@/api/client'
-import type { PiiFilter, PiiFilterMode, PiiSettings, PiiTestResult } from '@/api/types'
+import type { ChangedProblem, PiiFilter, PiiFilterMode, PiiSettings, PiiTestResult } from '@/api/types'
 import { useDirty } from '@/composables/useDirty'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime } from '@/utils/format'
 import { PII_FILTER_MODE_LABEL, piiCategoryLabel } from '@/utils/labels'
-import { problemMessage } from '@/utils/problem'
+import { changedMessage, changedProblem, problemMessage } from '@/utils/problem'
 import AsyncState from '@/components/ui/AsyncState.vue'
+import FormError from '@/components/shared/FormError.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import SaveBar from '@/components/ui/SaveBar.vue'
 import SelectField from '@/components/ui/SelectField.vue'
@@ -37,6 +38,7 @@ const exceptions = ref('')
 /** By field as the API names it, in lower case: `filters[0].pattern`, `exceptions`. */
 const errors = ref<Record<string, string>>({})
 const formError = ref<string | null>(null)
+const changed = ref<ChangedProblem | null>(null)
 const testText = ref('')
 const testing = ref(false)
 const testError = ref<string | null>(null)
@@ -57,14 +59,17 @@ function show(value: PiiSettings): void {
   exceptions.value = value.exceptions.join('\n')
   errors.value = {}
   formError.value = null
+  changed.value = null
   reset()
 }
+
+const loadNew = async (): Promise<void> => show(await api.settings.personalData())
 
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
-    show(await api.settings.personalData())
+    await loadNew()
   } catch (e) {
     loadError.value = e
   } finally {
@@ -103,10 +108,11 @@ async function save(): Promise<void> {
   saving.value = true
   formError.value = null
   try {
-    show(await api.settings.updatePersonalData(draft.value))
+    show(await api.settings.updatePersonalData({ ...draft.value, version: settings.value?.version }))
     ui.notify('Personal data filters saved')
   } catch (e) {
-    formError.value = await refuse(e)
+    changed.value = changedProblem(e)
+    formError.value = changed.value ? changedMessage(changed.value) : await refuse(e)
   } finally {
     saving.value = false
   }
@@ -179,7 +185,7 @@ onMounted(load)
         hint="One per line: an email address, *@example.se for a whole domain, or a phone number such as your switchboard’s."
       />
 
-      <InlineError v-if="formError" :message="formError" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
       <SaveBar :changes="changes" :saving="saving" consequence="Takes effect on the gateways within seconds" @save="save" @discard="show(settings!)" />
     </form>
 

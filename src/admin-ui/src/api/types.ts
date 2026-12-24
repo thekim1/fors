@@ -80,6 +80,14 @@ export interface InUseProblem extends ProblemDetails {
   routingRules: { id: string; name: string }[]
 }
 
+/** The 409 problem returned when what a form shows was changed after it was opened. */
+export interface ChangedProblem extends ProblemDetails {
+  code: 'changed_meanwhile'
+  /** Who changed it and when, for gateway admins and when the audit log knows. */
+  changedBy?: string
+  changedAt?: string
+}
+
 /** The 409 problem returned when a model gets a name another provider has, and the request did not confirm it. */
 export interface SharedNameProblem extends ProblemDetails {
   code: 'model_name_shared'
