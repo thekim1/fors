@@ -72,8 +72,13 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 
 ## Open items
 
-0. **Improvement plans:** what a review of the whole repository found, with goals, steps and decisions, in
-   [docs/improvement-plans.md](docs/improvement-plans.md). Its *Order* table says what is done.
+0. **Left from the review of the whole repository** on 2026-12-24 (its nine plans are done, #243-#255):
+   - **Decide:** major versions of packages (the .NET 11 ones, Aspire 17, Scalar 3).
+   - `deploy/Test-Deployment.ps1` (backup, restore and roles on a running stack) runs in no workflow, and the rolling update in *Deploy end to end* has
+     the same build on both sides, so no test runs the previous release on a new schema.
+   - A gateway that starts while Postgres is away takes about a minute before it answers at all.
+   - Not read in full: the setup wizard, the browser tests, the Kubernetes manifests, the routing expression engine, the Responses bridge, model
+     replacement and budget administration.
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open
    menus, sheets, filter box and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
