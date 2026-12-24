@@ -56,9 +56,8 @@ public sealed class IntegrationApiService(AdminContext ctx, BudgetAdminService b
         }
 
         Guid[] ids = keyId is { } only ? [only] : [.. keys.Keys];
-        var zone = BudgetPeriods.Stockholm;
-        var start = LocalMidnightUtc(from, zone);
-        var end = LocalMidnightUtc(to.AddDays(1), zone);
+        var start = BudgetPeriods.MidnightUtc(from);
+        var end = BudgetPeriods.MidnightUtc(to.AddDays(1));
         var retainedFrom = await ctx.Db.UsageRetainedFromAsync(ct);
         var recordsFrom = retainedFrom is { } kept && kept > start ? kept : start;
         // Monthly totals only for a month granularity and without a run filter (they keep neither days nor runs).
@@ -125,12 +124,6 @@ public sealed class IntegrationApiService(AdminContext ctx, BudgetAdminService b
                 used >= b.Limit);
         }).ToList();
         return new IntegrationBudgetsDto(key.Id, items);
-    }
-
-    private static DateTimeOffset LocalMidnightUtc(DateOnly date, TimeZoneInfo zone)
-    {
-        var local = date.ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
     }
 
     /// <summary>Raw result of the usage query.</summary>

@@ -24,7 +24,6 @@ public static class RetentionPolicy
     public static DateTimeOffset UsageCutoff(DateTimeOffset now, int days)
     {
         var local = TimeZoneInfo.ConvertTime(now.AddDays(-Math.Max(days, MinimumDays)), BudgetPeriods.Stockholm).DateTime;
-        var monthStart = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
-        return new DateTimeOffset(monthStart, BudgetPeriods.Stockholm.GetUtcOffset(monthStart)).ToUniversalTime();
+        return BudgetPeriods.MidnightUtc(new DateOnly(local.Year, local.Month, 1));
     }
 }

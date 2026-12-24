@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Fors.Domain;
+using Fors.Domain.Budgets;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Persistence;
 using Fors.ServiceDefaults;
@@ -134,8 +135,8 @@ public static class DataEndpoints
         }
 
         var zone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone);
-        var start = LocalMidnightUtc(from, zone);
-        var end = LocalMidnightUtc(to.AddDays(1), zone);
+        var start = BudgetPeriods.MidnightUtc(from, zone);
+        var end = BudgetPeriods.MidnightUtc(to.AddDays(1), zone);
         var minimum = options.MinimumGroupSize;
         var tz = options.TimeZone;
 
@@ -197,10 +198,4 @@ public static class DataEndpoints
         value is null ? AggregateGranularity.Day
         : EnumQuery.TryParse<AggregateGranularity>(value, out var granularity) ? granularity
         : throw new ApiFaultException(StatusCodes.Status400BadRequest, $"'granularity' must be {string.Join(" or ", EnumQuery.Names<AggregateGranularity>())}.");
-
-    private static DateTimeOffset LocalMidnightUtc(DateOnly date, TimeZoneInfo zone)
-    {
-        var local = date.ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
-    }
 }

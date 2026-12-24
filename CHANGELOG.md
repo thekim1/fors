@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Inside: routing rules, the database mapping and report filters are easier to change.** Saving, checking, trying out and importing routing rules have a
+  class each, every table's mapping is in a class of its own under `Persistence/Configurations`, and all reports share one filter. Nothing works
+  differently. No migration. **Rolling update: yes.**
 - **People who change the same thing at the same time no longer overwrite each other.** If someone else saved a change while you had a form open, nothing is
   saved: the form says who changed it and when, keeps what you typed and offers to load the new values. For every form in the admin UI, *Settings* included.
   In the admin API, what these forms edit has a `version`; a `PUT` with an older one is answered 409 `changed_meanwhile`

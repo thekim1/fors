@@ -4,7 +4,7 @@ namespace Fors.Domain.Entities;
 /// Usage for one Europe/Stockholm month, key, model, provider and endpoint, kept after the month's usage records are
 /// removed by the retention job. Written only by the database function <c>fors_retention_step</c>; never edited.
 /// </summary>
-public sealed class UsageMonthlyTotal
+public sealed class UsageMonthlyTotal : IUsageOwned
 {
     public long Id { get; set; }
 
