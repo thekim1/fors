@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Data API: the security feed no longer reads the same usage records at every poll.** The cursor of `/v1/security/requests` now also moves past requests
+  that do not belong in the feed, and a page reads at most 50 000 records. A page can be empty while `hasMore` is true: go by `hasMore`
+  ([Incremental feeds](docs/data-access.md#incremental-feeds)). Old cursors work as before. No migration. **Rolling update: yes.**
+- **Live audio: when the periodic budget check of a session fails, the session is stopped before it is billed.** Before, audio could still pass while the
+  usage was counted, and a second failure was lost. An upload form with too long headers now gets 400 `invalid_request` instead of an answer about the
+  file's size. **Rolling update: yes.**
 - **What works when Postgres or Redis is down is now decided, and in the runbook** ([table](docs/runbook.md#when-postgres-or-redis-is-down)).
   - Postgres away: keys the gateway has in memory work for up to 60 minutes instead of one (`Gateway:KeyStaleMinutes`, 0 turns it off), as long as Redis is
     connected, since revocations arrive that way. A changed configuration that cannot be loaded no longer stops requests. `/health/ready` answers 200
