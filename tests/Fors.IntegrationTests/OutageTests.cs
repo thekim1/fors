@@ -37,16 +37,19 @@ public sealed class PostgresOutageTests(IntegrationFixture fixture)
         var (known, unknown) = (await fixture.KeyAsync(admin, requestsPerMinute: 1000), await fixture.KeyAsync(admin));
         using var client = Client(gateway, known.Secret);
         (await SendAsync(client)).Status.ShouldBe(HttpStatusCode.OK);
+        var answered = 1;
 
         postgres.Cut();
         for (var watch = Stopwatch.StartNew(); watch.Elapsed < TimeSpan.FromSeconds(5);) // more than twice both cache times
         {
             var answer = await SendAsync(client);
             answer.Status.ShouldBe(HttpStatusCode.OK, $"after {watch.Elapsed}: {answer.Code}");
+            answered++;
             await Task.Delay(200, Ct);
         }
 
         (await SendAsync(client)).Took.ShouldBeLessThan(TimeSpan.FromSeconds(1)); // nobody waits for the database
+        answered++;
         using (var models = await client.GetAsync("/v1/models", Ct))
         {
             models.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -62,7 +65,7 @@ public sealed class PostgresOutageTests(IntegrationFixture fixture)
         await gateway.Services.GetRequiredService<Gateway::Fors.Gateway.Usage.UsageWriter>().FlushAsync(Ct).WaitAsync(TimeSpan.FromSeconds(30), Ct);
         await using var scope = fixture.GatewayServices.CreateAsyncScope();
         var usage = await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().UsageRecords.AsNoTracking().Where(u => u.VirtualKeyId == known.Id).ToListAsync(Ct);
-        usage.Count.ShouldBeGreaterThan(10);
+        usage.Count.ShouldBe(answered); // every answer, once
         usage.ShouldAllBe(u => u.Outcome == RequestOutcome.Success && u.CostUsd > 0);
         usage.Select(u => u.RequestId).Distinct().Count().ShouldBe(usage.Count);
     }
