@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix: a Redis connection that breaks in the middle of a command is handled as Redis being away.** Some requests at that moment got 500 `internal_error`
+  instead of 503 `service_unavailable` with `Retry-After`. In rare cases the gateway could also stop writing journaled usage to the database: the
+  records stayed in the journal until it was restarted or another gateway took them over. No migration. **Rolling update: yes.**
 - **Data API: the security feed no longer reads the same usage records at every poll.** The cursor of `/v1/security/requests` now also moves past requests
   that do not belong in the feed, and a page reads at most 50 000 records. A page can be empty while `hasMore` is true: go by `hasMore`
   ([Incremental feeds](docs/data-access.md#incremental-feeds)). Old cursors work as before. No migration. **Rolling update: yes.**
