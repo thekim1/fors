@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Inside: routing rules, the database mapping and report filters are easier to change.** Saving, checking, trying out and importing routing rules have a
+  class each, every table's mapping is in a class of its own under `Persistence/Configurations`, and all reports share one filter. Nothing works
+  differently. No migration. **Rolling update: yes.**
 - **Admin UI: provider and model forms, and the Usage page, rebuilt inside.** They look and work as before, with two corrections: a price typed for a new
   model counts as an unsaved change, so closing the form asks first, and an empty address no longer also asks for the provider's credential. No migration.
   **Rolling update: yes.**

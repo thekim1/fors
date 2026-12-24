@@ -1,14 +1,9 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Auditing;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Common;
-using Fors.AdminApi.Operations;
 using Fors.Domain.Entities;
-using Fors.Domain.Keys;
 using Fors.Domain.Routing;
-using Fors.Domain.Routing.Expressions;
-using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Stores;
 
 namespace Fors.AdminApi.RoutingRules;
@@ -23,13 +18,13 @@ public enum ScopedRulesChoice
     Deactivate,
 }
 
-/// <summary>Administration of routing rules. See docs/routing-rules.md.</summary>
-public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owners)
+/// <summary>
+/// Administration of routing rules: reading and changing them. <see cref="RoutingRuleValidator"/> says what stops a rule from being saved,
+/// <see cref="RoutingRuleTester"/> tries rules out and <see cref="RoutingRuleImporter"/> takes them from a document. See docs/routing-rules.md.
+/// </summary>
+public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owners, RoutingRuleValidator validator)
 {
     public const string ScopedRulesCode = "routing_rules_scoped";
-
-    private const string DryRunNote =
-        "Only the usage values you supply (budgetUsed, tokensUsed, piiDetected, ...) are known to the rules; a condition that uses a value you left out does not match.";
 
     // ---- reads -------------------------------------------------------------------------------------------
 
@@ -82,14 +77,14 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         var rule = await FindAsync(id, ct);
         var ids = RuleInput.Owners(input.ScopeIds);
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        await ValidateScopeAsync(input.Scope, ids, unchanged: [], requireOwner: true, errors, ct);
+        await validator.CheckOwnersAsync(input.Scope, ids, unchanged: [], requireOwner: true, errors, ct);
         if (input.Enable)
         {
-            AddModelProblems(RuleInput.Of(rule) with { Scope = input.Scope, ScopeIds = ids, IsEnabled = true }, rule.Id, (await ModelNames.LoadAsync(ctx.Db, ct)).IsKnown, errors);
+            RoutingRuleValidator.AddModelProblems(RuleInput.Of(rule) with { Scope = input.Scope, ScopeIds = ids, IsEnabled = true }, rule.Id, (await ModelNames.LoadAsync(ctx.Db, ct)).IsKnown, errors);
         }
 
         if (errors.Count > 0) { throw ApiFaultException.Validation(errors); }
-        await EnsureNameFreeAsync(rule.Name, input.Scope, ids, rule.Id, ct);
+        await validator.EnsureNameFreeAsync(rule.Name, input.Scope, ids, rule.Id, ct);
 
         var before = RoutingRuleAudit.Of(rule);
         rule.Scope = input.Scope;
@@ -116,7 +111,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         if (enabled)
         {
             var input = RuleInput.Of(rule) with { IsEnabled = true };
-            var errors = await ProblemsAsync(rule.Id, input, unchanged: [], ct);
+            var errors = await validator.ProblemsAsync(rule.Id, input, unchanged: [], ct);
             if (errors.Count > 0)
             {
                 throw new ApiFaultException(400, $"The rule cannot be activated. {string.Join(" ", errors.Values.SelectMany(m => m))}",
@@ -157,56 +152,6 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         await ctx.SaveAsync(AuditActions.Reorder, AuditEntities.RoutingRule, input.Scope.ToString(), before,
             ids.Select((id, i) => new RulePriorityAudit(id, i * 10)).ToList(), InvalidationKind.Config, ct);
         return [.. (await ViewsAsync(list, ct)).OrderBy(r => r.Priority)];
-    }
-
-    // ---- condition check and dry run ---------------------------------------------------------------------
-
-    /// <summary>Live validation of a condition while it is being typed.</summary>
-    public static ConditionCheckResult CheckCondition(string? condition)
-    {
-        var (expression, errors) = RoutingExpression.Compile(condition, RoutingSchema.Instance);
-        return new ConditionCheckResult(
-            errors.Count == 0,
-            [.. errors.Select(ConditionError.Of)],
-            expression?.Variables.Order(StringComparer.Ordinal).ToArray() ?? [],
-            [.. RoutingSchema.Instance.Variables.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => new VariableView(v.Key, v.Value.ToString()))]);
-    }
-
-    /// <summary>Dry run: what would the stored, enabled rules, and the draft if there is one, do with this request, and why? Nothing is stored.</summary>
-    public async Task<RuleTestResult> TestAsync(RoutingRuleTestRequest input, CancellationToken ct)
-    {
-        var stored = await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct);
-        var definitions = stored.Select(r => r.ToDefinition()).ToList();
-        if (input.Draft is { } draft)
-        {
-            var replaced = input.DraftId is { } id ? stored.SingleOrDefault(r => r.Id == id) ?? throw NotFound.Rule() : null;
-            var rule = replaced ?? new RoutingRule { Name = draft.Name, CreatedAt = ctx.Now, UpdatedAt = ctx.Now };
-            var checkedDraft = await CheckedAsync(rule, draft, isNew: replaced is null, ct);
-            definitions.RemoveAll(d => d.Id == rule.Id);
-            definitions.Add((checkedDraft with { Condition = checkedDraft.Condition.Trim() }).Definition(rule.Id)); // as Write stores it
-        }
-
-        var (set, buildErrors) = RoutingRuleSet.Build(definitions);
-        var context = await TestContextAsync(input, ct);
-
-        var explain = new List<RuleEvaluation>();
-        var random = input.Seed is { } seed ? new Random(seed) : Random.Shared;
-        var decision = set.Evaluate(context, random, explain);
-
-        var state = await CatalogState.LoadAsync(ctx.Db, ct);
-        ModelInfoView ModelInfo(string name) =>
-            state.Route(name) is { } route ? new ModelInfoView(name, true, "alias", route.Kind.ToString(), route.IsEnabled)
-            : state.Names.Resolve(name) is { } model ? new ModelInfoView(name, true, "deployment", model.Kind.ToString(), model.IsEnabled)
-            : new ModelInfoView(name, false, "unknown", null, false);
-
-        return new RuleTestResult(
-            decision.Matched, decision.PrimaryModel,
-            [.. decision.Models.Select(ModelInfo)],
-            [.. decision.Applied.Select(a => new AppliedRuleView(a.RuleId, a.Name, a.FromModel, a.ToModel))],
-            decision.ChainLimitReached,
-            [.. explain.Select(RuleEvaluationView.Of)],
-            [.. buildErrors.Select(IgnoredRuleView.Of)],
-            DryRunNote);
     }
 
     // ---- scope removal: ask the user what to do with the rules ------------------------------------------
@@ -282,116 +227,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     public async Task<List<InUseItem>> UsingAsync(IReadOnlySet<string> names, CancellationToken ct) =>
         [.. (await ctx.Db.RoutingRules.AsNoTracking().Include(r => r.Targets).ToListAsync(ct)).Where(r => CatalogState.Uses(r, names)).Select(r => new InUseItem(r.Id, r.Name))];
 
-    // ---- import ------------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// Imports global rules by name (create or update; rules not in the document are left alone, as with routes).
-    /// Every rule is validated like one saved through the API; an invalid rule fails the whole import.
-    /// <paramref name="importedNames"/> are routes created by the same import, not saved yet.
-    /// </summary>
-    public async Task<(int Created, int Updated)> ImportGlobalAsync(IReadOnlyCollection<ConfigRoutingRule> items, IReadOnlyCollection<string> importedNames, CancellationToken ct)
-    {
-        if (items.Count == 0)
-        {
-            return (0, 0);
-        }
-
-        var saved = await ModelNames.LoadAsync(ctx.Db, ct);
-        var imported = new HashSet<string>(importedNames, StringComparer.OrdinalIgnoreCase);
-        bool Known(string name) => saved.IsKnown(name) || imported.Contains(name);
-        var existing = await ctx.Db.RoutingRules.Include(r => r.Targets).Where(r => r.Scope == RoutingScope.Global).ToListAsync(ct);
-        int created = 0, updated = 0;
-        foreach (var item in items)
-        {
-            var input = RuleInput.From(item);
-            var rule = existing.FirstOrDefault(r => string.Equals(r.Name, input.Name, StringComparison.OrdinalIgnoreCase));
-            var problems = Check(rule?.Id ?? Guid.Empty, input, Known);
-            var problem = problems.Definition.Select(e => e.Message).FirstOrDefault()
-                ?? (input.IsEnabled ? problems.UnknownTargets.Select(t => $"unknown model or alias '{t}'").FirstOrDefault() : null)
-                ?? (input.IsEnabled ? problems.UnknownFallbacks.Select(f => $"unknown fallback model or alias '{f}'").FirstOrDefault() : null);
-            if (problem is not null)
-            {
-                throw new ApiFaultException(400, $"The routing rule '{input.Name}' is invalid: {problem.TrimEnd('.')}.");
-            }
-
-            if (rule is null)
-            {
-                rule = new RoutingRule { Name = input.Name, CreatedAt = ctx.Now };
-                ctx.Db.RoutingRules.Add(rule);
-                created++;
-            }
-            else
-            {
-                updated++;
-            }
-
-            Write(rule, input);
-        }
-
-        return (created, updated);
-    }
-
     // ---- internals ---------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// A rule as written by the API or an import: names trimmed, empty and duplicate fallbacks and owners dropped. The
-    /// condition is checked as typed (error positions refer to the text the user sees) and stored trimmed.
-    /// </summary>
-    private sealed record RuleInput(
-        string Name, string? Description, bool IsEnabled, int Priority, RoutingScope Scope, IReadOnlyList<Guid> ScopeIds, string Condition, bool Chain,
-        IReadOnlyList<RuleTarget> Targets, IReadOnlyList<string> Fallbacks)
-    {
-        public static RuleInput From(RoutingRuleRequest r) =>
-            Create(r.Name, r.Description, r.IsEnabled, r.Priority, r.Scope, r.ScopeIds, r.Condition, r.Chain, r.Targets, r.Fallbacks);
-
-        /// <summary>Imported rules are always global: scoped rules' ids differ between environments.</summary>
-        public static RuleInput From(ConfigRoutingRule r) =>
-            Create(r.Name, r.Description, r.IsEnabled, r.Priority, RoutingScope.Global, null, r.Condition, r.Chain, r.Targets, r.Fallbacks);
-
-        /// <summary>A stored rule, for checks that do not come with a request (the on/off switch, reassigning).</summary>
-        public static RuleInput Of(RoutingRule r) => new(
-            r.Name, r.Description, r.IsEnabled, r.Priority, r.Scope, [.. r.ScopeIds], r.Condition, r.Chain,
-            [.. r.Targets.Select(t => new RuleTarget(t.Model, t.Weight))], [.. r.Fallbacks]);
-
-        /// <summary>The owners as stored: distinct, without empty ids (a global rule sent with owners is rejected by <see cref="ValidateScopeAsync"/>).</summary>
-        public static IReadOnlyList<Guid> Owners(IEnumerable<Guid>? ids) => [.. (ids ?? []).Where(id => id != Guid.Empty).Distinct()];
-
-        private static RuleInput Create(string name, string? description, bool isEnabled, int priority, RoutingScope scope, IEnumerable<Guid>? scopeIds,
-            string? condition, bool chain, IEnumerable<RuleTargetRequest> targets, IEnumerable<string>? fallbacks) => new(
-            name.Trim(), description, isEnabled, priority, scope, Owners(scopeIds), condition ?? "", chain,
-            [.. targets.Select(t => new RuleTarget(t.Model.Trim(), t.Weight))],
-            [.. (fallbacks ?? []).Select(f => f.Trim()).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)]);
-
-        public RoutingRuleDefinition Definition(Guid id) => new(id, Name, IsEnabled, Priority, Scope, ScopeIds, Condition, Chain, Targets, Fallbacks);
-    }
-
-    /// <summary>Why a rule cannot be saved: the domain's own checks, and names that are neither a route alias nor a model.</summary>
-    private sealed record RuleProblems(IReadOnlyList<RuleBuildError> Definition, IReadOnlyList<string> UnknownTargets, IReadOnlyList<string> UnknownFallbacks);
-
-    /// <summary>Only chained rules may target names that another rule handles; fallbacks must always exist.</summary>
-    private static RuleProblems Check(Guid id, RuleInput input, Func<string, bool> known) => new(
-        RoutingRuleSet.Check(input.Definition(id)),
-        input.Chain ? [] : [.. input.Targets.Where(t => !known(t.Model)).Select(t => t.Model)],
-        [.. input.Fallbacks.Where(f => !known(f))]);
-
-    /// <summary>Writes a checked rule, replacing its targets.</summary>
-    private void Write(RoutingRule rule, RuleInput input)
-    {
-        rule.Name = input.Name;
-        rule.Description = input.Description;
-        rule.IsEnabled = input.IsEnabled;
-        rule.Priority = input.Priority;
-        rule.Scope = input.Scope;
-        rule.ScopeIds = [.. input.ScopeIds];
-        rule.IsTemplate = false;
-        rule.Condition = input.Condition.Trim();
-        rule.Chain = input.Chain;
-        rule.Fallbacks = [.. input.Fallbacks];
-        rule.UpdatedAt = ctx.Now;
-        ctx.Db.RoutingRuleTargets.RemoveRange(rule.Targets);
-        rule.Targets = [.. input.Targets.Select(t => new RoutingRuleTarget { RoutingRuleId = rule.Id, Model = t.Model, Weight = t.Weight })];
-        ctx.Db.RoutingRuleTargets.AddRange(rule.Targets);
-    }
 
     private async Task<RoutingRule> FindAsync(Guid id, CancellationToken ct) =>
         await ctx.Db.RoutingRules.Include(r => r.Targets).SingleOrDefaultAsync(r => r.Id == id, ct)
@@ -399,136 +235,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
 
     /// <summary>Validates the request and writes it onto the rule.</summary>
     private async Task ApplyRequestAsync(RoutingRule rule, RoutingRuleRequest request, bool isNew, CancellationToken ct) =>
-        Write(rule, await CheckedAsync(rule, request, isNew, ct));
-
-    /// <summary>The request as <paramref name="rule"/> would be saved with it; field errors are a validation fault. Changes nothing.</summary>
-    private async Task<RuleInput> CheckedAsync(RoutingRule rule, RoutingRuleRequest request, bool isNew, CancellationToken ct)
-    {
-        var input = RuleInput.From(request);
-        // Owners the rule already had keep it valid while it is disabled, even if one of them is gone; new ones must exist.
-        IReadOnlyCollection<Guid> unchanged = isNew || rule.Scope != input.Scope ? [] : rule.ScopeIds;
-        var errors = await ProblemsAsync(rule.Id, input, unchanged, ct);
-        if (errors.Count > 0)
-        {
-            throw ApiFaultException.Validation(errors);
-        }
-
-        await EnsureNameFreeAsync(input.Name, input.Scope, input.ScopeIds, rule.Id, ct);
-        return input;
-    }
-
-    /// <summary>Everything that stops a rule from being saved, by field. Missing models only matter for an enabled rule.</summary>
-    private async Task<Dictionary<string, string[]>> ProblemsAsync(Guid id, RuleInput input, IReadOnlyCollection<Guid> unchanged, CancellationToken ct)
-    {
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        await ValidateScopeAsync(input.Scope, input.ScopeIds, input.IsEnabled ? [] : unchanged, requireOwner: input.IsEnabled, errors, ct);
-        var problems = Check(id, input, (await ModelNames.LoadAsync(ctx.Db, ct)).IsKnown);
-        foreach (var error in problems.Definition)
-        {
-            // Owner problems are reported by ValidateScopeAsync.
-            if (error.Expression is null && error.Message.Contains("owner", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var key = error.Expression is not null ? "condition" : "request";
-            var text = error.Expression is { } e ? $"{e.Message} (character {e.Position + 1})" : error.Message;
-            errors[key] = [.. errors.GetValueOrDefault(key, []), text];
-        }
-
-        AddModelProblems(problems, input.IsEnabled, errors);
-        return errors;
-    }
-
-    private static void AddModelProblems(RuleInput input, Guid id, Func<string, bool> known, Dictionary<string, string[]> errors) =>
-        AddModelProblems(Check(id, input, known), input.IsEnabled, errors);
-
-    /// <summary>
-    /// A disabled rule may name models that do not exist yet (a template waiting for its route alias); enabling it is
-    /// blocked until they do.
-    /// </summary>
-    private static void AddModelProblems(RuleProblems problems, bool enabled, Dictionary<string, string[]> errors)
-    {
-        if (!enabled)
-        {
-            return;
-        }
-
-        if (problems.UnknownTargets.Count > 0)
-        {
-            errors["targets"] = [$"Unknown model or alias: {string.Join(", ", problems.UnknownTargets)}. Create the alias or change the target before the rule is activated " +
-                "(only chained rules may point to names that another rule handles)."];
-        }
-
-        if (problems.UnknownFallbacks.Count > 0)
-        {
-            errors["fallbacks"] = [$"Unknown fallback model or alias: {string.Join(", ", problems.UnknownFallbacks)}. Create the alias or change the fallback before the rule is activated."];
-        }
-    }
-
-    /// <summary>
-    /// Owners must be of the rule's kind and exist. <paramref name="unchanged"/> owners are not checked again (a disabled
-    /// rule may keep an owner that has since been removed); an enabled rule needs at least one owner, all existing.
-    /// </summary>
-    private async Task ValidateScopeAsync(RoutingScope scope, IReadOnlyList<Guid> scopeIds, IReadOnlyCollection<Guid> unchanged, bool requireOwner,
-        Dictionary<string, string[]> errors, CancellationToken ct)
-    {
-        if (scope == RoutingScope.Global)
-        {
-            if (scopeIds.Count > 0)
-            {
-                errors["scopeIds"] = ["A global rule must not have owners."];
-            }
-
-            return;
-        }
-
-        if (scopeIds.Count == 0)
-        {
-            if (requireOwner)
-            {
-                errors["scopeIds"] = ["Choose at least one key, team or department the rule applies to."];
-            }
-
-            return;
-        }
-
-        if (scopeIds.Count > RoutingRuleSet.MaxOwners)
-        {
-            errors["scopeIds"] = [$"A rule can apply to at most {RoutingRuleSet.MaxOwners} owners."];
-            return;
-        }
-
-        var check = scopeIds.Except(unchanged).Select(id => Owner.Of(scope, id)).OfType<Owner>().ToList();
-        if (check.Count == 0)
-        {
-            return;
-        }
-
-        var found = await owners.AllNamesAsync(check, ct);
-        var missing = check.Where(o => !found.ContainsKey(o)).Select(o => o.Id).ToList();
-        if (missing.Count > 0)
-        {
-            var label = OwnerScopeResolver.Label(check[0].Kind);
-            errors["scopeIds"] = [$"{label} does not exist: {string.Join(", ", missing)}. Link the rule to existing owners before it is activated."];
-        }
-    }
-
-    /// <summary>A name is unique among global rules, and among the rules of a scope that share an owner.</summary>
-    private async Task EnsureNameFreeAsync(string name, RoutingScope scope, IReadOnlyList<Guid> scopeIds, Guid self, CancellationToken ct)
-    {
-        var lower = name.ToLowerInvariant();
-#pragma warning disable CA1862, CA1304, CA1311 // the comparison must be translatable to SQL (lower() in the database)
-        var sameName = await ctx.Db.RoutingRules.AsNoTracking()
-            .Where(r => r.Id != self && r.Scope == scope && r.Name.ToLower() == lower).Select(r => r.ScopeIds).ToListAsync(ct);
-#pragma warning restore CA1862, CA1304, CA1311
-        if (scope == RoutingScope.Global ? sameName.Count > 0 : sameName.Any(other => other.Intersect(scopeIds).Any()))
-        {
-            throw new ApiFaultException(409, scope == RoutingScope.Global
-                ? "There is already a global rule with the same name."
-                : "There is already a rule with the same name for one of the rule's owners.");
-        }
-    }
+        (await validator.CheckedAsync(rule, request, isNew, ct)).WriteTo(rule, ctx.Db, ctx.Now);
 
     private async Task<RuleView> ViewAsync(RoutingRule rule, CancellationToken ct) => (await ViewsAsync([rule], ct))[0];
 
@@ -545,7 +252,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
             .Select(id => new RuleOwnerView(id, Owner.Of(r.Scope, id) is { } owner && names.TryGetValue(owner, out var n) ? n : null))
             .OrderBy(o => o.Name is null).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var orphaned = r.Scope != RoutingScope.Global && !ownerViews.Any(o => o.Name is not null);
-        var models = Check(r.Id, RuleInput.Of(r), state.Names.IsKnown);
+        var models = RuleInput.Of(r).Check(r.Id, state.Names.IsKnown);
         return new RuleView(
             r.Id, r.Name, r.Description, r.IsEnabled, r.IsTemplate, r.Priority, r.Scope.ToString(), [.. r.ScopeIds], ownerViews, orphaned, r.Condition, r.Chain,
             [.. r.Targets.OrderByDescending(t => t.Weight).ThenBy(t => t.Model, StringComparer.OrdinalIgnoreCase).Select(t => new RuleTargetView(t.Model, t.Weight))],
@@ -555,66 +262,5 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
             [.. r.Targets.Select(t => t.Model).Concat(r.Fallbacks).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(n => state.Problem(n) is { } problem ? new RuleModelProblem(n, problem) : null).OfType<RuleModelProblem>()],
             r.CreatedAt, r.UpdatedAt, r.Version);
-    }
-
-    private async Task<RoutingContext> TestContextAsync(RoutingRuleTestRequest input, CancellationToken ct)
-    {
-        Guid? teamId = input.TeamId, departmentId = input.DepartmentId, keyId = input.KeyId;
-        string? keyName = null, teamName = null, departmentName = null;
-        IReadOnlySet<Guid>? lineage = null;
-
-        if (keyId is { } kid)
-        {
-            var key = await ctx.Db.VirtualKeys.AsNoTracking().Include(k => k.Team!).ThenInclude(t => t.Department).SingleOrDefaultAsync(k => k.Id == kid, ct)
-                ?? throw NotFound.Key();
-            keyName = key.Name;
-            teamId ??= key.TeamId;
-            departmentId ??= key.Team?.DepartmentId;
-            lineage = KeyRotation.Ancestors(kid, await ctx.Db.KeyRotationMapAsync(ct));
-        }
-
-        if (teamId is { } tid)
-        {
-            var team = await ctx.Db.Teams.AsNoTracking().Include(t => t.Department).SingleOrDefaultAsync(t => t.Id == tid, ct);
-            teamName = team?.Name;
-            departmentId ??= team?.DepartmentId;
-        }
-
-        if (departmentId is { } did)
-        {
-            departmentName = await ctx.Db.Departments.AsNoTracking().Where(d => d.Id == did).Select(d => d.Name).FirstOrDefaultAsync(ct);
-        }
-
-        var parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in input.Params ?? [])
-        {
-            parameters[name] = value.ValueKind switch
-            {
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Number => value.GetDouble(),
-                JsonValueKind.String => value.GetString(),
-                _ => null,
-            };
-        }
-
-        return new RoutingContext
-        {
-            Model = input.Model,
-            Endpoint = input.Endpoint,
-            Headers = input.Headers is null ? null : new Dictionary<string, string>(input.Headers, StringComparer.OrdinalIgnoreCase),
-            Params = parameters,
-            KeyId = keyId,
-            KeyLineage = lineage,
-            KeyName = keyName,
-            TeamId = teamId,
-            TeamName = teamName,
-            DepartmentId = departmentId,
-            DepartmentName = departmentName,
-            BudgetUsed = input.BudgetUsed,
-            TokensUsed = input.TokensUsed,
-            PiiDetected = input.PiiDetected,
-            PromptTokens = input.PromptTokens,
-        };
     }
 }

@@ -31,10 +31,8 @@ public sealed class PiiIncidentService(AdminContext ctx)
             : throw new ApiFaultException(400, "The PII action is invalid.");
 
         // Served by the partial index on Timestamp where PiiCategories is set.
-        var incidents = ctx.Usage().AsNoTracking().Where(u => u.PiiCategories != null && u.Timestamp >= start && u.Timestamp < end);
-        if (query.KeyId is { } key) { incidents = incidents.Where(u => u.VirtualKeyId == key); }
-        if (query.TeamId is { } team) { incidents = incidents.Where(u => u.TeamId == team); }
-        if (query.DepartmentId is { } department) { incidents = incidents.Where(u => u.DepartmentId == department); }
+        var incidents = new UsageFilter(query.DepartmentId, query.TeamId, query.KeyId).Apply(ctx.Usage().AsNoTracking())
+            .Where(u => u.PiiCategories != null && u.Timestamp >= start && u.Timestamp < end);
 
         // The summary: one row per distinct category string ("Personnummer:2,Email:1"), split here; there are few of them.
         var combinations = await incidents.GroupBy(u => u.PiiCategories!).Select(g => new { g.Key, Requests = g.LongCount() }).ToListAsync(ct);

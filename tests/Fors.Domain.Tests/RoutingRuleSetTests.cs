@@ -337,6 +337,8 @@ public class RoutingRuleSetTests
         ]);
         set.Count.ShouldBe(1);
         errors.Select(e => e.RuleName).ShouldBe(["bad-expr", "bad-type", " ", "no-scope-id", "global-with-id", "bad-weight", "no-target", "blank-target", "blank-fallback", "too-many"]);
+        // The admin API reports a rule's owners itself, so it must be able to tell these apart without reading the text.
+        errors.Where(e => e.AboutOwners).Select(e => e.RuleName).ShouldBe(["no-scope-id", "global-with-id"]);
         errors[0].Expression.ShouldNotBeNull();
         errors[0].Message.ShouldContain("Unknown variable");
         Run(set, Ctx()).PrimaryModel.ShouldBe("ok");

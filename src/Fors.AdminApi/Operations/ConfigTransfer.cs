@@ -55,7 +55,7 @@ public sealed record ConfigDocument(
 public sealed record ConfigImportResult(int Created, int Updated, int Skipped);
 
 /// <summary>Moves providers, models with their price history, routes and global routing rules between environments.</summary>
-public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogService catalog, RoutingRuleService rules, ModelReferenceService references)
+public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogService catalog, RoutingRuleImporter rules, ModelReferenceService references)
 {
     /// <summary>Providers (without secrets), models, prices, routes and global routing rules; audited like a change.</summary>
     public async Task<ConfigDocument> ExportAsync(CancellationToken ct)

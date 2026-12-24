@@ -43,23 +43,14 @@ public sealed record UsageFilter(Guid? DepartmentId = null, Guid? TeamId = null,
     public string? Model { get; } = string.IsNullOrWhiteSpace(Model) ? null : Model.Trim();
     public string? Provider { get; } = string.IsNullOrWhiteSpace(Provider) ? null : Provider.Trim();
 
-    public IQueryable<UsageRecord> Apply(IQueryable<UsageRecord> query)
+    /// <summary>The records, or the monthly totals, that the report is limited to.</summary>
+    public IQueryable<T> Apply<T>(IQueryable<T> query) where T : class, IUsageOwned
     {
         if (DepartmentId is { } department) { query = query.Where(u => u.DepartmentId == department); }
         if (TeamId is { } team) { query = query.Where(u => u.TeamId == team); }
         if (KeyId is { } key) { query = query.Where(u => u.VirtualKeyId == key); }
         if (Model is { } model) { query = query.Where(u => u.RequestedModel == model); }
         if (Provider is { } provider) { query = provider == UsageQueries.NoProvider ? query.Where(u => u.ProviderName == null) : query.Where(u => u.ProviderName == provider); }
-        return query;
-    }
-
-    public IQueryable<UsageMonthlyTotal> Apply(IQueryable<UsageMonthlyTotal> query)
-    {
-        if (DepartmentId is { } department) { query = query.Where(t => t.DepartmentId == department); }
-        if (TeamId is { } team) { query = query.Where(t => t.TeamId == team); }
-        if (KeyId is { } key) { query = query.Where(t => t.VirtualKeyId == key); }
-        if (Model is { } model) { query = query.Where(t => t.RequestedModel == model); }
-        if (Provider is { } provider) { query = provider == UsageQueries.NoProvider ? query.Where(t => t.ProviderName == null) : query.Where(t => t.ProviderName == provider); }
         return query;
     }
 }

@@ -128,4 +128,4 @@ public enum RuleOutcome
 public sealed record RuleEvaluation(Guid RuleId, string Name, RoutingScope Scope, int Priority, int ChainStep, string Model, RuleOutcome Outcome, IReadOnlyList<TraceEntry> Trace);
 
 /// <summary>A rule that could not be used, with the reason. Rules with errors are left out of the rule set.</summary>
-public sealed record RuleBuildError(Guid RuleId, string RuleName, string Message, ExpressionError? Expression = null);
+public sealed record RuleBuildError(Guid RuleId, string RuleName, string Message, ExpressionError? Expression = null, bool AboutOwners = false);

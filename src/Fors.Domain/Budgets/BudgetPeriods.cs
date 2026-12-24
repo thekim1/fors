@@ -10,6 +10,10 @@ public static class BudgetPeriods
 {
     public static readonly TimeZoneInfo Stockholm = TimeZoneInfo.FindSystemTimeZoneById("Europe/Stockholm");
 
+    /// <summary>When <paramref name="date"/> begins in <paramref name="zone"/> (Stockholm when omitted), in UTC.</summary>
+    public static DateTimeOffset MidnightUtc(DateOnly date, TimeZoneInfo? zone = null) =>
+        ToOffset(date.ToDateTime(TimeOnly.MinValue), zone ?? Stockholm).ToUniversalTime();
+
     public static PeriodWindow GetWindow(BudgetPeriod period, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         zone ??= Stockholm;
