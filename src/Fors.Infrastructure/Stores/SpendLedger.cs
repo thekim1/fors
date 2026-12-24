@@ -183,12 +183,12 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
             return [];
         }
 
-        var values = await redis.GetDatabase().StringGetAsync([.. keys.Select(k => (RedisKey)k)]);
+        var values = await redis.GetDatabase().StringGetAsync([.. keys.Select(k => (RedisKey)k)]).AnsweredAsync();
         return [.. values.Select(v => v.HasValue ? (long?)(long)v : null)];
     }
 
     public Task InitializeAsync(string key, long valueMicroUsd, TimeSpan timeToLive, CancellationToken cancellationToken) =>
-        redis.GetDatabase().StringSetAsync(key, valueMicroUsd, timeToLive, When.NotExists);
+        redis.GetDatabase().StringSetAsync(key, valueMicroUsd, timeToLive, When.NotExists).AnsweredAsync();
 
     public async Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken)
     {
@@ -197,7 +197,7 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
             return new SpendReservation(-1, [], []);
         }
 
-        var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(ReserveScript, CounterKeys(counters), ReserveArgs(counters, amounts, missingAsZero)))!;
+        var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(ReserveScript, CounterKeys(counters), ReserveArgs(counters, amounts, missingAsZero)).AnsweredAsync())!;
         return Reservation(result);
     }
 
@@ -232,7 +232,7 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
     {
         // Issued together so they are pipelined: one round trip however many budgets apply.
         var db = redis.GetDatabase();
-        var values = await Task.WhenAll(counters.Select((c, i) => db.StringIncrementAsync(c.Key, deltas[i])));
+        var values = await Task.WhenAll(counters.Select((c, i) => db.StringIncrementAsync(c.Key, deltas[i]))).AnsweredAsync();
         for (var i = 0; i < values.Length; i++)
         {
             // The counter was gone (expired, or Redis was emptied) and INCRBY created it, which gives it no expiry: without one it

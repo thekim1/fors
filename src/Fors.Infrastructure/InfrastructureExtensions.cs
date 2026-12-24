@@ -117,6 +117,7 @@ public static class InfrastructureExtensions
             builder.Services.TryAddSingleton<ISpendLedger, RedisSpendLedger>();
             builder.Services.TryAddSingleton<IAdmissionStore, RedisAdmissionStore>();
             builder.Services.TryAddSingleton<IInvalidationBus, RedisInvalidationBus>();
+            builder.Services.TryAddSingleton<ISharedStoreHealth, RedisHealth>();
             builder.Services.TryAddSingleton<ICircuitBreakerStore, RedisCircuitBreakerStore>();
             builder.Services.TryAddSingleton<IRealtimeSessionRegistry, RedisRealtimeSessionRegistry>();
             builder.Services.TryAddSingleton<IAdminSessionStore, RedisAdminSessionStore>();
@@ -128,6 +129,7 @@ public static class InfrastructureExtensions
             builder.Services.TryAddSingleton<ISpendLedger, InMemorySpendLedger>();
             builder.Services.TryAddSingleton<IAdmissionStore, SequentialAdmissionStore>();
             builder.Services.TryAddSingleton<IInvalidationBus, InMemoryInvalidationBus>();
+            builder.Services.TryAddSingleton<ISharedStoreHealth, InMemoryStoreHealth>();
             builder.Services.TryAddSingleton<ICircuitBreakerStore, InMemoryCircuitBreakerStore>();
             builder.Services.TryAddSingleton<IRealtimeSessionRegistry, InMemoryRealtimeSessionRegistry>();
             builder.Services.TryAddSingleton<IAdminSessionStore, InMemoryAdminSessionStore>();

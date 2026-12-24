@@ -13,6 +13,9 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
 {
     protected static readonly JsonSerializerOptions Compact = new() { WriteIndented = false };
 
+    /// <summary>An error body beyond this is not read: the status says enough.</summary>
+    private const int MaxErrorBytes = 1024 * 1024;
+
     public abstract bool CanHandle(ProviderType type);
 
     public abstract Task<ProviderResult> SendAsync(ProviderCall call, CancellationToken cancellationToken);
@@ -69,10 +72,15 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             string? errorBody = null;
             try
             {
+                await response.Content.LoadIntoBufferAsync(MaxErrorBytes, timeout.Token);
                 errorBody = await response.Content.ReadAsStringAsync(timeout.Token);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+            }
+            catch (Exception ex) when (IsBrokenBody(ex) || ex is InvalidOperationException) // the last: an unknown charset
+            {
+                // The status decides what happens next; only the provider's message is lost.
             }
 
             var status = (int)response.StatusCode;
@@ -83,33 +91,44 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
 
     /// <summary>
     /// Reads a complete JSON answer and its token usage without building a document tree: the bytes are passed to
-    /// the client as received. Returns a failure for timeouts and invalid JSON.
+    /// the client as received. Returns a failure as <see cref="ReadCompleteAsync"/> does.
     /// </summary>
-    protected static Task<ProviderResult> ReadJsonResultAsync(HttpResponseMessage response, CancellationToken timeout, CancellationToken cancellationToken) =>
-        ReadCompleteAsync(response, 0,
+    protected static Task<ProviderResult> ReadJsonResultAsync(HttpResponseMessage response, ProviderCall call, CancellationToken timeout, CancellationToken cancellationToken) =>
+        ReadCompleteAsync(response, call, 0,
             static (response, buffer, length, _) => new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadUsage(buffer.AsSpan(0, length)), buffer),
             timeout, cancellationToken);
 
     /// <summary>
     /// Reads a complete answer into a pooled buffer and hands it to <paramref name="read"/>, which builds the result that
-    /// owns the buffer (and reads the usage). A timeout becomes <see cref="ProviderFailure.Timeout"/>; a
+    /// owns the buffer (and reads the usage). Nothing has been sent to the client, so whatever goes wrong is a failure another provider can make
+    /// up for: a timeout, a connection that breaks, an answer that is too large (<see cref="ProviderCall.MaxAnswerBytes"/>); a
     /// <see cref="JsonException"/> from <paramref name="read"/> returns the buffer and becomes <see cref="ProviderFailure.InvalidJson"/>.
     /// <paramref name="state"/> keeps <paramref name="read"/> a static lambda, so the hot path allocates no closure.
     /// </summary>
-    protected static async Task<ProviderResult> ReadCompleteAsync<TState>(HttpResponseMessage response, TState state,
+    protected static async Task<ProviderResult> ReadCompleteAsync<TState>(HttpResponseMessage response, ProviderCall call, TState state,
         Func<HttpResponseMessage, byte[], int, TState, ProviderResult> read, CancellationToken timeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(read);
         byte[] buffer;
         int length;
         try
         {
-            (buffer, length) = await ProviderJson.ReadBodyAsync(response.Content, timeout);
+            if (await ProviderJson.ReadBodyAsync(response.Content, call.MaxAnswerBytes, timeout) is not { } body)
+            {
+                return ProviderFailure.AnswerTooLarge;
+            }
+
+            (buffer, length) = body;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return ProviderFailure.Timeout;
+        }
+        catch (Exception ex) when (IsBrokenBody(ex))
+        {
+            return ex is InvalidDataException ? ProviderFailure.InvalidEncoding : ProviderFailure.AnswerBroken;
         }
 
         try
@@ -122,6 +141,9 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             return ProviderFailure.InvalidJson;
         }
     }
+
+    /// <summary>What reading a body throws when the connection breaks, or when the body cannot be decompressed.</summary>
+    private static bool IsBrokenBody(Exception ex) => ex is IOException or HttpRequestException or InvalidDataException;
 
     protected static CancellationTokenSource CreateTimeout(ProviderCall call, CancellationToken cancellationToken)
     {
@@ -137,7 +159,8 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// event is the same failure as that error's HTTP status, a stream without events is an invalid answer. Nothing has been
     /// sent to the client yet. A later error event sets <see cref="UsageAccumulator.ProviderFailed"/> and is passed on.
     /// Takes over <paramref name="response"/>. With <see cref="ProviderCall.StreamStartTimeout"/>, <paramref name="timeout"/>
-    /// (which began with the request) also ends the wait for the first event.
+    /// (which began with the request) also ends the wait for the first event. With <see cref="ProviderCall.StreamIdleTimeout"/>, a provider that goes
+    /// silent ends the stream: before the first event as a timeout, later as a <see cref="StreamIdleException"/>.
     /// <paramref name="transform"/> gives the events the client gets for one of the provider's, or null to pass it on as it is
     /// (nearly every event: nothing is allocated for it). An event is valid until the next one is read (<see cref="SseEvent"/>).
     /// </summary>
@@ -151,8 +174,10 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
         ArgumentNullException.ThrowIfNull(timeout);
 
         // Without a limit the client's token is used as it is. With one, the stream has to outlive the timeout's token.
-        var limited = call.StreamStartTimeout > TimeSpan.Zero ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
-        var link = limited is null ? default : timeout.Token.UnsafeRegister(static source => ((CancellationTokenSource)source!).Cancel(), limited);
+        var starts = call.StreamStartTimeout > TimeSpan.Zero;
+        var limited = starts || call.StreamIdleTimeout > TimeSpan.Zero ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        var idle = call.StreamIdleTimeout > TimeSpan.Zero ? new StreamIdleWatch(call.StreamIdleTimeout, limited!) : null;
+        var link = !starts ? default : timeout.Token.UnsafeRegister(static source => ((CancellationTokenSource)source!).Cancel(), limited);
         var token = limited?.Token ?? cancellationToken;
         IAsyncEnumerator<SseEvent>? events = null;
         var opened = false;
@@ -162,14 +187,14 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             try
             {
                 var stream = Decoded(await response.Content.ReadAsStreamAsync(token), response.Content.Headers.ContentEncoding);
-                events = SseReader.ReadAsync(stream, token).GetAsyncEnumerator(CancellationToken.None);
+                events = SseReader.ReadAsync(stream, token, idle).GetAsyncEnumerator(CancellationToken.None);
                 failure = await events.MoveNextAsync() ? StreamErrors.Read(events.Current) : ProviderFailure.EmptyStream;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 failure = ProviderFailure.Timeout;
             }
-            catch (Exception ex) when (ex is IOException or HttpRequestException)
+            catch (Exception ex) when (IsBrokenBody(ex))
             {
                 failure = new ProviderFailure(502, ProviderFailureCause.ConnectionFailed, "connection_error:stream");
             }
@@ -186,7 +211,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             }
 
             opened = true;
-            return new ProviderStreamResult(Relay(events!, usage, transform, limited), usage, response);
+            return new ProviderStreamResult(Relay(events!, usage, transform, limited, idle), usage, response);
         }
         finally
         {
@@ -198,6 +223,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
                     await events.DisposeAsync();
                 }
 
+                idle?.Dispose();
                 limited?.Dispose();
                 response.Dispose();
             }
@@ -206,7 +232,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
 
     /// <summary>The events from the current one (already read and checked) to the end.</summary>
     private static async IAsyncEnumerable<SseEvent> Relay(IAsyncEnumerator<SseEvent> events, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>?> transform,
-        CancellationTokenSource? limited)
+        CancellationTokenSource? limited, StreamIdleWatch? idle)
     {
         try
         {
@@ -225,7 +251,17 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
                     }
                 }
 
-                if (!await events.MoveNextAsync())
+                bool more;
+                try
+                {
+                    more = await events.MoveNextAsync();
+                }
+                catch (OperationCanceledException) when (idle is { Expired: true })
+                {
+                    throw new StreamIdleException();
+                }
+
+                if (!more)
                 {
                     yield break;
                 }
@@ -240,6 +276,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
         finally
         {
             await events.DisposeAsync(); // closes the stream too
+            idle?.Dispose();
             limited?.Dispose();
         }
     }
@@ -260,13 +297,16 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     protected static string Serialize(JsonNode node) => node.ToJsonString(Compact);
 
     /// <summary>
-    /// The client's content cannot be translated for the provider: answer 400 without touching circuit health, another
-    /// provider would refuse it too.
+    /// The client's request cannot be translated for the provider: 400 without a call. Not a failure of the provider, and another
+    /// target of the alias may be able to take it, unless the request is wrong in itself.
     /// </summary>
-    protected static ProviderFailure UnsupportedContent(NotSupportedException ex)
+    protected static ProviderFailure Untranslatable(RequestTranslationException ex)
     {
         ArgumentNullException.ThrowIfNull(ex);
-        var error = new JsonObject { ["error"] = new JsonObject { ["message"] = ex.Message, ["type"] = "invalid_request_error", ["code"] = "unsupported_content" } };
-        return new ProviderFailure(400, ProviderFailureCause.RequestRejected, "unsupported_content", error.ToJsonString(), "application/json");
+        var error = new JsonObject
+        {
+            ["error"] = new JsonObject { ["message"] = ex.Message, ["type"] = "invalid_request_error", ["code"] = ex.Code, ["param"] = ex.Param },
+        };
+        return new ProviderFailure(400, ProviderFailureCause.RequestRejected, ex.Code, error.ToJsonString(), "application/json") { AnotherMayAccept = !ex.IsInvalid };
     }
 }

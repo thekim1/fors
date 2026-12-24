@@ -18,9 +18,22 @@ namespace Fors.Gateway.Authentication;
 /// the same key share a single database query. Unknown keys are remembered for the same TTL in a separate, smaller
 /// cache, so a client retrying with a deleted or mistyped key does not cost a query per request, and a flood of made-up
 /// keys cannot evict real ones. Creating a key publishes an invalidation, which clears both caches.
+/// <para>
+/// While the database cannot be reached, a cached key keeps working for <see cref="GatewayOptions.KeyStaleMinutes"/>, as long as
+/// revocations can arrive (<see cref="IInvalidationBus.IsConnected"/>). A key that is not cached is then a <see cref="StoreUnavailableException"/>.
+/// </para>
 /// </summary>
-public sealed class KeyAuthenticator : IDisposable
+public sealed partial class KeyAuthenticator : IDisposable
 {
+    /// <summary>How long a request waits for the database.</summary>
+    private static readonly TimeSpan LookupWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long one lookup, with the database context's retries, may take. Later requests then start a new one.</summary>
+    private static readonly TimeSpan LookupLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>Pause between background lookups while the database is away.</summary>
+    private static readonly TimeSpan RetryPause = TimeSpan.FromSeconds(2);
+
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 100_000 });
     private readonly MemoryCache _unknown = new(new MemoryCacheOptions { SizeLimit = 10_000 });
     private readonly ConcurrentDictionary<string, SharedLoad> _loading = new(StringComparer.Ordinal);
@@ -28,17 +41,23 @@ public sealed class KeyAuthenticator : IDisposable
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptionsMonitor<GatewayOptions> _options;
     private readonly TimeProvider _time;
+    private readonly IInvalidationBus _bus;
+    private readonly ILogger<KeyAuthenticator> _logger;
     private readonly IDisposable _subscription;
     private CancellationTokenSource _generation = new();
+    private long _databaseFailedAt; // timestamp of the last failed lookup; 0 when the last one succeeded
 
     private sealed record CachedKey(VirtualKey Key, DateTimeOffset LoadedAt);
 
     /// <summary>A database lookup in progress, and the cache generation it started in.</summary>
     private sealed record SharedLoad(Task<VirtualKey?> Task, CancellationToken Generation);
 
-    public KeyAuthenticator(VirtualKeyHasher hasher, IServiceScopeFactory scopes, IOptionsMonitor<GatewayOptions> options, IInvalidationBus bus, TimeProvider time)
+    public KeyAuthenticator(VirtualKeyHasher hasher, IServiceScopeFactory scopes, IOptionsMonitor<GatewayOptions> options, IInvalidationBus bus, TimeProvider time,
+        ILogger<KeyAuthenticator> logger)
     {
         ArgumentNullException.ThrowIfNull(bus);
+        _bus = bus;
+        _logger = logger;
         _hasher = hasher;
         _scopes = scopes;
         _options = options;
@@ -75,7 +94,15 @@ public sealed class KeyAuthenticator : IDisposable
 
     /// <summary>The key if it is in the cache (fresh or stale); never queries the database. For throttled client addresses.</summary>
     public VirtualKey? FindCached(string? presentedKey) =>
-        VirtualKeyHasher.LooksLikeKey(presentedKey) && _cache.TryGetValue(_hasher.Hash(presentedKey!), out CachedKey? cached) ? cached?.Key : null;
+        VirtualKeyHasher.LooksLikeKey(presentedKey) && _cache.TryGetValue(_hasher.Hash(presentedKey!), out CachedKey? cached) && cached is not null
+        && _time.GetUtcNow() - cached.LoadedAt is var age && (age < Ttl * 2 || (DatabaseIsAway && MayOutlive(age))) ? cached.Key : null;
+
+    private TimeSpan Ttl => TimeSpan.FromSeconds(_options.CurrentValue.KeyCacheSeconds);
+
+    private bool DatabaseIsAway => Volatile.Read(ref _databaseFailedAt) != 0;
+
+    /// <summary>Whether a key loaded <paramref name="age"/> ago may still be used when the database cannot be asked.</summary>
+    private bool MayOutlive(TimeSpan age) => age < TimeSpan.FromMinutes(_options.CurrentValue.KeyStaleMinutes) && _bus.IsConnected;
 
     public async Task<VirtualKey?> FindAsync(string? presentedKey, CancellationToken cancellationToken)
     {
@@ -85,16 +112,30 @@ public sealed class KeyAuthenticator : IDisposable
         }
 
         var hash = _hasher.Hash(presentedKey!);
-        var ttl = TimeSpan.FromSeconds(_options.CurrentValue.KeyCacheSeconds);
+        var ttl = Ttl;
         if (_cache.TryGetValue(hash, out CachedKey? cached) && cached is not null)
         {
-            if (_time.GetUtcNow() - cached.LoadedAt >= ttl)
+            var age = _time.GetUtcNow() - cached.LoadedAt;
+            if (age < ttl)
             {
-                // Refresh in the background; a failure keeps the cached entry and surfaces on the next miss.
-                _ = LoadSharedAsync(hash, ttl).ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                return cached.Key;
             }
 
-            return cached.Key;
+            if (age < ttl * 2 || (DatabaseIsAway && MayOutlive(age)))
+            {
+                RefreshInBackground(hash, ttl);
+                return cached.Key;
+            }
+
+            // Not used for a while: ask the database, and use what is cached only if it does not answer.
+            try
+            {
+                return await LookUpAsync(hash, ttl, cancellationToken);
+            }
+            catch (StoreUnavailableException) when (MayOutlive(age))
+            {
+                return cached.Key;
+            }
         }
 
         if (_unknown.TryGetValue(hash, out DateTimeOffset unknownSince) && _time.GetUtcNow() - unknownSince < ttl)
@@ -102,8 +143,56 @@ public sealed class KeyAuthenticator : IDisposable
             return null;
         }
 
-        return await LoadSharedAsync(hash, ttl).WaitAsync(cancellationToken);
+        return await LookUpAsync(hash, ttl, cancellationToken);
     }
+
+    private async Task<VirtualKey?> LookUpAsync(string hash, TimeSpan ttl, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await LoadSharedAsync(hash, ttl).WaitAsync(LookupWait, cancellationToken);
+        }
+        catch (TimeoutException ex)
+        {
+            DatabaseFailed(ex);
+            throw new StoreUnavailableException("The database did not answer in time.", ex);
+        }
+    }
+
+    /// <summary>A lookup nobody waits for. While the database is away, one in every <see cref="RetryPause"/> for all keys together, to notice when it is back.</summary>
+    private void RefreshInBackground(string hash, TimeSpan ttl)
+    {
+        if (Volatile.Read(ref _databaseFailedAt) is var failed and not 0
+            && (_time.GetElapsedTime(failed) < RetryPause
+                || Interlocked.CompareExchange(ref _databaseFailedAt, Math.Max(1, _time.GetTimestamp()), failed) != failed))
+        {
+            return;
+        }
+
+        _ = LoadSharedAsync(hash, ttl); // its failure is noted there, and the cached entry stays
+    }
+
+    private void DatabaseFailed(Exception ex)
+    {
+        if (Interlocked.Exchange(ref _databaseFailedAt, Math.Max(1, _time.GetTimestamp())) == 0)
+        {
+            LogDatabaseAway(_logger, ex.GetType().Name, _options.CurrentValue.KeyStaleMinutes);
+        }
+    }
+
+    private void DatabaseAnswered()
+    {
+        if (DatabaseIsAway && Interlocked.Exchange(ref _databaseFailedAt, 0) != 0)
+        {
+            LogDatabaseBack(_logger);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The database cannot be asked about keys ({ExceptionType}). Keys in memory keep working for up to {Minutes} minutes while Redis is connected; other keys are refused with 503")]
+    private static partial void LogDatabaseAway(ILogger logger, string exceptionType, int minutes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The database answers about keys again")]
+    private static partial void LogDatabaseBack(ILogger logger);
 
     /// <summary>
     /// One database lookup per key hash at a time, not tied to any single request's cancellation. A lookup that started
@@ -127,11 +216,21 @@ public sealed class KeyAuthenticator : IDisposable
             return LoadSharedAsync(hash, ttl); // another request registered a lookup first
         }
 
+        // Nobody may be waiting any more when it fails.
+        _ = load.Task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         _ = Task.Run(async () =>
         {
+            using var limit = new CancellationTokenSource(LookupLimit);
             try
             {
-                load.SetResult(await LoadAsync(hash, ttl, generation));
+                var key = await LoadAsync(hash, ttl, generation, limit.Token);
+                DatabaseAnswered();
+                load.SetResult(key);
+            }
+            catch (Exception ex) when (limit.IsCancellationRequested || StoreOutage.IsOutage(ex))
+            {
+                DatabaseFailed(ex);
+                load.SetException(new StoreUnavailableException("The database cannot be reached.", ex));
             }
             catch (Exception ex)
             {
@@ -157,14 +256,14 @@ public sealed class KeyAuthenticator : IDisposable
         }
     }
 
-    private async Task<VirtualKey?> LoadAsync(string hash, TimeSpan ttl, CancellationToken generation)
+    private async Task<VirtualKey?> LoadAsync(string hash, TimeSpan ttl, CancellationToken generation, CancellationToken cancellationToken)
     {
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
         var key = await db.VirtualKeys.AsNoTracking()
             .Include(k => k.Team).ThenInclude(t => t!.Department)
             .Include(k => k.Integration)
-            .FirstOrDefaultAsync(k => k.KeyHash == hash, CancellationToken.None);
+            .FirstOrDefaultAsync(k => k.KeyHash == hash, cancellationToken);
         if (key is null)
         {
             _cache.Remove(hash);
@@ -191,7 +290,7 @@ public sealed class KeyAuthenticator : IDisposable
                 .Include(k => k.Team).ThenInclude(t => t!.Department)
                 .Where(k => k.IntegrationId == integrationId && k.IntegrationRole == IntegrationRole.Assigned && k.RevokedAt == null)
                 .OrderBy(k => k.Name).ThenBy(k => k.Id)
-                .ToListAsync(CancellationToken.None);
+                .ToListAsync(cancellationToken);
             foreach (var assignedKey in assigned)
             {
                 assignedKey.Integration = key.Integration;
@@ -204,7 +303,7 @@ public sealed class KeyAuthenticator : IDisposable
             var revoked = await db.VirtualKeys.AsNoTracking()
                 .Where(k => k.IntegrationId == integrationId && k.IntegrationRole == IntegrationRole.Assigned && k.RevokedAt != null)
                 .Select(k => k.Id)
-                .ToListAsync(CancellationToken.None);
+                .ToListAsync(cancellationToken);
             key.IndexAssignedKeys(assigned, revoked);
             if (key.IntegrationScopes.Contains(IntegrationScopes.OrganisationRead))
             {
@@ -212,15 +311,15 @@ public sealed class KeyAuthenticator : IDisposable
                 key.HoldOrganisation(await db.Departments.AsNoTracking()
                     .Include(d => d.Teams)
                     .OrderBy(d => d.Name).ThenBy(d => d.Id)
-                    .ToListAsync(CancellationToken.None));
+                    .ToListAsync(cancellationToken));
             }
         }
         if (ttl > TimeSpan.Zero && !generation.IsCancellationRequested)
         {
             using var entry = _cache.CreateEntry(hash);
             entry.Value = new CachedKey(key, _time.GetUtcNow());
-            // Kept past the TTL so a busy key is refreshed in the background instead of missing; idle keys drop out.
-            entry.AbsoluteExpirationRelativeToNow = ttl * 2;
+            // Kept past the TTL so a busy key is refreshed in the background instead of missing, and for an outage of the database.
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromTicks(Math.Max((ttl * 2).Ticks, TimeSpan.FromMinutes(_options.CurrentValue.KeyStaleMinutes).Ticks));
             entry.Size = 1;
             entry.AddExpirationToken(new CancellationChangeToken(generation));
         }

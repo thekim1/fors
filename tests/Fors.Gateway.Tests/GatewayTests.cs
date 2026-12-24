@@ -569,6 +569,38 @@ public sealed class GatewayTests(GatewayFixture fixture)
     }
 
     [Theory]
+    [InlineData("""{"role":1,"content":"x"}""", "messages[0].role")]
+    [InlineData("""{"role":"user","content":[{"type":5,"text":"x"}]}""", "messages[0].content[0].type")]
+    [InlineData("""{"role":"user","content":[{"type":"image_url","image_url":{"url":7}}]}""", "messages[0].content[0].image_url.url")]
+    public async Task Message_of_the_wrong_shape_to_a_claude_model_is_a_client_error(string message, string param)
+    {
+        using var response = await fixture.SendRawAsync(await fixture.CreateKeyAsync(), "/v1/chat/completions", $$"""{"model":"anthropic/ok","messages":[{{message}}]}""");
+        ((int)response.StatusCode).ShouldBe(400);
+        var error = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["error"]!;
+        error["code"]!.GetValue<string>().ShouldBe("invalid_request");
+        error["param"]!.GetValue<string>().ShouldBe(param);
+    }
+
+    [Fact]
+    public async Task Request_a_claude_model_cannot_take_is_answered_by_the_next_target_or_refused_by_name()
+    {
+        const string TwoAnswers = """{"model":"MODEL","n":2,"max_tokens":5,"messages":[{"role":"user","content":"Hej"}]}""";
+        var key = await fixture.CreateKeyAsync();
+        var mixed = await fixture.CreateRouteAsync("anthropic/ok", "eu/ok");
+        using var answered = await fixture.SendRawAsync(key, "/v1/chat/completions", TwoAnswers.Replace("MODEL", mixed, StringComparison.Ordinal));
+        answered.StatusCode.ShouldBe(HttpStatusCode.OK);
+        answered.Headers.GetValues("x-fors-provider").Single().ShouldBe("eu");
+        answered.Headers.GetValues("x-fors-fallbacks").Single().ShouldBe("1");
+
+        var claudeLast = await fixture.CreateRouteAsync("eu/fail503", "anthropic/ok");
+        using var refused = await fixture.SendRawAsync(key, "/v1/chat/completions", TwoAnswers.Replace("MODEL", claudeLast, StringComparison.Ordinal));
+        ((int)refused.StatusCode).ShouldBe(400);
+        var error = JsonNode.Parse(await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["error"]!;
+        error["code"]!.GetValue<string>().ShouldBe("unsupported_parameter");
+        error["param"]!.GetValue<string>().ShouldBe("n");
+    }
+
+    [Theory]
     [InlineData("""{"model":"missing"}""", "application/json", 404, "model_not_found")]
     [InlineData("""{"model":"eu/ok"}""", "text/plain", 415, "unsupported_media_type")]
     [InlineData("{", "application/json", 400, "invalid_request")]

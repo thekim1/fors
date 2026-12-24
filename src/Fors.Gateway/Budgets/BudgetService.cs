@@ -54,6 +54,9 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
 {
     public const long MicroPerUsd = 1_000_000;
 
+    /// <summary>How long a request waits for the database to say what has been spent.</summary>
+    private static readonly TimeSpan SeedWait = TimeSpan.FromSeconds(5);
+
     /// <summary>Seeding in progress per counter key, so a cold counter is summed from Postgres once, not once per concurrent request.</summary>
     private readonly ConcurrentDictionary<string, Lazy<Task>> _seeding = new(StringComparer.Ordinal);
 
@@ -273,7 +276,14 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
                     _seeding.TryRemove(key, out _);
                 }
             }));
-            await seeding.Value.WaitAsync(cancellationToken);
+            try
+            {
+                await seeding.Value.WaitAsync(SeedWait, cancellationToken);
+            }
+            catch (TimeoutException ex)
+            {
+                throw new StoreUnavailableException("The database did not say in time what has been spent.", ex);
+            }
         }
     }
 

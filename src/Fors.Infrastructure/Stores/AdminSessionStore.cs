@@ -47,10 +47,10 @@ public sealed class InMemoryAdminSessionStore(TimeProvider time) : IAdminSession
 public sealed class RedisAdminSessionStore(IConnectionMultiplexer redis) : IAdminSessionStore
 {
     public Task SetAsync(string sessionId, byte[] value, TimeSpan timeToLive, CancellationToken cancellationToken) =>
-        redis.GetDatabase().StringSetAsync(RedisKeys.AdminSession(sessionId), value, timeToLive);
+        redis.GetDatabase().StringSetAsync(RedisKeys.AdminSession(sessionId), value, timeToLive).AnsweredAsync();
 
     public async Task<byte[]?> GetAsync(string sessionId, CancellationToken cancellationToken) =>
-        (byte[]?)await redis.GetDatabase().StringGetAsync(RedisKeys.AdminSession(sessionId));
+        (byte[]?)await redis.GetDatabase().StringGetAsync(RedisKeys.AdminSession(sessionId)).AnsweredAsync();
 
     public Task RemoveAsync(string sessionId, CancellationToken cancellationToken) =>
         redis.GetDatabase().DeleteKeysAsync([RedisKeys.AdminSession(sessionId)]);
