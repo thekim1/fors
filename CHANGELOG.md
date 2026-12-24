@@ -243,6 +243,10 @@
   The UI kit is version 2.2.0 (`hint` on a `MenuItem`). **Rolling update: yes.**
 - **The charts of *Provider stability* are easier to read:** a single hour or day with traffic is a clear dot, and choosing a provider in the
   legend brings its line to the front when lines cover each other. **Rolling update: yes.**
+- **A presentation for organisations that are choosing an LLM gateway**, in `presentation/gateway/`: 18 slides in English and Swedish in one
+  HTML file that works offline, with a short film, moving diagrams and the three themes. It says why a gateway is needed (also when it is
+  not), what Fors does and what it does not do. The same folder has the new Fors logo, a matching one for Källa, the logo sheet and the
+  sources of all of it. Nothing in the product uses the folder. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 

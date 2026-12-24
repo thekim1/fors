@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Fors LLM gateway</title>
+<meta name="claude:search" content="Interactive slide presentation about LLM gateways and Fors, an open-source gateway between an organisation's applications and language models. The viewer steps through slides over an animated river, changes sliders and switches, follows a simulated request, checks whether Fors fits and finds the sources. English and Swedish, three themes. Also a pitch deck or product tour.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Why organisations of every size need an LLM gateway, and what Fors does.">
+<link rel="icon" href="@asset/favicon.svg">
+<style>/*@style*/</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="sq" clipPathUnits="objectBoundingBox"><path transform="scale(.015625)" d="@squircle"/></clipPath>
+<symbol id="fors" viewBox="0 0 64 64"><path fill="currentColor" d="@fors"/></symbol><symbol id="kalla-m" viewBox="0 0 64 64"><path fill="currentColor" d="@kalla"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 5.8v12.4l9.6-6.2z"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M9 4.5H4.5V9M15 4.5h4.5V9M9 19.5H4.5V15M15 19.5h4.5V15"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.6 4.4 4.4L19 7.4"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.200 18.500h9.600a4.100 4.100 0 0 0 .7-8.140A6 6 0 0 0 6 9.700a4.500 4.500 0 0 0 1.200 8.800z"/></symbol><symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500h6v6M19.500 4.500l-8.500 8.500M10 5.500H7a2.500 2.500 0 0 0-2.500 2.500v9A2.500 2.500 0 0 0 7 19.500h9a2.500 2.500 0 0 0 2.500-2.500v-3"/></symbol><symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 9.5h16"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.2" cy="12" r="3.7"/><path d="M11.9 12h8.1M17 12v3.4"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="M5 17.5a8.5 8.5 0 1 1 14 0M12 13.5l3.4-4"/></symbol><symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.6" r="3.6"/><path d="M5 19.2c.8-3.4 3.500-5.200 7-5.200s6.200 1.800 7 5.200"/></symbol><symbol id="i-route" viewBox="0 0 24 24"><path d="M20 6h-5.500a5 5 0 0 0-5 5v1a5 5 0 0 1-5 5H4M20 17h-6"/></symbol><symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.600 9.600c-.5-1-1.500-1.500-2.600-1.500-1.500 0-2.600.8-2.600 2 0 2.800 5.300 1.200 5.300 4 0 1.200-1.200 2-2.700 2-1.200 0-2.300-.6-2.800-1.600M12 6.800v10.400"/></symbol><symbol id="i-model" viewBox="0 0 24 24"><rect x="4.500" y="4.500" width="15" height="6" rx="2"/><rect x="4.500" y="13.500" width="15" height="6" rx="2"/><path d="M8 7.500h.01M8 16.500h.01"/></symbol>
+</defs></svg>
+<canvas id="river" aria-hidden="true"></canvas>
+<div id="brand" class="off" data-stone="12" data-round=".5" aria-hidden="true"><svg><use href="#fors"/></svg>Fors</div>
+<main id="deck">
+
+<section class="scene" id="title">
+ <div class="head" data-stone="26"><h1 tabindex="-1" data-t="title.h"></h1><p class="lead" data-t="title.p"></p>
+  <div class="row"><button class="btn" id="go" data-t="title.go"></button><button class="btn quiet" id="again" data-t="title.film"></button></div><p class="small" data-t="title.keys"></p></div>
+ <div class="live" id="hero" data-mark="fors" data-stone="10" data-round=".3" role="img" aria-label="Fors"></div>
+</section>
+
+<section class="scene" id="already">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="already.h"></h2><p class="lead" data-t="already.p"></p></div>
+ <div class="facts"><div class="card" data-stone><p class="big" data-pct="56"></p><p data-t="already.f1"></p></div><div class="card" data-stone><p class="big" data-t="already.k2"></p><p data-t="already.f2"></p></div></div>
+ <div class="card chart" data-stone><div><h3 data-t="already.c"></h3><p class="small" data-t="already.c2"></p></div><div class="tanks" id="tanks"></div></div>
+ <p class="src" data-stone="8" data-src="eurostat soi"></p>
+</section>
+
+<section class="scene" id="tangle">
+ <div class="left"><div class="head" data-stone="22"><h2 tabindex="-1" data-t="tangle.h"></h2><p class="lead" data-t="tangle.p"></p></div>
+  <div class="card ctl" data-stone><div class="line"><span data-t="tangle.a"></span><span class="step" id="st-a"></span></div><div class="line"><span data-t="tangle.m"></span><span class="step" id="st-m"></span></div><button class="switch" id="gw" role="switch" aria-checked="false"><i></i><span data-t="tangle.g"></span></button></div></div>
+ <div class="card" id="net" data-stone><svg aria-hidden="true"></svg><div class="count" aria-live="polite"><p class="big num"></p><p class="small"></p></div></div>
+</section>
+
+<section class="scene" id="stolen">
+ <div class="left"><div class="head" data-stone="22"><h2 tabindex="-1" data-t="stolen.h"></h2><p class="lead" data-t="stolen.p"></p></div>
+  <div class="card" data-stone><label for="budget" class="line" style="display:flex;justify-content:space-between;gap:1em"><span data-t="stolen.b"></span><b class="num" id="budget-v"></b></label><input type="range" id="budget" min="0" max="100" value="26"><p class="small" data-t="stolen.f"></p></div></div>
+ <div class="card" id="bill" data-stone><p class="big num"></p><p id="bill-t" aria-live="polite"></p><div class="plot"><svg aria-hidden="true"></svg></div><p class="small" data-t="stolen.avg"></p></div>
+ <p class="src" data-stone="8" style="grid-column:1/-1"><span data-t="stolen.g"></span> <span data-src="register gg"></span></p>
+</section>
+
+<section class="scene" id="retire">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="retire.h"></h2></div><div class="head" data-stone="22"><p class="lead" data-t="retire.p"></p></div>
+ <div class="card" id="time" data-stone></div>
+ <p class="src" data-stone="8" style="grid-column:1/-1"><span data-t="retire.f"></span> <span data-src="oaidep antdep"></span></p>
+</section>
+
+<section class="scene" id="price">
+ <div class="left"><div class="head" data-stone="22"><h2 tabindex="-1" data-t="price.h"></h2><p class="lead" data-t="price.p"></p></div>
+  <div class="card" data-stone><label for="vol" style="display:flex;justify-content:space-between;gap:1em"><span data-t="price.q"></span><b class="num" id="vol-v"></b></label><input type="range" id="vol" min="0" max="100" value="66"><p class="small" data-t="price.f"></p></div></div>
+ <div class="card" id="bars" data-stone></div>
+ <p class="src" data-stone="8" style="grid-column:1/-1"><span data-t="price.s"></span> <span data-src="oaiprice"></span></p>
+</section>
+
+<section class="scene" id="personal">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="personal.h"></h2><p class="lead" data-t="personal.p"></p><div class="seg" id="pol" role="group" aria-label="PII policy"></div></div>
+ <div class="card" data-stone><label for="say"><h3 data-t="personal.i"></h3></label><textarea id="say" spellcheck="false" maxlength="240"></textarea><p class="small" id="pol-t"></p></div>
+ <div class="card" data-stone aria-live="polite"><h3 data-t="personal.o"></h3><div class="got" id="got"></div><div class="hdr" id="got-h"></div></div>
+ <p class="src" data-stone="8" data-t="personal.f"></p>
+</section>
+
+<section class="scene" id="who">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="who.h"></h2><p class="lead" data-t="who.p"></p><div class="seg" id="who-s" role="group"></div></div>
+ <div class="card" id="whocard" data-stone aria-live="polite"></div>
+</section>
+
+<section class="scene" id="lines">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="lines.h"></h2><p class="lead" data-t="lines.p"></p><dl><div><dt data-t="lines.1h"></dt><dd data-t="lines.1"></dd></div><div><dt data-t="lines.2h"></dt><dd data-t="lines.2"></dd></div><div><dt data-t="lines.3h"></dt><dd data-t="lines.3"></dd></div></dl></div>
+ <div class="code" data-stone id="code"></div>
+</section>
+
+<section class="scene" id="follow">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="follow.h"></h2><p class="lead" data-t="follow.p"></p><div class="seg" id="sc" role="group"></div></div>
+ <div class="card" id="gates" data-stone></div>
+ <div class="card" id="reply" data-stone aria-live="polite"><p class="big num"></p><p class="why"></p><div class="hdr"></div></div>
+</section>
+
+<section class="scene" id="console">
+ <div class="left"><div class="head" data-stone="20"><h2 tabindex="-1" data-t="console.h"></h2></div><div class="card tabs" id="tabs" role="group" data-stone></div></div>
+ <figure data-stone="12"><div class="card shot" id="shot"></div><figcaption class="small" data-t="console.demo"></figcaption></figure>
+</section>
+
+<section class="scene" id="quiet">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="quiet.h"></h2><p class="lead" data-t="quiet.p"></p></div>
+ <div class="card" data-stone><h3 data-t="quiet.y"></h3><ul class="chips" data-list="quiet.yl"></ul><h3 data-t="quiet.x" style="margin-top:.4em"></h3><ul class="chips no" data-list="quiet.xl"></ul></div>
+ <div class="card" data-stone><p class="big" data-t="quiet.k"></p><h3 data-t="quiet.s"></h3><div><p class="small" data-t="quiet.b1"></p><div class="fr" style="margin:.35em 0 .8em"><span style="width:100%;background:var(--border-2)"></span></div><p class="small" data-t="quiet.b2"></p><div class="fr" style="margin-top:.35em"><span style="width:3.66%"></span></div></div><p class="small" data-t="quiet.m"></p></div>
+</section>
+
+<section class="scene" id="ways">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="ways.h"></h2><p class="lead" data-t="ways.p"></p></div>
+ <div class="card" data-stone><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg><h3 data-t="way.1"></h3><div><p class="small" data-t="ways.g"></p><p data-t="way.1g"></p></div><div><p class="small" data-t="ways.m"></p><p data-t="way.1m"></p></div></div><div class="card" data-stone><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg><h3 data-t="way.2"></h3><div><p class="small" data-t="ways.g"></p><p data-t="way.2g"></p></div><div><p class="small" data-t="ways.m"></p><p data-t="way.2m"></p></div></div><div class="card" data-stone><svg class="i" aria-hidden="true"><use href="#i-out"/></svg><h3 data-t="way.3"></h3><div><p class="small" data-t="ways.g"></p><p data-t="way.3g"></p></div><div><p class="small" data-t="ways.m"></p><p data-t="way.3m"></p></div></div><div class="card" data-stone><svg class="i own" aria-hidden="true"><use href="#fors"/></svg><h3 data-t="way.4"></h3><div><p class="small" data-t="ways.g"></p><p data-t="way.4g"></p></div><div><p class="small" data-t="ways.m"></p><p data-t="way.4m"></p></div></div>
+</section>
+
+<section class="scene" id="fit">
+ <div class="left"><div class="head" data-stone="22"><h2 tabindex="-1" data-t="fit.h"></h2><p class="lead" data-t="fit.p"></p></div><div class="card" id="verdict" data-stone aria-live="polite"></div><p class="src" data-stone="8"><span data-t="fit.f"></span> <span data-src="ms"></span></p></div>
+ <ul class="needs" id="needs" data-stone="12"></ul>
+</section>
+
+<section class="scene" id="kalla">
+ <div class="live" data-mark="kalla" data-stone="10" data-round=".3" role="img" aria-label="Källa"></div>
+ <div class="head" data-stone="26"><h2 tabindex="-1" data-t="kalla.h"></h2><p class="lead" data-t="kalla.p"></p><p class="lead" data-t="kalla.p2"></p><div class="pair" aria-hidden="true"><span><svg><use href="#fors"/></svg>Fors</span><span><svg><use href="#kalla-m"/></svg>Källa</span></div></div>
+</section>
+
+<section class="scene" id="start">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="start.h"></h2><p class="lead" data-t="start.p"></p></div>
+ <div class="code" data-stone><span id="cmd"></span><button id="copy"></button></div><p class="then" data-stone="8"><span data-t="start.o"></span> <span data-t="start.w"></span></p>
+ <ol class="steps" data-stone="6"><li class="card"><h3 data-t="start.1h"></h3><p data-t="start.1"></p></li><li class="card"><h3 data-t="start.2h"></h3><p data-t="start.2"></p></li><li class="card"><h3 data-t="start.3h"></h3><p data-t="start.3"></p></li></ol>
+</section>
+
+<section class="scene" id="close">
+ <div class="live" data-mark="fors" data-stone="10" data-round=".3" role="img" aria-label="Fors"></div>
+ <div class="head" data-stone="26"><h2 tabindex="-1" data-t="close.h"></h2><p class="lead" data-t="close.p"></p><div class="row"><a class="btn" href="https://thekim1.github.io/fors/" target="_blank" rel="noopener" data-t="close.site"></a><a class="btn quiet" href="https://github.com/thekim1/fors" target="_blank" rel="noopener" data-t="close.code"></a></div></div>
+ <p class="small" data-stone="10" data-t="close.f"></p>
+</section>
+
+<section class="scene" id="sources">
+ <div class="head" data-stone="22"><h2 tabindex="-1" data-t="sources.h"></h2><p class="lead" data-t="sources.p"></p></div><ul id="srcs"></ul>
+</section>
+</main>
+
+<nav id="menu" aria-label="Slides"></nav>
+<div id="bar" data-stone="6" data-round="1" role="toolbar">
+ <button id="prev" data-l="ui.prev"><svg class="i"><use href="#i-left"/></svg></button><button class="where" id="where" data-l="ui.menu" aria-expanded="false" aria-controls="menu"></button><button id="next" data-l="ui.next"><svg class="i"><use href="#i-right"/></svg></button><hr>
+ <button id="lang" class="lang" data-l="ui.lang"></button><button id="theme" data-l="ui.theme"><svg class="i"><use href="#i-theme"/></svg></button><button id="motion"></button><button id="full" class="hide" data-l="ui.full"><svg class="i"><use href="#i-full"/></svg></button>
+</div>
+<p class="sr" id="live" aria-live="polite"></p>
+<div id="film" role="dialog" aria-label="Film"><video muted playsinline preload="auto"></video><p data-t="film"></p><button data-t="ui.skip"></button></div>
+<script>/*@script*/</script>
+</body>
+</html>

@@ -113,7 +113,7 @@ Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and
 Found a vulnerability? Report it privately, see [Security](SECURITY.md).
 
 Changes per release: [Changelog](CHANGELOG.md). Making a release: [Build and release](docs/releasing.md). For maintainers (not on the website): [Handover](HANDOVER.md),
-the [Demo script](docs/demo-script.md), the
+the [Demo script](docs/demo-script.md), the [presentation for organisations](presentation/gateway/README.md) with the logo, the
 [integrations design history](docs/integrations-design.md), the [comparison with agentgateway](docs/agentgateway-comparison.md) and the
 [plan for Claude Code and Claude Desktop](docs/claude-apps-gateway.md).
 
