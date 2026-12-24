@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Newer versions of OpenTelemetry (1.21) and of the test tools** (xUnit, Testcontainers, WireMock, .NET test SDK). None of the old ones had a known
+  vulnerability. No migration. **Rolling update: yes.**
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody
