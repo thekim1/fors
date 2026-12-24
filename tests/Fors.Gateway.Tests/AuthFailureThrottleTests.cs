@@ -1,5 +1,4 @@
 using System.Net;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Fors.Gateway.Authentication;
 
@@ -65,12 +64,5 @@ public sealed class AuthFailureThrottleTests
         var (on, _) = Create(perMinute: 1);
         on.RecordFailure(null);
         on.IsLimited(null, out _).ShouldBeFalse();
-    }
-
-    private sealed class StaticOptions(GatewayOptions value) : IOptionsMonitor<GatewayOptions>
-    {
-        public GatewayOptions CurrentValue => value;
-        public GatewayOptions Get(string? name) => value;
-        public IDisposable? OnChange(Action<GatewayOptions, string?> listener) => null;
     }
 }

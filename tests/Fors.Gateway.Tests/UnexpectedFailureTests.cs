@@ -286,7 +286,7 @@ public sealed class UnexpectedFailureTests(GatewayFixture fixture)
             }
 
             _fault.Hit();
-            var failure = new StackExchange.Redis.RedisConnectionException(StackExchange.Redis.ConnectionFailureType.SocketFailure, "simulated");
+            var failure = new StackExchange.Redis.RedisServerException("NOPERM simulated");
             return targetMethod.ReturnType switch
             {
                 var t when t == typeof(Task) => Task.FromException(failure),

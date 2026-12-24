@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Fors.Domain;
 using Fors.Domain.Usage;
 using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Requests;
 
@@ -22,6 +23,16 @@ public sealed partial class RequestRefusals(RequestAccounting accounting, IOptio
         await GatewayErrors.WriteAsync(http, state.Endpoint, error, options.CurrentValue.ErrorDocsUrl);
         await accounting.AccountAsync(state, null, default, error.StatusCode, outcome, error.Code, null);
     }
+
+    /// <summary>Postgres or Redis is away, so the key or its budget cannot be checked: 503 with <c>Retry-After</c>, accounted as a refused request.</summary>
+    internal Task RejectOutageAsync(HttpContext http, RequestState state)
+    {
+        http.Response.Headers.RetryAfter = GatewayError.OutageRetryAfterSeconds;
+        return RejectAsync(http, state, GatewayError.ServiceUnavailable, RequestOutcome.Rejected);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request {RequestId} refused: Postgres or Redis cannot be reached ({ExceptionType})")]
+    private static partial void LogOutage(ILogger logger, string exceptionType, string requestId);
 
     /// <summary>
     /// Every attempt failed (<paramref name="candidates"/> counts retries too): 504 when the last one timed out, else 502. The usage record names the last provider tried
@@ -48,6 +59,14 @@ public sealed partial class RequestRefusals(RequestAccounting accounting, IOptio
         if (ClientLeft(http, ex))
         {
             await accounting.AccountAsync(state, state.Deployment, used, 499, RequestOutcome.ClientCancelled, null, null, costUsd);
+            return true;
+        }
+
+        // Refused, not failed: no provider had any part in it, and the client may try again. With an answer already given it is recorded as below.
+        if (StoreOutage.IsOutage(ex) && state.Deployment is null && !http.Response.HasStarted)
+        {
+            LogOutage(logger, ex.GetType().Name, state.RequestId);
+            await RejectOutageAsync(http, state);
             return true;
         }
 

@@ -710,6 +710,8 @@ and invalidate the gateway catalogue.
   `max_residency_not_met` (403, see [residency ceiling](#residency-ceiling-per-request)), `context_length_exceeded`,
   `all_providers_failed`, `invalid_request` (also for a body that is not valid JSON or repeats a property, such as two
   `model` fields),
+  `service_unavailable` (503 with `Retry-After`: Postgres or Redis cannot be reached, see the
+  [runbook](runbook.md#when-postgres-or-redis-is-down); recorded with outcome `Rejected` when the key is known),
   `internal_error` (500: an unexpected failure inside the gateway; with a valid key it is recorded as usage
   with outcome `ProviderError`, the budget reservation is released and nothing is charged unless a provider had already answered; quote the `request_id`).
 - Model names: a model is addressed by its public name (the plain name while one provider has it) or `<provider>/<model>`
