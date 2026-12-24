@@ -95,18 +95,18 @@ public sealed class RedisRealtimeSessionRegistry(IConnectionMultiplexer redis, T
     {
         var now = time.GetUtcNow().ToUnixTimeMilliseconds();
         var ttl = (long)timeToLive.TotalMilliseconds;
-        var result = await redis.GetDatabase().ScriptEvaluateAsync(OpenScript, [Key(keyId)], [now, now + ttl, maxSessions, sessionId, ttl]);
+        var result = await redis.GetDatabase().ScriptEvaluateAsync(OpenScript, [Key(keyId)], [now, now + ttl, maxSessions, sessionId, ttl]).AnsweredAsync();
         return (long)result == 1;
     }
 
     public Task RenewAsync(Guid keyId, string sessionId, TimeSpan timeToLive, CancellationToken cancellationToken)
     {
         var ttl = (long)timeToLive.TotalMilliseconds;
-        return redis.GetDatabase().ScriptEvaluateAsync(RenewScript, [Key(keyId)], [time.GetUtcNow().ToUnixTimeMilliseconds() + ttl, sessionId, ttl]);
+        return redis.GetDatabase().ScriptEvaluateAsync(RenewScript, [Key(keyId)], [time.GetUtcNow().ToUnixTimeMilliseconds() + ttl, sessionId, ttl]).AnsweredAsync();
     }
 
     public Task CloseAsync(Guid keyId, string sessionId, CancellationToken cancellationToken) =>
-        redis.GetDatabase().SortedSetRemoveAsync(Key(keyId), sessionId);
+        redis.GetDatabase().SortedSetRemoveAsync(Key(keyId), sessionId).AnsweredAsync();
 
     private static RedisKey Key(Guid keyId) => RedisKeys.RealtimeSessions(keyId);
 }

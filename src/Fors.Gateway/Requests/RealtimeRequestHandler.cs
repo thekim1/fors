@@ -39,14 +39,32 @@ public sealed class RealtimeRequestHandler(
         var ct = http.RequestAborted;
         var state = new RequestState(RequestIdMiddleware.Get(http), endpoint, time.GetTimestamp()) { Streamed = true };
         var now = time.GetUtcNow();
-        var settings = options.CurrentValue.Realtime;
-
         if (await authenticator.AuthenticateAsync(http, endpoint, now, ct) is not { } authenticated)
         {
             return;
         }
 
         state.Authenticated(http.Request, authenticated);
+
+        // From here on the session has an owner: whatever happens, it ends in one usage record and holds no budget.
+        try
+        {
+            await OpenAsync(http, state, authenticated, ct);
+        }
+        catch (Exception ex) when (!state.Accounted)
+        {
+            if (!await refusals.AccountUnexpectedAsync(http, state, ex))
+            {
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Checks the request, chooses the models and runs the session. An exception that leaves it is accounted by <see cref="HandleAsync"/>.</summary>
+    private async Task OpenAsync(HttpContext http, RequestState state, AuthenticatedKey authenticated, CancellationToken ct)
+    {
+        var endpoint = state.Endpoint;
+        var settings = options.CurrentValue.Realtime;
         // With x-fors-on-behalf-of, the request is made as the assigned key from here on (docs/integrations.md).
         var key = authenticated.Key;
         if (RequestHeaders.ReadMaxResidency(http.Request, authenticated, out var ceiling) is { } ceilingError)
@@ -136,32 +154,30 @@ public sealed class RealtimeRequestHandler(
             return;
         }
 
-        // From here on the reservations must be reconciled whatever happens.
-        RealtimeSession? session = null;
+        using var upstream = await ConnectAsync(http, state, snapshot, route, query, ct);
+        if (upstream is null)
+        {
+            return;
+        }
+
+        var deployment = state.Deployment!;
+        using var client = await AcceptAsync(http, state, deployment, snapshot);
+        if (client is null)
+        {
+            return;
+        }
+
+        await outcomes.RecordSuccessAsync(state, deployment.ProviderAccount!);
+        var session = sessions.Create(state, key, snapshot, deployment, new SessionReservation(reservation, applicable, estimate), settings);
         try
         {
-            using var upstream = await ConnectAsync(http, state, snapshot, route, query, ct);
-            if (upstream is null)
-            {
-                return;
-            }
-
-            var deployment = state.Deployment!;
-            using var client = await AcceptAsync(http, state, deployment, snapshot);
-            if (client is null)
-            {
-                return;
-            }
-
-            await outcomes.RecordSuccessAsync(state, deployment.ProviderAccount!);
-            session = sessions.Create(state, key, snapshot, deployment, new SessionReservation(reservation, applicable, estimate), settings);
             var end = SessionEnd.Of(await sessions.RunAsync(session, client, upstream, ct));
             await accounting.AccountAsync(state, deployment, session.Usage, end.Status, end.Outcome, end.ErrorCode, snapshot, session.CostUsd);
         }
         catch (Exception ex) when (!state.Accounted)
         {
             // Bill what the session used before it broke, then let the shared handling answer or abort.
-            if (!await refusals.AccountUnexpectedAsync(http, state, snapshot, ex, session?.Usage ?? default, session?.CostUsd))
+            if (!await refusals.AccountUnexpectedAsync(http, state, ex, session.Usage, session.CostUsd))
             {
                 throw;
             }

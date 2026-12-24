@@ -53,3 +53,10 @@ public sealed class AggregateRow
     public long Pages { get; set; }
     public decimal Megapixels { get; set; }
 }
+
+/// <summary>The settled usage records one page of the security feed read: the last of them, and how many.</summary>
+internal sealed class RecordsRead
+{
+    public long? Last { get; set; }
+    public int Count { get; set; }
+}

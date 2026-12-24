@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Fors.Domain;
 using Fors.Domain.Entities;
@@ -361,7 +360,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var bus = new InMemoryInvalidationBus();
         using var keys = new KeyAuthenticator(fixture.Services.GetRequiredService<VirtualKeyHasher>(), fixture.Services.GetRequiredService<IServiceScopeFactory>(),
-            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, time);
+            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, time, NullLogger<KeyAuthenticator>.Instance);
 
         (await keys.FindAsync(key.Secret, Ct))!.IsEnabled.ShouldBeTrue();
         await SetEnabledAsync(key.Id, false);
@@ -389,7 +388,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
         var key = await fixture.CreateKeyAsync();
         var bus = new InMemoryInvalidationBus();
         using var keys = new KeyAuthenticator(fixture.Services.GetRequiredService<VirtualKeyHasher>(), fixture.Services.GetRequiredService<IServiceScopeFactory>(),
-            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, new FakeTimeProvider(DateTimeOffset.UtcNow));
+            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, new FakeTimeProvider(DateTimeOffset.UtcNow), NullLogger<KeyAuthenticator>.Instance);
         (await keys.FindAsync(key.Secret, Ct))!.TeamId.ShouldBe(key.TeamId);
 
         // Moving an integration moves its credential keys (admin API) and publishes Keys.
@@ -418,7 +417,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
         using var held = new SemaphoreSlim(0);
         var scopes = new HoldFirstScopeFactory(fixture.Services.GetRequiredService<IServiceScopeFactory>(), held);
         using var keys = new KeyAuthenticator(fixture.Services.GetRequiredService<VirtualKeyHasher>(), scopes,
-            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, TimeProvider.System);
+            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, TimeProvider.System, NullLogger<KeyAuthenticator>.Instance);
 
         // The first lookup starts while the key is enabled and is held before it finishes.
         var before = keys.FindAsync(key.Secret, Ct);
@@ -461,7 +460,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var bus = new InMemoryInvalidationBus();
         using var keys = new KeyAuthenticator(hasher, fixture.Services.GetRequiredService<IServiceScopeFactory>(),
-            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, time);
+            new StaticOptions(new GatewayOptions { KeyCacheSeconds = 30 }), bus, time, NullLogger<KeyAuthenticator>.Instance);
 
         // Expiry: the key appears in the database without an invalidation (e.g. a lost pub/sub message).
         var late = hasher.Generate();
@@ -528,12 +527,5 @@ public sealed class HotPathTests(GatewayFixture fixture)
         }
 
         return length;
-    }
-
-    private sealed class StaticOptions(GatewayOptions value) : IOptionsMonitor<GatewayOptions>
-    {
-        public GatewayOptions CurrentValue => value;
-        public GatewayOptions Get(string? name) => value;
-        public IDisposable? OnChange(Action<GatewayOptions, string?> listener) => null;
     }
 }

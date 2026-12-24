@@ -4,6 +4,7 @@ umask 077
 cd /workspace
 mkdir -p certs/postgres certs/redis certs/gateway certs/adminapi certs/migrations
 mkdir -p secrets/postgres secrets/redis secrets/gateway secrets/adminapi secrets/migrations
+mkdir -p integration-manifests integration-secrets
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 1 -subj /CN=fors-compose-test-ca \
   -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" >/dev/null 2>&1
 for service in postgres redis gateway adminapi; do
@@ -36,6 +37,7 @@ for service in gateway adminapi migrations; do
 done
 chown -R 70:70 certs/postgres secrets/postgres
 chown -R 999:999 certs/redis secrets/redis
-chown -R 1654:1654 certs/gateway certs/adminapi certs/migrations secrets/gateway secrets/adminapi secrets/migrations
+chown -R 1654:1654 certs/gateway certs/adminapi certs/migrations secrets/gateway secrets/adminapi secrets/migrations \
+  integration-manifests integration-secrets
 chmod 755 /workspace /workspace/certs /workspace/secrets
 printf 'Ephemeral certificate and secret provisioning completed.\n'

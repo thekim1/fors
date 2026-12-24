@@ -59,6 +59,7 @@ public sealed partial class RealtimeRelay(
     /// <summary>
     /// Runs the session until either side closes or <paramref name="check"/> (called every
     /// <paramref name="checkInterval"/>) returns a stop. <paramref name="stopping"/> ends it with a going-away close.
+    /// Nothing of the session runs any more when this returns or throws, so what it used can be read.
     /// </summary>
     public async Task<RealtimeEndReason> RunAsync(TimeSpan checkInterval, Func<CancellationToken, Task<RealtimeStop?>> check,
         CancellationToken stopping, CancellationToken aborted)
@@ -69,20 +70,27 @@ public sealed partial class RealtimeRelay(
         var upstreamPump = PumpUpstreamAsync(cts.Token);
         var monitor = MonitorAsync(checkInterval, check, stopping, cts.Token);
 
-        var first = await Task.WhenAny(clientPump, upstreamPump, monitor);
-        var reason = await first;
+        Task<RealtimeEndReason>[] parts = [clientPump, upstreamPump, monitor];
+        var first = await Task.WhenAny(parts);
+        if (first.IsCompletedSuccessfully)
+        {
+            // Let the other side finish its close handshake (and the provider deliver its last usage events), then abort.
+            Task[] rest = first == monitor ? [clientPump, upstreamPump] : [first == clientPump ? upstreamPump : clientPump];
+            await Task.WhenAny(Task.WhenAll(rest), Task.Delay(CloseGrace, CancellationToken.None));
+        }
 
-        // Let the other side finish its close handshake (and the provider deliver its last usage events), then abort.
-        Task[] rest = first == monitor ? [clientPump, upstreamPump] : [first == clientPump ? upstreamPump : clientPump];
-        await Task.WhenAny(Task.WhenAll(rest), Task.Delay(CloseGrace, CancellationToken.None));
         await cts.CancelAsync();
-        try
+        await ((Task)Task.WhenAll(parts)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        // The caller gets one failure, the first; any other is only seen here.
+        var failed = parts.Where(p => p.IsFaulted).ToList();
+        var thrown = first.IsFaulted ? first : failed.FirstOrDefault();
+        foreach (var other in failed.Where(p => p != thrown))
         {
-            await Task.WhenAll(clientPump, upstreamPump, monitor);
+            LogPartFailed(logger, other.Exception!.GetBaseException());
         }
-        catch (OperationCanceledException)
-        {
-        }
+
+        var reason = await (thrown ?? first);
 
         // A provider that failed is why the session ended, even when the client's answer to the close it was sent ended the
         // client side first (as Closed).
@@ -437,4 +445,7 @@ public sealed partial class RealtimeRelay(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Realtime provider sent a message larger than {MaxBytes} bytes; session closed")]
     private static partial void LogUpstreamMessageTooLarge(ILogger logger, int maxBytes);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Another part of a live session failed while it was ending")]
+    private static partial void LogPartFailed(ILogger logger, Exception exception);
 }
