@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Usage is not stored twice when the database's answer is lost.** If a batch of usage records was saved but the connection broke before the database could
+  say so, and the usage journal was full or unavailable, the gateway saved the batch again. It now looks for records that are already there on every
+  retry. The log at a shutdown that runs out of time also counts the records being written, not only those in the queue. No migration.
+  **Rolling update: yes.**
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody

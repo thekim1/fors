@@ -123,10 +123,7 @@ public sealed partial class UsageWriter : BackgroundService
         public void Dispose() => Interlocked.Decrement(ref writer._pending);
     }
 
-    /// <summary>When this instance last wrote each key's LastUsedAt; the column is kept to the minute, not per request.</summary>
-    private readonly Dictionary<Guid, DateTimeOffset> _lastUsedWritten = [];
-    private static readonly TimeSpan LastUsedResolution = TimeSpan.FromMinutes(1);
-    private DateTimeOffset _lastPruned;
+    private readonly LastUsedTracker _lastUsed = new();
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -138,10 +135,25 @@ public sealed partial class UsageWriter : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            LogShutdownDropped(_logger, _channel.Reader.Count);
+            LogShutdownDropped(_logger, UnwrittenRecords());
         }
 
         await base.StopAsync(cancellationToken);
+    }
+
+    /// <summary>What a stop loses now: the queue, the batch being written, and a journal that is only in this process's memory.</summary>
+    private int UnwrittenRecords()
+    {
+        var unwritten = _channel.Reader.Count + Volatile.Read(ref _inFlightRecords);
+        if (_journal is { IsDurable: false })
+        {
+            lock (_journaledLock)
+            {
+                unwritten += _journaled.Sum(UsageJournalBatches.Records);
+            }
+        }
+
+        return unwritten;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -215,7 +227,7 @@ public sealed partial class UsageWriter : BackgroundService
     {
         if (_journal is null)
         {
-            await WriteUntilDoneAsync(batch, cancellationToken);
+            await WriteUntilDoneAsync(batch, triedBefore: false, cancellationToken);
             return;
         }
 
@@ -235,7 +247,7 @@ public sealed partial class UsageWriter : BackgroundService
                 return;
             }
 
-            await WriteUntilDoneAsync(batch, cancellationToken);
+            await WriteUntilDoneAsync(batch, triedBefore: false, cancellationToken);
             return;
         }
 
@@ -257,13 +269,16 @@ public sealed partial class UsageWriter : BackgroundService
         }
 
         // The journal is full or unavailable: keep the batch in memory and retry, as without one.
-        await WriteUntilDoneAsync(batch, cancellationToken);
+        await WriteUntilDoneAsync(batch, triedBefore: true, cancellationToken);
     }
 
-    /// <summary>Retries the batch until it is written (no journal, or the journal is full).</summary>
-    private async Task WriteUntilDoneAsync(List<UsageWork> batch, CancellationToken cancellationToken)
+    /// <summary>
+    /// Retries the batch until it is written (no journal, or the journal is full). A batch that was <paramref name="triedBefore"/> may be stored
+    /// already, by a commit whose answer was lost.
+    /// </summary>
+    private async Task WriteUntilDoneAsync(List<UsageWork> batch, bool triedBefore, CancellationToken cancellationToken)
     {
-        for (var attempt = 0; !await TryWriteAsync(batch, retry: attempt > 0, cancellationToken); attempt++)
+        for (var retry = triedBefore; !await TryWriteAsync(batch, retry, cancellationToken); retry = true)
         {
             await Task.Delay(RetryInterval, _time, cancellationToken);
         }
@@ -456,21 +471,7 @@ public sealed partial class UsageWriter : BackgroundService
             return;
         }
 
-        // Last-used timestamps: one statement for all keys in the batch, each key at most once a minute. A request made
-        // through an integration's credential key counts as a use of both keys.
-        var now = _time.GetUtcNow();
-        List<(Guid KeyId, DateTimeOffset LastUsed)> lastUsed = [];
-        var uses = batch.Select(b => (Key: b.Record.VirtualKeyId, b.Record.Timestamp))
-            .Concat(batch.Where(b => b.Record.ViaKeyId is not null).Select(b => (Key: b.Record.ViaKeyId!.Value, b.Record.Timestamp)));
-        foreach (var keyGroup in uses.GroupBy(u => u.Key))
-        {
-            var last = keyGroup.Max(u => u.Timestamp);
-            if (!_lastUsedWritten.TryGetValue(keyGroup.Key, out var written) || last - written >= LastUsedResolution)
-            {
-                lastUsed.Add((keyGroup.Key, last));
-            }
-        }
-
+        var lastUsed = _lastUsed.Due(batch.Select(b => b.Record));
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
         db.ChangeTracker.AutoDetectChangesEnabled = false;
@@ -497,12 +498,7 @@ public sealed partial class UsageWriter : BackgroundService
             return alerts;
         }, cancellationToken);
 
-        foreach (var (keyId, last) in lastUsed)
-        {
-            _lastUsedWritten[keyId] = last;
-        }
-
-        PruneLastUsed(now);
+        _lastUsed.Written(lastUsed, _time.GetUtcNow());
 
         // Committed: notify now. A retry of a batch whose commit answer was lost finds these alerts stored and does not raise them again.
         foreach (var alert in newAlerts)
@@ -553,24 +549,6 @@ public sealed partial class UsageWriter : BackgroundService
         db.AlertEvents.AddRange(newAlerts);
         await db.SaveChangesAsync(cancellationToken);
         return newAlerts;
-    }
-
-    /// <summary>Forgets keys not written for a while, so the map holds only recently active keys.</summary>
-    private void PruneLastUsed(DateTimeOffset now)
-    {
-        if (now - _lastPruned < LastUsedResolution)
-        {
-            return;
-        }
-
-        _lastPruned = now;
-        foreach (var (keyId, written) in _lastUsedWritten)
-        {
-            if (now - written >= LastUsedResolution)
-            {
-                _lastUsedWritten.Remove(keyId);
-            }
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to write {Count} usage records ({ExceptionType}); retaining batch for retry")]
