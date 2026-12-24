@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Fors.Domain.Pii;
@@ -31,7 +32,7 @@ public static class PiiJsonScanner
     {
         "model", "role", "type", "id", "tool_call_id", "call_id", "name", "url", "image_url", "data",
         // "user" is not here: it is free text the provider receives. "name" is skipped except on messages (see Walk).
-        "encoding_format", "response_format", "tool_choice", "stop", "service_tier",
+        "encoding_format", "response_format", "tool_choice", "service_tier",
         "reasoning_effort", "previous_response_id", "media_type", "format", "detail", "file_id",
         // Base64 file payloads: matching them costs CPU per megabyte, and redacting a chance match would corrupt the file.
         "file_data", "file_url", "video_url",
@@ -58,12 +59,7 @@ public static class PiiJsonScanner
                 return false;
             }
 
-            if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (text.Length < MinRawBase64Length || text.AsSpan().ContainsAnyExcept(Base64Chars))
+            if (!IsMedia(text))
             {
                 return false;
             }
@@ -72,11 +68,20 @@ public static class PiiJsonScanner
         return items.Count > 0;
     }
 
+    private static bool IsMedia(string text) => text.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+        || (text.Length >= MinRawBase64Length && !text.AsSpan().ContainsAnyExcept(Base64Chars));
+
+    /// <summary>A file in data a client made up; stricter than <see cref="IsMedia(string)"/>, since "data: 19900101-1234" is text there.</summary>
+    private static bool IsFile(string text) => IsMedia(text)
+        && (text.Length >= MinRawBase64Length || text.AsSpan().Contains(";base64,", StringComparison.OrdinalIgnoreCase))
+        && !text.AsSpan().ContainsAny(' ', '\n');
+
     public static PiiScanResult Scan(JsonNode? body, bool redact)
     {
-        var counts = new Dictionary<PiiCategory, int>();
-        Walk(body, propertyName: null, counts, redact);
-        return new PiiScanResult(counts);
+        var scan = new Finder(redact);
+        Walk(body, name: null, free: false, scan);
+        scan.Redact();
+        return new PiiScanResult(scan.Counts);
     }
 
     /// <summary>
@@ -86,57 +91,10 @@ public static class PiiJsonScanner
     /// </summary>
     public static string Text(JsonNode? body, int maxCharacters)
     {
-        var parts = new List<string>();
-        CollectText(body, parts);
-        var text = string.Join('\n', parts);
+        var collector = new TextCollector();
+        Walk(body, name: null, free: false, collector);
+        var text = string.Join('\n', collector.Parts);
         return text.Length <= maxCharacters ? text : text[^maxCharacters..];
-    }
-
-    private static void CollectText(JsonNode? node, List<string> parts)
-    {
-        switch (node)
-        {
-            case JsonObject obj:
-                foreach (var (key, child) in obj)
-                {
-                    if (SkippedProperties.Contains(key) && child is not JsonObject and not JsonArray && !(key == "name" && obj.ContainsKey("role")))
-                    {
-                        continue;
-                    }
-
-                    if (key == "source" && child is JsonObject source)
-                    {
-                        CollectText(source["type"] is JsonValue t && t.TryGetValue<string>(out var kind) && kind is "text" or "content"
-                            ? source[kind == "text" ? "data" : "content"] : null, parts);
-                        continue;
-                    }
-
-                    if (key is "image_url" or "data" && child is JsonObject)
-                    {
-                        continue;
-                    }
-
-                    // SystemOne's images/videos are base64 media, not text to scan or redact.
-                    if (key is "images" or "videos" && child is JsonArray media && IsMedia(media))
-                    {
-                        continue;
-                    }
-
-                    CollectText(child, parts);
-                }
-
-                break;
-            case JsonArray arr:
-                foreach (var item in arr)
-                {
-                    CollectText(item, parts);
-                }
-
-                break;
-            case JsonValue value when value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text):
-                parts.Add(text);
-                break;
-        }
     }
 
     public static PiiDecision Decide(PiiPolicy policy, PiiScanResult result)
@@ -156,32 +114,44 @@ public static class PiiJsonScanner
         };
     }
 
-    /// <summary>
-    /// An Anthropic content-block <c>source</c>. Images and PDFs (<c>base64</c>, <c>url</c>, <c>file</c>) are files the guard
-    /// cannot read; a plain-text document (<c>type: text</c>, the text in <c>data</c>) or a custom-content document
-    /// (<c>type: content</c>) is text and is scanned like any message.
-    /// </summary>
-    private static void WalkSource(JsonObject source, Dictionary<PiiCategory, int> counts, bool redact)
+    /// <summary>What is done with the text of a request, value by value.</summary>
+    private interface IVisitor
     {
-        switch ((source["type"] as JsonValue)?.TryGetValue<string>(out var type) == true ? type : null)
-        {
-            case "text":
-                Walk(source["data"], "text", counts, redact);
-                break;
-            case "content":
-                Walk(source["content"], "content", counts, redact);
-                break;
-        }
+        /// <param name="name">The property the value (or the array it is in) belongs to.</param>
+        void Text(JsonValue value, string text, string? name);
+
+        /// <summary>A number or a property's name in data a client made up (see <see cref="IsFreeData"/>).</summary>
+        void FreeNumber(JsonValue value, string? name);
+
+        void FreeName(JsonObject parent, string name);
     }
 
-    private static void Walk(JsonNode? node, string? propertyName, Dictionary<PiiCategory, int> counts, bool redact)
+    /// <summary>
+    /// Data whose fields the client named: a tool call's input and metadata. There "id" or "name" may well hold a
+    /// personnummer, and so may a number, so nothing but files is skipped.
+    /// </summary>
+    private static bool IsFreeData(JsonObject parent, string key, JsonNode? child) => child is JsonObject && key switch
+    {
+        "metadata" or "arguments" => true,
+        "input" => (parent["type"] as JsonValue)?.TryGetValue<string>(out var type) == true && type.EndsWith("tool_use", StringComparison.Ordinal),
+        _ => false,
+    };
+
+    /// <summary>Visits every value that is text to the provider; structural fields and file payloads are skipped.</summary>
+    private static void Walk(JsonNode? node, string? name, bool free, IVisitor visitor)
     {
         switch (node)
         {
             case JsonObject obj:
-                // Redaction replaces values while walking, so it needs a snapshot of the properties; detection does not.
-                foreach (var (key, child) in redact ? obj.ToList() : (IEnumerable<KeyValuePair<string, JsonNode?>>)obj)
+                foreach (var (key, child) in obj)
                 {
+                    if (free)
+                    {
+                        visitor.FreeName(obj, key);
+                        Walk(child, key, free, visitor);
+                        continue;
+                    }
+
                     // A message's "name" (the participant) is free text; a tool's or function's name is not.
                     if (SkippedProperties.Contains(key) && child is not JsonObject and not JsonArray && !(key == "name" && obj.ContainsKey("role")))
                     {
@@ -190,7 +160,7 @@ public static class PiiJsonScanner
 
                     if (key == "source" && child is JsonObject source)
                     {
-                        WalkSource(source, counts, redact);
+                        WalkSource(source, visitor);
                         continue;
                     }
 
@@ -204,39 +174,143 @@ public static class PiiJsonScanner
                         continue; // SystemOne media payloads
                     }
 
-                    Walk(child, key, counts, redact);
+                    Walk(child, key, IsFreeData(obj, key, child), visitor);
                 }
 
                 break;
 
             case JsonArray arr:
-                for (var i = 0; i < arr.Count; i++)
+                foreach (var item in arr)
                 {
-                    Walk(arr[i], propertyName, counts, redact);
+                    Walk(item, name, free, visitor);
                 }
 
                 break;
 
-            case JsonValue value when value.TryGetValue<string>(out var original):
-                // Look-alike digits and invisible characters are folded first; a redacted value is written in that form.
-                var text = PiiDetector.Canonical(original);
-                var matches = PiiDetector.Detect(text);
-                if (matches.Count == 0)
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                if (!free || !IsFile(text))
                 {
-                    return;
-                }
-
-                foreach (var m in matches)
-                {
-                    counts[m.Category] = counts.GetValueOrDefault(m.Category) + 1;
-                }
-
-                if (redact)
-                {
-                    value.ReplaceWith(JsonValue.Create(PiiDetector.Redact(text, matches)));
+                    visitor.Text(value, text, name);
                 }
 
                 break;
+
+            case JsonValue value when free && value.GetValueKind() == JsonValueKind.Number:
+                visitor.FreeNumber(value, name);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// An Anthropic content-block <c>source</c>. Images and PDFs (<c>base64</c>, <c>url</c>, <c>file</c>) are files the guard
+    /// cannot read; a plain-text document (<c>type: text</c>, the text in <c>data</c>) or a custom-content document
+    /// (<c>type: content</c>) is text and is scanned like any message.
+    /// </summary>
+    private static void WalkSource(JsonObject source, IVisitor visitor)
+    {
+        switch ((source["type"] as JsonValue)?.TryGetValue<string>(out var type) == true ? type : null)
+        {
+            case "text":
+                Walk(source["data"], "text", free: false, visitor);
+                break;
+            case "content":
+                Walk(source["content"], "content", free: false, visitor);
+                break;
+        }
+    }
+
+    private sealed class TextCollector : IVisitor
+    {
+        public List<string> Parts { get; } = [];
+
+        public void Text(JsonValue value, string text, string? name)
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                Parts.Add(text);
+            }
+        }
+
+        public void FreeNumber(JsonValue value, string? name)
+        {
+        }
+
+        public void FreeName(JsonObject parent, string name)
+        {
+        }
+    }
+
+    /// <summary>Counts what the detector finds and, when redacting, notes the replacements: the tree cannot change while it is walked.</summary>
+    private sealed class Finder(bool redact) : IVisitor
+    {
+        private readonly List<(JsonValue Value, string Text)> _values = [];
+        private readonly List<(JsonObject Parent, string Name, string Text)> _names = [];
+
+        public Dictionary<PiiCategory, int> Counts { get; } = [];
+
+        public void Text(JsonValue value, string text, string? name)
+        {
+            if (Find(text, name, peopleOnly: false) is { } redacted)
+            {
+                _values.Add((value, redacted));
+            }
+        }
+
+        public void FreeNumber(JsonValue value, string? name)
+        {
+            // Only whole numbers of ten or twelve digits can be a personnummer; an amount or a time is no phone number.
+            if (value.ToJsonString() is { Length: 10 or 12 } digits && Find(digits, name, peopleOnly: true) is { } redacted)
+            {
+                _values.Add((value, redacted));
+            }
+        }
+
+        public void FreeName(JsonObject parent, string name)
+        {
+            if (Find(name, name: null, peopleOnly: false) is { } redacted)
+            {
+                _names.Add((parent, name, redacted));
+            }
+        }
+
+        public void Redact()
+        {
+            foreach (var (value, text) in _values)
+            {
+                value.ReplaceWith(JsonValue.Create(text));
+            }
+
+            foreach (var (parent, name, text) in _names)
+            {
+                var child = parent[name];
+                parent.Remove(name);
+                var unique = text;
+                for (var i = 2; parent.ContainsKey(unique); i++)
+                {
+                    unique = $"{text} {i}";
+                }
+
+                parent[unique] = child;
+            }
+        }
+
+        /// <summary>Counts what is found in <paramref name="original"/>; the redacted text when something was and it is to be replaced.</summary>
+        private string? Find(string original, string? name, bool peopleOnly)
+        {
+            // Look-alike digits and invisible characters are folded first; a redacted value is written in that form.
+            var text = PiiDetector.Canonical(original);
+            var matches = PiiDetector.Detect(text, PiiDetector.IsPersonnummerLabel(name));
+            if (peopleOnly)
+            {
+                matches = [.. matches.Where(m => m.Category is PiiCategory.Personnummer or PiiCategory.Samordningsnummer)];
+            }
+
+            foreach (var m in matches)
+            {
+                Counts[m.Category] = Counts.GetValueOrDefault(m.Category) + 1;
+            }
+
+            return redact && matches.Count > 0 ? PiiDetector.Redact(text, matches) : null;
         }
     }
 }

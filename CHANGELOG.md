@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Personal data: fewer false positives, and more ways to write a personnummer are found.** For keys with a PII policy
+  (`docs/personal-data.md`):
+  - Personnummer: everything found before is still found. New are `900101 - 1234`, `1990-01-01-1239`, a minus sign for the hyphen, and
+    any mistyped number after a word such as *personnummer*. In tool call input and `metadata`, numbers, field names and fields such
+    as `id` and `name` are now searched too.
+  - Phone numbers: ordinary Stockholm numbers (`08-123 456 78`) were not found and now are. Dates, decimals, coordinates, article
+    numbers and parts of longer ids no longer count.
+  - Email: `icon@2x.png` and `git@github.com` no longer count.
+  - Fix: if the check of a text ever took too long, *Redact* sent it on as it was; now the whole text is replaced.
+
+  A key with *Block* may refuse requests it let through before, and the other way round. No migration. **Rolling update: yes.**
 - **Looking for personal data costs less.** The detector reads the text once instead of once per kind of value, and ordinary characters
   such as `²` and long dashes no longer make it copy the text several times. A 64 KB document takes 0.12 ms instead of 0.40, a short
   message with numbers in it 0.9 µs instead of 3.3. It finds the same as before. Only keys with a PII policy are affected. No migration.
