@@ -55,9 +55,12 @@ puts that deployment on a shared cooldown instead (it goes last until then; read
 Within a priority, targets are ordered by weight, or with `Gateway:LoadBalancing=LeastLoaded` by power of two choices over
 per-instance latency, success and in-flight averages (`DeploymentLoad`). Unknown JSON fields pass through;
 model parameter rewrites are explicit.
-Every request that passes authentication ends in exactly one usage record: an unexpected exception after acceptance
-releases the budget reservation, is recorded (outcome `ProviderError`, error `internal_error`; an HTTP request is charged nothing, a live session what it
-used so far) and answers 500 `internal_error` if nothing was sent yet; a client abort is recorded as 499. A shared store that times out during accounting is
+Every request that passes authentication ends in exactly one usage record: an unexpected exception in any later stage
+releases the budget reservation, is recorded (outcome `ProviderError`, error `internal_error`; an HTTP request is charged only for an answer a
+provider had already given, a live session what it used so far) and answers 500 `internal_error` if nothing was sent yet; a client that leaves, at any
+stage, is recorded as 499. When Postgres or Redis is away (`StoreOutage`) and no provider was asked yet, it is instead refused with 503
+`service_unavailable` (outcome `Rejected`). A failure before the key is known has nobody to account and is only logged, with the same answer
+(`UnexpectedErrorMiddleware`). A shared store that times out during accounting is
 logged and the usage record is still written. While the database refuses writes, batches go to the usage journal in Redis
 (below), so the queue does not fill; without a journal, or when it is full, a record is dropped (and logged) if the usage
 queue stays full for 10 s.
@@ -68,6 +71,12 @@ With warm caches the request path makes no Postgres calls and one Redis round tr
 budget reservation in one script, pipelined with circuit state; two when a routing rule can apply to the key, since the
 reservation then waits for routing), plus one pipelined round trip for reconciliation after the response. Key and catalogue caches are refreshed in the background when they expire and dropped immediately on an admin
 invalidation. Details and benchmarks: [performance.md](performance.md).
+
+**Outages** (the operator's table is in the [runbook](runbook.md#when-postgres-or-redis-is-down)). While Postgres is away, `KeyAuthenticator` keeps
+serving cached keys for `Gateway:KeyStaleMinutes`, but only while `IInvalidationBus.IsConnected` says that a revocation would arrive, and
+`GatewayCatalog` keeps the last configuration it loaded. While Redis is away (`ISharedStoreHealth`), requests are refused before they are admitted: no
+request passes without its budget check. When the Redis connection is back, keys and configuration are dropped once, since changes published
+meanwhile are lost.
 
 ### Routing rules
 
@@ -95,7 +104,7 @@ name them) change one at a time, under a transaction-level advisory lock (`Admin
 What a client sees is in [admin-api.md](admin-api.md#simultaneous-changes).
 
 Usage records go from the request into a bounded in-memory queue; a background writer copies them to Postgres in batches,
-off the request path. **Usage journal** (`Gateway:UsageJournal`, `UsageWriter`/`IUsageJournal`): when Postgres refuses a
+off the request path. **Usage journal** (`Gateway:UsageJournal`, `UsageJournalLoop`/`IUsageJournal`): when Postgres refuses a
 batch (`Spill`, the default), the writer puts it in Redis (`fors:usage-journal*`) and keeps draining the queue there, so a
 database outage neither drops records nor holds up requests; journaled batches are written when Postgres is back (a
 separate loop, every 2 s), deduplicated by request id. A gateway instance that stops leaves its batches behind; after

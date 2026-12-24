@@ -16,6 +16,13 @@ public sealed class GatewayOptions
     public int KeyCacheSeconds { get; set; } = 30;
 
     /// <summary>
+    /// How long a key that is already in memory keeps working while the database cannot be reached. Only while Redis is connected, since
+    /// revocations arrive that way; without it a key works for at most twice <see cref="KeyCacheSeconds"/>. 0 always keeps that limit.
+    /// </summary>
+    [Range(0, 24 * 60)]
+    public int KeyStaleMinutes { get; set; } = 60;
+
+    /// <summary>
     /// Failed authentications (missing or unknown key) one client address may cause per minute before the gateway stops
     /// looking keys up for it: until the minute ends only keys already in the cache are accepted from that address, and
     /// the rest get 429. Protects the database from floods of made-up keys. IPv6 clients count per /64. 0 turns it off.
@@ -82,6 +89,21 @@ public sealed class GatewayOptions
     /// </summary>
     [Range(typeof(TimeSpan), "00:00:00", "00:10:00")]
     public TimeSpan StreamStartTimeout { get; set; }
+
+    /// <summary>
+    /// How long a provider may send nothing at all during a stream, not even a keep-alive, from its response headers on. The stream then
+    /// ends as <c>stream_interrupted</c>, or before the first event the next candidate is tried. Reasoning models can be silent for
+    /// minutes. Zero turns it off: a provider that hangs then holds the request until the client leaves.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:00", "01:00:00")]
+    public TimeSpan StreamIdleTimeout { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The largest complete (not streamed) answer accepted from a provider; it is held in memory until it is sent on. A larger one is a
+    /// provider failure (<c>answer_too_large</c>). Generated pictures are the largest answers.
+    /// </summary>
+    [Range(1024 * 1024, 1024 * 1024 * 1024)]
+    public int MaxResponseBodyBytes { get; set; } = ProviderCall.DefaultMaxAnswerBytes;
 
     /// <summary>
     /// Also record the OpenTelemetry GenAI semantic-convention metrics (<c>gen_ai.client.token.usage</c>,

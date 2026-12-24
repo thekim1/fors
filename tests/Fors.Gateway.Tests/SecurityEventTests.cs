@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Fors.Domain;
 using Fors.Gateway.Authentication;
@@ -134,12 +133,5 @@ public sealed class SecurityEventTests(GatewayFixture fixture)
     {
         using var scope = fixture.Services.CreateScope();
         return await query(scope.ServiceProvider.GetRequiredService<GatewayDbContext>());
-    }
-
-    private sealed class StaticOptions(GatewayOptions value) : IOptionsMonitor<GatewayOptions>
-    {
-        public GatewayOptions CurrentValue => value;
-        public GatewayOptions Get(string? name) => value;
-        public IDisposable? OnChange(Action<GatewayOptions, string?> listener) => null;
     }
 }

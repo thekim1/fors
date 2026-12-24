@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Fors.Domain.ContentGuard;
 using Fors.Gateway.Authentication;
 using Fors.Gateway.Budgets;
+using Fors.Gateway.Operations;
 using Fors.Gateway.Realtime;
 using Fors.Gateway.Requests;
 using Fors.Gateway.Routing;
@@ -18,6 +20,8 @@ public static class GatewayServices
     public static IServiceCollection AddGatewayServices(this IServiceCollection services)
     {
         services.AddValidatedOptions<GatewayOptions>(GatewayOptions.SectionName);
+
+        services.PostConfigure<HealthCheckServiceOptions>(DatabaseReadiness.Use);
 
         services.AddSingleton<KeyAuthenticator>();
         services.AddSingleton<AuthFailureThrottle>();

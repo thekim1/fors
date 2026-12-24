@@ -63,8 +63,10 @@ public static class Feeds
 
         var hasMore = settledToEnd && rows.Count > limit;
         var next = items.Count > 0 ? items[^1].Id : after;
-        return new FeedPage<T>(items, next.ToString(CultureInfo.InvariantCulture), hasMore);
+        return new FeedPage<T>(items, Cursor(next), hasMore);
     }
+
+    public static string Cursor(long id) => id.ToString(CultureInfo.InvariantCulture);
 
     public static DateTimeOffset Cutoff(TimeProvider time, DataApiOptions options) =>
         time.GetUtcNow().AddSeconds(-options.SettleSeconds);

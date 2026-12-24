@@ -59,7 +59,7 @@ public class ProviderBenchmarks
 
     private static async Task SendAsync(IProviderAdapter adapter, ProviderAccount provider, GatewayEndpoint endpoint, JsonObject body, bool stream)
     {
-        var call = new ProviderCall(provider, provider.Deployments[0], endpoint, body, stream, "secret", false);
+        var call = new ProviderCall(provider, provider.Deployments[0], endpoint, body, stream, "secret", false, StreamIdleTimeout: TimeSpan.FromMinutes(10));
         var result = await adapter.SendAsync(call, CancellationToken.None);
         var client = PipeWriter.Create(Stream.Null);
         switch (result)

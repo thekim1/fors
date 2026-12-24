@@ -27,7 +27,8 @@ public sealed class RedisAdmissionTests(IntegrationFixture fixture)
     {
 #pragma warning disable CA5394 // Not for security: a fixed seed, so a failure can be repeated.
         var random = new Random(seed);
-        var time = new SteppedTime(DateTimeOffset.UtcNow);
+        // The limits look at calendar minutes, so the start time decides the outcomes as much as the seed does.
+        var time = new SteppedTime(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
         var (limiter, ledger) = (new RedisRateLimiter(Redis, time), new RedisSpendLedger(Redis));
         var redis = new RedisAdmissionStore(Redis, limiter, ledger, time);
         var (expectedLimiter, expectedLedger) = (new InMemoryRateLimiter(time), new InMemorySpendLedger());

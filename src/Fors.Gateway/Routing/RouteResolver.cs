@@ -7,8 +7,6 @@ using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Routing;
 
-/// <summary>A request that routing refuses, with the HTTP status and client-facing error to return.</summary>
-
 /// <summary>
 /// Outcome of resolving the model name the client asked for. When both <c>Model</c> and <c>Rejection</c> are null the
 /// name is unknown but routing rules exist that may rewrite it, so the decision is deferred until they have run.

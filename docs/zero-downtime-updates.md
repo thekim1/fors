@@ -150,8 +150,9 @@ In `deploy/.env`, read by `compose.rolling.yaml`:
 ## Tested
 
 `deploy/tests/compose-rolling-e2e.sh` and `deploy/tests/kubernetes-e2e.sh` run in CI (workflow *Deploy end to end*) on
-every change to `deploy/` or the shutdown code. They replace every instance while clients send POST and GET requests to
-the gateway and load the admin UI, and fail on a single lost request. A local run on 16 October 2026 gave:
+every change to `deploy/`, the migrations or the shutdown code, and before every release. They replace every instance while clients send POST and GET requests to
+the gateway and load the admin UI, and fail on a single lost request. Both sides of the update are the same build, so they do not show that the
+previous release works on a new schema; that is reviewed in the pull request with the migration. A local run on 16 October 2026 gave:
 
 | Run | Requests during the update | Lost |
 |---|---|---|
