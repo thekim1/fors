@@ -55,9 +55,11 @@ puts that deployment on a shared cooldown instead (it goes last until then; read
 Within a priority, targets are ordered by weight, or with `Gateway:LoadBalancing=LeastLoaded` by power of two choices over
 per-instance latency, success and in-flight averages (`DeploymentLoad`). Unknown JSON fields pass through;
 model parameter rewrites are explicit.
-Every request that passes authentication ends in exactly one usage record: an unexpected exception after acceptance
-releases the budget reservation, is recorded (outcome `ProviderError`, error `internal_error`; an HTTP request is charged nothing, a live session what it
-used so far) and answers 500 `internal_error` if nothing was sent yet; a client abort is recorded as 499. A shared store that times out during accounting is
+Every request that passes authentication ends in exactly one usage record: an unexpected exception in any later stage
+releases the budget reservation, is recorded (outcome `ProviderError`, error `internal_error`; an HTTP request is charged only for an answer a
+provider had already given, a live session what it used so far) and answers 500 `internal_error` if nothing was sent yet; a client that leaves, at any
+stage, is recorded as 499. A failure before the key is known has nobody to account and is only logged, with the same answer
+(`UnexpectedErrorMiddleware`). A shared store that times out during accounting is
 logged and the usage record is still written. While the database refuses writes, batches go to the usage journal in Redis
 (below), so the queue does not fill; without a journal, or when it is full, a record is dropped (and logged) if the usage
 queue stays full for 10 s.

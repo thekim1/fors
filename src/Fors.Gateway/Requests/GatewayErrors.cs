@@ -88,6 +88,8 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
     public static GatewayError JsonRequired { get; } = new(415, GatewayErrorCodes.UnsupportedMediaType, "Content-Type must be application/json.");
     public static GatewayError RequestTooLarge { get; } = new(413, GatewayErrorCodes.RequestTooLarge, "The request is too large.");
     public static GatewayError InvalidJson { get; } = new(400, GatewayErrorCodes.InvalidRequest, "The request is not valid JSON.");
+    public static GatewayError BodyIncomplete { get; } = new(400, GatewayErrorCodes.InvalidRequest,
+        "The request body ended before all of it had arrived. Send the request again.");
     public static GatewayError MissingModel { get; } = new(400, GatewayErrorCodes.InvalidRequest,
         "The 'model' field is missing. Give a model alias, for example 'fors/chat-standard'.");
     public static GatewayError ImageStreamingNotSupported { get; } = new(400, GatewayErrorCodes.InvalidRequest,

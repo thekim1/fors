@@ -13,7 +13,7 @@ Every plan follows the repository's rules: draft pull request, `scripts/Test-Bef
 
 | # | Plan | Size | Depends on | State |
 |---|---|---|---|---|
-| 1 | Account for every request | M | | |
+| 1 | Account for every request | M | | Done |
 | 2 | Handle providers that break or stall mid-answer | M | | |
 | 3 | Defined behaviour when Postgres or Redis is down | M | 1 | |
 | 4 | Usage writer: no duplicates, no shared state, smaller parts | M (2 PRs) | | |
@@ -24,36 +24,6 @@ Every plan follows the repository's rules: draft pull request, `scripts/Test-Bef
 | 9 | Maintainability clean-up | M (small PRs) | | |
 
 ---
-
-## 1. Account for every request (M)
-
-**Goal.** Every request that passes authentication ends in exactly one usage record, holds no budget afterwards, and gets a
-JSON error, whatever fails. `docs/architecture.md` promises this already.
-
-**Now.** The guard in `GatewayRequestHandler.cs:196-206` only covers the provider call. Between authentication (line 62) and
-there, an exception escapes:
-- [T] Redis fails after admission, key with a rate limit: 4020 micro-USD stay reserved, no usage record, empty 500.
-- [T] The client disconnects while the content guard's model works, which is an ordinary event: same leftover, no record.
-- [T] Redis fails, key without a rate limit: nothing is left reserved, but no record and an empty 500.
-- [R] `RealtimeRequestHandler.cs:79-113` has the same gap.
-- [R] An exception during or before authentication gives an empty 500: `Program.cs` has no exception handler.
-
-The leftover reservation counts against the budget until the budget period's counter expires.
-
-**Steps**
-1. Move the pipeline after authentication into one method, and wrap that in the existing catch
-   (`RequestRefusals.AccountUnexpectedAsync`). Let it take a missing snapshot. Do the same in `RealtimeRequestHandler`.
-2. Add a small middleware for `/v1`, after `RequestIdMiddleware` and before `ClientAddressMiddleware`, that turns any other exception
-   into the documented JSON error with the request id, if nothing was sent.
-3. Remove the inner catches this makes unnecessary, so there is one place.
-
-**Tests.** The three failures above; the same for live sessions; the in-flight slot is released too; an exception in each stage
-(catalogue, guard, routing, circuits, reservation) gives one record and a zero balance.
-
-**Done when**
-- One test per pipeline stage shows one record and nothing reserved.
-- No `/v1` answer has an empty 500 body.
-- `check` shows no more Redis commands than the baseline, and allocations within 1 % of it.
 
 ## 2. Handle providers that break or stall mid-answer (M)
 

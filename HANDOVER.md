@@ -126,7 +126,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
     `ClientError` is answered without fallback; `CredentialRejected` and `OutOfCredit` pause the provider. A provider's error text may quote
     the request: never store or log it, and never let words a client can influence pause a provider (`ProviderFailureCauses`).
   - A usage record names only the last provider tried. Failures before it are in `FailedAttempts` (`FollowedCount`); provider statistics add the two.
-  - Every accepted gateway request is accounted exactly once (`RequestAccounting.AccountAsync`); new failure paths must go through it.
+  - Every request with an authenticated key is accounted exactly once (`RequestAccounting.AccountAsync`), and an exception that leaves the pipeline is accounted
+    by the handler (`RequestRefusals.AccountUnexpectedAsync`); new failure paths must go through one of them.
     Estimates of a request's usage are made only in `RequestEstimates`; a new unit of usage goes there, not in the handler.
     The HTTP, live-session and model-list entry points share their stages (`RequestAuthenticator`, `RequestAdmission`,
     `RequestRouting`, `ProviderOutcomes`, `RequestRefusals`), not copies.
