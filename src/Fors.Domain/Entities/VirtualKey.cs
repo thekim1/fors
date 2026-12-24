@@ -10,9 +10,12 @@ namespace Fors.Domain.Entities;
 /// A gateway API key handed to an application. Only an HMAC hash of the secret is stored;
 /// the plaintext is shown once at creation/rotation.
 /// </summary>
-public sealed class VirtualKey
+public sealed class VirtualKey : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public Guid TeamId { get; set; }
     public Team? Team { get; set; }
     public required string Name { get; set; }

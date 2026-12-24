@@ -117,6 +117,10 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
     usage must read totals before that boundary and records from it on (`GatewayQueries.CostsIn`, `UsageQueries.Facts`, the Data API
     aggregate SQL). Only the database function `fors_retention_step` deletes usage, refused-key, failed-attempt, alert or audit rows; change it in a new
     migration (`CREATE OR REPLACE`), never by granting `DELETE` to an app role.
+  - Something an admin form edits is `IVersioned`: its request derives from `EditRequest`, its answer has `Version`, its `PUT` calls `EnsureUnchangedAsync`
+    and its form uses `useEdited` and `FormError` (*Simultaneous changes* in [docs/architecture.md](docs/architecture.md)). `SimultaneousEditTests` fails for a `PUT`
+    without a version. A new column that a job writes goes in `EditVersions.NotInForms`. In `GatewaySettings`, each form has a version column of its own,
+    which `app-roles.sql` must let the admin role update.
   - Gateway-wide settings live in the single `GatewaySettings` row; the gateway reads it with the catalogue (trusted proxies), so a
     change the gateway must see publishes `InvalidationKind.Config`.
   - Provider failures carry a `ProviderFailureCause`, which decides the `FailureKind`: only `Transient` counts toward the circuit breaker;

@@ -54,6 +54,7 @@ public sealed class IntegrationService(AdminContext ctx)
     public async Task<IntegrationDto> UpdateAsync(Guid id, IntegrationRequest input, CancellationToken ct)
     {
         var integration = await FindAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(integration.Version, input.Version, AuditEntities.Integration, id, ct);
         var before = IntegrationAudit.Of(integration);
         if (input.OwnerTeamId != integration.OwnerTeamId)
         {

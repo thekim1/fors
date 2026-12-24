@@ -23,7 +23,7 @@ vi.mock('@/api', () => ({
 const LIST = { id: 'list-1', name: 'Drift', addresses: ['drift@umea.se', 'jour@umea.se'], topics: ['Providers' as const] }
 const SERVER = { host: 'smtp.umea.se', port: 587, security: 'StartTls' as const, userName: 'fors', fromAddress: 'fors@umea.se', consoleUrl: 'https://fors.umea.se' }
 const settings = (overrides: Partial<EmailSettings> = {}): EmailSettings => ({
-  enabled: true, ...SERVER, passwordSet: true, recipients: [LIST], updatedAt: '2026-12-24T08:00:00Z', lastSentAt: null, lastFailure: null, lastFailureAt: null, ...overrides,
+  version: 1, enabled: true, ...SERVER, passwordSet: true, recipients: [LIST], updatedAt: '2026-12-24T08:00:00Z', lastSentAt: null, lastFailure: null, lastFailureAt: null, ...overrides,
 })
 
 async function mountSection(initial = settings()) {
@@ -55,6 +55,7 @@ describe('EmailSection', () => {
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
     expect(updateEmail).toHaveBeenCalledWith({
+      version: 1,
       enabled: true, ...SERVER, password: null,
       recipients: [LIST, { id: null, name: 'Ekonomi', addresses: ['ekonomi@umea.se', 'anna@umea.se'], topics: ['Budgets', 'Keys'] }],
     })

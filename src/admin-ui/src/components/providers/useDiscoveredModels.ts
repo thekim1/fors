@@ -1,6 +1,7 @@
 import { computed, reactive, ref, type Ref } from 'vue'
-import type { DiscoveredModel, Model, PriceRates, Provider } from '@/api/types'
+import type { DiscoveredModel, Model, PriceRates, Provider, UpdateModelRequest } from '@/api/types'
 import { useModelsStore } from '@/stores/models'
+import { changedProblem } from '@/utils/problem'
 import { toggled } from '@/utils/toggled'
 import { pendingUpdate, readPrice, unchanged, upstreamName } from './discoveredModels'
 import { isPriceDraftEmpty, priceToDraft, samePrice, type PriceDraft, type PriceErrors, type PriceField } from './priceDraft'
@@ -130,13 +131,26 @@ export function useDiscoveredModels(provider: Ref<Provider | null>) {
     return created
   }
 
+  /** When somebody else changed the model meanwhile, the list and the editor show the new values, to make the change again. */
+  async function update(saved: Model, m: DiscoveredModel, change: Partial<UpdateModelRequest>): Promise<void> {
+    try {
+      await models.update(saved.id, { ...unchanged(saved), ...change })
+    } catch (e) {
+      if (changedProblem(e)) {
+        await models.load()
+        delete drafts.value[m.id]
+      }
+      throw e
+    }
+  }
+
   /** Saves the edits of a model that is already added; false when its price is wrong, and nothing is saved. */
   async function saveEdits(m: DiscoveredModel): Promise<boolean> {
     const saved = savedAs(m)
     const draft = drafts.value[m.id]
     const price = enteredPrice(m)
     if (!saved || !draft || price === undefined) return false
-    await models.update(saved.id, { ...unchanged(saved), features: draft.features })
+    await update(saved, m, { features: draft.features })
     if (price && saved.priceMode !== 'List' && !(saved.currentPrice && samePrice(price, saved.currentPrice))) await models.addPrice(saved.id, price)
     return true
   }
@@ -147,8 +161,7 @@ export function useDiscoveredModels(provider: Ref<Provider | null>) {
     const news = pending(m)
     if (!saved || !news) return false
     const features = [...new Set([...saved.features, ...news.features])].sort()
-    await models.update(saved.id, {
-      ...unchanged(saved),
+    await update(saved, m, {
       features,
       contextWindow: news.context ?? saved.contextWindow,
       ...(news.description ? { description: news.description } : {}),

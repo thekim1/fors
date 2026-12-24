@@ -38,6 +38,11 @@ public sealed class GatewaySettings
 
     public DateTimeOffset? UpdatedAt { get; set; }
 
+    // As IVersioned.Version, one per form: they share this row, and saving one of them must not turn down another.
+    public int NetworkVersion { get; set; }
+    public int PiiVersion { get; set; }
+    public int RetentionVersion { get; set; }
+
     /// <summary>
     /// Days usage records, refused-credential records and budget alerts are kept (<see cref="RetentionPolicy"/>). Whole
     /// months are removed, after their monthly totals are saved in <see cref="UsageMonthlyTotal"/>.

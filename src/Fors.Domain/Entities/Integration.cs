@@ -4,9 +4,12 @@ namespace Fors.Domain.Entities;
 /// Another system that calls the gateway for others (a RAG or agent platform): its credential keys, the keys assigned
 /// to it by the teams it serves, and what it may read (docs/integrations.md). Made and changed by gateway admins.
 /// </summary>
-public sealed class Integration
+public sealed class Integration : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public required string Name { get; set; }
     public string? Description { get; set; }
 

@@ -54,6 +54,7 @@ const addToRoute = (m: Model) =>
     if (!route) throw new Error('The route no longer exists.')
     const last = Math.max(-1, ...route.targets.map((t) => t.priority))
     await routes.update(route.id, {
+      version: route.version,
       name: route.name, description: route.description, kind: route.kind, isEnabled: route.isEnabled,
       targets: [...route.targets.map(({ modelId, priority, weight }) => ({ modelId, priority, weight })), { modelId: m.id, priority: last + 1, weight: 1 }],
     })

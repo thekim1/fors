@@ -87,7 +87,7 @@ public sealed partial class ModelAvailabilityCheck(
             }
         }
 
-        await ctx.Db.SaveChangesAsync(ct);
+        await ctx.SaveObservedAsync(ct); // reading the lists takes a while
         var disabled = await ModelAvailabilityService.DisableUnlistedAsync(ctx.Db, Now, ct);
         await ctx.Db.SaveChangesAsync(ct);
         return new ModelAvailabilityRun(checkedCount, failed, unlisted, disabled);

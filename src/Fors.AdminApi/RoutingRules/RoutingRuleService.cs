@@ -47,23 +47,24 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
 
     // ---- writes ------------------------------------------------------------------------------------------
 
-    public async Task<RuleView> CreateAsync(RoutingRuleRequest input, CancellationToken ct)
+    public Task<RuleView> CreateAsync(RoutingRuleRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var rule = new RoutingRule { Name = input.Name.Trim(), CreatedAt = ctx.Now, UpdatedAt = ctx.Now };
         await ApplyRequestAsync(rule, input, isNew: true, ct);
         ctx.Db.RoutingRules.Add(rule);
         await ctx.SaveAsync(AuditActions.Create, AuditEntities.RoutingRule, rule.Id, null, RoutingRuleAudit.Of(rule), InvalidationKind.Config, ct);
         return await ViewAsync(rule, ct);
-    }
+    }, ct);
 
-    public async Task<RuleView> UpdateAsync(Guid id, RoutingRuleRequest input, CancellationToken ct)
+    public Task<RuleView> UpdateAsync(Guid id, RoutingRuleRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var rule = await FindAsync(id, ct);
+        await ctx.EnsureUnchangedAsync(rule.Version, input.Version, AuditEntities.RoutingRule, id, ct);
         var before = RoutingRuleAudit.Of(rule);
         await ApplyRequestAsync(rule, input, isNew: false, ct);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.RoutingRule, id, before, RoutingRuleAudit.Of(rule), InvalidationKind.Config, ct);
         return await ViewAsync(rule, ct);
-    }
+    }, ct);
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
     {
@@ -76,7 +77,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
     /// Attaches a rule (typically one deactivated when its last team or department was removed) to new owners. Every owner
     /// must exist; enabling also requires the rule's models to exist.
     /// </summary>
-    public async Task<RuleView> ReassignAsync(Guid id, RoutingRuleReassignRequest input, CancellationToken ct)
+    public Task<RuleView> ReassignAsync(Guid id, RoutingRuleReassignRequest input, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var rule = await FindAsync(id, ct);
         var ids = RuleInput.Owners(input.ScopeIds);
@@ -98,13 +99,13 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         rule.UpdatedAt = ctx.Now;
         await ctx.SaveAsync(AuditActions.Reassign, AuditEntities.RoutingRule, id, before, RoutingRuleAudit.Of(rule), InvalidationKind.Config, ct);
         return await ViewAsync(rule, ct);
-    }
+    }, ct);
 
     /// <summary>
     /// The on/off switch. Enabling checks the stored rule as a save would (owners and models must exist), so a template
     /// whose models are not set up yet stays off with a clear message; an enabled template becomes an ordinary rule.
     /// </summary>
-    public async Task<RuleView> SetEnabledAsync(Guid id, bool enabled, CancellationToken ct)
+    public Task<RuleView> SetEnabledAsync(Guid id, bool enabled, CancellationToken ct) => ctx.ChangeNamesAsync(async () =>
     {
         var rule = await FindAsync(id, ct);
         if (rule.IsEnabled == enabled)
@@ -129,7 +130,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
         rule.UpdatedAt = ctx.Now;
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.RoutingRule, id, before, RoutingRuleAudit.Of(rule), InvalidationKind.Config, ct);
         return await ViewAsync(rule, ct);
-    }
+    }, ct);
 
     /// <summary>
     /// Sets the evaluation order within one scope (all key rules, all team rules, ...): the listed rules get priorities
@@ -553,7 +554,7 @@ public sealed class RoutingRuleService(AdminContext ctx, OwnerScopeResolver owne
             [.. RoutingRuleSet.Check(r.ToDefinition()).Select(e => new RuleProblem(e.Message, e.Expression?.Position, e.Expression?.Length))],
             [.. r.Targets.Select(t => t.Model).Concat(r.Fallbacks).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(n => state.Problem(n) is { } problem ? new RuleModelProblem(n, problem) : null).OfType<RuleModelProblem>()],
-            r.CreatedAt, r.UpdatedAt);
+            r.CreatedAt, r.UpdatedAt, r.Version);
     }
 
     private async Task<RoutingContext> TestContextAsync(RoutingRuleTestRequest input, CancellationToken ct)

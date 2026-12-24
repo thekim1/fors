@@ -4,9 +4,12 @@ namespace Fors.Domain.Entities;
 /// A key for the read-only Data API (docs/data-access.md), for integrations that cannot use OAuth client credentials.
 /// Managed by gateway admins; holds only the hash of the key (<see cref="Keys.DataApiKeyHasher"/>), never the key.
 /// </summary>
-public sealed class DataApiKey
+public sealed class DataApiKey : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public required string Name { get; set; }
     public string? Description { get; set; }
 

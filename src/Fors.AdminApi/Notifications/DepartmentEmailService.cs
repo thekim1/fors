@@ -25,6 +25,7 @@ public sealed class DepartmentEmailService(AdminContext ctx)
             ctx.Db.DepartmentEmails.Add(email);
         }
 
+        await ctx.EnsureUnchangedAsync(email.Version, input.Version, null, null, ct); // the audit entries are the department's
         var before = DepartmentEmailAudit.Of(email);
         email.Enabled = input.Enabled;
         email.Addresses = [.. input.Addresses.Select(a => a.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -37,7 +38,7 @@ public sealed class DepartmentEmailService(AdminContext ctx)
         }
         catch (DbUpdateException)
         {
-            throw new ApiFaultException(409, "Someone else changed this at the same time. Reload the page and try again.");
+            throw EditVersions.Changed(); // two saved at once
         }
 
         return await DtoAsync(email, ct);
@@ -52,5 +53,5 @@ public sealed class DepartmentEmailService(AdminContext ctx)
     }
 
     private async Task<DepartmentEmailDto> DtoAsync(DepartmentEmail e, CancellationToken ct) =>
-        new(e.Enabled, e.Addresses, await ctx.Db.EmailSettings.AnyAsync(s => s.Enabled, ct), e.UpdatedAt, e.LastSentAt, e.LastFailure, e.LastFailureAt);
+        new(e.Enabled, e.Addresses, await ctx.Db.EmailSettings.AnyAsync(s => s.Enabled, ct), e.UpdatedAt, e.LastSentAt, e.LastFailure, e.LastFailureAt, e.Version);
 }

@@ -22,6 +22,7 @@ public sealed partial class AdminContext
     private readonly ILogger _security;
     private readonly ILogger _logger;
     private List<AuditLogEntry> _saving = [];
+    private Announcement? _afterCommit;
     private ClaimsPrincipal? _system;
 
     public AdminContext(GatewayDbContext db, IInvalidationBus bus, TimeProvider time, ILoggerFactory loggers, IHttpContextAccessor http)
@@ -38,6 +39,7 @@ public sealed partial class AdminContext
         // audit log, where secrets are masked.
         db.SavingChanges += (_, _) =>
         {
+            EditVersions.Raise(db);
             _saving = [.. db.ChangeTracker.Entries<AuditLogEntry>().Where(e => e.State == EntityState.Added).Select(e => e.Entity)];
             if (_saving.Count > 0 && _http.HttpContext is { } http)
             {
@@ -50,14 +52,20 @@ public sealed partial class AdminContext
         };
         db.SavedChanges += (_, _) =>
         {
-            foreach (var entry in _saving)
-            {
-                SecurityEvents.AdminChange(_security, entry.Actor, entry.Action, entry.EntityType, entry.EntityId);
-            }
+            if (_afterCommit is { } later) { later.Changes.AddRange(_saving); }
+            else { LogChanges(_saving); }
 
             _saving = [];
         };
         db.SaveChangesFailed += (_, _) => _saving = [];
+    }
+
+    private void LogChanges(IEnumerable<AuditLogEntry> changes)
+    {
+        foreach (var entry in changes)
+        {
+            SecurityEvents.AdminChange(_security, entry.Actor, entry.Action, entry.EntityType, entry.EntityId);
+        }
     }
 
     public GatewayDbContext Db { get; }
@@ -178,6 +186,106 @@ public sealed partial class AdminContext
     public void StageAudit(string action, string entityType, object id, object? before, object? after) =>
         Db.AuditLog.Add(Audit(action, entityType, id, before, after));
 
+    /// <summary>
+    /// 409 <see cref="EditVersions.ChangedCode"/> when the caller changed another version than the stored one; without
+    /// <paramref name="expected"/> anything goes. Two that pass at the same instant are told apart when they save.
+    /// </summary>
+    /// <param name="entityType">With <paramref name="id"/>, the audit entries that say who changed it; null when they cannot tell.</param>
+    public async Task EnsureUnchangedAsync(int current, int? expected, string? entityType, object? id, CancellationToken ct)
+    {
+        if (expected is null || expected == current)
+        {
+            return;
+        }
+
+        throw EditVersions.Changed(current, IsAdmin && entityType is not null && id?.ToString() is { } entity ? await LastChangeAsync(entityType, entity, ct) : null);
+    }
+
+    /// <summary>The latest change to what a form shows; null when an import, which does not say what it changed, came after it.</summary>
+    private async Task<AuditLogEntry?> LastChangeAsync(string entityType, string id, CancellationToken ct)
+    {
+        string[] others = [AuditActions.Price, AuditActions.Availability, AuditActions.Acknowledge, AuditActions.Drain, AuditActions.Reveal, AuditActions.Copy, AuditActions.Circuit];
+        var last = await Db.AuditLog.AsNoTracking()
+            .Where(a => (a.EntityType == entityType && !others.Contains(a.Action) && (a.EntityId == id || (a.Action == AuditActions.Reorder && a.Details!.Contains(id))))
+                || a.Action == AuditActions.Import)
+            .OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).FirstOrDefaultAsync(ct);
+        return last?.Action == AuditActions.Import ? null : last;
+    }
+
+    /// <summary>
+    /// Saves what was read from a provider, not from an administrator. A form saved since the rows were read stands, and does not stop
+    /// this: only the columns that changed are written.
+    /// </summary>
+    public async Task SaveObservedAsync(CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await Db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException conflict) when (attempt < 5)
+            {
+                foreach (var entry in conflict.Entries)
+                {
+                    if (await entry.GetDatabaseValuesAsync(ct) is not { } stored)
+                    {
+                        entry.State = EntityState.Detached; // deleted meanwhile
+                        continue;
+                    }
+
+                    var version = entry.Property(nameof(IVersioned.Version));
+                    version.OriginalValue = version.CurrentValue = stored[nameof(IVersioned.Version)];
+                }
+            }
+        }
+    }
+
+    /// <summary>What to tell once a transaction is committed.</summary>
+    private sealed class Announcement
+    {
+        public List<AuditLogEntry> Changes { get; } = [];
+        public HashSet<InvalidationKind> Kinds { get; } = [];
+    }
+
+    // Any constant shared by every instance ("forsname").
+    private const long NamesLock = 0x666f_7273_6e61_6d65;
+
+    /// <summary>
+    /// Does <paramref name="change"/> in one transaction, alone: providers, models, routes and routing rules refer to each other by
+    /// name, and what a change checks first (the name is free, exists, is not used) must still hold when it is saved. The
+    /// gateways are told after the commit. The change must read what it needs itself: nothing is tracked when it starts.
+    /// </summary>
+    public async Task<T> ChangeNamesAsync<T>(Func<Task<T>> change, CancellationToken ct)
+    {
+        try
+        {
+            var result = await Db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                Db.ChangeTracker.Clear();
+                _afterCommit = new Announcement();
+                await using var transaction = await Db.Database.BeginTransactionAsync(ct);
+                await Db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({NamesLock})", ct); // held until the transaction ends
+                var changed = await change();
+                await transaction.CommitAsync(ct);
+                return changed;
+            });
+            var announcement = _afterCommit!;
+            _afterCommit = null;
+            LogChanges(announcement.Changes);
+            await PublishAsync(announcement.Kinds, ct);
+            return result;
+        }
+        finally
+        {
+            _afterCommit = null;
+        }
+    }
+
+    /// <summary>As above, for a change without an answer.</summary>
+    public Task ChangeNamesAsync(Func<Task> change, CancellationToken ct) => ChangeNamesAsync(async () => { await change(); return true; }, ct);
+
     /// <summary>Saves the change and its audit entry in one transaction, then tells the gateways to reload.</summary>
     public Task SaveAsync(string action, string entityType, object id, object? before, object? after, InvalidationKind kind, CancellationToken ct) =>
         SaveAsync(action, entityType, id, before, after, [kind], ct);
@@ -199,6 +307,12 @@ public sealed partial class AdminContext
     /// </summary>
     public async Task PublishAsync(IReadOnlyCollection<InvalidationKind> kinds, CancellationToken ct)
     {
+        if (_afterCommit is { } later)
+        {
+            later.Kinds.UnionWith(kinds);
+            return;
+        }
+
         // The gateways subscribe to one kind per message, so each kind is its own message.
         foreach (var kind in kinds.Distinct())
         {

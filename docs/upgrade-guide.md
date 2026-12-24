@@ -13,6 +13,12 @@ See [runbook](runbook.md) for the actual deployment procedure.
 
 ## Next release
 
+- **Rolling update: yes.** The migration `EditVersions` adds a number to thirteen tables without rewriting them. While instances of both releases run, a change saved
+  through an old one is not noticed by a form that was opened before it; this is as it was until now.
+- The admin role gets the right to update the new columns from `app-roles.sql`, which the usual upgrade applies. Where the roles are kept by hand, apply it
+  before the new admin API starts, or saving under *Settings* fails.
+- Scripts that call the admin API need no change: `version` is optional in a `PUT`. Send it to not overwrite someone else's change
+  ([Simultaneous changes](admin-api.md#simultaneous-changes)).
 - **Chat Completions to Claude models: some requests are now refused** that worked because a parameter was ignored, unless the alias has a
   target of another provider. Common ones are `n` above 1, `logprobs`, penalties other than 0, `response_format: {"type": "json_object"}`,
   `functions` and parameters only another server knows. The error names the field, and

@@ -44,6 +44,7 @@ const reranker = {
   providerId: 'p1',
   providerName: 'ai-foundry',
   residency: 'Eu',
+  version: 1,
   name: 'Cohere-rerank-v5-fast',
   upstreamModel: 'Cohere-rerank-v5-fast',
   kind: 'Rerank',

@@ -11,8 +11,8 @@ const email = vi.fn()
 const updateEmail = vi.fn()
 vi.mock('@/api', () => ({ api: { departments: { email: (...a: unknown[]) => email(...a), updateEmail: (...a: unknown[]) => updateEmail(...a) } } }))
 
-const department = (id: string): Department => ({ id, name: `Förvaltning ${id}`, costCenterCode: id, isActive: true, teamCount: 0, createdAt: '2026-01-01T00:00:00Z', memberGroups: [] })
-const state = (overrides: Partial<Email> = {}): Email => ({ enabled: true, addresses: ['it@umea.se'], serverReady: true, updatedAt: null, lastSentAt: null, lastFailure: null, lastFailureAt: null, ...overrides })
+const department = (id: string): Department => ({ id, version: 1, name: `Förvaltning ${id}`, costCenterCode: id, isActive: true, teamCount: 0, createdAt: '2026-01-01T00:00:00Z', memberGroups: [] })
+const state = (overrides: Partial<Email> = {}): Email => ({ version: 1, enabled: true, addresses: ['it@umea.se'], serverReady: true, updatedAt: null, lastSentAt: null, lastFailure: null, lastFailureAt: null, ...overrides })
 
 async function mountSection(initial: Email, role = 'department-admin') {
   const pinia = createPinia()
@@ -51,7 +51,7 @@ describe('DepartmentEmail', () => {
     updateEmail.mockResolvedValue(state({ addresses: ['it@umea.se', 'chef@umea.se'] }))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(updateEmail).toHaveBeenCalledWith('d1', { enabled: true, addresses: ['it@umea.se', 'chef@umea.se'] })
+    expect(updateEmail).toHaveBeenCalledWith('d1', { enabled: true, addresses: ['it@umea.se', 'chef@umea.se'], version: 1 })
     expect(wrapper.find('[data-test=drawer]').exists()).toBe(false)
     expect(wrapper.text()).toContain('On')
     expect(wrapper.text()).toContain('chef@umea.se')

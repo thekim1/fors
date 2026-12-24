@@ -73,6 +73,7 @@ export function pendingUpdate(m: DiscoveredModel, saved: Model | undefined): Pen
 
 /** A saved model as a request that changes nothing: a PUT replaces these fields, so what the admin set must be sent along. */
 export const unchanged = (saved: Model): UpdateModelRequest => ({
+  version: saved.version,
   name: saved.name,
   upstreamModel: saved.upstreamModel,
   kind: saved.kind,

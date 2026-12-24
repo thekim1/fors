@@ -41,10 +41,25 @@ public abstract class DailyJob<TResult>(IServiceScopeFactory scopes, TimeProvide
     }
 
     /// <summary>
-    /// Does <paramref name="work"/> in one transaction, or nothing while another admin API instance does it. The work saves its own changes.
+    /// Does <paramref name="work"/> in one transaction, or nothing while another admin API instance does it. The work saves its own changes;
+    /// if an administrator saved one of the same rows meanwhile, it is done again with what is stored now.
     /// </summary>
     /// <param name="lockKey">The key of the transaction-scoped advisory lock: any constant of the job's own, the same in every instance.</param>
-    protected static async Task<TResult> InOneInstanceAsync(AdminContext ctx, long lockKey, Func<Task<TResult>> work, CancellationToken ct) =>
+    protected static async Task<TResult> InOneInstanceAsync(AdminContext ctx, long lockKey, Func<Task<TResult>> work, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await OnceInOneInstanceAsync(ctx, lockKey, work, ct);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 3)
+            {
+            }
+        }
+    }
+
+    private static async Task<TResult> OnceInOneInstanceAsync(AdminContext ctx, long lockKey, Func<Task<TResult>> work, CancellationToken ct) =>
         await ctx.Db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             ctx.Db.ChangeTracker.Clear();

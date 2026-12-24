@@ -11,7 +11,7 @@ namespace Fors.AdminApi.Settings;
 // scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
 public sealed record NetworkSettingsRequest(
-    [property: Required, MaxLength(NetworkRanges.MaxEntries)] List<string> TrustedProxies) : AdminRequest, IValidatableObject
+    [property: Required, MaxLength(NetworkRanges.MaxEntries)] List<string> TrustedProxies) : EditRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -110,7 +110,12 @@ public abstract record PiiFiltersRequest(
     }
 }
 
-public sealed record PiiSettingsRequest(List<PiiFilterDto> Filters, List<string> Exceptions) : PiiFiltersRequest(Filters, Exceptions);
+public sealed record PiiSettingsRequest(List<PiiFilterDto> Filters, List<string> Exceptions) : PiiFiltersRequest(Filters, Exceptions)
+{
+    /// <inheritdoc cref="EditRequest.Version"/>
+    [Range(0, int.MaxValue)]
+    public int? Version { get; init; }
+}
 
 /// <summary>A text to try filters on, saved or not. It is neither stored nor logged.</summary>
 public sealed record PiiTestRequest(
@@ -121,7 +126,7 @@ public sealed record PiiTestRequest(
 
 /// <param name="BuiltIn">What is always looked for in requests of keys with a PII policy.</param>
 /// <param name="Exceptions">Email addresses, *@domain and phone numbers that are not flagged.</param>
-public sealed record PiiSettingsDto(IReadOnlyList<PiiCategory> BuiltIn, IReadOnlyList<PiiFilterDto> Filters, IReadOnlyList<string> Exceptions, DateTimeOffset? UpdatedAt);
+public sealed record PiiSettingsDto(IReadOnlyList<PiiCategory> BuiltIn, IReadOnlyList<PiiFilterDto> Filters, IReadOnlyList<string> Exceptions, DateTimeOffset? UpdatedAt, int Version);
 
 /// <param name="Category">A built-in kind (<see cref="PiiCategory"/>) or a filter's name.</param>
 /// <param name="RecordOnly">Found by a filter that only records.</param>
@@ -143,7 +148,7 @@ public sealed record AlertTestDto(bool Delivered, int? StatusCode);
 
 public sealed record RetentionSettingsRequest(
     [property: Range(RetentionPolicy.MinimumDays, RetentionPolicy.MaximumDays)] int UsageRetentionDays,
-    [property: Range(RetentionPolicy.MinimumDays, RetentionPolicy.MaximumDays)] int? AuditRetentionDays) : AdminRequest;
+    [property: Range(RetentionPolicy.MinimumDays, RetentionPolicy.MaximumDays)] int? AuditRetentionDays) : EditRequest;
 
 /// <summary>
 /// Retention settings and job state. <c>UsageRetainedFrom</c>: the oldest instant usage records cover (before it only monthly
@@ -154,7 +159,7 @@ public sealed record RetentionSettingsRequest(
 /// <param name="UsageRetainedFrom">The oldest instant usage records cover; before it only monthly totals exist.</param>
 public sealed record RetentionSettingsDto(
     int UsageRetentionDays, int? AuditRetentionDays, DateTimeOffset? UsageRetainedFrom, DateTimeOffset NextUsageCutoff, DateTimeOffset? NextAuditCutoff,
-    bool Enabled, DateTimeOffset? NextRunAt, bool Running, DateTimeOffset? LastRunAt, long? LastRunDeleted, string? LastRunError);
+    bool Enabled, DateTimeOffset? NextRunAt, bool Running, DateTimeOffset? LastRunAt, long? LastRunDeleted, string? LastRunError, int Version);
 
 /// <summary>
 /// The connection the admin API saw for this request, to help find the proxy's address: behind the same proxy as the
@@ -163,7 +168,7 @@ public sealed record RetentionSettingsDto(
 public sealed record ObservedConnectionDto(string? RemoteAddress, string? ForwardedFor);
 
 /// <param name="TrustedProxies">Reverse proxies whose X-Forwarded-For the gateway believes. Empty = the header is ignored.</param>
-public sealed record NetworkSettingsDto(IReadOnlyList<string> TrustedProxies, DateTimeOffset? UpdatedAt, ObservedConnectionDto Observed);
+public sealed record NetworkSettingsDto(IReadOnlyList<string> TrustedProxies, DateTimeOffset? UpdatedAt, ObservedConnectionDto Observed, int Version);
 
 /// <summary>
 /// Turns logging of every request on or off. <c>NoTimeLimit</c>: when switched on, it stays on until it is turned off;

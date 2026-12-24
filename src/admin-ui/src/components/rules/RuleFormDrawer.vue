@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDirty } from '@/composables/useDirty'
 import type { RoutingRule, RoutingRuleRequest, RoutingScope } from '@/api/types'
+import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useModelOptions } from '@/composables/useModelOptions'
 import { useRuleOwners } from '@/composables/useRuleOwners'
@@ -13,6 +14,7 @@ import { isBlank, parseInteger } from '@/utils/validation'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import FormField from '../ui/FormField.vue'
+import FormError from '../shared/FormError.vue'
 import InlineError from '../ui/InlineError.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import SelectField from '../ui/SelectField.vue'
@@ -41,7 +43,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved'
 const rules = useRoutingRulesStore()
 const ui = useUiStore()
 const models = useModelOptions()
-const { errors, formError, clear, validate, applyServerError } = useFormErrors({
+const { errors, formError, changed, clear, validate, applyServerError } = useFormErrors({
   name: 'rule-name',
   scopeIds: 'rule-owner',
   condition: 'rule-condition',
@@ -76,12 +78,12 @@ const shares = computed(() => targetShares(targets.value.map((t) => parseInteger
 
 const owners = useRuleOwners(scope)
 const ownerChanged = computed(() => {
-  const rule = props.rule
+  const rule = edited.value
   if (!rule || scope.value !== rule.scope) return true
   return scopeIds.value.length !== rule.scopeIds.length || scopeIds.value.some((id) => !rule.scopeIds.includes(id))
 })
 /** A rule without an owner cannot be switched on until it has a new one. */
-const enableLocked = computed(() => !!props.rule?.isOrphaned && !ownerChanged.value)
+const enableLocked = computed(() => !!edited.value?.isOrphaned && !ownerChanged.value)
 /** On, for everyone and without a condition: said in the form, since every request changes when it is saved. */
 const everyRequest = computed(() => isEnabled.value && !enableLocked.value && scope.value === 'Global' && isBlank(condition.value))
 const enabledHint = computed(() => {
@@ -130,35 +132,39 @@ const { changes: unsaved, reset: markSaved } = useDirty(() => ({
   chain: chain.value, condition: condition.value, targets: targets.value.map((t) => ({ ...t, uid: 0 })), fallbacks: fallbacks.value.map((f) => f.model),
 }))
 
+const { edited, start, loadNew } = useEdited<RoutingRule>(fromStore(rules), fill)
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    clear()
-    openings.value += 1
+    start(props.rule)
     testing.value = false
-    const rule = props.rule
-    templateId.value = ''
-    name.value = rule?.name ?? ''
-    description.value = rule?.description ?? ''
-    scope.value = rule?.scope ?? 'Global'
-    scopeIds.value = [...(rule?.scopeIds ?? [])]
-    // A new rule starts switched off: it applies to live requests from the moment it is on, and a new one is for everyone until changed.
-    isEnabled.value = rule?.isEnabled ?? false
-    chain.value = rule?.chain ?? false
-    condition.value = rule?.condition ?? ''
-    targets.value = (rule?.targets ?? []).map((t) => ({ uid: nextUid++, model: t.model, weight: String(t.weight) }))
-    fallbacks.value = (rule?.fallbacks ?? []).map((m) => ({ uid: nextUid++, model: m }))
-    if (!rule) addTarget()
-    if (!rule && props.template) applyTemplate(props.template.id)
-    void owners.load(scope.value)
-    void nextTick(markSaved)
   },
   { immediate: true },
 )
 
+function fill(rule: RoutingRule | null): void {
+  clear()
+  openings.value += 1
+  templateId.value = ''
+  name.value = rule?.name ?? ''
+  description.value = rule?.description ?? ''
+  scope.value = rule?.scope ?? 'Global'
+  scopeIds.value = [...(rule?.scopeIds ?? [])]
+  // A new rule starts switched off: it applies to live requests from the moment it is on, and a new one is for everyone until changed.
+  isEnabled.value = rule?.isEnabled ?? false
+  chain.value = rule?.chain ?? false
+  condition.value = rule?.condition ?? ''
+  targets.value = (rule?.targets ?? []).map((t) => ({ uid: nextUid++, model: t.model, weight: String(t.weight) }))
+  fallbacks.value = (rule?.fallbacks ?? []).map((m) => ({ uid: nextUid++, model: m }))
+  if (!rule) addTarget()
+  if (!rule && props.template) applyTemplate(props.template.id)
+  void owners.load(scope.value)
+  void nextTick(markSaved)
+}
+
 watch(ownerChanged, (changed) => {
-  if (changed && props.rule?.isOrphaned && !isEnabled.value) isEnabled.value = true
+  if (changed && edited.value?.isOrphaned && !isEnabled.value) isEnabled.value = true
 })
 
 function targetsProblem(): string | false {
@@ -182,7 +188,7 @@ function readForm(): RoutingRuleRequest | null {
   const ok = validate({
     name: isBlank(name.value) && 'Give the rule a title.',
     scopeIds:
-      scope.value !== 'Global' && scopeIds.value.length === 0 && !(props.rule?.isOrphaned && !isEnabled.value) && `Choose at least one ${ROUTING_SCOPE_LABEL[scope.value].toLowerCase()} this rule applies to.`,
+      scope.value !== 'Global' && scopeIds.value.length === 0 && !(edited.value?.isOrphaned && !isEnabled.value) && `Choose at least one ${ROUTING_SCOPE_LABEL[scope.value].toLowerCase()} this rule applies to.`,
     condition: conditionStatus.value === 'invalid' && 'Fix the condition first. The problem is shown under the field.',
     targets: targetsProblem(),
     fallbacks: fallbacks.value.some((f) => isBlank(f.model)) && 'Fill in or remove the empty fallback.',
@@ -194,7 +200,7 @@ function readForm(): RoutingRuleRequest | null {
     scope: scope.value,
     scopeIds: scope.value === 'Global' ? [] : [...scopeIds.value],
     isEnabled: enableLocked.value ? false : isEnabled.value,
-    priority: props.rule && props.rule.scope === scope.value ? props.rule.priority : nextPriority(),
+    priority: edited.value && edited.value.scope === scope.value ? edited.value.priority : nextPriority(),
     condition: condition.value.trim(),
     chain: chain.value,
     targets: targets.value.map((t) => ({ model: t.model.trim(), weight: parseInteger(t.weight) ?? 1 })),
@@ -213,7 +219,7 @@ async function submit(): Promise<void> {
   if (!body) return
   busy.value = true
   try {
-    const saved = props.rule ? await rules.update(props.rule.id, body) : await rules.create(body)
+    const saved = edited.value ? await rules.update(edited.value.id, { ...body, version: edited.value.version }) : await rules.create(body)
     ui.notify(props.rule ? 'Rule saved' : saved.isEnabled ? 'Rule created and switched on' : 'Rule created, switched off')
     emit('saved', saved)
     emit('update:open', false)
@@ -228,7 +234,7 @@ async function submit(): Promise<void> {
 <template>
   <UiDrawer :unsaved="unsaved" wide :open="open" :title="rule ? 'Edit rule' : 'New rule'" @update:open="emit('update:open', $event)">
     <form id="rule-form" class="flex flex-col gap-6" novalidate @submit.prevent="submit">
-      <InlineError v-if="formError" :message="formError" />
+      <FormError :message="formError" :changed="changed" :load="loadNew" />
       <SelectField
         v-if="!rule && templateOptions.length > 0"
         id="rule-template"
