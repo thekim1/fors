@@ -260,13 +260,16 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     protected static string Serialize(JsonNode node) => node.ToJsonString(Compact);
 
     /// <summary>
-    /// The client's content cannot be translated for the provider: answer 400 without touching circuit health, another
-    /// provider would refuse it too.
+    /// The client's request cannot be translated for the provider: 400 without a call. Not a failure of the provider, and another
+    /// target of the alias may be able to take it, unless the request is wrong in itself.
     /// </summary>
-    protected static ProviderFailure UnsupportedContent(NotSupportedException ex)
+    protected static ProviderFailure Untranslatable(RequestTranslationException ex)
     {
         ArgumentNullException.ThrowIfNull(ex);
-        var error = new JsonObject { ["error"] = new JsonObject { ["message"] = ex.Message, ["type"] = "invalid_request_error", ["code"] = "unsupported_content" } };
-        return new ProviderFailure(400, ProviderFailureCause.RequestRejected, "unsupported_content", error.ToJsonString(), "application/json");
+        var error = new JsonObject
+        {
+            ["error"] = new JsonObject { ["message"] = ex.Message, ["type"] = "invalid_request_error", ["code"] = ex.Code, ["param"] = ex.Param },
+        };
+        return new ProviderFailure(400, ProviderFailureCause.RequestRejected, ex.Code, error.ToJsonString(), "application/json") { AnotherMayAccept = !ex.IsInvalid };
     }
 }

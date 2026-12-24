@@ -100,10 +100,15 @@ public sealed partial class ProviderAttempts(
             // A stream has sent its first event here.
             var answered = time.GetTimestamp();
             state.AddUpstreamTime(answered - sent);
-            lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
+            if (result is not ProviderFailure { Kind: FailureKind.Unsupported }) // not sent: says nothing about the provider
+            {
+                lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
+            }
+
             switch (result)
             {
-                case ProviderFailure failure when failure.CanFallBack:
+                // A request that only this provider cannot take goes to the next one; after the last one the client is told why.
+                case ProviderFailure failure when failure.CanFallBack && !(failure.AnotherMayAccept && i == candidates.Count - 1):
                     var last = i == candidates.Count - 1;
                     var again = last && failure.IsRetryable && retriesLeft > 0;
                     await outcomes.RecordFailureAsync(state, deployment, failure, followed: !last || again);

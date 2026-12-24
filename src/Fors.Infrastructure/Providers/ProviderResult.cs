@@ -18,7 +18,7 @@ public enum FailureKind
     /// <summary>The client's request is the problem (e.g. an invalid parameter): answer it, another provider would refuse it too.</summary>
     ClientError = 2,
 
-    /// <summary>The provider type cannot serve this endpoint at all: try the next provider.</summary>
+    /// <summary>The provider type cannot serve this endpoint, or this request: try the next provider.</summary>
     Unsupported = 3,
 }
 
@@ -46,7 +46,13 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
     public int StatusCode { get; } = statusCode;
     public ProviderFailureCause Cause { get; } = cause;
 
-    public FailureKind Kind => Cause switch
+    /// <summary>
+    /// The request was not sent, because it has something this provider cannot take: the next target of the alias may be able to. When there is
+    /// none, the client gets <see cref="Body"/>.
+    /// </summary>
+    public bool AnotherMayAccept { get; init; }
+
+    public FailureKind Kind => AnotherMayAccept ? FailureKind.Unsupported : Cause switch
     {
         ProviderFailureCause.CredentialRejected or ProviderFailureCause.OutOfCredit or ProviderFailureCause.AccessDenied
             or ProviderFailureCause.ModelNotFound or ProviderFailureCause.Misconfigured => FailureKind.ProviderConfig,
@@ -82,7 +88,7 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
     public bool PausesProvider => Cause is ProviderFailureCause.CredentialRejected or ProviderFailureCause.OutOfCredit;
 
     /// <summary>The same failure with another error body (translated to the client API's shape).</summary>
-    public ProviderFailure WithBody(string body, string contentType) => new(StatusCode, Cause, Reason, body, contentType, RetryAfter);
+    public ProviderFailure WithBody(string body, string contentType) => new(StatusCode, Cause, Reason, body, contentType, RetryAfter) { AnotherMayAccept = AnotherMayAccept };
 
     /// <summary>A failure for an upstream HTTP error status, with the provider's error body when there is one.</summary>
     public static ProviderFailure FromStatus(int status, string? body = null, string? contentType = null, TimeSpan? retryAfter = null)

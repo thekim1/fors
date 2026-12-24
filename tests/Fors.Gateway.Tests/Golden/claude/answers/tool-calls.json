@@ -1,0 +1,78 @@
+{
+  "messages": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-x",
+    "content": [
+      {
+        "type": "text",
+        "text": "Jag tittar."
+      },
+      {
+        "type": "tool_use",
+        "id": "t1",
+        "name": "vader",
+        "input": {
+          "ort": "Umeå"
+        }
+      },
+      {
+        "type": "tool_use",
+        "id": "t2",
+        "name": "klocka",
+        "input": {}
+      }
+    ],
+    "stop_reason": "tool_use",
+    "stop_sequence": null,
+    "usage": {
+      "input_tokens": 10,
+      "cache_read_input_tokens": 5,
+      "cache_creation_input_tokens": 2,
+      "output_tokens": 30
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-msg_1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "claude-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Jag tittar.",
+          "tool_calls": [
+            {
+              "id": "t1",
+              "type": "function",
+              "function": {
+                "name": "vader",
+                "arguments": "{\"ort\":\"Ume\\u00E5\"}"
+              }
+            },
+            {
+              "id": "t2",
+              "type": "function",
+              "function": {
+                "name": "klocka",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 17,
+      "completion_tokens": 30,
+      "total_tokens": 47,
+      "prompt_tokens_details": {
+        "cached_tokens": 5
+      }
+    }
+  }
+}

@@ -101,7 +101,23 @@ public sealed class ResponsesBridgeTests
     [InlineData("""{"modalities":["text","audio"],"messages":[]}""", "audio")]
     [InlineData("""{"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"YWJj","format":"wav"}}]}]}""", "input_audio")]
     public void Request_rejects_what_the_responses_api_cannot_carry(string body, string mentions) =>
-        Should.Throw<NotSupportedException>(() => ResponsesBridge.ToResponsesRequest(JsonNode.Parse(body)!.AsObject())).Message.ShouldContain(mentions);
+        Should.Throw<RequestTranslationException>(() => ResponsesBridge.ToResponsesRequest(JsonNode.Parse(body)!.AsObject())).Message.ShouldContain(mentions);
+
+    [Theory]
+    [InlineData("""{"messages":"Hej"}""", "messages")]
+    [InlineData("""{"messages":["Hej"]}""", "messages[0]")]
+    [InlineData("""{"messages":[{"role":1,"content":"Hej"}]}""", "messages[0].role")]
+    [InlineData("""{"messages":[{"role":"user","content":[{"type":5}]}]}""", "messages[0].content[0].type")]
+    [InlineData("""{"messages":[{"role":"system","content":[{"type":"text","text":5}]}]}""", "messages[0].content[0].text")]
+    [InlineData("""{"messages":[{"role":"tool","tool_call_id":7,"content":"x"}]}""", "messages[0].tool_call_id")]
+    [InlineData("""{"messages":[],"response_format":{"type":1}}""", "response_format.type")]
+    [InlineData("""{"messages":[],"tools":["f"]}""", "tools[0]")]
+    public void Request_with_a_field_of_the_wrong_type_is_invalid(string body, string param)
+    {
+        var refusal = Should.Throw<RequestTranslationException>(() => ResponsesBridge.ToResponsesRequest(JsonNode.Parse(body)!.AsObject()));
+        refusal.IsInvalid.ShouldBeTrue();
+        refusal.Param.ShouldBe(param);
+    }
 
     [Fact]
     public void Response_maps_text_tool_calls_and_usage()
@@ -227,8 +243,8 @@ public sealed class ResponsesBridgeTests
         var adapter = new OpenAICompatibleAdapter(new ProviderHttpClient(handler));
         var body = """{"model":"gpt-6-astra","n":3,"messages":[],"tools":[{"type":"function","function":{"name":"f"}}]}""";
         var failure = (await adapter.SendAsync(Call("gpt-6-astra", body), Ct)).ShouldBeOfType<ProviderFailure>();
-        failure.Kind.ShouldBe(FailureKind.ClientError);
-        failure.Reason.ShouldBe("unsupported_content");
+        failure.Kind.ShouldBe(FailureKind.Unsupported); // another target of the alias may take it
+        failure.Reason.ShouldBe("unsupported_parameter");
     }
 
     [Fact]

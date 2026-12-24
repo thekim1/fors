@@ -28,6 +28,6 @@ for keys whose users handle data that must never reach a provider. A chat front-
 and sends it as an ordinary message is not stopped by this setting; the PII policy covers that text. Details:
 [admin-api.md](admin-api.md#gateway-data-plane--for-the-developer-portal-snippets).
 
-Chat Completions requests to Claude models now carry PDF and plain-text files as Anthropic `document` blocks (they used
-to be dropped silently). Parts Claude cannot take (audio, video, other file types, OpenAI `file_id`) return 400
-`unsupported_content` instead of being left out of the prompt.
+Chat Completions requests to Claude models carry PDF and plain-text files as Anthropic `document` blocks. Parts Claude cannot
+take (audio, video, other file types, OpenAI `file_id`) go to the alias's next target, or return 400 `unsupported_content`,
+instead of being left out of the prompt.

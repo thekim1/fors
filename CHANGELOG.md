@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Nothing in a Chat Completions request to a Claude model is dropped silently.** `response_format` with a JSON schema, `reasoning_effort`,
+  `parallel_tool_calls`, a tool's `strict` and pictures in tool results are translated; they used to disappear. What Claude has no
+  counterpart for and would change the answer (`n: 2`, `logprobs`, penalties, `json_object`, `functions`, unknown parameters …) goes to the alias's
+  next target, or is refused with 400 `unsupported_parameter` or `unsupported_content` and the field's name
+  ([table](docs/calling-the-gateway.md#claude-models-through-chat-completions)). A field of the wrong type is 400 `invalid_request` instead of 500.
+  An answer that filled the context window or stopped following its schema has `finish_reason: "length"`, not `stop`.
+  **Requests that worked because a parameter was ignored can now be refused**: see the [upgrade guide](docs/upgrade-guide.md). No migration.
+  **Rolling update: yes.**
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody

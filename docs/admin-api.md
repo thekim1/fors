@@ -758,9 +758,12 @@ gateway does not understand is refused, never ignored.
   A provider-side refusal is returned with the provider's status, but only its `message`, `type`, `code` and `param`, in
   the client's error shape (OpenAI, or Anthropic on `/v1/messages`) with the gateway's `request_id`; the rest of the
   provider's body (inner errors, deployment or organisation names) is dropped, and a body that is not JSON becomes
-  *The provider rejected the request.* (`provider_rejected`). One the gateway raises itself is
-  `unsupported_content` (400): a Chat Completions request to a Claude model contains a part the Messages API cannot
-  take (audio, video, an OpenAI `file_id`, or a file other than PDF or plain text). An audio upload with no `file`, or
+  *The provider rejected the request.* (`provider_rejected`). The gateway raises three itself, with the field in `param`,
+  when it cannot translate a Chat Completions request for the model
+  ([table for Claude models](calling-the-gateway.md#claude-models-through-chat-completions)): `unsupported_content` (400: audio,
+  video, an OpenAI `file_id`, or a file other than PDF or plain text), `unsupported_parameter` (400: `n: 2`, `logprobs` …) and
+  `invalid_request` (400: a field of the wrong type). The first two are returned only when no other target of the alias can take the
+  request. An audio upload with no `file`, or
   one that is not `multipart/form-data`, gets `invalid_request` (400) or `unsupported_media_type` (415); one over the
   limit gets `request_too_large` (413).
 

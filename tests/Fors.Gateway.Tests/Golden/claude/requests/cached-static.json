@@ -1,0 +1,71 @@
+{
+  "promptCaching": "Static",
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Långa instruktioner"
+      },
+      {
+        "role": "user",
+        "content": "Hej"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "a"
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "b"
+        }
+      }
+    ]
+  },
+  "messages": {
+    "model": "claude-x",
+    "system": [
+      {
+        "type": "text",
+        "text": "Långa instruktioner",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Hej"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096,
+    "tools": [
+      {
+        "name": "a",
+        "input_schema": {
+          "type": "object"
+        }
+      },
+      {
+        "name": "b",
+        "input_schema": {
+          "type": "object"
+        },
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ]
+  }
+}

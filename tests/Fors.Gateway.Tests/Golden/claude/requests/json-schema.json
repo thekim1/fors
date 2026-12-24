@@ -1,0 +1,72 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Vilken ort nämns?"
+      }
+    ],
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "ort",
+        "description": "Orten som nämns i texten",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ort"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "reasoning_effort": "high"
+  },
+  "messages": {
+    "model": "claude-x",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vilken ort nämns?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096,
+    "output_config": {
+      "effort": "high",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ort"
+          ],
+          "additionalProperties": false,
+          "description": "Orten som nämns i texten"
+        }
+      }
+    }
+  }
+}
