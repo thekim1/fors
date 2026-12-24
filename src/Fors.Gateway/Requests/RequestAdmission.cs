@@ -68,7 +68,7 @@ public sealed class RequestAdmission(IRateLimiter rateLimiter, IAdmissionStore a
     private static RateLimitRequest RateLimitFor(VirtualKey key, bool inFlight)
     {
         var maxConcurrent = inFlight ? key.MaxConcurrentRequests : null;
-        // Not the request id: a client may set that, and repeating it would share one slot.
+        // The slot's own id; only the release uses it.
         var lease = maxConcurrent is > 0 ? Guid.NewGuid().ToString("N") : null;
         return new RateLimitRequest(key.Id, key.RequestsPerMinute, key.TokensPerMinute, maxConcurrent, lease);
     }

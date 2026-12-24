@@ -49,6 +49,17 @@ public sealed class FormReaderTests
     }
 
     [Fact]
+    public async Task A_form_with_endless_headers_or_text_before_its_first_part_is_an_invalid_form_not_a_too_large_file()
+    {
+        (await ReadAsync(UploadRules.Audio, await RequestAsync(("file", "a", new string('n', 20_000) + ".mp3")), 1_000_000)).Error.ShouldBe(GatewayError.InvalidForm);
+
+        var request = await RequestAsync(("file", "a", "a.mp3"));
+        request.Body = new MemoryStream([.. Encoding.ASCII.GetBytes(new string('x', 20_000) + "\r\n"), .. ((MemoryStream)request.Body).ToArray()]);
+        request.ContentLength = null;
+        (await ReadAsync(UploadRules.Audio, request, 1_000_000)).Error.ShouldBe(GatewayError.InvalidForm);
+    }
+
+    [Fact]
     public async Task Image_form_keeps_pictures_and_the_mask_and_ignores_empty_parts()
     {
         var form = await ReadAsync(UploadRules.Images, await RequestAsync(("image[]", "a", "a.png"), ("image[]", "", "empty.png"), ("image[]", "b", "b.png"), ("mask", "m", "m.png"), ("prompt", "p", null)), 1024);

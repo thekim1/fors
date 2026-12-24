@@ -209,6 +209,10 @@ therefore has a `RecordedAt` column set by Postgres (transaction start). A feed 
 row is skipped only if a write transaction runs longer than the settle window; the usage writer's transactions take
 milliseconds.
 
+`/v1/security/requests` picks a few requests out of all usage records. A page reads at most 50 000 of them, and its cursor
+moves past those that do not belong in the feed, so a poll never reads them again. **A page can therefore be empty while
+`hasMore` is true:** go by `hasMore`, not by whether there were items, and always store the new `nextCursor`.
+
 ### Formats
 
 JSON by default; `?format=csv` or `?format=ndjson` (or the `Accept` header `text/csv`, `application/x-ndjson`) for
