@@ -415,7 +415,8 @@ export interface UsageMetricsQuery {
 /** The policies that can be applied to a request with PII (a key with `Off` is never scanned). */
 export type PiiAction = Exclude<Api.PiiPolicy, 'Off'>
 export type PiiFinding = Api.PiiFindingDto
-export type PiiIncident = Narrow<Api.PiiIncidentDto, { action: PiiAction }>
+export type PiiHint = Exclude<Api.PiiHints, 'None'>
+export type PiiIncident = Narrow<Api.PiiIncidentDto, { action: PiiAction; hints: PiiHint[] }>
 export type PiiIncidentReport = Narrow<Api.PiiIncidentReportDto, { items: PiiIncident[]; actions: { action: PiiAction; requests: number }[] }>
 
 export interface PiiIncidentsQuery {

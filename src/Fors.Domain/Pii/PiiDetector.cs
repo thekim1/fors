@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Fors.Domain.Pii;
 
 /// <summary>A value found: of a built-in <paramref name="Category"/>, or by an administrator's <paramref name="Filter"/>.</summary>
-public readonly record struct PiiMatch(PiiCategory? Category, int Start, int Length, PiiFilter? Filter = null)
+public readonly record struct PiiMatch(PiiCategory? Category, int Start, int Length, PiiFilter? Filter = null, PiiHints Hints = PiiHints.None)
 {
     /// <summary>Counted only: the text is sent on as if this had not been found.</summary>
     public bool RecordOnly => Filter?.Mode == PiiFilterMode.RecordOnly;
@@ -187,7 +187,7 @@ public static partial class PiiDetector
                 {
                     if (IsEmail(text.AsSpan(m.Index, m.Length)))
                     {
-                        Add(matches, new PiiMatch(PiiCategory.Email, m.Index, m.Length));
+                        Add(matches, new PiiMatch(PiiCategory.Email, m.Index, m.Length, Hints: EmailHints(text.AsSpan(m.Index, m.Length))));
                     }
                 }
             }
@@ -197,7 +197,7 @@ public static partial class PiiDetector
         catch (RegexMatchTimeoutException)
         {
             // Fail closed: treat pathological input as containing PII, all of it, so block, reroute and redact all apply.
-            return [new PiiMatch(PiiCategory.Personnummer, 0, text.Length)];
+            return [new PiiMatch(PiiCategory.Personnummer, 0, text.Length, Hints: PiiHints.CheckTimedOut)];
         }
 
         matches.Sort((a, b) => a.Start.CompareTo(b.Start));
@@ -224,9 +224,9 @@ public static partial class PiiDetector
                 else if (form == Form.Usual && start + person.Length > personEnd)
                 {
                     // An unusual form ran into this one ("54 10 651003+6276"): one match over both, so no digit is left out.
-                    var first = people![^1].Start;
+                    var first = people![^1];
                     personEnd = start + person.Length;
-                    people[^1] = new PiiMatch(person.Category, first, personEnd - first);
+                    people[^1] = person with { Start = first.Start, Length = personEnd - first.Start, Hints = person.Hints | first.Hints };
                 }
             }
 
@@ -248,7 +248,7 @@ public static partial class PiiDetector
                 phoneEnd = phoneStart + phone;
                 if (IsPhone(span, phoneStart, phone))
                 {
-                    (phones ??= []).Add(new PiiMatch(PiiCategory.Phone, phoneStart, phone));
+                    (phones ??= []).Add(new PiiMatch(PiiCategory.Phone, phoneStart, phone, Hints: PhoneHints(span.Slice(phoneStart, phone))));
                 }
             }
 
@@ -322,13 +322,61 @@ public static partial class PiiDetector
         var category = PersonCategory(digits);
         if (category is not null)
         {
-            return form == Form.Usual || LuhnValid(digits[^10..]) || labelled || LabelBefore(text, start, adjacent: false)
-                ? new PiiMatch(category.Value, start, length)
+            var valid = LuhnValid(digits[^10..]);
+            var named = labelled || LabelBefore(text, start, adjacent: false);
+            return form == Form.Usual || valid || named
+                ? new PiiMatch(category.Value, start, length, Hints: PersonHints(digits, valid, named))
                 : null;
         }
 
         // No such date: a mistyped personnummer only when the text says so right before it.
-        return labelled || LabelBefore(text, start, adjacent: true) ? new PiiMatch(PiiCategory.Personnummer, start, length) : null;
+        return labelled || LabelBefore(text, start, adjacent: true)
+            ? new PiiMatch(PiiCategory.Personnummer, start, length, Hints: PiiHints.NoSuchDate | PiiHints.Labelled)
+            : null;
+    }
+
+    private static PiiHints PersonHints(ReadOnlySpan<char> digits, bool valid, bool named)
+    {
+        var hints = (valid ? PiiHints.CheckDigitRight : PiiHints.CheckDigitWrong) | (named ? PiiHints.Labelled : PiiHints.None);
+        // 20240315-1430 or 240315-1430: a year from 2015 to 2045 and a time of day. Whatever the check digit: one in ten has a right one.
+        var recent = (digits.Length == 10 || digits[..2] is "20") && TwoDigits(digits[^10..]) is >= 15 and <= 45;
+        return !named && recent && TwoDigits(digits[^4..]) < 24 && TwoDigits(digits[^2..]) < 60 ? hints | PiiHints.MaybeTimestamp : hints;
+    }
+
+    private static PiiHints PhoneHints(ReadOnlySpan<char> value)
+    {
+        // The first digit after the country code and the leading zero: 7 is a mobile number.
+        var rest = value.StartsWith("0046") ? value[4..] : value[0] == '+' ? value[3..] : value;
+        var first = rest.IndexOfAnyInRange('1', '9');
+        return (first >= 0 && rest[first] == '7' ? PiiHints.MobileNumber : PiiHints.LandlineNumber)
+            | (value.ContainsAny(' ', '-', '/') || value.ContainsAny('(', ')') ? PiiHints.None : PiiHints.PhoneDigitsOnly);
+    }
+
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> SharedMailboxes = new HashSet<string>(
+        ["info", "kontakt", "contact", "kontaktcenter", "kundtjanst", "kundservice", "medborgarservice", "servicecenter", "support", "helpdesk", "registrator",
+            "diarium", "kommun", "kommunen", "reception", "vaxel", "post", "mail", "office", "admin", "administrator", "webmaster", "postmaster", "abuse", "security",
+            "press", "faktura", "invoice", "billing", "sales", "noreply", "no-reply", "donotreply", "do-not-reply", "notifications", "dataskyddsombud", "dso", "dpo"],
+        StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private static PiiHints EmailHints(ReadOnlySpan<char> value)
+    {
+        var at = value.IndexOf('@');
+        var domain = value[(at + 1)..];
+        return (SharedMailboxes.Contains(value[..at]) ? PiiHints.SharedMailbox : PiiHints.None)
+            | (IsReserved(domain) ? PiiHints.TestOrInternalAddress : PiiHints.None);
+
+        static bool IsReserved(ReadOnlySpan<char> domain)
+        {
+            foreach (var reserved in (ReadOnlySpan<string>)["example.com", "example.org", "example.net", "example", "test", "invalid", "localhost", "local", "internal", "lan"])
+            {
+                if (domain.EndsWith(reserved, StringComparison.OrdinalIgnoreCase) && (domain.Length == reserved.Length || domain[^(reserved.Length + 1)] == '.'))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>Reads a birth date and four digits, however they are separated, and nothing about whether the date exists.</summary>

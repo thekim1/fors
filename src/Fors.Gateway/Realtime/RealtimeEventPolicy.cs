@@ -41,6 +41,8 @@ public sealed class RealtimeEventPolicy(
     /// <summary>The key's policy, once PII was found in any event.</summary>
     public PiiPolicy? PiiApplied { get; private set; }
 
+    public PiiHints PiiHints { get; private set; }
+
     public string? PiiCategories => new PiiScanResult(_pii, _piiFiltersFound).Summary;
 
     /// <summary>Applies the rules to <paramref name="evt"/> (rewriting it in place). Returns audio bytes found, or a rejection.</summary>
@@ -89,6 +91,8 @@ public sealed class RealtimeEventPolicy(
         {
             _piiFiltersFound[name] = _piiFiltersFound.GetValueOrDefault(name) + count;
         }
+
+        PiiHints |= scan.Hints;
 
         // As for a request: what is only recorded goes on unchanged. The session's record says the strictest that happened.
         PiiApplied = scan.OnlyRecorded ? PiiApplied ?? PiiPolicy.Allow : piiPolicy;

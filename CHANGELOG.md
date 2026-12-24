@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **PII incidents help tell a false positive, without showing the value.** Each incident says, for example, that the check digit is wrong,
+  that a number could be a date and time, or that an address is a shared mailbox (`hints` in `GET /api/usage/pii-incidents`). The facts
+  are a fixed list stored as one number, so nothing of the text is saved. The migration `PiiHints` adds a nullable column to
+  `UsageRecords` without rewriting the table; earlier requests show no facts. **Rolling update: yes.**
 - **Your own personal data filters.** Gateway admins can add patterns to look for, such as case numbers, and email addresses, domains
   and phone numbers that never count, under *Settings > Personal data* (`GET`/`PUT /api/settings/personal-data`). They apply to every key
   with a PII policy, either only recorded or by the key's policy, and can be tried on a text before saving. A personnummer cannot be

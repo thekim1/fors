@@ -2,6 +2,7 @@ using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Routing;
 using Fors.Domain.Usage;
+using Fors.Domain.Pii;
 using Fors.Gateway.Budgets;
 
 namespace Fors.Gateway.Requests;
@@ -39,6 +40,7 @@ internal sealed class RequestState(string requestId, GatewayEndpoint endpoint, l
     public int Fallbacks { get; set; }
     public PiiPolicy? PiiAction { get; set; }
     public string? PiiCategories { get; set; }
+    public PiiHints PiiHints { get; set; }
 
     /// <summary>All of <see cref="PiiCategories"/> was found by filters that only record.</summary>
     public bool PiiOnlyRecorded { get; set; }

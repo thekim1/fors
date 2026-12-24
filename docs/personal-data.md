@@ -69,13 +69,34 @@ common and have a wide gap, such as `[a-z].{0,100}\d{6}`. Start with fixed text 
 Should a filter ever take longer than 250 ms on a text, the whole text counts as a match rather than being let through.
 
 Detection is a safety net, not a guarantee that no personal data reaches a provider. The values themselves are never
-stored or logged, only the categories and counts (`Personnummer:2,Email:1`).
+stored or logged, only the categories and counts (`Personnummer:2,Email:1`) and the facts below.
 
 **PII incidents** (admin UI, *Cost & compliance > PII incidents*; `GET /api/usage/pii-incidents`) lists every request in which
 personal data was found, newest first: when, which key, team and department, endpoint and model, what was found and what
 the gateway did (detected and sent on, redacted, blocked, sent on-prem). Filter by period, department, team, key, category
 and action; tiles show the number of requests per category and per action for the period. Each row links to the request on
 the *Usage* page. Department admins and viewers see their own departments. A key with policy Off never has incidents.
+
+### Real or a false positive?
+
+An incident does not show the value, because showing it would mean keeping it. Each one has facts that help instead:
+
+| Shown | What it tells |
+|---|---|
+| Check digit right / wrong | A real personnummer has a right one, and by chance so does one in ten other numbers. A wrong one means mistyped, made up or something else. |
+| Called a personal identity number in the text | A word such as *personnummer* stood before the number, or named its field |
+| Could be a date and time | No such word before it, and it reads as a time from 2015 on, such as `20240315-1430`. A child's number can look the same. |
+| No such birth date | Found only because of the word before it |
+| Mobile number, landline number, written as digits only | A reference or article number is often digits only |
+| Shared mailbox | `info@`, `registrator@`, `noreply@` and other addresses of a function rather than a person |
+| Test or internal email address | `example.com`, `.test`, `.local` |
+| In tool call input or metadata | Where ids and references are common |
+| A text took too long to check | All of it counted, whatever it held |
+
+The facts are a fixed list, stored as one number in the usage record, so nothing of the text can be in them: no digits, no domain and no
+area code. A request with several values has the facts of all of them. Requests from before the facts were stored show none. The sender has
+the text: with the request id from the incident they can see what it was. An address or a phone number that should not count goes under
+[*Never flag*](#your-own-filters-and-exceptions).
 
 ## Provider tools and storage
 

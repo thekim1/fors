@@ -109,6 +109,7 @@ public sealed partial class RequestAccounting(
             Streamed = state.Streamed,
             PiiActionApplied = state.PiiAction,
             PiiCategories = state.PiiCategories,
+            PiiHints = state.PiiCategories is null ? null : state.PiiHints,
             GuardFlags = state.GuardFlags,
             ErrorCode = errorCode,
             RoutingRuleId = state.Rule?.RuleId,
