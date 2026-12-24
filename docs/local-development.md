@@ -198,9 +198,9 @@ pull request cancels its run in progress.
 
 Habits that keep it that way:
 
-- **Run the checks before pushing:** `.\scripts\Test-BeforePush.ps1` runs what *Verify* runs: a Release build
-  with warnings and unnecessary usings as errors, the tests, the vulnerability audits and the admin UI checks
-  (`-Quick` skips the backend tests, `-NoUi` the UI). It warns when your .NET SDK is not the one CI uses
+- **Run the checks before pushing:** `.\scripts\Test-BeforePush.ps1` runs what *Verify* and *Website* run: a Release build
+  with warnings and unnecessary usings as errors, the tests, the vulnerability audits, the admin UI checks and the website's build
+  (`-Quick` skips the backend tests, `-NoUi` the UI and the website). It warns when your .NET SDK is not the one CI uses
   (`dotnet-version` in `.github/actions/toolchain/action.yml`, the one place with the versions): another SDK reports other unnecessary usings, and a build that passes locally
   then fails in CI.
 - **Open pull requests as drafts** (agents too, see [AGENTS.md](../AGENTS.md)) and push as often as you like; mark the pull request *Ready for review* when it is

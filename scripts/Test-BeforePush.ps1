@@ -4,10 +4,10 @@
 .DESCRIPTION
   Actions minutes are limited (docs/local-development.md, "CI and Actions minutes"). This runs what CI runs:
   a Release build of the solution (warnings and unnecessary usings are errors), the tests without the Flaky ones, the
-  .NET and npm vulnerability audits, and the admin UI's lint, typecheck, tests and build. It also regenerates the deployment
+  .NET and npm vulnerability audits, the admin UI's lint, typecheck, tests and build, and the website. It also regenerates the deployment
   files that hold copies of others (the Portainer stack, the Kubernetes base) and fails when one was out of date.
   -Quick   skips the backend tests (they need Docker and take a few minutes).
-  -NoUi    skips the admin UI and e2e checks.
+  -NoUi    skips the admin UI, e2e and website checks.
   Warns when the local .NET SDK is not the one CI uses: a different SDK reports different unnecessary usings.
   Works in Windows PowerShell 5.1 and in pwsh on Linux and macOS.
 #>
@@ -79,6 +79,13 @@ if (-not $NoUi) {
         Invoke-Step 'Browser tests install' { npm ci --no-audit --no-fund }
         Invoke-Step 'Browser tests typecheck' { npx tsc --noEmit }
         Invoke-Step 'Browser tests audit' { npm audit --audit-level=low }
+    } finally { Pop-Location }
+    # The Website workflow: a broken link in docs/ or CHANGELOG.md, or something the site reads that has moved, fails the build.
+    Push-Location 'site'
+    try {
+        Invoke-Step 'Website install' { npm ci --no-audit --no-fund }
+        Invoke-Step 'Website audit' { npm audit --audit-level=low }
+        Invoke-Step 'Website build' { npm run build }
     } finally { Pop-Location }
 }
 
