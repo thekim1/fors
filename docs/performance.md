@@ -69,9 +69,10 @@ returned when the request ends or its stream starts; the attempt's when no write
 Off the request path:
 
 - `GET /api/usage/metrics` (the Usage dashboard) aggregates in one scan per query (`GROUPING SETS` gives the buckets
-  and the period's percentiles together) plus one for the per-model series. Its cost grows with the number of records
-  in the period (the percentile sorts), so long periods on a busy gateway take seconds; a department's view uses the
-  `(DepartmentId, Timestamp)` index.
+  and the period's percentiles together) plus one for the per-model series, at the same time on two connections. Its cost
+  grows with the number of records in the period (the percentile sorts), so long periods on a busy gateway take seconds:
+  2.3 s for 30 days with 2 million records, 0.6 s for 7 days of them (2026-12-24; 3.1 and 0.9 s one after the other). A
+  department's view uses the `(DepartmentId, Timestamp)` index.
 - Data retention removes old records nightly in the admin API, in batches of 5 000 rows, each its own short
   transaction, so it never holds locks the gateway's usage writer waits on.
 
