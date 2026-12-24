@@ -273,7 +273,7 @@ public sealed class RedisRateLimiter(IConnectionMultiplexer redis, TimeProvider 
         }
 
         var command = Command(keyId, requestsPerMinute, tokensPerMinute, maxConcurrent, leaseId, time.GetUtcNow());
-        var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(Script, command.Keys, command.Args))!;
+        var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(Script, command.Keys, command.Args).AnsweredAsync())!;
         return Decide(result, command);
     }
 
@@ -329,7 +329,7 @@ public sealed class RedisRateLimiter(IConnectionMultiplexer redis, TimeProvider 
         var db = redis.GetDatabase();
         var increment = db.StringIncrementAsync(key, tokens);
         _ = db.KeyExpireAsync(key, RedisKeys.RateWindow, CommandFlags.FireAndForget); // pipelined after the INCRBY
-        await increment;
+        await increment.AnsweredAsync();
     }
 
     public async Task<double?> PeekTokensUsedPercentAsync(Guid keyId, int? tokensPerMinute, CancellationToken cancellationToken)
@@ -340,7 +340,7 @@ public sealed class RedisRateLimiter(IConnectionMultiplexer redis, TimeProvider 
         }
 
         var (minute, elapsed) = RateLimitWindow.Sliding(time.GetUtcNow());
-        var used = await redis.GetDatabase().StringGetAsync([RedisKeys.RateTokens(keyId, minute), RedisKeys.RateTokens(keyId, minute - 1)]);
+        var used = await redis.GetDatabase().StringGetAsync([RedisKeys.RateTokens(keyId, minute), RedisKeys.RateTokens(keyId, minute - 1)]).AnsweredAsync();
         return RateLimitWindow.TokenPercent(
             RateLimitWindow.Estimate(used[1].HasValue ? (long)used[1] : 0, used[0].HasValue ? (long)used[0] : 0, elapsed), tokensPerMinute.Value);
     }

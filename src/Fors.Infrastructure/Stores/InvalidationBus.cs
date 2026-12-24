@@ -73,7 +73,7 @@ public sealed partial class RedisInvalidationBus(IConnectionMultiplexer redis, I
     public bool IsConnected => redis.GetSubscriber().IsConnected(Channel);
 
     public Task PublishAsync(InvalidationKind kind, CancellationToken cancellationToken) =>
-        redis.GetSubscriber().PublishAsync(Channel, kind.ToString());
+        redis.GetSubscriber().PublishAsync(Channel, kind.ToString()).AnsweredAsync();
 
     public IDisposable Subscribe(Action<InvalidationKind> handler)
     {
@@ -102,9 +102,9 @@ public sealed partial class RedisInvalidationBus(IConnectionMultiplexer redis, I
         try
         {
             // The library subscribes again on the new connection. The answer to a ping sent after that says it is done, so nothing falls in between.
-            await subscriber.PingAsync();
+            await subscriber.PingAsync().AnsweredAsync();
         }
-        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        catch (Exception ex) when (ex is RedisException or TimeoutException or StoreUnavailableException)
         {
             // Gone again; what is cached is dropped all the same, and once more at the next reconnection.
         }

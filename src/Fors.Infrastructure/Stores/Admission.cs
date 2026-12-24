@@ -64,7 +64,7 @@ public sealed class RedisAdmissionStore(IConnectionMultiplexer redis, IRateLimit
         var command = RedisRateLimiter.Command(rate.KeyId, rate.RequestsPerMinute, rate.TokensPerMinute, rate.MaxConcurrent, rate.LeaseId, time.GetUtcNow());
         var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(Script,
             [.. command.Keys, .. RedisSpendLedger.CounterKeys(counters)],
-            [.. command.Args, .. RedisSpendLedger.ReserveArgs(counters, amounts, missingAsZero: false)]))!;
+            [.. command.Args, .. RedisSpendLedger.ReserveArgs(counters, amounts, missingAsZero: false)]).AnsweredAsync())!;
         var decision = RedisRateLimiter.Decide((RedisResult[])result[0]!, command);
         return new Admission(decision, result.Length > 1 ? RedisSpendLedger.Reservation((RedisResult[])result[1]!) : null);
     }
