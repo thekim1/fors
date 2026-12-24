@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Newer versions of OpenTelemetry (1.21) and of the test tools** (xUnit, Testcontainers, WireMock, .NET test SDK). None of the old ones had a known
+  vulnerability. No migration. **Rolling update: yes.**
 - **Inside: routing rules, the database mapping and report filters are easier to change.** Saving, checking, trying out and importing routing rules have a
   class each, every table's mapping is in a class of its own under `Persistence/Configurations`, and all reports share one filter. Nothing works
   differently. No migration. **Rolling update: yes.**
