@@ -243,6 +243,10 @@
   The UI kit is version 2.2.0 (`hint` on a `MenuItem`). **Rolling update: yes.**
 - **The charts of *Provider stability* are easier to read:** a single hour or day with traffic is a clear dot, and choosing a provider in the
   legend brings its line to the front when lines cover each other. **Rolling update: yes.**
+- **Fors has a logo, and the admin console shows it:** a stone cut by a river, where the river forms an F. It replaces the hub icon at the top
+  of the menu, in the phone header and on the sign-in and setup pages, in the text colour of the theme. The browser tab has the same mark
+  instead of the green F and follows the browser's light or dark mode, and a shortcut on a phone's home screen gets an icon. An
+  organisation's own logo (*Settings > Branding*) is shown as before. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
