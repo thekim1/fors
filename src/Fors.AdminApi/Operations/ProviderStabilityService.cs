@@ -325,7 +325,6 @@ public sealed class ProviderStabilityService(GatewayDbContext db)
             return new DateTimeOffset(at.Year, at.Month, at.Day, at.Hour, 0, 0, TimeSpan.Zero);
         }
 
-        var local = TimeZoneInfo.ConvertTime(at, BudgetPeriods.Stockholm).Date;
-        return new DateTimeOffset(local, BudgetPeriods.Stockholm.GetUtcOffset(local)).ToUniversalTime();
+        return BudgetPeriods.MidnightUtc(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, BudgetPeriods.Stockholm).DateTime));
     }
 }

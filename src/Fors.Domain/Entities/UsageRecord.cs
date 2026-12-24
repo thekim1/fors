@@ -6,7 +6,7 @@ namespace Fors.Domain.Entities;
 /// Metadata about one gateway request. Deliberately contains NO prompt or response content
 /// (GDPR data minimisation). PII is recorded as category counts only.
 /// </summary>
-public sealed class UsageRecord
+public sealed class UsageRecord : IUsageOwned
 {
     public long Id { get; set; }
     public required string RequestId { get; set; }

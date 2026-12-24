@@ -30,6 +30,20 @@ public class BudgetPeriodTests
         (window.End - window.Start).ShouldBe(TimeSpan.FromDays(31) - TimeSpan.FromHours(1));
     }
 
+    [Theory]
+    [InlineData("2026-01-15", "2026-01-14T23:00:00Z")]
+    [InlineData("2026-07-15", "2026-07-14T22:00:00Z")]
+    [InlineData("2026-03-29", "2026-03-28T23:00:00Z")] // the clocks change later that night
+    [InlineData("2026-03-30", "2026-03-29T22:00:00Z")]
+    public void A_date_begins_at_midnight_in_stockholm(string date, string expected)
+    {
+        var midnight = BudgetPeriods.MidnightUtc(DateOnly.Parse(date, System.Globalization.CultureInfo.InvariantCulture));
+
+        midnight.ShouldBe(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+        midnight.Offset.ShouldBe(TimeSpan.Zero);
+        BudgetPeriods.MidnightUtc(new DateOnly(2026, 7, 15), TimeZoneInfo.Utc).ShouldBe(new DateTimeOffset(2026, 7, 15, 0, 0, 0, TimeSpan.Zero));
+    }
+
     [Fact]
     public void Weekly_window_starts_on_monday()
     {

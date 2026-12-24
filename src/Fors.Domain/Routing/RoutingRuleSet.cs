@@ -327,7 +327,7 @@ public sealed class RoutingRuleSet
 
     private static void Validate(RoutingRuleDefinition d, List<RuleBuildError> errors)
     {
-        void Fail(string message) => errors.Add(new RuleBuildError(d.Id, d.Name, message));
+        void Fail(string message, bool aboutOwners = false) => errors.Add(new RuleBuildError(d.Id, d.Name, message, AboutOwners: aboutOwners));
 
         if (string.IsNullOrWhiteSpace(d.Name))
         {
@@ -337,17 +337,17 @@ public sealed class RoutingRuleSet
         var owners = d.ScopeIds?.Count ?? 0;
         if (d.Scope != RoutingScope.Global && owners == 0 && d.IsEnabled)
         {
-            Fail($"A {d.Scope} rule needs at least one owner.");
+            Fail($"A {d.Scope} rule needs at least one owner.", aboutOwners: true);
         }
 
         if (d.Scope == RoutingScope.Global && owners > 0)
         {
-            Fail("A global rule must not have owners.");
+            Fail("A global rule must not have owners.", aboutOwners: true);
         }
 
         if (owners > MaxOwners)
         {
-            Fail($"A rule can have at most {MaxOwners} owners.");
+            Fail($"A rule can have at most {MaxOwners} owners.", aboutOwners: true);
         }
 
         if (d.Targets is null || d.Targets.Count == 0)

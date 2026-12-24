@@ -263,12 +263,10 @@ public sealed class UsageMetricsService(AdminContext ctx, IServiceScopeFactory s
             return slots;
         }
 
-        var zone = BudgetPeriods.Stockholm;
-        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(from, zone).DateTime);
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(from, BudgetPeriods.Stockholm).DateTime);
         while (true)
         {
-            var local = day.ToDateTime(TimeOnly.MinValue);
-            var instant = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+            var instant = BudgetPeriods.MidnightUtc(day);
             if (instant >= to)
             {
                 return slots;

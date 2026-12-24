@@ -38,10 +38,10 @@ public static class RoutingRuleEndpoints
         rules.MapPost("/reorder", async (RoutingRuleReorderRequest input, RoutingRuleService service, CancellationToken ct) =>
             TypedResults.Ok(await service.ReorderAsync(input, ct)))
             .WithName("ReorderRoutingRules").WithSummary("Sets the evaluation order within one scope type (priorities 0, 10, 20, ...)");
-        rules.MapPost("/validate", (ConditionCheckRequest input) => TypedResults.Ok(RoutingRuleService.CheckCondition(input.Condition)))
+        rules.MapPost("/validate", (ConditionCheckRequest input) => TypedResults.Ok(RoutingRuleTester.CheckCondition(input.Condition)))
             .WithName("ValidateRoutingCondition").WithSummary("Live validation of a condition while it is being typed");
-        rules.MapPost("/test", async (RoutingRuleTestRequest input, RoutingRuleService service, CancellationToken ct) =>
-            TypedResults.Ok(await service.TestAsync(input, ct)))
+        rules.MapPost("/test", async (RoutingRuleTestRequest input, RoutingRuleTester tester, CancellationToken ct) =>
+            TypedResults.Ok(await tester.TestAsync(input, ct)))
             .WithName("TestRoutingRules").WithSummary("Dry run: what the stored, enabled rules, with an unsaved draft if given, would do with a request, and why");
     }
 }
