@@ -710,8 +710,8 @@ and invalidate the gateway catalogue.
   `max_residency_not_met` (403, see [residency ceiling](#residency-ceiling-per-request)), `context_length_exceeded`,
   `all_providers_failed`, `invalid_request` (also for a body that is not valid JSON or repeats a property, such as two
   `model` fields),
-  `internal_error` (500: an unexpected failure inside the gateway after the request was accepted; it is recorded as usage
-  with outcome `ProviderError`, nothing is charged and the budget reservation is released; quote the `request_id`).
+  `internal_error` (500: an unexpected failure inside the gateway; with a valid key it is recorded as usage
+  with outcome `ProviderError`, the budget reservation is released and nothing is charged unless a provider had already answered; quote the `request_id`).
 - Model names: a model is addressed by its public name (the plain name while one provider has it) or `<provider>/<model>`
   (always). A plain name several providers share, with no route of that name, is refused with 400 `model_ambiguous`
   listing the `<provider>/<model>` choices; the gateway never picks a provider by itself. `GET /api/models` returns each

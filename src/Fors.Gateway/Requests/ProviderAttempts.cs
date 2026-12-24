@@ -165,6 +165,7 @@ public sealed partial class ProviderAttempts(
     private async Task RelayAnswerAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderJsonResult json, CatalogSnapshot snapshot, CancellationToken ct)
     {
         var usage = RequestEstimates.OrUnreported(json.Usage, GatewayEndpoints.Info(state.Endpoint), state.Sent);
+        state.Answered = usage;
         await outcomes.RecordSuccessAsync(state, deployment.ProviderAccount!);
         if (await guard.GuardAnswerAsync(http, state, snapshot, state.Key!, json.Body, ct) is { } withheld)
         {

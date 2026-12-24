@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fix: a request that fails inside the gateway no longer locks part of a budget.** When Redis failed after a request was admitted, or the client left while
+  the content guard worked, the reserved amount stayed counted until the budget's period ended, and the request was missing from Usage. Every request with a
+  valid key now ends in one usage record and holds nothing, live sessions included. No migration. **Rolling update: yes.**
+- **Every gateway failure has the documented JSON error.** Some, such as the database being away during authentication, were an empty 500; they are now
+  `internal_error` with the `request_id` ([Error codes](docs/errors.md)). A body the client stopped sending is 400 `invalid_request`.
+- **An answer the provider gave is charged when the client leaves before getting it**, also when it left while the content guard checked the answer; that was free
+  before.
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody
