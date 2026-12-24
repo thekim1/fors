@@ -14,7 +14,7 @@ Every plan follows the repository's rules: draft pull request, `scripts/Test-Bef
 | # | Plan | Size | Depends on | State |
 |---|---|---|---|---|
 | 1 | Account for every request | M | | Done |
-| 2 | Handle providers that break or stall mid-answer | M | | |
+| 2 | Handle providers that break or stall mid-answer | M | | Done |
 | 3 | Defined behaviour when Postgres or Redis is down | M | 1 | |
 | 4 | Usage writer: no duplicates, no shared state, smaller parts | M (2 PRs) | | |
 | 5 | OpenAI to Claude translation without silent loss | M | | |
@@ -24,31 +24,6 @@ Every plan follows the repository's rules: draft pull request, `scripts/Test-Bef
 | 9 | Maintainability clean-up | M (small PRs) | | |
 
 ---
-
-## 2. Handle providers that break or stall mid-answer (M)
-
-**Goal.** A provider that breaks is treated the same whether it breaks before, during or after the headers, and no provider can hold
-a request forever or fill the memory.
-
-**Now**
-- [T] The connection breaks while a complete answer is read: 500 `internal_error`, no fallback to the route's second model, nothing
-  counted for the circuit. `ProviderAdapterBase.ReadCompleteAsync` only catches timeouts. Streams do this correctly.
-- [R] The same when an error body is read in `SendRawAsync`.
-- [R] No idle limit once a stream has started, and no size limit on a complete answer.
-
-**Steps**
-1. In `ReadCompleteAsync`, map `IOException` and `HttpRequestException` to `ConnectionFailed`, as `OpenStreamAsync` does. In
-   `SendRawAsync`, keep the status when the error body cannot be read.
-2. `Gateway:StreamIdleTimeout`: end a stream without events for that long as `stream_interrupted`. Suggested default 10 minutes, since
-   reasoning models can be quiet for long; 0 turns it off.
-3. `Gateway:MaxResponseBodyBytes` for complete answers, suggested default 256 MB because of images. Beyond it: a provider failure.
-4. Document both settings and what a fallback after a broken answer can cost (the first provider may bill it).
-
-**Tests.** The broken answer above; a broken error body; a silent stream; an answer that is too large; the same through the Responses bridge
-and the Claude adapter.
-
-**Done when** a broken answer falls back, the failed attempt shows in the provider statistics, the circuit counts it, and `*Provider*` benchmarks are
-unchanged within noise.
 
 ## 3. Defined behaviour when Postgres or Redis is down (M)
 

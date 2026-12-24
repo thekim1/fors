@@ -87,7 +87,8 @@ public sealed partial class ProviderAttempts(
                     .SendAsync(new ProviderCall(provider, deployment, state.Endpoint, body, state.Streamed, credential, clientWantsStreamUsage, request.Upload,
                         options.CurrentValue.PromptCaching,
                         // Only while another provider can take over: a slow answer is better than none.
-                        state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero), ct);
+                        state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero,
+                        options.CurrentValue.StreamIdleTimeout, options.CurrentValue.MaxResponseBodyBytes), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -290,7 +291,7 @@ public sealed partial class ProviderAttempts(
             status = 499;
             outcome = RequestOutcome.ClientCancelled;
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException)
+        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or InvalidDataException)
         {
             // Upstream broke mid-stream (or sent what a translator cannot read); headers are already sent, so no fallback is possible.
             LogStreamBroken(logger, state.RequestId, deployment.ProviderAccount!.Name, ex.GetType().Name);
@@ -339,7 +340,7 @@ public sealed partial class ProviderAttempts(
         {
             await read;
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or JsonException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or JsonException or InvalidDataException)
         {
             // The caller reports the write that failed.
         }

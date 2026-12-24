@@ -52,7 +52,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
         {
             using (response)
             {
-                var result = await ReadJsonResultAsync(response!, timeout.Token, cancellationToken);
+                var result = await ReadJsonResultAsync(response!, call, timeout.Token, cancellationToken);
                 if (!translate || result is not ProviderJsonResult raw)
                 {
                     return result; // /v1/messages: passed through as received
@@ -100,7 +100,7 @@ public sealed class AnthropicAdapter(ProviderHttpClient http, TimeProvider time)
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, 0,
+            return await ReadCompleteAsync(response!, call, 0,
                 static (response, buffer, length, _) =>
                 {
                     using var document = JsonDocument.Parse(buffer.AsMemory(0, length)); // validates; throws for invalid JSON

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A provider that breaks in the middle of an answer no longer fails the request.** When the connection broke while a complete answer was read, the client got
+  `internal_error`; now the route's next model is tried and the failure counts in the provider statistics and the circuit
+  ([Fallback](docs/routing-rules.md)). A provider that hangs can no longer hold a request forever: a stream in which nothing at all arrives for 10 minutes ends
+  as `stream_interrupted` (`Gateway:StreamIdleTimeout`, `00:00:00` turns it off). Complete answers over 256 MB are refused (`Gateway:MaxResponseBodyBytes`).
+  No migration. **Rolling update: yes.**
 - **Fix: a request that fails inside the gateway no longer locks part of a budget.** When Redis failed after a request was admitted, or the client left while
   the content guard worked, the reserved amount stayed counted until the budget's period ended, and the request was missing from Usage. Every request with a
   valid key now ends in one usage record and holds nothing, live sessions included. No migration. **Rolling update: yes.**
