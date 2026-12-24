@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
+using DotNet.Testcontainers.Builders;
 using Fors.Domain.Keys;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Security;
@@ -29,7 +30,7 @@ public sealed class IntegrationFixture : IAsyncLifetime
     // The production ACL (deploy/redis/users.acl.example): the services connect as its restricted gateway user, so a command
     // that user may not run fails here as it would in production.
     private readonly RedisContainer _redis = new RedisBuilder("redis:8-alpine")
-        .WithResourceMapping(Encoding.UTF8.GetBytes(RedisAcl(RedisPassword)), "/etc/redis/users.acl")
+        .WithResourceMapping(Encoding.UTF8.GetBytes(RedisAcl(RedisPassword)), FilePath.Of("/etc/redis/users.acl"))
         .WithCommand("redis-server", "--aclfile", "/etc/redis/users.acl")
         .Build();
     private readonly string _pepper = TestSecrets.RandomHex();
