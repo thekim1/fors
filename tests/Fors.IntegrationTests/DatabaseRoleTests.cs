@@ -45,6 +45,29 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
     }
 
     [Fact]
+    public async Task Only_the_admin_role_reads_and_changes_email_notifications()
+    {
+        var admin = Connection("fors_admin");
+        (await ScalarAsync<long>(admin, """SELECT count(*) FROM "EmailSettings" WHERE NOT "Enabled" """)).ShouldBe(1); // app-roles.sql made the row
+        await using (var db = new GatewayDbContext(new DbContextOptionsBuilder<GatewayDbContext>().UseNpgsql(admin).Options))
+        {
+            // Every column the settings page and the job write, as they write them.
+            var settings = await db.EmailSettings.SingleAsync(Ct);
+            db.Entry(settings).State = EntityState.Modified;
+            db.EmailNotifications.Add(new EmailNotification { RecipientsId = Guid.NewGuid(), Kind = "RouteFails", ItemId = Guid.NewGuid() });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await ExecuteAsync(admin, """DELETE FROM "EmailNotifications" """);
+        await ShouldBeDeniedAsync(admin, """DELETE FROM "EmailSettings" """);
+        foreach (var role in new[] { "fors_gateway", "fors_data" })
+        {
+            await ShouldBeDeniedAsync(Connection(role), """SELECT count("Host") FROM "EmailSettings" """);
+            await ShouldBeDeniedAsync(Connection(role), """SELECT count(*) FROM "EmailNotifications" """);
+        }
+    }
+
+    [Fact]
     public async Task Other_roles_cannot_run_the_retention_function()
     {
         await ShouldBeDeniedAsync(Connection("fors_gateway"), "SELECT fors_retention_step(100)");
@@ -159,8 +182,8 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
         string[] all = [.. await ListAsync(Connection(null), """
             SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1
             """)];
-        string[] notForGateway = ["AuditLog", "DataApiKeys", "Branding", "SignInSettings", "SetupSessions", "SetupTests", "__EFMigrationsHistory"];
-        string[] setup = ["SetupSessions", "SetupTests"];
+        string[] notForGateway = ["AuditLog", "DataApiKeys", "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "EmailNotifications", "__EFMigrationsHistory"];
+        string[] own = ["SetupSessions", "SetupTests", "EmailNotifications"]; // short-lived state of the admin API
 
         (await PrivilegesAsync("fors_gateway", "SELECT")).ShouldBe([.. all.Except(notForGateway)], ignoreOrder: true);
         (await PrivilegesAsync("fors_gateway", "INSERT")).ShouldBe(["AlertEvents", "AuthFailures", "FailedAttempts", "UsageRecords"], ignoreOrder: true);
@@ -168,9 +191,9 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
         (await PrivilegesAsync("fors_gateway", "DELETE")).ShouldBeEmpty();
 
         (await PrivilegesAsync("fors_admin", "SELECT")).ShouldBe(all, ignoreOrder: true);
-        (await PrivilegesAsync("fors_admin", "INSERT")).ShouldBe([.. Configuration, .. setup, "AuditLog", "DataProtectionKeys"], ignoreOrder: true);
-        (await PrivilegesAsync("fors_admin", "UPDATE")).ShouldBe([.. Configuration, .. setup], ignoreOrder: true);
-        (await PrivilegesAsync("fors_admin", "DELETE")).ShouldBe([.. Configuration, .. setup], ignoreOrder: true);
+        (await PrivilegesAsync("fors_admin", "INSERT")).ShouldBe([.. Configuration, .. own, "AuditLog", "DataProtectionKeys"], ignoreOrder: true);
+        (await PrivilegesAsync("fors_admin", "UPDATE")).ShouldBe([.. Configuration, .. own], ignoreOrder: true);
+        (await PrivilegesAsync("fors_admin", "DELETE")).ShouldBe([.. Configuration, .. own], ignoreOrder: true);
     }
 
     [Fact]

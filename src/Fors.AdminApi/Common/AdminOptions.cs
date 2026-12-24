@@ -81,6 +81,10 @@ public sealed class AdminOptions
     /// </summary>
     public bool CheckModelAvailability { get; set; } = true;
 
+    /// <summary>How often new things that need attention are emailed, once email notifications are on in Settings; 0 never sends any.</summary>
+    [Range(0, 60)]
+    public int EmailNotificationMinutes { get; set; } = 5;
+
     /// <summary>Whether the admin API asks GitHub for the latest release, shown in Settings. Turn off where the admin API has no internet access.</summary>
     public bool CheckForReleases { get; set; } = true;
 

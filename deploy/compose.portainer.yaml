@@ -548,6 +548,8 @@ configs:
       INSERT INTO "Branding" ("Id") VALUES (1) ON CONFLICT ("Id") DO NOTHING;
       -- And for the admin console's stored sign-in values (all unset until setup mode stores them).
       INSERT INTO "SignInSettings" ("Id", "ExtraScopes") VALUES (1, ARRAY[]::text[]) ON CONFLICT ("Id") DO NOTHING;
+      -- And for email notifications (off until a gateway admin sets them up).
+      INSERT INTO "EmailSettings" ("Id") VALUES (1) ON CONFLICT ("Id") DO NOTHING;
 
       -- Gateway (faces the clients): what it authenticates, routes and accounts with. Not the audit log or Data API keys. It reads
       -- the Data Protection key ring but does not add keys (it only decrypts; the admin API creates and rotates them).
@@ -566,7 +568,7 @@ configs:
       GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "DataApiKeys", "ProviderAccounts", "ModelDeployments", "ModelPrices",
         "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
         "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys",
-        "Branding", "SignInSettings", "SetupSessions", "SetupTests", "__EFMigrationsHistory" TO fors_admin;
+        "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "EmailNotifications", "__EFMigrationsHistory" TO fors_admin;
       GRANT INSERT, UPDATE, DELETE ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts",
         "ModelDeployments", "ModelPrices", "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets",
         "Budgets", "DataApiKeys" TO fors_admin;
@@ -576,6 +578,10 @@ configs:
       GRANT UPDATE ("Authority", "ClientId", "RoleClaim", "DepartmentClaim", "TeamClaim", "GroupClaim", "ExtraScopes", "EncryptedClientSecret",
         "ClientSecretSetAt", "ClientSecretExpiresOn", "UpdatedAt", "SetupCompletedAt", "SetupNonce", "SetupOpenedAt", "SetupReopenConsumed")
         ON "SignInSettings" TO fors_admin;
+      -- The mail server and recipients, and which list has been told about what (removed when it is over).
+      GRANT UPDATE ("Enabled", "Host", "Port", "Security", "UserName", "EncryptedPassword", "FromAddress", "ConsoleUrl", "Recipients", "UpdatedAt",
+        "LastSentAt", "LastFailure", "LastFailureAt", "RunningUntil") ON "EmailSettings" TO fors_admin;
+      GRANT INSERT, UPDATE, DELETE ON "EmailNotifications" TO fors_admin;
       -- Setup mode's short-lived sessions and test sign-ins (deleted when their opening ends).
       GRANT INSERT, UPDATE, DELETE ON "SetupSessions", "SetupTests" TO fors_admin;
       GRANT INSERT ON "AuditLog", "DataProtectionKeys" TO fors_admin;

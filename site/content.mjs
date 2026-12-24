@@ -42,6 +42,7 @@ export const DOCS = [
     { slug: 'upgrade-guide', title: 'Upgrade guide', source: 'docs/upgrade-guide.md', lead: 'Migrations, rollback and certificates, per release.' },
     { slug: 'zero-downtime-updates', title: 'Updates without downtime', source: 'docs/zero-downtime-updates.md', lead: 'Two instances behind a load balancer, replaced one at a time: opt-in for Docker Compose, built in on Kubernetes.' },
     { slug: 'alerts', title: 'Alerts in Teams and Slack', source: 'docs/alerts.md', lead: 'Get a message when a budget passes a threshold or a provider account stops working.' },
+    { slug: 'email-notifications', title: 'Email notifications', source: 'docs/email-notifications.md', lead: 'Email the right people when a provider, budget, route, model or key needs attention.' },
     { slug: 'network-and-ports', title: 'Network and ports', source: 'docs/network-and-ports.md', lead: 'Every listener, port and egress destination per setup, with a firewall request to copy.' },
     { slug: 'data-retention', title: 'Data retention and logging', source: 'docs/data-retention.md', lead: 'How long request data is kept, and when successful requests are logged.' },
     { slug: 'security-events', title: 'Security events', source: 'docs/security-events.md', lead: 'Send security events to your SIEM with OpenTelemetry, and what the Data API offers.' },

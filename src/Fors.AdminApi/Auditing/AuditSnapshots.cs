@@ -27,6 +27,21 @@ public sealed record PiiSettingsAudit(IReadOnlyList<PiiFilter> PiiFilters, IRead
     public static PiiSettingsAudit Of(GatewaySettings s) => new([.. s.PiiFilters], [.. s.PiiExceptions]);
 }
 
+/// <summary>
+/// Email notifications before and after a change. Lists are recorded by the number of addresses and their domains: that shows mail going to
+/// another organisation, without keeping people's addresses in the log after they are taken off a list.
+/// </summary>
+public sealed record EmailSettingsAudit(
+    bool Enabled, string Host, int Port, EmailSecurity Security, string? UserName, bool PasswordSet, string FromAddress, string? ConsoleUrl,
+    IReadOnlyList<EmailRecipientsAudit> Recipients)
+{
+    public static EmailSettingsAudit Of(EmailSettings s) => new(s.Enabled, s.Host, s.Port, s.Security, s.UserName, s.EncryptedPassword is not null, s.FromAddress, s.ConsoleUrl,
+        [.. s.Recipients.Select(r => new EmailRecipientsAudit(r.Name, r.Addresses.Count,
+            [.. r.Addresses.Select(a => a[(a.IndexOf('@', StringComparison.Ordinal) + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase)], r.Topics))]);
+}
+
+public sealed record EmailRecipientsAudit(string Name, int Addresses, IReadOnlyList<string> Domains, IReadOnlyList<NotificationTopic> Topics);
+
 public sealed record RequestLogSettingsAudit(bool LogAllRequests, DateTimeOffset? LogAllRequestsUntil)
 {
     public static RequestLogSettingsAudit Of(GatewaySettings s) => new(s.LogAllRequests, s.LogAllRequestsUntil);

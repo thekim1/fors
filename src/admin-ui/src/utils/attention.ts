@@ -1,8 +1,8 @@
 import type { RouteLocationRaw } from 'vue-router'
-import type { AttentionItem, AttentionKind, AttentionSeverity } from '@/api/types'
+import type { AttentionItem, AttentionKind, AttentionSeverity, EmailFailure } from '@/api/types'
 import { alertSpentOf } from './budgets'
 import { formatDate, formatDateTime, todayIso } from './format'
-import { SCOPE_LABEL, plural, type Tone } from './labels'
+import { EMAIL_FAILURE_TEXT, SCOPE_LABEL, plural, type Tone } from './labels'
 
 /** An item as the Overview shows it: what it is, what it means, and the page where it is fixed. */
 export interface AttentionView {
@@ -66,6 +66,10 @@ const VIEWS: Record<AttentionKind, (item: AttentionItem) => Omit<AttentionView, 
         (severity === 'Critical' ? ' Requests are refused until the period ends or the limit is raised.' : '')
       : '',
     action: 'Review', to: { name: 'budgets' },
+  }),
+  EmailFailing: (item) => ({
+    label: 'Emails not delivered', icon: 'notifications', body: EMAIL_FAILURE_TEXT[item.message as EmailFailure] ?? 'The last email was not delivered.',
+    action: 'Open settings', to: { name: 'settings', params: { section: 'email' } },
   }),
   KeyExpiring: (item) => ({
     label: 'Key expires soon', icon: 'key', body: `The key of ${item.context} stops working ${formatDateTime(item.expiresAt)}. Rotate it or change its date.`, action: 'Open key',

@@ -68,6 +68,12 @@ export const SETTINGS_GROUPS = [
     label: 'Monitoring',
     sections: [
       {
+        id: 'email',
+        label: 'Email notifications',
+        description: 'Who is emailed when something needs attention, and through which mail server.',
+        keywords: ['notifications', 'mail', 'smtp', 'recipients', 'alerts', 'test'],
+      },
+      {
         id: 'alerts',
         label: 'Alerts',
         description: 'Messages to Teams, Slack or a service of your own about budgets and provider accounts.',

@@ -1,6 +1,7 @@
 using Fors.AdminApi.Catalog.Availability;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Common;
+using Fors.AdminApi.Notifications;
 using Fors.AdminApi.Security;
 
 namespace Fors.AdminApi.Settings;
@@ -56,6 +57,12 @@ public static class SettingsEndpoints
             .WithName("GetAlertSettings").WithSummary("Whether the gateway has an alert webhook and in which format it writes to it; never the address");
         settings.MapPost("/alerts/test", (AlertSettingsService service, CancellationToken ct) => service.TestAsync(ct))
             .WithName("SendTestAlert").WithSummary("Lets the gateway send a test alert to its webhook and tells how the receiver answered");
+        settings.MapGet("/email", (EmailSettingsService service, CancellationToken ct) => service.GetAsync(ct))
+            .WithName("GetEmailSettings").WithSummary("The mail server and who is emailed about what; of the password only whether it is set");
+        settings.MapPut("/email", (EmailSettingsRequest input, EmailSettingsService service, CancellationToken ct) => service.SetAsync(input, ct))
+            .WithName("SetEmailSettings").WithSummary("Replaces the mail server and the lists of recipients");
+        settings.MapPost("/email/test", (EmailTestRequest input, EmailSettingsService service, CancellationToken ct) => service.TestAsync(input, ct))
+            .WithName("SendTestEmail").WithSummary("Sends a test email with these values, saved or not, and tells how the mail server answered");
         settings.MapPut("/branding", (BrandingRequest input, BrandingService service, CancellationToken ct) => service.SetNameAsync(input, ct))
             .WithName("SetBrandingName").WithSummary("Sets the organisation name shown in the admin console's menu and on its sign-in page");
         settings.MapPut("/branding/logo", (LogoRequest input, BrandingService service, CancellationToken ct) => service.SetLogoAsync(input, ct))

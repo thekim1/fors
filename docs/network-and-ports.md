@@ -12,6 +12,7 @@ Two rules hold in every setup:
   [`pg_hba.conf`](../deploy/postgres/pg_hba.conf)); Redis has no plain port (`port 0`, `tls-port 6379` in
   [`redis.conf`](../deploy/redis/redis.conf)). In production every provider address must be `https` or `wss`
   (a provider at `http://` is refused with `https_required`, `src/Fors.Infrastructure/Providers/ProviderTransport.cs`).
+  One exception, and only if a gateway admin chooses it: email through an internal relay without encryption, never with a password.
 - **Every app listens on 8443 inside its container**, and only the host side of the mapping is configurable
   ([`compose.prod.yaml`](../deploy/compose.prod.yaml), header comment). The health probe inside the container checks
   `https://localhost:8443`.
@@ -161,6 +162,7 @@ an instance metadata service for providers (`ProviderAuthMode` in `src/Fors.Doma
 | The provider being tested in setup mode | 443 HTTPS, or the port in the candidate authority | The wizard's test sign-in: the candidate's discovery document, keys and token endpoint (no redirect followed, nothing returned) | While setup mode is open and someone runs a test | Typed in the wizard: allow the provider you intend to use **before** running the wizard |
 | Gateway operations endpoint | 8443 HTTPS, `https://gateway:8443` on the internal `edge` network | Health, version and usage-writer state for *Operations* (signed request) | Always | `Gateway__OperationsUrl` (`FORS_GATEWAY_OPERATIONS_URL`; with PKI certificates the gateway's public URL, so the admin API must reach the proxy) |
 | Each configured provider's host | 443 or the base URL's port | **Discover models** (lists the provider's models with its credential), and the nightly check for models a provider no longer offers ([model availability](model-availability.md)) | When an admin uses discovery, and once a night for every enabled provider with models | Admin UI, *Providers*; `Admin:CheckModelAvailability=false` turns the nightly check off |
+| Your mail server | 587 (STARTTLS), 465 (TLS) or 25, as set | [Email notifications](email-notifications.md) | Only if set up | Admin UI, *Settings > Email notifications* |
 | `models.dev` | 443 HTTPS | Model list prices, once a day | On by default; empty `Admin:PriceListUrl` turns it off, or point it at an internal copy | `Admin:PriceListUrl` (default `https://models.dev/api.json`) |
 | `prices.azure.com` | 443 HTTPS | Azure Retail Prices API: suggested prices for Foundry deployments during discovery | When discovering Foundry models | Fixed host (`src/Fors.AdminApi/Catalog/Pricing/AzureRetailPrices.cs`); region `Admin:AzurePriceRegion` |
 | `ai.gdm.se` | 443 HTTPS | GDM's public model catalogue: model types, context windows and SEK list prices | On by default for the GDM provider's daily list update and discovery; empty `Admin:GdmCatalogUrl` turns it off | `Admin:GdmCatalogUrl` (default `https://ai.gdm.se/api/model-status`), `Admin:GdmSekPerUsd` for USD conversion |
@@ -392,6 +394,7 @@ ALLOW  <admin API host> -> ai.gdm.se:443                    TCP  HTTPS       GDM
 ALLOW  <gateway host> -> api.github.com:443                 TCP  HTTPS       release check (or Admin__CheckForReleases=false)
 ALLOW  <gateway host> -> <otel collector>:<4317>            TCP  OTLP/gRPC   optional
 ALLOW  <gateway host> -> <alert webhook host>:<port>        TCP  HTTPS       optional
+ALLOW  <admin API host> -> <mail server>:<587, 465 or 25>   TCP  SMTP        email notifications, optional
 ALLOW  <gateway host> -> <registry>:443                     TCP  HTTPS       image pulls (ghcr.io, docker.io, quay.io or yours)
 ALLOW  <gateway host> -> <DNS>:53, <NTP>:123                UDP/TCP          resolution, time
 # With the Keycloak project

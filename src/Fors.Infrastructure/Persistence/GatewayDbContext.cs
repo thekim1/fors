@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Pii;
 using Fors.Domain.Requests;
@@ -26,6 +27,8 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
     public DbSet<GatewaySettings> Settings => Set<GatewaySettings>();
     public DbSet<Branding> Branding => Set<Branding>();
     public DbSet<SignInSettings> SignInSettings => Set<SignInSettings>();
+    public DbSet<EmailSettings> EmailSettings => Set<EmailSettings>();
+    public DbSet<EmailNotification> EmailNotifications => Set<EmailNotification>();
     public DbSet<SetupSession> SetupSessions => Set<SetupSession>();
     public DbSet<SetupTest> SetupTests => Set<SetupTest>();
     public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();
@@ -245,6 +248,35 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.EncryptedClientSecret).HasMaxLength(Domain.Entities.SignInSettings.MaxEncryptedClientSecretLength);
             e.Property(x => x.SetupNonce).HasMaxLength(Domain.Entities.SignInSettings.MaxSetupNonceLength);
             e.Property(x => x.SetupReopenConsumed).HasMaxLength(Domain.Entities.SignInSettings.MaxSetupReopenLength);
+        });
+
+        modelBuilder.Entity<EmailSettings>(e =>
+        {
+            e.ToTable("EmailSettings", t => t.HasCheckConstraint("CK_EmailSettings_Singleton", $"\"Id\" = {Domain.Entities.EmailSettings.SingletonId}"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            // The defaults let app-roles.sql make the row without naming the columns.
+            e.Property(x => x.Host).HasMaxLength(Domain.Entities.EmailSettings.MaxHostLength).HasDefaultValue("");
+            e.Property(x => x.Port).HasDefaultValue(587).HasSentinel(587);
+            e.Property(x => x.Security).HasConversion<string>().HasMaxLength(20).HasDefaultValue(EmailSecurity.StartTls);
+            e.Property(x => x.UserName).HasMaxLength(Domain.Entities.EmailSettings.MaxUserNameLength);
+            e.Property(x => x.EncryptedPassword).HasMaxLength(Domain.Entities.EmailSettings.MaxEncryptedPasswordLength);
+            e.Property(x => x.FromAddress).HasMaxLength(EmailAddresses.MaxLength).HasDefaultValue("");
+            e.Property(x => x.ConsoleUrl).HasMaxLength(Domain.Entities.EmailSettings.MaxConsoleUrlLength);
+            e.Property(x => x.Enabled).HasDefaultValue(false);
+            e.Property(x => x.LastFailure).HasConversion<string>().HasMaxLength(40);
+            // Replaced as a whole, never changed in place.
+            e.Property(x => x.Recipients).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
+                new ValueConverter<List<EmailRecipients>, string>(
+                    r => System.Text.Json.JsonSerializer.Serialize(r, PolicyJson),
+                    s => System.Text.Json.JsonSerializer.Deserialize<List<EmailRecipients>>(s, PolicyJson) ?? new List<EmailRecipients>()),
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<EmailRecipients>>(
+                    (a, b) => ReferenceEquals(a, b), r => r.Count, r => r));
+        });
+
+        modelBuilder.Entity<EmailNotification>(e =>
+        {
+            e.HasKey(x => new { x.RecipientsId, x.Kind, x.ItemId });
+            e.Property(x => x.Kind).HasMaxLength(40);
         });
 
         modelBuilder.Entity<SetupSession>(e =>

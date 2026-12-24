@@ -430,7 +430,8 @@ collector set in `FORS_OTEL_ENDPOINT` (*Security events and SIEM* above), so the
 
 **Without a monitoring system**, let the gateway send its own alerts about budgets and provider accounts to Teams, Slack or a service of
 yours: set `FORS_ALERT_WEBHOOK_URL` and `FORS_ALERT_WEBHOOK_FORMAT`, and send a test under *Settings > Alerts*. How, and where to keep an
-address that holds a secret: [Alerts in Teams and Slack](alerts.md).
+address that holds a secret: [Alerts in Teams and Slack](alerts.md). The admin API can also email what needs attention, set up under
+*Settings > Email notifications*: [Email notifications](email-notifications.md).
 
 Other alert rules live in the monitoring system. `/health/ready` is for the load balancer, and the admin UI's *Health &
 operations* page is for people who already have it open; neither pages anyone. Start with these and tune the thresholds to your normal

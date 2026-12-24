@@ -19,6 +19,7 @@ describe('attentionView', () => {
     ['ModelsUnlisted', { models: ['a', 'b'], failing: ['chat'] }, '/providers?unlisted=id-1', '2 models are no longer offered by the provider. chat has no working target left.'],
     ['RouteFails', { name: 'fors/chat' }, '/routes/fors%2Fchat', 'every request to the route fails'],
     ['RuleFails', {}, '/routing-rules/id-1', 'every request the rule matches fails'],
+    ['EmailFailing', { message: 'SignInRefused' }, '/settings/email', 'refused the user name or password'],
     ['KeyExpiring', { name: 'Chat app', context: 'Mottagning', expiresAt: '2026-11-12T12:00:00Z' }, '/keys?key=id-1', 'Mottagning stops working 12 Nov 2026, 13:00'],
     ['ModelRetiring', { name: 'gpt-4o', context: 'openai', retiresOn: '2026-12-01' }, '/providers?tab=models&status=retiring&q=gpt-4o', 'openai retires the model 1 Dec 2026'],
     ['ModelRetiring', { name: 'gpt-4', context: 'openai', retiresOn: '2026-11-09' }, '/providers?tab=models&status=retiring&q=gpt-4', 'openai retired the model 9 Nov 2026'],
