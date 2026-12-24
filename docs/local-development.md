@@ -1,6 +1,6 @@
 # Local development
 
-Windows: .NET SDK 10.0.403, Aspire 13.6, Docker 28+, Node 24.15+ recommended.
+Windows: the .NET SDK in [`.github/actions/toolchain/action.yml`](../.github/actions/toolchain/action.yml), Aspire 13.6, Docker 28+, Node 24.15+ recommended.
 Use PowerShell 5.1 and run commands separately (or chain with `;` and exit-code checks).
 
 ```powershell
@@ -79,7 +79,7 @@ There is no separate "test" configuration; the mode decides the environment:
 | Environment | How | Identity | Data |
 |---|---|---|---|
 | Development | `aspire start` / `Start-Dev.ps1` (run mode, `Development`) | Keycloak test realm (optional: set `Oidc:Authority` in AppHost user secrets to use an existing provider), FakeLlm, optional Ollama | Demo or empty, see above |
-| Test (production-shaped) | `.\deploy\Test-Deployment.ps1` (isolated, throw-away) | Test-only secrets | Empty, never seeded |
+| Test (production-shaped) | `deploy/Test-Deployment.ps1` (`compose.prod.yaml`, isolated, throw-away) | Test-only secrets | Empty, never seeded |
 | Production | `deploy/compose.prod.yaml` after `deploy/init-deployment.sh` (`ASPNETCORE_ENVIRONMENT=Production`) | External HTTPS OIDC | Never seeded (`Seed__Enabled=false`); no Keycloak or FakeLlm |
 
 Production inputs (OIDC authority/client, certificates, secrets, provider endpoints) are
@@ -187,10 +187,10 @@ already verified on its merge with `main`; a merge followed by a tag therefore r
 | Workflow | Runs on | Not on |
 |---|---|---|
 | *Verify* (about 6 min) | ready pull requests (their merge with `main`), release tags | draft pull requests; pushes to `main`; changes to Markdown, `docs/`, `site/`, `benchmarks/compare/` or the design prototype only |
-| *Deploy end to end* (about 7 min) | ready pull requests that change `deploy/` or ServiceDefaults | drafts |
+| *Deploy end to end* (about 7 min) | ready pull requests that change `deploy/`, ServiceDefaults or the migrations; release tags; or by hand | drafts |
 | *Browser tests* (about 7 min) | ready pull requests that change the admin UI, the admin API or `tests/e2e`; Mondays; release tags; or by hand | drafts |
 | *Website* (1 min) | pull requests and pushes to `main` that change the site, `docs/`, the CHANGELOG or the design tokens (on `main` it builds and publishes in one job) | drafts |
-| *Release* | `v*.*.*` tags: runs *Verify* and *Browser tests* on the tag, then builds and publishes | |
+| *Release* | `v*.*.*` tags: runs *Verify*, *Browser tests* and *Deploy end to end* on the tag, then builds and publishes | |
 | *Flake hunt* | Mondays, or by hand (also scans the base image for new CVEs) | |
 
 Within *Verify*, the SPDX SBOM is only generated for releases; the base image scan runs every time. A newer push to a
@@ -201,7 +201,7 @@ Habits that keep it that way:
 - **Run the checks before pushing:** `.\scripts\Test-BeforePush.ps1` runs what *Verify* runs: a Release build
   with warnings and unnecessary usings as errors, the tests, the vulnerability audits and the admin UI checks
   (`-Quick` skips the backend tests, `-NoUi` the UI). It warns when your .NET SDK is not the one CI uses
-  (`dotnet-version` in the workflows): another SDK reports other unnecessary usings, and a build that passes locally
+  (`dotnet-version` in `.github/actions/toolchain/action.yml`, the one place with the versions): another SDK reports other unnecessary usings, and a build that passes locally
   then fails in CI.
 - **Open pull requests as drafts** (agents too, see [AGENTS.md](../AGENTS.md)) and push as often as you like; mark the pull request *Ready for review* when it is
   done, which runs CI once. Push follow-up fixes together rather than one commit at a time: a newer push cancels the

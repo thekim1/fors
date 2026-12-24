@@ -24,7 +24,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Command) {
     if ($LASTEXITCODE -ne 0) { throw "$Name failed (exit $LASTEXITCODE)." }
 }
 
-$ciSdk = (Select-String -Path '.github/workflows/verify.yml' -Pattern 'dotnet-version:\s*(\S+)').Matches[0].Groups[1].Value
+$ciSdk = (Select-String -Path '.github/actions/toolchain/action.yml' -Pattern 'dotnet-version:\s*(\S+)').Matches[0].Groups[1].Value
 $localSdk = (dotnet --version).Trim()
 if ($localSdk -ne $ciSdk) {
     Write-Warning "Local .NET SDK $localSdk, CI uses $ciSdk. Install $ciSdk, or CI may flag usings this build accepts."

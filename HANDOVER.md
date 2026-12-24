@@ -15,7 +15,7 @@ Everything in the original scope and the routing rules feature is implemented, t
 | Setup mode (the admin console's sign-in set in a browser wizard; thekim1/fors#100) | Done in 0.11.0, see [docs/identity-and-roles.md](docs/identity-and-roles.md#setup-mode). A deployment that sets `Oidc:Authority` never sees it. Known gap: the Data API does not follow the wizard (`FORS_DATA_AUTHORITY`) |
 | The rename to Fors (gateway) and Källa (RAG platform), licence Apache-2.0 | Done in 0.12.0 (thekim1/fors#114); the old names are refused from 0.16.0 (#172) |
 | Admin UI (`src/admin-ui`) | Done: Vue 3, Pinia, Reka UI, Tailwind v4, English, light/dark/Lumen. Follows Källa's [layout rules](docs/admin-ui.md#layout-rules); the design system and its shared components are copied by Källa (*Shared with Källa* there), so offer a change to them to Källa too |
-| Aspire AppHost, Compose publish with mandatory hardening, backup/restore | Done; `deploy/Test-Deployment.ps1` passes |
+| Aspire AppHost for development, hardened Compose files, backup/restore | Done; `deploy/Test-Deployment.ps1` passes |
 | Data-plane performance | Benchmarked and optimised, see [docs/performance.md](docs/performance.md) (`benchmarks/Fors.Benchmarks`) |
 | Tests | Domain, gateway, admin API, integration (Testcontainers), UI (Vitest) and Playwright e2e (72 tests, five of them only on a stack in setup mode; in CI through `tests/e2e/run-on-trial-stack.sh`, locally also via `scripts/Start-E2E.ps1`) all pass |
 
@@ -100,7 +100,7 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 
 ## Conventions and gotchas
 
-- **Toolchain:** .NET SDK 10.0.403, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.
+- **Toolchain:** .NET SDK as in `.github/actions/toolchain/action.yml`, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.
 - **UI under WSL:** `src/admin-ui/node_modules` holds Windows binaries, so `npm test` / `npm run build` fail in WSL. Copy the UI without `node_modules` to a scratch directory, `npm ci` there and
   `rsync -a --delete --exclude node_modules --exclude dist <repo>/src/admin-ui/ <scratch>/ui/` before each run. Never run `npm ci` in the repo copy. Gate: `npm run lint -- --max-warnings 0`, `npm run typecheck`, `npm test`, `npm run build`.
 - **CI minutes are limited:** run `scripts/Test-BeforePush.ps1` before pushing, open pull requests as drafts until the
@@ -155,7 +155,6 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
   Never use `dotnet run` for the AppHost. Project-local skills are in `.agents/skills`.
 - **Dev secrets:** from the Aspire user-secret store; never print them or save browser auth state. This machine's secrets set `Seed:Enabled=False` and `FakeLlm:Enabled=False`; `scripts/Start-E2E.ps1` overrides both.
 - **Moving the AppHost changes the Docker volume identity:** set `DevelopmentVolumes:Postgres` (and `Ollama`) in user secrets to reuse existing data (see README).
-- **Compose:** never deploy `deploy/generated/docker-compose.yaml` without `deploy/compose.hardening.yaml`.
 - **Playwright:** artifacts (trace, screenshot, video) are off on purpose so show-once keys cannot be captured; the helper paces admin requests to stay under the 120 requests/minute limit.
 - **Packages:** central package management in `Directory.Packages.props`. Keycloak hosting exists only as a preview package. The AppHost SDK supplies `Aspire.Hosting.AppHost` implicitly (no PackageVersion for it).
   Testcontainers: use `TestPostgres` from `tests/Fors.TestKit` (image constant, migrate before the host starts); shared test auth, XSRF clients and `CapturingLoggerProvider` live there too.

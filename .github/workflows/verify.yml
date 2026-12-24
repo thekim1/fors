@@ -114,19 +114,9 @@ jobs:
         # The Portainer bootstrap (run as the stack runs it) and init-deployment.sh: the setup secret once, a client secret
         # only with the authority, a declared sign-in and FORS_SETUP_REOPEN kept on a re-run (deploy/tests/setup-mode-deploy.sh).
         run: bash deploy/tests/setup-mode-deploy.sh
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: ./.github/actions/toolchain
         with:
-          dotnet-version: 10.0.403
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
-          restore-keys: nuget-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
+          npm-lock-files: |
             src/admin-ui/package-lock.json
             tests/e2e/package-lock.json
       - name: Build and test backend
