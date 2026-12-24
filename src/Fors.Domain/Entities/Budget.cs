@@ -1,8 +1,11 @@
 namespace Fors.Domain.Entities;
 
-public sealed class Budget : IBudgetScoped
+public sealed class Budget : IBudgetScoped, IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public BudgetScope Scope { get; set; }
     public Guid ScopeId { get; set; }
 

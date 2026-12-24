@@ -26,7 +26,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         {
             s.LogAllRequests = input.LogAllRequests;
             s.LogAllRequestsUntil = input.LogAllRequests && !input.NoTimeLimit ? ctx.Now + RequestLogDuration : null;
-        }, [InvalidationKind.Config], ct); // the gateways read the switch with the catalogue
+        }, null, null, [InvalidationKind.Config], ct); // the gateways read the switch with the catalogue
         return RequestLogDto(settings);
     }
 
@@ -44,7 +44,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         {
             s.UsageRetentionDays = input.UsageRetentionDays;
             s.AuditRetentionDays = input.AuditRetentionDays;
-        }, [], ct); // no gateway cache holds these; budget spend reads UsageRetainedFrom, which only the retention job moves
+        }, s => s.RetentionVersion++, input.Version, [], ct); // no gateway cache holds these; budget spend reads UsageRetainedFrom, which only the retention job moves
         return RetentionDto(settings);
     }
 
@@ -66,7 +66,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         return new RetentionSettingsDto(s.UsageRetentionDays, s.AuditRetentionDays, s.UsageRetainedFrom,
             s.UsageRetainedFrom is { } kept && kept > cutoff ? kept : cutoff,
             s.AuditRetentionDays is { } days ? now.AddDays(-days) : null,
-            retention.Enabled, retention.NextRunAt(now), retention.IsRunning, s.RetentionLastRunAt, s.RetentionLastRunDeleted, s.RetentionLastRunError);
+            retention.Enabled, retention.NextRunAt(now), retention.IsRunning, s.RetentionLastRunAt, s.RetentionLastRunDeleted, s.RetentionLastRunError, s.RetentionVersion);
     }
 
     public async Task<NetworkSettingsDto> GetNetworkAsync(HttpContext http, CancellationToken ct) => NetworkDto(await ReadAsync(ct), http);
@@ -74,7 +74,8 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
     public async Task<NetworkSettingsDto> SetNetworkAsync(HttpContext http, NetworkSettingsRequest input, CancellationToken ct)
     {
         NetworkRanges.Normalize(input.TrustedProxies, out var proxies);
-        var settings = await ChangeAsync(NetworkSettingsAudit.Of, s => s.TrustedProxies = proxies, [InvalidationKind.Config], ct); // the gateways read trusted proxies with the catalogue
+        var settings = await ChangeAsync(NetworkSettingsAudit.Of, s => s.TrustedProxies = proxies, s => s.NetworkVersion++, input.Version,
+            [InvalidationKind.Config], ct); // the gateways read trusted proxies with the catalogue
         addresses.Invalidate();
         return NetworkDto(settings, http);
     }
@@ -84,7 +85,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         var forwarded = http.Request.Headers[ClientAddresses.ForwardedForHeader].ToString();
         return new NetworkSettingsDto(settings.TrustedProxies, settings.UpdatedAt,
             new ObservedConnectionDto(http.Connection.RemoteIpAddress is { } remote ? NetworkRanges.Normalize(remote).ToString() : null,
-                string.IsNullOrWhiteSpace(forwarded) ? null : forwarded[..Math.Min(forwarded.Length, 500)]));
+                string.IsNullOrWhiteSpace(forwarded) ? null : forwarded[..Math.Min(forwarded.Length, 500)]), settings.NetworkVersion);
     }
 
     public async Task<PiiSettingsDto> GetPiiAsync(CancellationToken ct) => PiiDto(await ReadAsync(ct));
@@ -95,7 +96,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         {
             s.PiiFilters = [.. input.ToFilters()];
             s.PiiExceptions = [.. input.ToExceptions()];
-        }, [InvalidationKind.Config], ct); // the gateways compile the filters with the catalogue
+        }, s => s.PiiVersion++, input.Version, [InvalidationKind.Config], ct); // the gateways compile the filters with the catalogue
         return PiiDto(settings);
     }
 
@@ -111,7 +112,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
     }
 
     private static PiiSettingsDto PiiDto(GatewaySettings s) =>
-        new(Enum.GetValues<PiiCategory>(), [.. s.PiiFilters.Select(PiiFilterDto.Of)], s.PiiExceptions, s.UpdatedAt);
+        new(Enum.GetValues<PiiCategory>(), [.. s.PiiFilters.Select(PiiFilterDto.Of)], s.PiiExceptions, s.UpdatedAt, s.PiiVersion);
 
     /// <summary>The settings row, or the defaults while none has been saved.</summary>
     private async Task<GatewaySettings> ReadAsync(CancellationToken ct) =>
@@ -121,8 +122,10 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
     /// Applies <paramref name="change"/> to the settings row (created on the first change) and saves it with an audit entry
     /// of the <paramref name="snapshot"/> before and after.
     /// </summary>
+    /// <param name="raise">Raises the version of the form the change came from and returns the one it had; null for a switch, which has none.</param>
+    /// <param name="expected">The version the form showed (<see cref="EditRequest.Version"/>).</param>
     private async Task<GatewaySettings> ChangeAsync<TAudit>(Func<GatewaySettings, TAudit> snapshot, Action<GatewaySettings> change,
-        IReadOnlyCollection<InvalidationKind> kinds, CancellationToken ct)
+        Func<GatewaySettings, int>? raise, int? expected, IReadOnlyCollection<InvalidationKind> kinds, CancellationToken ct)
     {
         var settings = await ctx.Db.Settings.SingleOrDefaultAsync(ct);
         if (settings is null)
@@ -132,6 +135,12 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         }
 
         var before = snapshot(settings);
+        if (raise is not null)
+        {
+            // The audit entries are of all the settings, so they do not say who changed this form.
+            await ctx.EnsureUnchangedAsync(raise(settings), expected, null, null, ct);
+        }
+
         change(settings);
         settings.UpdatedAt = ctx.Now;
         try
@@ -140,8 +149,7 @@ public sealed class GatewaySettingsService(AdminContext ctx, RetentionService re
         }
         catch (DbUpdateException)
         {
-            // Two admins saving the very first settings at once: one insert wins.
-            throw new ApiFaultException(409, "Someone else changed the settings at the same time. Reload the page and try again.");
+            throw EditVersions.Changed(); // two saved at once
         }
 
         return settings;

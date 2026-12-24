@@ -1,9 +1,12 @@
 namespace Fors.Domain.Entities;
 
 /// <summary>A concrete model offered by a provider account.</summary>
-public sealed class ModelDeployment
+public sealed class ModelDeployment : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public Guid ProviderAccountId { get; set; }
     public ProviderAccount? ProviderAccount { get; set; }
 

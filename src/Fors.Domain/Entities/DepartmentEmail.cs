@@ -4,9 +4,11 @@ namespace Fors.Domain.Entities;
 /// Whether a department is emailed about its own keys and budgets, and at which addresses. Set by its department admins. Not on
 /// <see cref="Department"/>, which the gateway and the Data API read: only the admin API reads the addresses.
 /// </summary>
-public sealed class DepartmentEmail
+public sealed class DepartmentEmail : IVersioned
 {
     public Guid DepartmentId { get; set; }
+
+    public int Version { get; set; }
 
     public bool Enabled { get; set; }
 

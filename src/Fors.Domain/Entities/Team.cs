@@ -2,9 +2,12 @@ using Fors.Domain.Requests;
 
 namespace Fors.Domain.Entities;
 
-public sealed class Team
+public sealed class Team : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public Guid DepartmentId { get; set; }
     public Department? Department { get; set; }
     public required string Name { get; set; }

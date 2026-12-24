@@ -1,9 +1,18 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Fors.AdminApi.Common;
 
 public abstract record AdminRequest;
+
+/// <summary>What a form sends: a PUT with it replaces everything the form shows.</summary>
+public abstract record EditRequest : AdminRequest
+{
+    /// <summary>The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none.</summary>
+    [Range(0, int.MaxValue), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Version { get; init; }
+}
 
 public sealed class AdminValidationFilter : IEndpointFilter
 {

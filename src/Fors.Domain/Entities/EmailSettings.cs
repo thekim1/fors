@@ -4,7 +4,7 @@ namespace Fors.Domain.Entities;
 /// Email notifications as set under <i>Settings &gt; Email notifications</i>: the mail server and who is told about what. One row
 /// (<see cref="SingletonId"/>). Only the admin API reads it.
 /// </summary>
-public sealed class EmailSettings
+public sealed class EmailSettings : IVersioned
 {
     public const int SingletonId = 1;
     public const int MaxHostLength = 253;
@@ -14,6 +14,8 @@ public sealed class EmailSettings
     public const int MaxConsoleUrlLength = 500;
 
     public int Id { get; set; } = SingletonId;
+
+    public int Version { get; set; }
 
     public bool Enabled { get; set; }
 

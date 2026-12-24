@@ -6,7 +6,7 @@ namespace Fors.AdminApi.Notifications;
 
 /// <param name="Enabled">Whether the department is emailed about its own keys and budgets.</param>
 /// <param name="Addresses">Kept while it is off. At least one to turn it on.</param>
-public sealed record DepartmentEmailRequest(bool Enabled, [property: Required] List<string> Addresses) : AdminRequest, IValidatableObject
+public sealed record DepartmentEmailRequest(bool Enabled, [property: Required] List<string> Addresses) : EditRequest, IValidatableObject
 {
     public const int MaxAddresses = 20;
 
@@ -31,4 +31,4 @@ public sealed record DepartmentEmailRequest(bool Enabled, [property: Required] L
 /// <param name="ServerReady">Whether a gateway admin has turned email notifications on. Until then nothing is sent, whatever is set here.</param>
 /// <param name="LastFailure">Why the last email was refused for these recipients; null once one is delivered, or this is saved.</param>
 public sealed record DepartmentEmailDto(
-    bool Enabled, IReadOnlyList<string> Addresses, bool ServerReady, DateTimeOffset? UpdatedAt, DateTimeOffset? LastSentAt, EmailFailure? LastFailure, DateTimeOffset? LastFailureAt);
+    bool Enabled, IReadOnlyList<string> Addresses, bool ServerReady, DateTimeOffset? UpdatedAt, DateTimeOffset? LastSentAt, EmailFailure? LastFailure, DateTimeOffset? LastFailureAt, int Version = 0);

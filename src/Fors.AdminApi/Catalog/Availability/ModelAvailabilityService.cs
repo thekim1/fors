@@ -78,7 +78,7 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
     public async Task RecordAsync(ProviderAccount provider, ModelListing? listing, string? error, GdmCatalog? gdm, CancellationToken ct)
     {
         Record(ctx.Db, provider, listing, error, ctx.Actor, ctx.Now, gdm);
-        await ctx.Db.SaveChangesAsync(ct);
+        await ctx.SaveObservedAsync(ct);
     }
 
     internal static string Truncate(string text) => text.Length <= 500 ? text : text[..500];

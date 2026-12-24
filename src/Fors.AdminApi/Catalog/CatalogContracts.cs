@@ -28,7 +28,7 @@ public sealed record ProviderRequest(
     [property: StringLength(2000), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Credential = null,
     bool? AutoUpdatePrices = null,
     bool? RiksbankExchangeRate = null,
-    bool? DisableUnlistedModels = null) : AdminRequest, IValidatableObject
+    bool? DisableUnlistedModels = null) : EditRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -122,7 +122,7 @@ public sealed record ModelRequest(
     [property: Range(1, int.MaxValue)] int? MaxOutputTokens = null,
     string? RetiresOn = null,
     DateOnly? ProviderRetiresOn = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConfirmSharedName = false) : AdminRequest, IValidatableObject
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConfirmSharedName = false) : EditRequest, IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -175,7 +175,7 @@ public sealed record RouteRequest(
     [property: EnumDataType(typeof(ModelKind))] ModelKind Kind,
     [property: Required, MinLength(1), MaxLength(RouteLimits.MaxTargets)] TargetRequest[] Targets,
     [property: StringLength(RouteLimits.MaxDescriptionLength)] string? Description = null,
-    bool IsEnabled = true) : AdminRequest;
+    bool IsEnabled = true) : EditRequest;
 
 public sealed record DrainRequest(bool Drained) : AdminRequest;
 
@@ -190,7 +190,7 @@ public sealed record ProviderDto(
     Guid Id, string Name, string? DisplayName, ProviderType Type, string BaseUrl, ProviderAuthMode AuthMode, bool HasCredential,
     DataResidency Residency, ProviderCapabilities[] Capabilities, bool IsEnabled, bool IsDrained, int TimeoutSeconds, DateTimeOffset CreatedAt,
     int DeploymentCount, bool AutoUpdatePrices, string? PriceList, bool RiksbankExchangeRate = false, bool DisableUnlistedModels = false,
-    DateTimeOffset? ModelsCheckedAt = null, string? ModelsCheckError = null, int UnlistedCount = 0)
+    DateTimeOffset? ModelsCheckedAt = null, string? ModelsCheckError = null, int UnlistedCount = 0, int Version = 0)
 {
     /// <summary>
     /// The provider; <c>autoUpdatePrices</c>: its models follow the models.dev list price unless a model opts out. <c>priceList</c>:
@@ -203,7 +203,7 @@ public sealed record ProviderDto(
         p.Id, p.Name, p.DisplayName, p.Type, p.BaseUrl, p.AuthMode, !string.IsNullOrEmpty(p.EncryptedCredential), p.Residency,
         ProviderCatalogService.Capabilities(p.SupportedCapabilities), p.IsEnabled, p.IsDrained, p.TimeoutSeconds, p.CreatedAt, p.Deployments.Count,
         p.AutoUpdatePrices, ModelList.ProviderId(p), p.RiksbankExchangeRate, p.DisableUnlistedModels, p.ModelsCheckedAt, p.ModelsCheckError,
-        p.Deployments.Count(d => d.IsUnlisted));
+        p.Deployments.Count(d => d.IsUnlisted), p.Version);
 }
 
 /// <summary>The price; <c>source</c> is where it came from (e.g. <c>models.dev anthropic/claude-opus-4-5</c>), null when an admin entered it.</summary>
@@ -240,7 +240,7 @@ public sealed record ModelDto(
     string? Description, bool AutoUpdatePrice, PriceMode PriceMode, string? PriceListKey, string? BaseModel,
     DataResidency? ResidencyOverride = null, string? Publisher = null, string? RequestBaseUrl = null, ProviderAuthMode? RequestAuthMode = null,
     string? RerankBaseUrl = null, int? MaxOutputTokens = null, DateTimeOffset? UnlistedSince = null, bool UnlistedAcknowledged = false,
-    DateOnly? RetiresOn = null, DateOnly? RetiresOnOverride = null, DateOnly? ProviderRetiresOn = null)
+    DateOnly? RetiresOn = null, DateOnly? RetiresOnOverride = null, DateOnly? ProviderRetiresOn = null, int Version = 0)
 {
     /// <summary>
     /// The model; <c>publicName</c> is what clients call it: its name, or provider/name when another provider has the same name.
@@ -262,17 +262,17 @@ public sealed record ModelDto(
         m.Description, m.AutoUpdatePrice, list.Mode(m, updatesOn),
         list.Find(m)?.Key, m.BaseModel, m.Residency, m.Publisher, m.RequestBaseUrl, m.RequestAuthMode,
         m.ProviderAccount is { } owner && FoundryEndpoint.IsRerank(owner, m) ? FoundryEndpoint.RerankBaseUrl(owner, m) : null, m.MaxOutputTokens,
-        m.UpstreamMissingSince, m.UpstreamMissingAcknowledged, m.RetiresOn, m.RetiresOnOverride, m.UpstreamRetiresOn);
+        m.UpstreamMissingSince, m.UpstreamMissingAcknowledged, m.RetiresOn, m.RetiresOnOverride, m.UpstreamRetiresOn, m.Version);
 }
 
-public sealed record RouteDto(Guid Id, string Name, string? Description, ModelKind Kind, bool IsEnabled, RouteTargetDto[] Targets)
+public sealed record RouteDto(Guid Id, string Name, string? Description, ModelKind Kind, bool IsEnabled, RouteTargetDto[] Targets, int Version = 0)
 {
     public static RouteDto Of(RouteAlias r) => new(
         r.Id, r.Name, r.Description, r.Kind, r.IsEnabled,
         [.. r.Targets.OrderBy(t => t.Priority).Select(t => new RouteTargetDto(
             t.ModelDeploymentId, t.ModelDeployment?.Name, t.ModelDeployment?.ProviderAccount?.Name,
             t.ModelDeployment is { ProviderAccount: { } provider } model ? model.EffectiveResidency(provider) : null,
-            t.Priority, t.Weight, t.ModelDeployment is { ProviderAccount: not null } target ? CatalogState.Problem(target) : null))]);
+            t.Priority, t.Weight, t.ModelDeployment is { ProviderAccount: not null } target ? CatalogState.Problem(target) : null))], r.Version);
 }
 
 /// <summary><c>Problem</c>: why the target gets no requests or no answer now; null when it works.</summary>

@@ -40,14 +40,14 @@ GRANT INSERT, UPDATE, DELETE ON "Departments", "Teams", "VirtualKeys", "Integrat
   "ModelDeployments", "ModelPrices", "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets",
   "Budgets", "DataApiKeys" TO fors_admin;
 GRANT UPDATE ("TrustedProxies", "PiiFilters", "PiiExceptions", "LogAllRequests", "LogAllRequestsUntil", "UpdatedAt", "UsageRetentionDays", "AuditRetentionDays",
-  "RetentionLastRunAt", "RetentionLastRunDeleted", "RetentionLastRunError") ON "GatewaySettings" TO fors_admin;
+  "RetentionLastRunAt", "RetentionLastRunDeleted", "RetentionLastRunError", "NetworkVersion", "PiiVersion", "RetentionVersion") ON "GatewaySettings" TO fors_admin;
 GRANT UPDATE ("OrganisationName", "Logo", "LogoContentType", "UpdatedAt") ON "Branding" TO fors_admin;
 GRANT UPDATE ("Authority", "ClientId", "RoleClaim", "DepartmentClaim", "TeamClaim", "GroupClaim", "ExtraScopes", "EncryptedClientSecret",
   "ClientSecretSetAt", "ClientSecretExpiresOn", "UpdatedAt", "SetupCompletedAt", "SetupNonce", "SetupOpenedAt", "SetupReopenConsumed")
   ON "SignInSettings" TO fors_admin;
 -- The mail server and recipients, and which list has been told about what (removed when it is over).
 GRANT UPDATE ("Enabled", "Host", "Port", "Security", "UserName", "EncryptedPassword", "FromAddress", "ConsoleUrl", "Recipients", "UpdatedAt",
-  "LastSentAt", "LastFailure", "LastFailureAt", "RunningUntil") ON "EmailSettings" TO fors_admin;
+  "LastSentAt", "LastFailure", "LastFailureAt", "RunningUntil", "Version") ON "EmailSettings" TO fors_admin;
 GRANT INSERT, UPDATE, DELETE ON "EmailNotifications" TO fors_admin;
 -- A department's own recipients; the row goes with its department.
 GRANT INSERT, UPDATE ON "DepartmentEmails" TO fors_admin;

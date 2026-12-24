@@ -6,9 +6,12 @@ namespace Fors.Domain.Entities;
 /// <see cref="Routing.RoutingRuleSet"/>. <see cref="ScopeIds"/> are the keys, teams or departments (of the kind
 /// <see cref="Scope"/> names) the rule is shared by; no foreign keys: an owner that no longer exists simply never matches.
 /// </summary>
-public sealed class RoutingRule
+public sealed class RoutingRule : IVersioned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public int Version { get; set; }
+
     public required string Name { get; set; }
     public string? Description { get; set; }
     public bool IsEnabled { get; set; } = true;

@@ -24,6 +24,8 @@ public sealed class OrganisationService(AdminContext ctx, RoutingRuleService rul
     public async Task<DepartmentDto> UpdateDepartmentAsync(Guid id, DepartmentRequest input, CancellationToken ct)
     {
         var d = await ctx.Db.Departments.Include(d => d.Teams).SingleOrDefaultAsync(d => d.Id == id, ct) ?? throw NotFound.Department();
+        // Its audit entries are also of its email notifications, so they do not say who changed the department.
+        await ctx.EnsureUnchangedAsync(d.Version, input.Version, null, null, ct);
         var before = DepartmentAudit.Of(d);
         d.Name = input.Name.Trim(); d.CostCenterCode = input.CostCenterCode.Trim(); d.IsActive = input.IsActive;
         if (input.NormalisedMemberGroups() is { } groups)
@@ -70,6 +72,7 @@ public sealed class OrganisationService(AdminContext ctx, RoutingRuleService rul
     public async Task<TeamDto> UpdateTeamAsync(Guid id, TeamRequest input, CancellationToken ct)
     {
         var t = await ctx.Teams().Include(t => t.VirtualKeys).SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw NotFound.Team();
+        await ctx.EnsureUnchangedAsync(t.Version, input.Version, AuditEntities.Team, id, ct);
         var before = TeamAudit.Of(t);
         t.Name = input.Name.Trim(); t.Description = input.Description; t.IsActive = input.IsActive;
         if (input.RequestPolicy is { } policy) { t.RequestPolicy = policy.IsEmpty ? null : policy; }

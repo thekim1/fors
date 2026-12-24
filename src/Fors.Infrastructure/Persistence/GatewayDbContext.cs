@@ -211,6 +211,9 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.UsageRetentionDays).HasDefaultValue(RetentionPolicy.DefaultDays);
+            VersionColumn(e.Property(x => x.NetworkVersion));
+            VersionColumn(e.Property(x => x.PiiVersion));
+            VersionColumn(e.Property(x => x.RetentionVersion));
             e.Property(x => x.RetentionLastRunError).HasMaxLength(500);
             // Replaced as a whole, never changed in place. The defaults let app-roles.sql make the row without naming them.
             e.Property(x => x.PiiFilters).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
@@ -387,7 +390,19 @@ public sealed class GatewayDbContext(DbContextOptions<GatewayDbContext> options)
             e.Property(x => x.Cause).HasConversion<string>().HasMaxLength(30);
             e.HasIndex(x => x.LastSeen);
         });
+
+        foreach (var type in modelBuilder.Model.GetEntityTypes().Where(t => t.ClrType.IsAssignableTo(typeof(IVersioned))).ToList())
+        {
+            VersionColumn(modelBuilder.Entity(type.ClrType).Property<int>(nameof(IVersioned.Version)));
+        }
     }
+
+    /// <summary>
+    /// Raised by the admin API (<see cref="IVersioned"/>); a save that read an older version fails. Rows saved by a release that does
+    /// not know the column keep what they have.
+    /// </summary>
+    private static void VersionColumn(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<int> property) =>
+        property.HasDefaultValue(0).IsConcurrencyToken();
 
     private static readonly System.Text.Json.JsonSerializerOptions PolicyJson = new(System.Text.Json.JsonSerializerDefaults.Web)
     {

@@ -25,6 +25,7 @@ public sealed class EmailSettingsService(AdminContext ctx, EmailPasswordProtecto
             ctx.Db.EmailSettings.Add(settings);
         }
 
+        await ctx.EnsureUnchangedAsync(settings.Version, input.Version, AuditEntities.Settings, AuditId, ct);
         var password = PasswordFor(settings, input);
         var before = EmailSettingsAudit.Of(settings);
         settings.Enabled = input.Enabled;
@@ -57,7 +58,7 @@ public sealed class EmailSettingsService(AdminContext ctx, EmailPasswordProtecto
         }
         catch (DbUpdateException)
         {
-            throw new ApiFaultException(409, "Someone else changed the settings at the same time. Reload the page and try again.");
+            throw EditVersions.Changed(); // two saved at once
         }
 
         return Dto(settings);
@@ -109,5 +110,5 @@ public sealed class EmailSettingsService(AdminContext ctx, EmailPasswordProtecto
 
     private static EmailSettingsDto Dto(EmailSettings s) => new(
         s.Enabled, s.Host, s.Port, s.Security, s.UserName, s.EncryptedPassword is not null, s.FromAddress, s.ConsoleUrl,
-        [.. s.Recipients.Select(r => new EmailRecipientsDto(r.Id, r.Name, r.Addresses, r.Topics))], s.UpdatedAt, s.LastSentAt, s.LastFailure, s.LastFailureAt);
+        [.. s.Recipients.Select(r => new EmailRecipientsDto(r.Id, r.Name, r.Addresses, r.Topics))], s.UpdatedAt, s.LastSentAt, s.LastFailure, s.LastFailureAt, s.Version);
 }
