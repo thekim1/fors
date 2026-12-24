@@ -13,6 +13,9 @@ public static class DataEndpoints
     /// <summary>Error codes of policy refusals that the security feed includes (see gateway.request.refused).</summary>
     private static readonly string[] RefusalCodes = ["attachment_not_allowed", "model_not_allowed"];
 
+    /// <summary>How many usage records one page of the security feed reads, whether they belong in it or not.</summary>
+    private const int SecurityRequestsRead = 50_000;
+
     public static void MapDataEndpoints(this RouteGroupBuilder v1)
     {
         var usage = v1.MapGroup("/usage").WithTags("Usage");
@@ -52,13 +55,7 @@ public static class DataEndpoints
         security.MapGet("/requests", async (string? after, int? limit, HttpContext http, GatewayDbContext db, IOptions<DataApiOptions> options, TimeProvider time, CancellationToken ct) =>
         {
             var (cursor, size) = Feeds.Window(after, limit, options.Value);
-            var rows = await db.UsageRecords.AsNoTracking()
-                .Where(u => u.Id > cursor && (u.PiiActionApplied != null || (u.ErrorCode != null && RefusalCodes.Contains(u.ErrorCode))))
-                .OrderBy(u => u.Id).Take(size + 1)
-                .Select(u => new SecurityRequestItem(u.Id, u.RequestId, u.Timestamp, u.VirtualKeyId, u.TeamId, u.DepartmentId, u.Endpoint,
-                    u.Outcome, u.StatusCode, u.ErrorCode, u.PiiActionApplied, u.PiiCategories, u.RecordedAt))
-                .ToListAsync(ct);
-            return DataResults.Feed(http, Feeds.Page(rows, cursor, size, Feeds.Cutoff(time, options.Value)));
+            return DataResults.Feed(http, await SecurityRequestsAsync(db, cursor, size, Feeds.Cutoff(time, options.Value), SecurityRequestsRead, ct));
         }).WithSummary("Requests where personal data was found or a policy refused them (incremental feed)");
 
         security.MapGet("/audit", async (string? after, int? limit, HttpContext http, GatewayDbContext db, IOptions<DataApiOptions> options, TimeProvider time, CancellationToken ct) =>
@@ -112,6 +109,37 @@ public static class DataEndpoints
         catalog.MapGet("/budgets", async (HttpContext http, GatewayDbContext db, CancellationToken ct) => DataResults.List(http,
             await db.Budgets.AsNoTracking().OrderBy(b => b.Id)
                 .Select(b => new { b.Id, b.Scope, b.ScopeId, b.Period, b.LimitUsd, b.IsActive, b.Unit, b.LimitTokens, b.Residency }).ToListAsync(ct)));
+    }
+
+    /// <summary>
+    /// Few usage records belong in this feed, so a page reads at most <paramref name="read"/> records, and its cursor moves past
+    /// those that do not belong: the next poll does not read them again. A page can be empty and still have more after it.
+    /// </summary>
+    internal static async Task<FeedPage<SecurityRequestItem>> SecurityRequestsAsync(GatewayDbContext db, long cursor, int size, DateTimeOffset cutoff, int read, CancellationToken ct)
+    {
+        // One statement, so one view of the table: the last settled record before the first unsettled one (see Feeds.Page).
+        var records = await db.Database.SqlQuery<RecordsRead>($"""
+            WITH records AS (
+                SELECT "Id", "RecordedAt" FROM "UsageRecords" WHERE "Id" > {cursor} ORDER BY "Id" LIMIT {read}
+            ), unsettled AS (
+                SELECT min("Id") AS "First" FROM records WHERE "RecordedAt" >= {cutoff}
+            )
+            SELECT max("Id") AS "Last", count(*)::int AS "Count" FROM records, unsettled WHERE "First" IS NULL OR "Id" < "First"
+            """).SingleAsync(ct);
+        if (records.Last is not { } last)
+        {
+            return new FeedPage<SecurityRequestItem>([], Feeds.Cursor(cursor), false);
+        }
+
+        var rows = await db.UsageRecords.AsNoTracking()
+            .Where(u => u.Id > cursor && u.Id <= last && (u.PiiActionApplied != null || (u.ErrorCode != null && RefusalCodes.Contains(u.ErrorCode))))
+            .OrderBy(u => u.Id).Take(size + 1)
+            .Select(u => new SecurityRequestItem(u.Id, u.RequestId, u.Timestamp, u.VirtualKeyId, u.TeamId, u.DepartmentId, u.Endpoint,
+                u.Outcome, u.StatusCode, u.ErrorCode, u.PiiActionApplied, u.PiiCategories, u.RecordedAt))
+            .ToListAsync(ct);
+        return rows.Count > size
+            ? new FeedPage<SecurityRequestItem>(rows[..size], Feeds.Cursor(rows[size - 1].Id), true)
+            : new FeedPage<SecurityRequestItem>(rows, Feeds.Cursor(last), records.Count == read);
     }
 
     /// <summary>

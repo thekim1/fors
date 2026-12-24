@@ -26,7 +26,6 @@ aspire-output/
 TestResults/
 BenchmarkDotNet.Artifacts/
 benchmarks/compare/results/
-deploy/generated/.env*
 deploy/secrets/
 deploy/certs/
 .claude/worktrees/

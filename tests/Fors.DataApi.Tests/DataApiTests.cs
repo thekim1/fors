@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.DataApi.Feeds;
 
 namespace Fors.DataApi.Tests;
 
@@ -108,6 +109,76 @@ public sealed class DataApiTests(DataApiFixture fixture)
         securityItems.Select(i => i.GetProperty("id").GetInt64()).ShouldBe([pii.Id, refused.Id]);
         securityItems[0].GetProperty("piiCategories").GetString().ShouldBe("Email:1");
     }
+
+    [Fact]
+    public async Task Security_feed_does_not_read_records_that_do_not_belong_in_it_twice()
+    {
+        var start = await fixture.UsageCursorAsync();
+        var department = Guid.NewGuid();
+        var records = Enumerable.Range(0, 7).Select(i => DataApiFixture.Usage(department, configure: u => u.ErrorCode = i == 4 ? "model_not_allowed" : null)).ToArray();
+        await AddOneByOneAsync(records);
+
+        // Nothing in the first three records: an empty page, a cursor past them, and more to read.
+        var first = await PageAsync(start, read: 3);
+        (first.Items.Count, first.NextCursor, first.HasMore).ShouldBe((0, Cursor(records[2]), true));
+        var second = await PageAsync(records[2].Id, read: 3);
+        second.Items.Select(i => i.Id).ShouldBe([records[4].Id]);
+        (second.NextCursor, second.HasMore).ShouldBe((Cursor(records[5]), true));
+        var last = await PageAsync(records[5].Id, read: 3);
+        (last.Items.Count, last.NextCursor, last.HasMore).ShouldBe((0, Cursor(records[6]), false));
+
+        // The API itself: one page, and the next poll starts after the last record there is.
+        using var page = await ReadAsync(fixture.Client("security.read"), $"/v1/security/requests?after={start}");
+        page.RootElement.GetProperty("items").GetArrayLength().ShouldBe(1);
+        page.RootElement.GetProperty("nextCursor").GetString().ShouldBe(Cursor(records[6]));
+        page.RootElement.GetProperty("hasMore").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Security_feed_cursor_never_passes_a_record_that_has_not_settled_or_was_not_handed_out()
+    {
+        var start = await fixture.UsageCursorAsync();
+        var department = Guid.NewGuid();
+        UsageRecord Refused() => DataApiFixture.Usage(department, configure: u => u.ErrorCode = "model_not_allowed");
+        UsageRecord[] records =
+        [
+            Refused(), Refused(), DataApiFixture.Usage(department),
+            DataApiFixture.Usage(department, configure: u => u.RecordedAt = DateTimeOffset.UtcNow.AddMinutes(10)), Refused(),
+        ];
+        await AddOneByOneAsync(records);
+
+        // A full page stops at its last item, although more was read.
+        var full = await PageAsync(start, size: 1);
+        full.Items.Select(i => i.Id).ShouldBe([records[0].Id]);
+        (full.NextCursor, full.HasMore).ShouldBe((Cursor(records[0]), true));
+
+        // The fourth has not settled: the cursor stays before it, and the fifth is not handed out yet.
+        var waiting = await PageAsync(start);
+        waiting.Items.Select(i => i.Id).ShouldBe([records[0].Id, records[1].Id]);
+        (waiting.NextCursor, waiting.HasMore).ShouldBe((Cursor(records[2]), false));
+        var still = await PageAsync(records[2].Id);
+        (still.Items.Count, still.NextCursor, still.HasMore).ShouldBe((0, Cursor(records[2]), false));
+
+        await fixture.DbAsync(db => db.UsageRecords.Where(u => u.Id == records[3].Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.RecordedAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Ct));
+        (await PageAsync(records[2].Id)).Items.Select(i => i.Id).ShouldBe([records[4].Id]);
+    }
+
+    private static string Cursor(UsageRecord record) => record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private Task<FeedPage<SecurityRequestItem>> PageAsync(long after, int size = 100, int read = 100) =>
+        fixture.DbAsync(db => DataEndpoints.SecurityRequestsAsync(db, after, size, DateTimeOffset.UtcNow.AddSeconds(5), read, Ct));
+
+    /// <summary>One save each, so that their ids are in this order.</summary>
+    private Task<int> AddOneByOneAsync(UsageRecord[] records) => fixture.DbAsync(async db =>
+    {
+        foreach (var record in records)
+        {
+            db.UsageRecords.Add(record);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        return 0;
+    });
 
     [Fact]
     public async Task Aggregates_use_local_days_and_hide_small_departments()

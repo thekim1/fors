@@ -1,0 +1,100 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Fråga 1"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "refusal": "Det kan jag inte hjälpa till med."
+      },
+      {
+        "role": "user",
+        "content": "Fråga 2"
+      },
+      {
+        "role": "assistant",
+        "content": ""
+      },
+      {
+        "role": "user",
+        "content": "Fråga 3"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Nej."
+          },
+          {
+            "type": "refusal",
+            "refusal": "Inte det heller."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": "Fråga 4"
+      }
+    ]
+  },
+  "messages": {
+    "model": "claude-x",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Fråga 1"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Det kan jag inte hjälpa till med."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Fråga 2"
+          },
+          {
+            "type": "text",
+            "text": "Fråga 3"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Nej.\nInte det heller."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Fråga 4"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096
+  }
+}

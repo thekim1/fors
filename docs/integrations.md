@@ -373,7 +373,7 @@ gets the default owner (team and department `kalla`), to be moved to the organis
 
 **In the shipped stacks** (an empty manifest directory or variable provisions nothing):
 
-- **Compose** (`compose.prod.yaml`, `compose.hardening.yaml`): put manifests in `FORS_INTEGRATION_MANIFESTS_DIR`
+- **Compose** (`compose.prod.yaml`): put manifests in `FORS_INTEGRATION_MANIFESTS_DIR`
   (`deploy/integration-manifests`, readable by uid 1654: `chmod 644` the files); the secrets appear in `FORS_INTEGRATION_SECRETS_DIR` (`deploy/integration-secrets`,
   mode 700, owned by uid 1654). `init-deployment.sh` creates both and writes them to `.env`.
 - **Portainer** (`compose.portainer.yaml`): set `FORS_INTEGRATION_MANIFEST` to the manifest's JSON; the bootstrap writes it

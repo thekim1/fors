@@ -1,0 +1,93 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Sammanfatta."
+          },
+          {
+            "type": "file",
+            "file": {
+              "filename": "beslut.pdf",
+              "file_data": "data:application/pdf;base64,JVBERi0="
+            }
+          },
+          {
+            "type": "file",
+            "file": {
+              "filename": "anteckning.txt",
+              "file_data": "data:text/plain;base64,aGVqIGTDpQ=="
+            }
+          },
+          {
+            "type": "file",
+            "file": {
+              "filename": "utan-typ.pdf",
+              "file_data": "JVBERi0="
+            }
+          },
+          {
+            "type": "file",
+            "file": {
+              "file_data": "data:text/csv;base64,YTtiCg=="
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "messages": {
+    "model": "claude-x",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Sammanfatta."
+          },
+          {
+            "type": "document",
+            "source": {
+              "type": "base64",
+              "media_type": "application/pdf",
+              "data": "JVBERi0="
+            },
+            "title": "beslut.pdf"
+          },
+          {
+            "type": "document",
+            "source": {
+              "type": "text",
+              "media_type": "text/plain",
+              "data": "hej då"
+            },
+            "title": "anteckning.txt"
+          },
+          {
+            "type": "document",
+            "source": {
+              "type": "base64",
+              "media_type": "application/pdf",
+              "data": "JVBERi0="
+            },
+            "title": "utan-typ.pdf"
+          },
+          {
+            "type": "document",
+            "source": {
+              "type": "text",
+              "media_type": "text/plain",
+              "data": "a;b\n"
+            }
+          }
+        ]
+      }
+    ],
+    "max_tokens": 4096
+  }
+}

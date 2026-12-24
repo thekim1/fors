@@ -12,8 +12,8 @@ notes under `## X.Y.Z - date`, which become the release notes. Also run the perf
 fails when a request allocates 20 % more or makes another Postgres statement or Redis call
 ([details](performance.md#regression-guard-check)). The workflow:
 
-1. runs the full verify workflow (build, tests, UI, audits, SBOM, Compose validation) and the
-   [browser tests](local-development.md#browser-tests);
+1. runs the full verify workflow (build, tests, UI, audits, SBOM, Compose validation), the
+   [browser tests](local-development.md#browser-tests) and the [deployment tests](zero-downtime-updates.md#tested), side by side;
 2. pushes `ghcr.io/<owner>/<repo>/gateway`, `adminapi` (with the admin UI), `migrations`, `dataapi` and `fake-llm`
    (only for the trial stack) tagged `X.Y.Z` (linux/amd64);
 3. builds the deploy bundle with `deploy/build-release-bundle.sh`, which pins the image defaults in
@@ -36,12 +36,10 @@ workflow is signed in.
 
 ## Build the images yourself
 
-Stop the exact local AppHost before backend builds. Generate from the AppHost, never
-hand-edit the generated YAML:
+Stop the exact local AppHost before backend builds:
 
 ```powershell
 aspire stop --apphost src\Fors.AppHost\Fors.AppHost.csproj --non-interactive
-aspire publish -o deploy\generated --non-interactive
 Set-Location src\admin-ui
 npm ci
 npm run build
@@ -57,24 +55,14 @@ dotnet publish src\Fors.DataApi -c Release /t:PublishContainer --os linux --arch
 Locally built images are tagged with `<Version>` from `Directory.Build.props`. Push to the approved private registry and deploy
 by immutable digest, not `latest`. .NET base and Postgres/Redis image digests are pinned (the .NET base digest in `Directory.Build.targets`).
 Scan dependency/image reports and generate/review an SBOM per release (see upgrade guide).
-No production `aspire prepare/deploy` secret-resolution file is required: this procedure
-uses publish placeholders and operator-mounted secret files, not resolved `.env` secrets.
-
-Always compose both files:
-`docker compose -p fors-gateway -f deploy\generated\docker-compose.yaml -f deploy\compose.hardening.yaml config --quiet`.
-Then run the same command with `up -d --wait --wait-timeout 180` instead of `config --quiet`.
-Use host-native paths on Linux; the PowerShell examples are for the Windows build host.
+Deploy them with `deploy/compose.prod.yaml`, naming the images in `deploy/.env` (`GATEWAY_IMAGE`, `ADMINAPI_IMAGE`, `MIGRATIONS_IMAGE`,
+`DATAAPI_IMAGE`), as in [the runbook](runbook.md).
 
 ## Compose files
 
 `deploy/compose.prod.yaml` is the recommended, self-contained production file (hardened,
-read-only, non-root, internal data network). The older route, `aspire publish -o deploy\generated`
-plus `compose.hardening.yaml`, is what `.\deploy\Test-Deployment.ps1` verifies; it is kept in sync
-with the new file.
+read-only, non-root, internal data network). `deploy/Test-Deployment.ps1` starts it as an isolated stack with
+RAM-only test secrets, checks the hardening, the database roles and Redis rights, the admin UI, and backup and restore, and cleans up only its own
+resources. No workflow runs it: run it after a change to the Compose file, the roles or the backup scripts (`-SkipBuild` uses the images you have).
 
-The Aspire-generated alternative: generate Compose with
-`aspire publish -o deploy\generated --non-interactive`.
-**Never deploy the generated base alone**: use the mandatory hardening override and
-operator-mounted secrets/certificates in [the runbook](runbook.md).
-`.\deploy\Test-Deployment.ps1` builds and verifies an isolated production-shaped stack
-with RAM-only test secrets and cleans up only its own resources.
+The files Aspire generated (`deploy/generated` with `compose.hardening.yaml`) are gone; see the [upgrade guide](upgrade-guide.md) if you deployed with them.

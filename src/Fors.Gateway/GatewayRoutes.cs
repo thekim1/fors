@@ -47,7 +47,7 @@ public static class GatewayRoutes
                 : info.IsRealtime
                     ? llm.MapGet(info.ClientPath, (HttpContext http, RealtimeRequestHandler h) => h.HandleAsync(http, endpoint))
                     : llm.MapPost(info.ClientPath, (HttpContext http, GatewayRequestHandler h) => h.HandleAsync(http, endpoint));
-            route.WithSummary(Summaries[endpoint]);
+            route.WithSummary(Summaries[endpoint]).WithMetadata(info); // read by UnexpectedErrorMiddleware
             if (info.IsBinaryResponse)
             {
                 route.Produces<byte[]>(200, "audio/wav");
