@@ -1,0 +1,110 @@
+import type { DataResidency, Provider, ProviderAuthMode, ProviderCapability, ProviderRequest, ProviderType } from '@/api/types'
+import { TYPE_CAPABILITIES } from '@/utils/labels'
+import { isBlank } from '@/utils/validation'
+
+/** A provider as the form edits it. The credential is only what is typed now: a stored one is never sent to the browser. */
+export interface ProviderDraft {
+  name: string
+  displayName: string
+  type: ProviderType
+  baseUrl: string
+  authMode: ProviderAuthMode
+  credential: string
+  clearCredential: boolean
+  residency: DataResidency
+  capabilities: ProviderCapability[]
+  timeoutSeconds: string
+  isEnabled: boolean
+  autoUpdatePrices: boolean
+  riksbankExchangeRate: boolean
+  disableUnlistedModels: boolean
+}
+
+/** The id of each field's control, in the order they are shown: the first one with an error gets the focus. */
+export const PROVIDER_FIELDS = {
+  name: 'prov-name',
+  displayName: 'prov-display',
+  type: 'prov-type',
+  baseUrl: 'prov-url',
+  authMode: 'prov-auth',
+  credential: 'prov-credential',
+  residency: 'prov-residency',
+  capabilities: 'prov-capabilities',
+  timeoutSeconds: 'prov-timeout',
+} as const
+
+/** Only an OpenAI-compatible server has endpoints to choose; other types serve what their API offers. */
+export const choosesEndpoints = (type: ProviderType): boolean => TYPE_CAPABILITIES[type] === null
+
+/** A provider's settings in the form; without a provider, a new one. */
+export function toProviderDraft(provider: Provider | null | undefined): ProviderDraft {
+  return {
+    name: provider?.name ?? '',
+    displayName: provider?.displayName ?? '',
+    type: provider?.type ?? 'OpenAICompatible',
+    baseUrl: provider?.baseUrl ?? '',
+    authMode: provider?.authMode ?? 'None',
+    credential: '',
+    clearCredential: false,
+    residency: provider?.residency ?? 'OnPrem',
+    capabilities: [...(provider?.capabilities ?? ['ChatCompletions', 'Streaming', 'Embeddings'] as const)],
+    timeoutSeconds: String(provider?.timeoutSeconds ?? 120),
+    isEnabled: provider?.isEnabled ?? true,
+    autoUpdatePrices: provider?.autoUpdatePrices ?? true,
+    riksbankExchangeRate: provider?.riksbankExchangeRate ?? false,
+    disableUnlistedModels: provider?.disableUnlistedModels ?? false,
+  }
+}
+
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value.trim())
+  } catch {
+    return null
+  }
+}
+
+function addressError(value: string): string | false {
+  if (isBlank(value)) return 'Enter the base URL of the provider.'
+  const url = parseUrl(value)
+  if (!url) return 'Enter a full URL, for example https://api.example.com/v1.'
+  return url.protocol !== 'http:' && url.protocol !== 'https:' && 'The base URL must start with http:// or https://.'
+}
+
+function timeoutError(value: string): string | false {
+  const seconds = Number(value)
+  return (isBlank(value) || !Number.isFinite(seconds) || seconds < 1 || seconds > 900) && 'Enter a timeout between 1 and 900 seconds.'
+}
+
+/** What is wrong with the draft, by field. */
+export function providerErrors(draft: ProviderDraft, existing: Provider | null) {
+  // The server refuses to keep a stored credential when the address moves to another scheme, host or port.
+  const keepsCredential = !!existing?.hasCredential && !draft.clearCredential && !draft.credential
+  return {
+    name: isBlank(draft.name) && 'Give the provider a name.',
+    baseUrl: addressError(draft.baseUrl),
+    credential:
+      keepsCredential && parseUrl(draft.baseUrl)?.origin !== parseUrl(existing.baseUrl)?.origin &&
+      "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address.",
+    timeoutSeconds: timeoutError(draft.timeoutSeconds),
+  } satisfies Partial<Record<keyof typeof PROVIDER_FIELDS, string | false>>
+}
+
+/** The settings a valid draft sends both for a new provider and a changed one. */
+export function fromProviderDraft(draft: ProviderDraft) {
+  return {
+    name: draft.name.trim(),
+    displayName: draft.displayName.trim() || null,
+    type: draft.type,
+    baseUrl: draft.baseUrl.trim(),
+    authMode: draft.authMode,
+    residency: draft.residency,
+    ...(choosesEndpoints(draft.type) ? { capabilities: draft.capabilities } : {}),
+    timeoutSeconds: Number(draft.timeoutSeconds),
+    isEnabled: draft.isEnabled,
+    autoUpdatePrices: draft.autoUpdatePrices,
+    ...(draft.type === 'Gdm' ? { riksbankExchangeRate: draft.riksbankExchangeRate } : {}),
+    disableUnlistedModels: draft.disableUnlistedModels,
+    ...(draft.clearCredential ? { credential: '' } : draft.credential ? { credential: draft.credential } : {}),
+  } satisfies ProviderRequest
+}
