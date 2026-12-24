@@ -28,8 +28,7 @@ replaces the internal CA and re-issues its certificates; run it once on installa
 the CA got its `keyUsage` extension (strict clients such as Python 3.13 refuse such a CA), then
 restart the stack.
 For municipal PKI, replace the generated certificate files (same names) before starting.
-The sections below describe the same layout for operators who provision it by other means,
-and the Aspire-generated base plus `compose.hardening.yaml`.
+The sections below describe the same layout for operators who provision it by other means.
 
 ## Portainer and other hosts without shell access
 
@@ -571,7 +570,7 @@ encrypt them, restrict access and apply the approved retention decision.
 
 Use `deploy\Restore-Database.ps1` only with an explicit `-ConfirmRestore` after stopping
 the APIs/migrator and selecting the correct project/backup. Restore replaces gatewaydb
-objects. Re-run migrations and role grants before starting APIs. Role/bootstrap
+objects, or fills a new, empty database (start only `postgres` first). Re-run migrations and role grants before starting APIs. Role/bootstrap
 passwords are separately managed, not stored in the database archive.
 
 With the optional Keycloak ([keycloak.md](keycloak.md)), back up its database too, as its own archive:

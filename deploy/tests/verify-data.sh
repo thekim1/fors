@@ -34,6 +34,17 @@ SQL
     if psql -Xq -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
     printf 'Postgres TLS, restricted DML roles (including routing rules) and append-only audit verified.\n'
     ;;
+  mark | marked) # a row written before the backup, and looked for after the restore
+    export PGHOST=localhost PGDATABASE=gatewaydb PGSSLMODE=verify-full PGSSLROOTCERT=/run/certs/ca.pem
+    export PGUSER=fors_admin PGPASSWORD="$(cat /run/postgres-secrets/admin_password)"
+    if [ "$1" = mark ]; then
+      psql -Xq -v ON_ERROR_STOP=1 -c "INSERT INTO \"RoutingRules\" (\"Id\",\"Name\",\"IsEnabled\",\"Priority\",\"Scope\",\"Condition\",\"Chain\",\"Fallbacks\",\"CreatedAt\",\"UpdatedAt\")
+        VALUES ('00000000-0000-7000-8000-000000000003','restore proof',false,0,'Global','',false,'{}',now(),now())"
+    else
+      test "$(psql -XAtqc "SELECT count(*) FROM \"RoutingRules\" WHERE \"Name\"='restore proof'")" = 1
+      printf 'The row written before the backup is in the restored database.\n'
+    fi
+    ;;
   redis)
     redis-cli --tls --cacert /run/certs/ca.pem -h localhost PING | grep -q NOAUTH
     export REDISCLI_AUTH="$(cat /run/redis-secrets/test_password)"

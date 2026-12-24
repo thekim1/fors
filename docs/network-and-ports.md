@@ -249,10 +249,6 @@ without a proxy.
 **Behind a proxy** (`init-deployment.sh --proxy`): the listeners bind `0.0.0.0`; open 8443 and 9443 to the proxy only and
 443 on the proxy to clients and admins. `init-deployment.sh` writes `deploy/proxy/nginx.conf`.
 
-**Hardening.** `compose.prod.yaml` is already hardened. The older Aspire route, `deploy/generated/docker-compose.yaml` plus
-[`compose.hardening.yaml`](../deploy/compose.hardening.yaml), publishes the same two ports (`FORS_GATEWAY_*`, `FORS_ADMIN_*`)
-and removes the database and cache ports; it has no Data API.
-
 **Rolling updates** ([`compose.rolling.yaml`](../deploy/compose.rolling.yaml), `init-deployment.sh --proxy --rolling`): a
 second gateway (`gateway-b`, host port 8444) and admin API (`adminapi-b`, 9444) run next to the first, on the same bind
 address. The proxy lists both ports per service and must reach all four; `rolling-update.sh` replaces one slot at a time

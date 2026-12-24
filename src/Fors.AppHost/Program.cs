@@ -8,7 +8,6 @@ const string DatabaseResourceName = "gatewaydb";
 const string RedisResourceName = "redis";
 
 var builder = DistributedApplication.CreateBuilder(args);
-builder.AddDockerComposeEnvironment("compose").WithDashboard(false);
 
 var pepper = Secret("key-pepper", 64);
 var devKey = Secret("dev-key", 43);
@@ -145,8 +144,7 @@ if (externalOidc)
 
 // Read-only Data API for BI, management and security integrations (docs/data-access.md). Local runs include it
 // (DataApi:Enabled=false leaves it out); its tokens come from the bundled Keycloak's fors-data-dev client (secret:
-// data-client-secret). `aspire publish` leaves it out unless DataApi:Enabled=true, because compose.hardening.yaml does
-// not cover it; deploy it with compose.prod.yaml or compose.portainer.yaml (profile "data") instead.
+// data-client-secret). Deployments start it with the profile "data" of compose.prod.yaml or compose.portainer.yaml.
 if (builder.Configuration.GetValue("DataApi:Enabled", builder.ExecutionContext.IsRunMode))
 {
     var dataApi = builder.AddProject<Projects.Fors_DataApi>("dataapi", o => o.LaunchProfileName = "https")
