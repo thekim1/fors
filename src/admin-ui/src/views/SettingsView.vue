@@ -6,6 +6,7 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import AlertsSection from '@/components/settings/AlertsSection.vue'
 import BrandingSection from '@/components/settings/BrandingSection.vue'
+import EmailSection from '@/components/settings/EmailSection.vue'
 import MissingCostsSection from '@/components/settings/MissingCostsSection.vue'
 import ModelAvailabilitySection from '@/components/settings/ModelAvailabilitySection.vue'
 import ModelPricesSection from '@/components/settings/ModelPricesSection.vue'
@@ -71,6 +72,7 @@ async function go(id: string): Promise<void> {
         <ModelPricesSection v-else-if="current.id === 'model-prices'" />
         <MissingCostsSection v-else-if="current.id === 'missing-costs'" />
         <ModelAvailabilitySection v-else-if="current.id === 'model-availability'" />
+        <EmailSection v-else-if="current.id === 'email'" @dirty="dirty = $event" />
         <AlertsSection v-else-if="current.id === 'alerts'" />
         <BrandingSection v-else-if="current.id === 'branding'" @dirty="dirty = $event" />
         <SignInSection v-else-if="current.id === 'sign-in'" />

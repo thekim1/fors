@@ -12,6 +12,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Testcontainers.PostgreSql;
 using Fors.AdminApi.Catalog.Discovery;
 using Fors.AdminApi.Catalog.Pricing;
+using Fors.AdminApi.Notifications;
 using Fors.TestKit;
 
 [assembly: AssemblyFixture(typeof(Fors.AdminApi.Tests.AdminFixture))]
@@ -46,8 +47,10 @@ public sealed class AdminFixture : IAsyncLifetime
             builder.UseSetting("Admin:PriceListUrl", "https://models.dev.test/api.json"); // nor models.dev: ModelListJson is served instead
         builder.UseSetting("Admin:GdmCatalogUrl", ""); // the GDM catalogue is tested separately; admin tests stay offline
             builder.UseSetting("Admin:CheckModelAvailability", "false"); // tests run the check themselves (ModelAvailabilityTests)
+            builder.UseSetting("Admin:EmailNotificationMinutes", "0"); // and the emails (EmailNotifierTests)
             builder.ConfigureTestServices(services =>
             {
+                services.AddSingleton<IEmailSender>(Emails); // no test reaches a mail server through the API
                 // A static OIDC configuration, so nothing is fetched from the placeholder authority. It follows the effective
                 // authority the options were built with, and none is set without one (sign-in is then not configured).
                 services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o =>
@@ -63,6 +66,8 @@ public sealed class AdminFixture : IAsyncLifetime
             });
         });
     }
+
+    public FakeEmailSender Emails { get; } = new();
 
     /// <summary>The placeholder provider's metadata under <paramref name="authority"/>: its endpoints are the authority's paths.</summary>
     public static OpenIdConnectConfiguration StaticConfiguration(string authority) => new()

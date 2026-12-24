@@ -104,7 +104,8 @@ municipalities; confirm the applicable reporting authority/instructions before l
 - **Categories:** transient client content; persistent organization/user identifiers,
   key HMAC/prefix, usage/cost/time/status, policy-category counts and audit actor/mutation.
 - **Recipients:** approved providers and authorized municipal IT/department administrators;
-  IdP and contracted infrastructure/subprocessors as applicable.
+  IdP and contracted infrastructure/subprocessors as applicable. With [email notifications](email-notifications.md) on: the listed
+  recipients and the mail servers on the way (names and amounts, never message content); Fors stores the recipients' addresses.
 - **Transfers:** none permitted merely because a provider is labelled EU; document actual
   access/transfer pathways and mechanism for every recipient.
 - **Retention:** a nightly job removes usage records, refused-key records and ended budget alerts after

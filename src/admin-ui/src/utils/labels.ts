@@ -7,10 +7,13 @@ import type {
   CircuitState,
   DataPermission,
   DataResidency,
+  EmailFailure,
+  EmailSecurity,
   GatewayEndpointName,
   HealthStatus,
   KeyStatus,
   ModelKind,
+  NotificationTopic,
   PiiAction,
   PiiCategory,
   PiiFilterMode,
@@ -341,6 +344,34 @@ export const CAPABILITY_LABEL: Record<ProviderCapability, string> = {
   Decision: 'Decisions (SystemOne)',
   Forecast: 'Forecast',
   VllmRealtime: 'Live transcription (vLLM)',
+}
+
+/** What a list of recipients can be emailed about (Settings > Email notifications). */
+export const NOTIFICATION_TOPIC_LABEL: Record<NotificationTopic, { label: string; description: string }> = {
+  Providers: { label: 'Providers', description: 'A credential is rejected, an account is out of credit or a circuit is open.' },
+  Budgets: { label: 'Budgets', description: 'A budget or token quota passes one of its alert levels.' },
+  Routing: { label: 'Routes and routing rules', description: 'One fails, is ignored or needs an owner.' },
+  Models: { label: 'Models', description: 'One is no longer offered, or retires within 60 days.' },
+  Keys: { label: 'Keys', description: 'One expires within 14 days.' },
+  Prices: { label: 'Prices', description: 'A model has no price, so its cost is not counted.' },
+}
+
+export const EMAIL_SECURITY_LABEL: Record<EmailSecurity, string> = {
+  StartTls: 'STARTTLS (usually port 587)',
+  Tls: 'TLS (usually port 465)',
+  None: 'None, internal relay only (usually port 25)',
+}
+
+/** Why an email was not delivered, and what to do. */
+export const EMAIL_FAILURE_TEXT: Record<EmailFailure, string> = {
+  ConnectionFailed: 'The mail server could not be reached. Check its address and port, and that the firewall lets the admin API reach it.',
+  TimedOut: 'The mail server did not answer in time. Check the port and encryption, and that the firewall lets the admin API reach it.',
+  TlsFailed: 'No secure connection could be made. The server may not offer this kind of encryption on this port, or its certificate is not trusted.',
+  SignInRefused: 'The mail server refused the user name or password, or does not allow signing in this way.',
+  SenderRefused: 'The mail server does not let the sender address send.',
+  RecipientsRefused: 'The mail server refused one or more recipients. Check the addresses.',
+  MessageRefused: 'The mail server refused the message.',
+  PasswordUnreadable: 'The stored password can no longer be read. Enter it again.',
 }
 
 /** The website's guides the admin UI links to (site/content.mjs: /docs/<slug>/). */

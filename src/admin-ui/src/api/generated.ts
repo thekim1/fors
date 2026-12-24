@@ -68,7 +68,7 @@ export interface AttentionItem {
 }
 
 /** What needs attention, in the order items of the same severity are listed (docs/admin-ui.md, <i>Needs attention</i>). */
-export const ATTENTION_KIND_VALUES = ['CredentialRejected', 'OutOfCredit', 'CircuitOpen', 'ModelsUnlisted', 'RouteFails', 'RuleFails', 'BudgetAlert', 'KeyExpiring', 'ModelRetiring', 'RuleIgnored', 'RuleMissesModel', 'RuleNeedsOwner', 'ModelsUnpriced'] as const
+export const ATTENTION_KIND_VALUES = ['CredentialRejected', 'OutOfCredit', 'CircuitOpen', 'ModelsUnlisted', 'RouteFails', 'RuleFails', 'BudgetAlert', 'EmailFailing', 'KeyExpiring', 'ModelRetiring', 'RuleIgnored', 'RuleMissesModel', 'RuleNeedsOwner', 'ModelsUnpriced'] as const
 export type AttentionKind = (typeof ATTENTION_KIND_VALUES)[number]
 
 /** `Critical`: requests fail now. `Warning`: they will, or a decision is due. `Notice`: worth a look. */
@@ -361,6 +361,79 @@ export interface DiscoveryResultDto {
 
 export interface DrainRequest {
   drained: boolean
+}
+
+export const EMAIL_FAILURE_VALUES = ['ConnectionFailed', 'TimedOut', 'TlsFailed', 'SignInRefused', 'SenderRefused', 'RecipientsRefused', 'MessageRefused', 'PasswordUnreadable'] as const
+export type EmailFailure = (typeof EMAIL_FAILURE_VALUES)[number]
+
+/** Who is told about what. */
+export interface EmailRecipientsDto {
+  /** null for a new list. A list keeps its id, so it is not told again about what it knows. */
+  id?: string | null
+  /** For the administrators, and at the end of each email. */
+  name: string
+  addresses: string[]
+  topics: NotificationTopic[]
+}
+
+/** How the connection to the mail server is protected. */
+export const EMAIL_SECURITY_VALUES = ['StartTls', 'Tls', 'None'] as const
+export type EmailSecurity = (typeof EMAIL_SECURITY_VALUES)[number]
+
+export interface EmailSettingsDto {
+  enabled: boolean
+  /** Empty until it is set. */
+  host: string
+  port: number
+  security: EmailSecurity
+  userName: string | null
+  /** Whether a password is stored; the password itself is never returned. */
+  passwordSet: boolean
+  fromAddress: string
+  consoleUrl: string | null
+  recipients: EmailRecipientsDto[]
+  updatedAt: IsoDateTime | null
+  lastSentAt: IsoDateTime | null
+  lastFailure: EmailFailure | null
+  lastFailureAt: IsoDateTime | null
+}
+
+export interface EmailSettingsRequest {
+  enabled: boolean
+  recipients: EmailRecipientsDto[]
+  host: string
+  port: number
+  security: EmailSecurity
+  /** Empty: the server takes mail without signing in. */
+  userName?: string | null
+  /** null keeps the stored one, which is only sent to the server it was saved for; empty removes it. */
+  password?: string | null
+  fromAddress: string
+  /** This console's address, for the link in emails; empty leaves it out. */
+  consoleUrl?: string | null
+}
+
+export interface EmailTestDto {
+  /** The mail server took the message. It can still be stopped on the way. */
+  sent: boolean
+  failure: EmailFailure | null
+  /** The mail server's SMTP status code, when it refused with one. */
+  statusCode: number | null
+}
+
+/** Sends a test with these values, saved or not. */
+export interface EmailTestRequest {
+  to: string
+  host: string
+  port: number
+  security: EmailSecurity
+  /** Empty: the server takes mail without signing in. */
+  userName?: string | null
+  /** null keeps the stored one, which is only sent to the server it was saved for; empty removes it. */
+  password?: string | null
+  fromAddress: string
+  /** This console's address, for the link in emails; empty leaves it out. */
+  consoleUrl?: string | null
 }
 
 export interface FirstTokenStatsDto {
@@ -856,6 +929,10 @@ export interface NetworkSettingsDto {
 export interface NetworkSettingsRequest {
   trustedProxies: string[]
 }
+
+/** What a list of recipients can be told about: groups of what <i>Needs attention</i> shows. Stored by name. */
+export const NOTIFICATION_TOPIC_VALUES = ['Providers', 'Budgets', 'Routing', 'Models', 'Keys', 'Prices'] as const
+export type NotificationTopic = (typeof NOTIFICATION_TOPIC_VALUES)[number]
 
 /** The connection the admin API saw for this request, to help find the proxy's address: behind the same proxy as the gateway, RemoteAddress is the proxy and ForwardedFor what it added. */
 export interface ObservedConnectionDto {

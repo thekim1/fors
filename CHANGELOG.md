@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Email notifications.** Gateway admins can have what needs attention emailed: providers, budgets, routes and routing rules, models, keys
+  and prices. Under *Settings > Email notifications* they set the mail server (SMTP), the lists of recipients and what each list is told
+  about, and send a test ([Email notifications](docs/email-notifications.md)). Each list gets one email with what is new, and is told once about each
+  thing. If the mail server refuses, *Emails not delivered* shows on the Overview. Off until it is set up; requests through the gateway
+  are not involved. New API: `GET`/`PUT /api/settings/email`, `POST /api/settings/email/test`; `GET /api/attention` has the new kind `EmailFailing`. New
+  dependency: MailKit (MIT). The migration `EmailNotifications` adds two tables that only the admin role can read. **Rolling update: yes.**
 - **PII incidents help tell a false positive, without showing the value.** Each incident says, for example, that the check digit is wrong,
   that a number could be a date and time, or that an address is a shared mailbox (`hints` in `GET /api/usage/pii-incidents`). The facts
   are a fixed list stored as one number, so nothing of the text is saved. The migration `PiiHints` adds a nullable column to

@@ -83,7 +83,8 @@ spec:
       ports: [{protocol: TCP, port: 6379}]
     # The IdP (back channel, also the provider tested in the setup wizard), model discovery at the providers, models.dev,
     # prices.azure.com, api.github.com.
-    # change: add the port of an IdP or on-prem provider that is not on 443, and the OTLP collector (4317).
+    # change: add the port of an IdP or on-prem provider that is not on 443, the OTLP collector (4317), and the mail server's
+    # port (587, 465 or 25) for email notifications.
     - ports: [{protocol: TCP, port: 443}]
 ---
 # Data API (components/dataapi): integrations through the Ingress controller.

@@ -34,6 +34,9 @@ public enum AttentionKind
     /// <summary>A budget passed a threshold and nobody has acknowledged it. <c>Id</c>: the alert.</summary>
     BudgetAlert,
 
+    /// <summary>Email notifications are on, but the last one was not delivered; <c>Message</c>: the <see cref="Fors.Domain.EmailFailure"/>. <c>Id</c>: empty.</summary>
+    EmailFailing,
+
     /// <summary>A key expires soon. <c>Id</c>: the key; <c>Context</c>: its team.</summary>
     KeyExpiring,
 

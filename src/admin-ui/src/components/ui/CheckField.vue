@@ -15,7 +15,7 @@ const id = useId()
     <input
       :id="`c-${id}`"
       type="checkbox"
-      class="mt-px"
+      class="mt-px shrink-0"
       :checked="modelValue"
       :disabled="disabled"
       :aria-describedby="describedby"

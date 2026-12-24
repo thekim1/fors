@@ -11,6 +11,8 @@ Fors can send a message to a Teams or Slack channel when something needs attenti
 A message holds names and amounts, and a link to the admin console. It never holds prompts, answers, credentials or a provider's error
 text. The channel is outside Fors, though: everyone in it sees the names of your departments, teams, keys and providers.
 
+To send email instead, or be told about more than this, see [Email notifications](email-notifications.md).
+
 ## 1. Get an address from Teams or Slack
 
 **Teams**

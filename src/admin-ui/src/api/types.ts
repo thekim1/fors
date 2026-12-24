@@ -8,8 +8,8 @@ import type * as Api from './generated'
 export type {
   AttachmentPolicy, AttentionItem, AttentionKind, AttentionSeverity, BudgetPeriod, BudgetScope, BudgetUnit,
   CircuitRequest, CircuitState, ConditionError, ConfigImportResult, ContentGuardPolicy, DataResidency,
-  DiscoveredModel, DrainRequest, ImpactKey, ImpactUse, IntegrationRequest, IntegrationRole, IsoDateTime,
-  KeyRotationMode, KeyStatus, ModelKind, ParameterProfile, PiiCategory, PiiFilterMode, PiiPolicy, PiiSettingsRequest, PiiTestRequest, PriceMode, PriceRates,
+  DiscoveredModel, DrainRequest, EmailFailure, EmailSecurity, EmailSettingsRequest, EmailTestRequest, ImpactKey, ImpactUse, IntegrationRequest, IntegrationRole, IsoDateTime,
+  KeyRotationMode, KeyStatus, ModelKind, NotificationTopic, ParameterProfile, PiiCategory, PiiFilterMode, PiiPolicy, PiiSettingsRequest, PiiTestRequest, PriceMode, PriceRates,
   ProviderAuthMode, ProviderFailureCause, ProviderStatus, ProviderType, ReplaceModelRequest, ReplacedKey,
   RequestOutcome, RequestPolicy, RoutingRuleReorderRequest, RoutingScope, RuleProblem, StatsBucket, TargetProblem,
   UnlistedModelUse, UnlistedSeverity, UsageSummaryRow,
@@ -25,6 +25,7 @@ export {
   KEY_ROTATION_MODE_VALUES as KEY_ROTATION_MODES,
   KEY_STATUS_VALUES as KEY_STATUSES,
   MODEL_KIND_VALUES as MODEL_KINDS,
+  NOTIFICATION_TOPIC_VALUES as NOTIFICATION_TOPICS,
   PARAMETER_PROFILE_VALUES as PARAMETER_PROFILES,
   PII_CATEGORY_VALUES as PII_CATEGORIES,
   PII_POLICY_VALUES as PII_POLICIES,
@@ -317,6 +318,9 @@ export type ModelPriceSync = Api.ModelListSyncDto
 export type VersionInfo = Api.VersionInfoDto
 export type AlertSettings = Narrow<Api.AlertSettingsDto, { format: 'Json' | 'Teams' | 'Slack' | null }>
 export type AlertTest = Api.AlertTestDto
+export type EmailSettings = Api.EmailSettingsDto
+export type EmailRecipients = Api.EmailRecipientsDto
+export type EmailTest = Api.EmailTestDto
 export type RequestLogSettings = Api.RequestLogSettingsDto
 export type RetentionSettings = Api.RetentionSettingsDto
 

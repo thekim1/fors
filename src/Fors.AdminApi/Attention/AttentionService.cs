@@ -77,6 +77,8 @@ public sealed class AttentionService(
         items.AddRange((await rules.ListAsync(null, null, null, ct)).Select(Rule).OfType<AttentionItem>()
             .Where(i => i.Kind != AttentionKind.RuleFails || !explained.Contains(i.Id)));
         items.AddRange(Retiring(state));
+        items.AddRange((await ctx.Db.EmailSettings.AsNoTracking().Where(s => s.Enabled && s.LastFailure != null).Select(s => s.LastFailure).ToListAsync(ct))
+            .Select(f => new AttentionItem(AttentionKind.EmailFailing, AttentionSeverity.Warning, Guid.Empty, "Email notifications", Message: f.ToString())));
         items.AddRange(await UnpricedAsync(state, ct));
         return items;
     }

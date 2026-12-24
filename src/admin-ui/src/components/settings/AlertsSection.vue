@@ -69,6 +69,7 @@ onMounted(load)
           <li>a budget passes one of its thresholds, set under <RouterLink :to="{ name: 'budgets' }" class="text-accent-ink underline">Budgets &amp; alerts</RouterLink></li>
           <li>a provider rejects its credential or is out of credit, at most once a day for each provider and cause</li>
         </ul>
+        <p class="mb-0 mt-2">For email, and for more than these two, see <RouterLink :to="{ name: 'settings', params: { section: 'email' } }" class="text-accent-ink underline">Email notifications</RouterLink>.</p>
       </div>
       <p class="m-0">
         Where they go is set where Fors is deployed, with <code class="font-mono text-small">FORS_ALERT_WEBHOOK_URL</code> and

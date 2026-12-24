@@ -104,7 +104,7 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 | | [Providers and models](docs/providers-and-models.md) | [Architecture](docs/architecture.md) |
 | | [Admin UI](docs/admin-ui.md) | [ADRs](docs/adr.md) |
 | | [Client addresses](docs/client-addresses.md) | [Security and compliance](docs/security-and-compliance.md) |
-| | [Integrations (RAG and other platforms)](docs/integrations.md) | [Alerts in Teams and Slack](docs/alerts.md) (from 0.16.0) |
+| | [Integrations (RAG and other platforms)](docs/integrations.md) | [Alerts in Teams and Slack](docs/alerts.md) (from 0.16.0), [Email notifications](docs/email-notifications.md) (next release) |
 | | [Error codes](docs/errors.md) | [Accessibility statement](docs/accessibility-statement.md) |
 
 Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and the

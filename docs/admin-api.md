@@ -497,6 +497,13 @@ and invalidate the gateway catalogue.
   gateway reports it; both null when it cannot be asked. Never the address. `POST /api/settings/alerts/test` *(gateway-admin)* lets the
   gateway send `{ type: "test", occurredAt }` (or the same as a message) at once → `{ delivered, statusCode }`, the receiver's status code or
   null without an answer. 409 without a webhook, 502 when the gateway cannot be asked. Audited (`Settings`, `run`).
+- `GET /api/settings/email` *(gateway-admin)* → `{ enabled, host, port, security: "StartTls" | "Tls" | "None", userName, passwordSet, fromAddress, consoleUrl,
+  recipients: [{ id, name, addresses: string[], topics: NotificationTopic[] }], updatedAt, lastSentAt, lastFailure: EmailFailure|null, lastFailureAt }`, never the
+  password. `NotificationTopic`: `Providers|Budgets|Routing|Models|Keys|Prices`. · `PUT /api/settings/email` with the same values and `password`
+  (null keeps the stored one, empty removes it) replaces everything. At most 20 lists of 50 addresses; a list keeps its `id`, null makes a new one. 400 names the
+  field (`recipients[0].addresses`); on `password` also when `host`, `port` or `userName` changes without it. · `POST /api/settings/email/test`
+  `{ to, …the mail server }` sends a test with these values, saved or not → `{ sent, failure, statusCode }` (the mail server's SMTP code, never its text). Both are audited
+  (`Settings`, entity id `email`; lists by number of addresses and domains). See [Email notifications](email-notifications.md).
 - Budget alerts are stored with the usage batch that crossed the threshold. With `Gateway:AlertWebhookUrl` set, the gateway
   also POSTs each alert once (metadata only, 5 s timeout, no retries) from its own queue of 1 000; when that queue is
   full the alert is stored but not sent (a warning is logged). Body with `Gateway:AlertWebhookFormat` = `Json` (the default;
@@ -571,6 +578,7 @@ and invalidate the gateway catalogue.
 | `ModelsUnlisted` | provider | Critical when a route or rule fails because of it, else Warning | `models`; `failing`: those routes and rules |
 | `RouteFails`, `RuleFails` | route, rule | Critical | Not repeated when `ModelsUnlisted` names it |
 | `BudgetAlert` | alert, not acknowledged | Critical at 100 % in the current period, else Warning | `alert`: as in `GET /api/alerts` |
+| `EmailFailing` | the empty id | Warning | `message`: the `EmailFailure`; until an email is delivered or the settings are saved |
 | `KeyExpiring` | active key that expires within 14 days | Warning | `context`: team; `expiresAt` |
 | `ModelRetiring` | enabled model that retires within 60 days, or has | Warning from 30 days before, else Notice | `context`: provider; `retiresOn` |
 | `RuleIgnored` | enabled rule the gateway does not use | Warning | `message`: why |

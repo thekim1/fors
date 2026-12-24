@@ -17,6 +17,9 @@ public static class StoredFormatNames
     /// <summary>The admin console's stored sign-in client secret.</summary>
     public const string SignInClientSecretPurpose = "Ume.LlmGateway.AdminApi.SignInClientSecret.v1";
 
+    /// <summary>The mail server's stored password (added after the rename).</summary>
+    public const string EmailPasswordPurpose = "Fors.AdminApi.EmailPassword.v1";
+
     /// <summary>A setup test sign-in's payload.</summary>
     public const string SetupTestPurpose = "Ume.LlmGateway.AdminApi.SetupTest.v1";
 

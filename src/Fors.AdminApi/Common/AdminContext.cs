@@ -22,6 +22,7 @@ public sealed partial class AdminContext
     private readonly ILogger _security;
     private readonly ILogger _logger;
     private List<AuditLogEntry> _saving = [];
+    private ClaimsPrincipal? _system;
 
     public AdminContext(GatewayDbContext db, IInvalidationBus bus, TimeProvider time, ILoggerFactory loggers, IHttpContextAccessor http)
     {
@@ -63,8 +64,21 @@ public sealed partial class AdminContext
     public DateTimeOffset Now => _time.GetUtcNow();
 
     /// <summary>The signed-in user of the current request. Every scoped query and audit entry below is for this user.</summary>
-    public ClaimsPrincipal User => _http.HttpContext?.User
+    public ClaimsPrincipal User => _http.HttpContext?.User ?? _system
         ?? throw new InvalidOperationException("AdminContext is only available while handling an HTTP request.");
+
+    /// <summary>
+    /// Lets a background job read what a gateway admin sees. Only outside a request, where there is no user whose rights this could replace.
+    /// </summary>
+    public void ActAsSystem()
+    {
+        if (_http.HttpContext is not null)
+        {
+            throw new InvalidOperationException("A request acts as its signed-in user.");
+        }
+
+        _system = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AdminRoles.GatewayAdmin)], "system"));
+    }
 
     public bool IsAdmin => User.IsInRole(AdminRoles.GatewayAdmin);
     private bool IsDepartmentAdmin => User.IsInRole(AdminRoles.DepartmentAdmin);

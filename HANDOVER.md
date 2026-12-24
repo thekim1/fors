@@ -48,8 +48,14 @@ Defined in [docs/model-availability.md](docs/model-availability.md): change that
 (`src/Fors.AdminApi/Catalog/Availability/`: `ModelListing` decides what counts as listed, `Impact` the severity,
 `ModelAvailabilityService` the state changes and actions, `ModelAvailabilityCheck` the nightly run) and the tests
 (`ModelAvailabilityTests`; retirement dates in `ModelRetirementTests`). The gateway does not read the flags; a removed model's upstream 404 is already a
-`ProviderConfig` failure that falls back to the route's next target. Not yet done: a notification outside the console
-(the budget `AlertNotifier`) and an e2e test of the review dialog.
+`ProviderConfig` failure that falls back to the route's next target. Email notifications tell about them outside the console. Not yet
+done: an e2e test of the review dialog.
+
+## Email notifications
+
+[docs/email-notifications.md](docs/email-notifications.md); code in `src/Fors.AdminApi/Notifications/`. `EmailNotifier` emails what is new in
+`AttentionService`'s list, so a new `AttentionKind` needs a topic and a text in `EmailText` (a test says so) and then goes out by itself. The
+gateway's `AlertNotifier` (Teams, Slack, JSON) is separate. Possible next: lists limited to a department's budgets and keys.
 
 ## Scheduled jobs in the admin API
 
