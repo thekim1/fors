@@ -6,6 +6,7 @@
   say so, and the usage journal was full or unavailable, the gateway saved the batch again. It now looks for records that are already there on every
   retry. The log at a shutdown that runs out of time also counts the records being written, not only those in the queue. No migration.
   **Rolling update: yes.**
+- **Internal: the usage writer is three classes** instead of one of 574 lines (the queue, the writes to Postgres, the journal). Nothing works differently.
 - **Departments choose who is emailed.** Under *Organisation*, department admins turn email notifications on or off for their department and enter
   its addresses. They are told about the department's own keys and budgets only ([Email notifications](docs/email-notifications.md#departments)). It needs
   a gateway admin to have turned email notifications on, which no longer takes a list of recipients under Settings. A wrong address in one department stops nobody
