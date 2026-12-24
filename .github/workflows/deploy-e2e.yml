@@ -3,7 +3,9 @@ name: Deploy end to end
 # images, then replaces every instance under load with Docker Compose (compose.rolling.yaml + rolling-update.sh behind
 # nginx) and on a kind cluster (deploy.sh + a rolling restart). Fails if a single request is lost. Also boots a new
 # Portainer stack into setup mode (deploy/tests/setup-mode-boot.sh) and the trial stack (deploy/tests/trial-boot.sh).
-# About 7 minutes a run, so not on draft pull requests; mark the pull request ready (or run it from the Actions tab).
+# A pull request with a migration runs it too: the migration is applied as in production, by the restricted database role. It does not
+# show that the previous release works on the new schema: both sides of the update are the images built here.
+# Also before every release (release.yml). About 7 minutes a run, so not on draft pull requests; mark the pull request ready (or run it from the Actions tab).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -11,7 +13,8 @@ on:
       - deploy/**
       - src/Fors.ServiceDefaults/**
       - src/Fors.FakeLlm/**
-      - src/Fors.MigrationService/DevSeeder.cs
+      - src/Fors.MigrationService/**
+      - src/Fors.Infrastructure/Persistence/Migrations/**
       - .github/workflows/deploy-e2e.yml
   workflow_dispatch:
   workflow_call:
@@ -28,19 +31,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: ./.github/actions/toolchain
         with:
-          dotnet-version: 10.0.403
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
-          restore-keys: nuget-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: src/admin-ui/package-lock.json
+          npm-lock-files: src/admin-ui/package-lock.json
       - name: Build service images
         run: deploy/tests/build-images.sh
       - name: Docker Compose rolling update under load

@@ -1,4 +1,4 @@
-# Recommended production Compose file (self-contained; no `aspire publish` needed).
+# Recommended production Compose file (self-contained).
 #
 #   1. ./init-deployment.sh        generates certificates, secrets and deploy/.env
 #   2. docker compose -f deploy/compose.prod.yaml --env-file deploy/.env up -d --wait
@@ -10,8 +10,7 @@
 # This variant expects you to run init-deployment.sh on the host. If you cannot run scripts
 # (Portainer, managed hosts), use compose.portainer.yaml instead: same stack, configured only
 # through environment variables, with certificates and secrets generated in Docker volumes.
-# See docs/runbook.md for the layout and operations. Keep this file in sync with
-# compose.hardening.yaml, which Test-Deployment.ps1 verifies.
+# See docs/runbook.md for the layout and operations. Test-Deployment.ps1 verifies this file.
 name: fors-gateway
 
 # Ports: inside its container every app listens on 8443 (Kestrel__Endpoints__Https__Url) and the

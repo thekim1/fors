@@ -277,6 +277,27 @@ public sealed class StoreOutageTests(GatewayFixture fixture)
     [MemberData(nameof(Exceptions))]
     public void Only_a_store_that_is_away_is_an_outage(Exception exception, bool outage) => StoreOutage.IsOutage(exception).ShouldBe(outage);
 
+    public static TheoryData<Exception, bool> RedisFailures => new()
+    {
+        // What a connection that breaks in the middle of a command was seen to throw, besides the library's own exceptions.
+        { new InvalidOperationException("Writing is not allowed after writer was completed."), true },
+        { new ArgumentOutOfRangeException("bytes"), true },
+        { new TaskCanceledException(), true },
+        { new RedisConnectionException(ConnectionFailureType.SocketFailure, "gone"), true },
+        { new RedisServerException("NOPERM"), false },
+        { new RedisCommandException("too many keys"), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(RedisFailures))]
+    public async Task A_Redis_connection_that_breaks_during_a_command_is_an_outage_and_not_a_cancellation(Exception failure, bool outage)
+    {
+        var thrown = await Should.ThrowAsync<Exception>(Task.FromException<int>(failure).AnsweredAsync());
+        StoreOutage.IsOutage(thrown).ShouldBe(outage);
+        thrown.ShouldNotBeAssignableTo<OperationCanceledException>(); // else the usage journal's loop would take it for its own stop, and end
+        (await Task.FromResult(5).AnsweredAsync()).ShouldBe(5);
+    }
+
     private Breakable Scopes() => new(fixture.Services.GetRequiredService<IServiceScopeFactory>());
 
     private KeyAuthenticator Keys(IServiceScopeFactory scopes, int staleMinutes = 60) => new(fixture.Services.GetRequiredService<VirtualKeyHasher>(), scopes,

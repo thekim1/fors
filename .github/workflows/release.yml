@@ -1,6 +1,6 @@
 name: Release
 # Push a tag vX.Y.Z (matching <Version> in Directory.Build.props) to release:
-#   1. the full verify workflow and the browser tests run;
+#   1. the full verify workflow, the browser tests and the deployment tests run;
 #   2. the service images are pushed to ghcr.io/<owner>/<repo>/{gateway,adminapi,migrations,dataapi,fake-llm}:X.Y.Z;
 #      fake-llm is only for the trial stack;
 #   3. the deploy bundle, pinned to those image digests, is booted with compose.prod.yaml as a smoke test, and so is the trial stack;
@@ -21,8 +21,11 @@ jobs:
   browser-tests:
     uses: ./.github/workflows/browser-tests.yml
 
+  deploy-e2e:
+    uses: ./.github/workflows/deploy-e2e.yml
+
   release:
-    needs: [verify, browser-tests]
+    needs: [verify, browser-tests, deploy-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -30,12 +33,9 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: ./.github/actions/toolchain
         with:
-          dotnet-version: 10.0.403
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
+          nuget-cache: 'false'
       - name: Resolve version
         id: version
         run: |
