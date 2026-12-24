@@ -72,6 +72,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 
 ## Open items
 
+0. **Improvement plans:** what a review of the whole repository found, with goals, steps and decisions, in
+   [docs/improvement-plans.md](docs/improvement-plans.md). Its *Order* table says what is done.
 1. **Screen reader pass: not planned.** Decided 2026-10-10, and again 2026-11-25 when Fors took Källa's layout rule 11 (WCAG 2.2 AA) in its
    automated form only: there are no resources for manual testing with NVDA or VoiceOver. The automated axe (three themes, 1 280 and 390 px, open
    menus, sheets, filter box and save bar), focus, heading and name checks remain the evidence. `docs/accessibility-statement.md` keeps saying that no screen reader has been run; an adopter
