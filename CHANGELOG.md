@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Looking for personal data costs less.** The detector reads the text once instead of once per kind of value, and ordinary characters
+  such as `²` and long dashes no longer make it copy the text several times. A 64 KB document takes 0.12 ms instead of 0.40, a short
+  message with numbers in it 0.9 µs instead of 3.3. It finds the same as before. Only keys with a PII policy are affected. No migration.
+  **Rolling update: yes.**
 - **The Usage dashboard loads faster**: 30 days with 2 million records in 2.3 s instead of 3.1. Its two database queries now run at the
   same time, so each load uses two database connections. No migration. **Rolling update: yes.**
 - **Redis does less work per request**, so it can serve more gateway instances: 13 % less Redis CPU per message for a key with rate
