@@ -84,6 +84,21 @@ public sealed class GatewayOptions
     public TimeSpan StreamStartTimeout { get; set; }
 
     /// <summary>
+    /// How long a provider may send nothing at all during a stream, not even a keep-alive, from its response headers on. The stream then
+    /// ends as <c>stream_interrupted</c>, or before the first event the next candidate is tried. Reasoning models can be silent for
+    /// minutes. Zero turns it off: a provider that hangs then holds the request until the client leaves.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:00", "01:00:00")]
+    public TimeSpan StreamIdleTimeout { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The largest complete (not streamed) answer accepted from a provider; it is held in memory until it is sent on. A larger one is a
+    /// provider failure (<c>answer_too_large</c>). Generated pictures are the largest answers.
+    /// </summary>
+    [Range(1024 * 1024, 1024 * 1024 * 1024)]
+    public int MaxResponseBodyBytes { get; set; } = ProviderCall.DefaultMaxAnswerBytes;
+
+    /// <summary>
     /// Also record the OpenTelemetry GenAI semantic-convention metrics (<c>gen_ai.client.token.usage</c>,
     /// <c>gen_ai.client.operation.duration</c>, <c>gen_ai.server.request.duration</c>,
     /// <c>gen_ai.server.time_to_first_token</c>) for standard GenAI dashboards. Off by default: they cost four histogram

@@ -82,9 +82,9 @@ public static class SseReader
 {
     /// <summary>
     /// The events of <paramref name="stream"/>, which is closed at the end. Each is valid until the next one is read. Comments and
-    /// fields other than <c>event</c> and <c>data</c> are left out.
+    /// fields other than <c>event</c> and <c>data</c> are left out. <paramref name="idle"/> is told while the provider is waited for.
     /// </summary>
-    public static async IAsyncEnumerable<SseEvent> ReadAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public static async IAsyncEnumerable<SseEvent> ReadAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken, StreamIdleWatch? idle = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         await using var owned = stream;
@@ -98,7 +98,14 @@ public static class SseReader
                     yield return evt;
                 }
 
-                var read = await stream.ReadAsync(parser.Free(), cancellationToken);
+                var reading = stream.ReadAsync(parser.Free(), cancellationToken);
+                if (!reading.IsCompleted)
+                {
+                    idle?.Waiting();
+                }
+
+                var read = await reading;
+                idle?.Arrived();
                 if (read == 0)
                 {
                     break;
