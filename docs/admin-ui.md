@@ -430,6 +430,15 @@ and where it stacks (below 1 024 px) the list alone or the item alone, its name 
 back to the list; a section's title is inside the card it titles; a radio card shows its choice with `has-checked:bg-accent-soft
 has-checked:shadow-inset-selected`, not only by its dot.
 
+### Forms
+
+A form with more than a handful of fields has a **draft**: one object with every field as the form edits it, in a file of its own beside the form
+(`keyDraft.ts`, `modelDraft.ts`, `providerDraft.ts`). The file says how the draft is made from what the API answers (`to…Draft`), what is wrong with it
+by field (`…Errors`), and what is sent (`from…Draft`). A new field is then a line in each of these and a control in the template; unsaved
+changes and *Load the new values* follow by themselves, since they go by the whole draft.
+
+`npm run lint` also refuses a promise that nobody waits for: write `await`, or `void` where not waiting is meant.
+
 ### The UI kit
 
 The parts every page is built from are a kit that Källa's admin UI can use too: the files listed in `src/admin-ui/ui-kit.json`

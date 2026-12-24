@@ -27,4 +27,14 @@ export default ts.config(
       'vuejs-accessibility/label-has-for': ['error', { required: { some: ['id', 'nesting'] } }],
     },
   },
+  {
+    // Rules that need type information: a promise that nobody waits for hides its error, and an async function where a plain
+    // one is expected is not awaited. `void` says that not waiting is meant.
+    files: ['src/**/*.{ts,vue}'],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname, extraFileExtensions: ['.vue'] } },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
 )

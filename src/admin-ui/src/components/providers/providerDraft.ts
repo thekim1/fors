@@ -80,11 +80,12 @@ function timeoutError(value: string): string | false {
 export function providerErrors(draft: ProviderDraft, existing: Provider | null) {
   // The server refuses to keep a stored credential when the address moves to another scheme, host or port.
   const keepsCredential = !!existing?.hasCredential && !draft.clearCredential && !draft.credential
+  const address = parseUrl(draft.baseUrl)
   return {
     name: isBlank(draft.name) && 'Give the provider a name.',
     baseUrl: addressError(draft.baseUrl),
     credential:
-      keepsCredential && parseUrl(draft.baseUrl)?.origin !== parseUrl(existing.baseUrl)?.origin &&
+      keepsCredential && address !== null && address.origin !== parseUrl(existing.baseUrl)?.origin &&
       "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address.",
     timeoutSeconds: timeoutError(draft.timeoutSeconds),
   } satisfies Partial<Record<keyof typeof PROVIDER_FIELDS, string | false>>
