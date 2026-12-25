@@ -1,0 +1,53 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hej"
+      }
+    ],
+    "reasoning_effort": "high",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "svar",
+        "description": "Ett svar",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ja": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Hej"
+          }
+        ]
+      }
+    ],
+    "outputConfig": {
+      "effort": "high",
+      "textFormat": {
+        "type": "json_schema",
+        "structure": {
+          "jsonSchema": {
+            "schema": "{\"type\":\"object\",\"properties\":{\"ja\":{\"type\":\"boolean\"}}}",
+            "name": "svar",
+            "description": "Ett svar"
+          }
+        }
+      }
+    }
+  }
+}

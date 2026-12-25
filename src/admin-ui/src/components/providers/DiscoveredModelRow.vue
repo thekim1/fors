@@ -53,7 +53,7 @@ const retiring = computed(() => retirement(saved.value ?? { retiresOn: props.mod
             <span v-if="price.perMegapixelUsd">{{ formatUsd(price.perMegapixelUsd) }} per MP</span>
           </template>
           <span v-else>{{ !model.alreadyAdded && hasPrice ? 'Price entered' : 'No price' }}</span>
-          <span v-if="model.residency && !model.alreadyAdded">{{ RESIDENCY[model.residency].glyph }} {{ RESIDENCY[model.residency].label }} (from the deployment type)</span>
+          <span v-if="model.residency && !model.alreadyAdded">{{ RESIDENCY[model.residency].glyph }} {{ RESIDENCY[model.residency].label }} (from the {{ list.provider?.type === 'AmazonBedrock' ? 'inference profile' : 'deployment type' }})</span>
           <span v-if="suggestedFrom" :title="suggestedFrom">{{ suggestedFrom.split(':')[0] }}<span class="sr-only">: {{ suggestedFrom }}</span></span>
           <UiBadge v-for="f in features" :key="f" tone="neutral" :label="featureLabel(f)" />
           <UiBadge v-if="retiring" :tone="retiring.tone" :label="retiring.label" />

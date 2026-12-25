@@ -11,10 +11,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
     private const byte DeltaOther = 0, DeltaText = 1, DeltaToolJson = 2;
 
     private readonly Dictionary<int, int> _toolIndexByBlock = [];
-    private readonly ArrayBufferWriter<byte> _buffer = new(512);
-    private Utf8JsonWriter? _writer;
-    private string _id = "chatcmpl-stream";
-    private string? _model;
+    private readonly ChatChunkWriter _chunks = new(created);
     private long _inputTokens;
     private long _cachedTokens;
     private long _cacheWriteTokens;
@@ -119,22 +116,11 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
             if (kind == DeltaText && hasValue)
             {
                 usage.OutputCharacters += Encoding.UTF8.GetCharCount(value);
-                var writer = BeginChunk();
-                writer.WriteString("content"u8, value);
-                chunk = EndChunk(writer);
+                chunk = _chunks.Text(value);
             }
             else if (kind == DeltaToolJson && hasValue && _toolIndexByBlock.TryGetValue(index, out var toolIndex))
             {
-                var writer = BeginChunk();
-                writer.WriteStartArray("tool_calls"u8);
-                writer.WriteStartObject();
-                writer.WriteNumber("index"u8, toolIndex);
-                writer.WriteStartObject("function"u8);
-                writer.WriteString("arguments"u8, value);
-                writer.WriteEndObject();
-                writer.WriteEndObject();
-                writer.WriteEndArray();
-                chunk = EndChunk(writer);
+                chunk = _chunks.ToolArguments(toolIndex, value);
             }
 
             return true;
@@ -150,44 +136,6 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 ArrayPool<byte>.Shared.Return(rentedValue);
             }
         }
-    }
-
-    /// <summary>Starts a chunk in the reused buffer, up to the open <c>delta</c> object (same fields as <see cref="Chunk"/>).</summary>
-    private Utf8JsonWriter BeginChunk()
-    {
-        _buffer.ResetWrittenCount();
-        var writer = _writer ??= new Utf8JsonWriter(_buffer);
-        writer.Reset(_buffer);
-        writer.WriteStartObject();
-        writer.WriteString("id"u8, _id);
-        writer.WriteString("object"u8, "chat.completion.chunk"u8);
-        writer.WriteNumber("created"u8, created);
-        if (_model is null)
-        {
-            writer.WriteNull("model"u8);
-        }
-        else
-        {
-            writer.WriteString("model"u8, _model);
-        }
-
-        writer.WriteStartArray("choices"u8);
-        writer.WriteStartObject();
-        writer.WriteNumber("index"u8, 0);
-        writer.WriteStartObject("delta"u8);
-        return writer;
-    }
-
-    /// <summary>The chunk, read from the reused buffer: valid until the next event is translated.</summary>
-    private SseEvent EndChunk(Utf8JsonWriter writer)
-    {
-        writer.WriteEndObject(); // delta
-        writer.WriteNull("finish_reason"u8);
-        writer.WriteEndObject();
-        writer.WriteEndArray();
-        writer.WriteEndObject();
-        writer.Flush();
-        return new SseEvent(null, _buffer.WrittenMemory);
     }
 
     private IEnumerable<SseEvent> TranslateEvent(SseEvent evt)
@@ -212,8 +160,8 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         {
             case "message_start":
                 var message = data["message"];
-                _id = "chatcmpl-" + message?["id"]?.GetValue<string>();
-                _model = message?["model"]?.GetValue<string>();
+                _chunks.Id = "chatcmpl-" + message?["id"]?.GetValue<string>();
+                _chunks.Model = message?["model"]?.GetValue<string>();
                 if (UsageParser.TryRead(message?["usage"], out var startUsage))
                 {
                     _inputTokens = startUsage.InputTokens;
@@ -223,7 +171,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                     Update();
                 }
 
-                yield return Chunk(new JsonObject { ["role"] = "assistant", ["content"] = string.Empty }, null);
+                yield return _chunks.Role();
                 break;
 
             case "content_block_start":
@@ -232,16 +180,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                     var blockIndex = (int)UsageParser.Long(data["index"]);
                     var toolIndex = _toolIndexByBlock.Count;
                     _toolIndexByBlock[blockIndex] = toolIndex;
-                    yield return Chunk(new JsonObject
-                    {
-                        ["tool_calls"] = new JsonArray(new JsonObject
-                        {
-                            ["index"] = toolIndex,
-                            ["id"] = block["id"]?.DeepClone(),
-                            ["type"] = "function",
-                            ["function"] = new JsonObject { ["name"] = block["name"]?.DeepClone(), ["arguments"] = string.Empty },
-                        }),
-                    }, null);
+                    yield return _chunks.ToolCall(toolIndex, block["id"]?.GetValue<string>(), block["name"]?.GetValue<string>());
                 }
 
                 break;
@@ -253,20 +192,13 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                     case "text_delta":
                         var text = delta["text"]?.GetValue<string>() ?? string.Empty;
                         usage.OutputCharacters += text.Length;
-                        yield return Chunk(new JsonObject { ["content"] = text }, null);
+                        yield return _chunks.Text(Encoding.UTF8.GetBytes(text)).Detached();
                         break;
                     case "input_json_delta":
                         var idx = (int)UsageParser.Long(data["index"]);
                         if (_toolIndexByBlock.TryGetValue(idx, out var ti))
                         {
-                            yield return Chunk(new JsonObject
-                            {
-                                ["tool_calls"] = new JsonArray(new JsonObject
-                                {
-                                    ["index"] = ti,
-                                    ["function"] = new JsonObject { ["arguments"] = delta["partial_json"]?.DeepClone() },
-                                }),
-                            }, null);
+                            yield return _chunks.ToolArguments(ti, Encoding.UTF8.GetBytes(delta["partial_json"]?.GetValue<string>() ?? string.Empty)).Detached();
                         }
 
                         break;
@@ -285,7 +217,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 var stop = AnthropicTranslator.MapStopReason(data["delta"]?["stop_reason"]?.GetValue<string>());
                 if (stop is not null)
                 {
-                    yield return Chunk(new JsonObject(), stop);
+                    yield return _chunks.Finish(stop);
                 }
 
                 break;
@@ -293,16 +225,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
             case "message_stop":
                 if (includeUsage)
                 {
-                    var final = new JsonObject
-                    {
-                        ["id"] = _id,
-                        ["object"] = "chat.completion.chunk",
-                        ["created"] = created,
-                        ["model"] = _model,
-                        ["choices"] = new JsonArray(),
-                        ["usage"] = AnthropicTranslator.ToOpenAIUsage(new Domain.Usage.TokenUsage(_inputTokens, _cachedTokens, _outputTokens)),
-                    };
-                    yield return new SseEvent(null, final.ToJsonString());
+                    yield return _chunks.Usage(new Domain.Usage.TokenUsage(_inputTokens, _cachedTokens, _outputTokens));
                 }
 
                 yield return new SseEvent(null, SseEvent.Done);
@@ -322,23 +245,5 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
         usage.CacheWriteInputTokens = _cacheWriteTokens;
         usage.OutputTokens = _outputTokens;
         usage.Reported = true;
-    }
-
-    private SseEvent Chunk(JsonObject delta, string? finishReason)
-    {
-        var chunk = new JsonObject
-        {
-            ["id"] = _id,
-            ["object"] = "chat.completion.chunk",
-            ["created"] = created,
-            ["model"] = _model,
-            ["choices"] = new JsonArray(new JsonObject
-            {
-                ["index"] = 0,
-                ["delta"] = delta,
-                ["finish_reason"] = finishReason,
-            }),
-        };
-        return new SseEvent(null, chunk.ToJsonString());
     }
 }

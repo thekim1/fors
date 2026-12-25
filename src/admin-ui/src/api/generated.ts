@@ -859,7 +859,7 @@ export interface ModelDto {
   priceMode: PriceMode
   /** The model's models.dev entry (provider/model); null when it has none. */
   priceListKey: string | null
-  /** The model behind an Azure deployment (gpt-4.1 behind prod-chat); null when upstreamModel is the model. */
+  /** The model behind an Azure deployment (gpt-4.1 behind prod-chat) or an Amazon Bedrock ARN; null when upstreamModel is the model. */
   baseModel: string | null
   residencyOverride: DataResidency | null
   /** The publisher of the model behind a Foundry deployment (Cohere), from discovery. */
@@ -941,7 +941,7 @@ export interface ModelRequest {
   autoUpdatePrice?: boolean | null
   /** Omitted = unchanged; empty removes it. */
   description?: string | null
-  /** The model behind an Azure deployment (gpt-4.1 behind prod-chat). Omitted = unchanged; empty removes it. */
+  /** The model behind an Azure deployment (gpt-4.1 behind prod-chat) or an Amazon Bedrock ARN (anthropic.claude-opus-5-5). Omitted = unchanged; empty removes it. */
   baseModel?: string | null
   residency?: DataResidency | null
   /** The publisher of the model behind a Foundry deployment (Cohere), set by discovery. Omitted = unchanged; empty removes it. */
@@ -1198,7 +1198,7 @@ export interface ProblemDetails {
   instance: string | null
 }
 
-export const PROVIDER_AUTH_MODE_VALUES = ['None', 'Bearer', 'ApiKeyHeader', 'XApiKeyHeader'] as const
+export const PROVIDER_AUTH_MODE_VALUES = ['None', 'Bearer', 'ApiKeyHeader', 'XApiKeyHeader', 'AwsAccessKey', 'GoogleServiceAccount'] as const
 export type ProviderAuthMode = (typeof PROVIDER_AUTH_MODE_VALUES)[number]
 
 /** One provider in one bucket that had traffic (buckets without traffic are left out). */
@@ -1312,6 +1312,7 @@ export interface ProviderRequest {
   name: string
   baseUrl: string
   type: ProviderType
+  /** Amazon Bedrock: Bearer (a Bedrock API key) or AwsAccessKey. Vertex AI: GoogleServiceAccount. Gemini: Bearer. Other types: any of the rest. */
   authMode: ProviderAuthMode
   residency: DataResidency
   /** The endpoints an OpenAI-compatible server offers; other types serve what their API offers (ProviderTypes), so it is ignored for them. Omitted = unchanged (a new OpenAI-compatible server: chat, streaming and embeddings). */
@@ -1319,7 +1320,7 @@ export interface ProviderRequest {
   timeoutSeconds?: number
   isEnabled?: boolean
   displayName?: string | null
-  /** Write-only. On update: omitted/null = unchanged, "" = remove. */
+  /** Write-only. On update: omitted/null = unchanged, "" = remove. AwsAccessKey: ACCESS_KEY_ID:SECRET_ACCESS_KEY, with :SESSION_TOKEN after it for temporary credentials. GoogleServiceAccount: the content of the service account's JSON key file. */
   credential?: string | null
   /** The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on). */
   autoUpdatePrices?: boolean | null
@@ -1347,7 +1348,7 @@ export interface ProviderStabilityDto {
 export const PROVIDER_STATUS_VALUES = ['Healthy', 'Degraded', 'Unhealthy', 'CircuitOpen', 'NoRecentTraffic', 'Disabled'] as const
 export type ProviderStatus = (typeof PROVIDER_STATUS_VALUES)[number]
 
-export const PROVIDER_TYPE_VALUES = ['OpenAI', 'AzureOpenAI', 'AzureAIFoundry', 'Anthropic', 'Ollama', 'OllamaCloud', 'OpenAICompatible', 'Gdm'] as const
+export const PROVIDER_TYPE_VALUES = ['OpenAI', 'AzureOpenAI', 'AzureAIFoundry', 'Anthropic', 'Ollama', 'OllamaCloud', 'OpenAICompatible', 'Gdm', 'Gemini', 'VertexAI', 'AmazonBedrock'] as const
 export type ProviderType = (typeof PROVIDER_TYPE_VALUES)[number]
 
 export const PROVISIONED_KEY_STATE_VALUES = ['Created', 'Existing', 'Revoked'] as const

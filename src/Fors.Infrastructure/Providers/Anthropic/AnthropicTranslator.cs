@@ -61,19 +61,11 @@ public static class AnthropicTranslator
 
         if (UsageParser.TryRead(message["usage"], out var usage))
         {
-            result["usage"] = ToOpenAIUsage(usage);
+            result["usage"] = ChatCompletionUsage.ToJson(usage);
         }
 
         return result;
     }
-
-    public static JsonObject ToOpenAIUsage(Domain.Usage.TokenUsage usage) => new()
-    {
-        ["prompt_tokens"] = usage.InputTokens,
-        ["completion_tokens"] = usage.OutputTokens,
-        ["total_tokens"] = usage.InputTokens + usage.OutputTokens,
-        ["prompt_tokens_details"] = new JsonObject { ["cached_tokens"] = usage.CachedInputTokens },
-    };
 
     /// <summary>Converts an Anthropic error body into an OpenAI-style error body.</summary>
     public static string ToOpenAIError(string? anthropicBody)

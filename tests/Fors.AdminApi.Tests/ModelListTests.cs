@@ -89,8 +89,75 @@ public sealed class ModelListTests
     [InlineData(ProviderType.AzureAIFoundry, "https://res.services.ai.azure.com/api/projects/p", "azure")]
     [InlineData(ProviderType.AzureOpenAI, "https://res.openai.azure.com/openai/v1", "azure")]
     [InlineData(ProviderType.Gdm, "https://ai.gdm.se/api/v1", "gdm")]
+    [InlineData(ProviderType.AmazonBedrock, "https://bedrock-runtime.eu-north-1.amazonaws.com", "amazon-bedrock")]
+    [InlineData(ProviderType.VertexAI, "https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/eu", "google-vertex")]
+    [InlineData(ProviderType.Gemini, "https://generativelanguage.googleapis.com/v1beta/openai", "google")]
     public void Providers_map_to_the_list_provider_whose_prices_they_pay(ProviderType type, string baseUrl, string? expected) =>
         ModelList.ProviderId(Provider(type, baseUrl)).ShouldBe(expected);
+
+    private const string CloudList = """
+        {
+          "amazon-bedrock":{"models":{"eu.amazon.nova-pro-v1:0":{"cost":{"input":0.92,"output":3.68}},"amazon.nova-pro-v1:0":{"cost":{"input":0.8,"output":3.2}}}},
+          "google-vertex":{"models":{
+            "gemini-3.5-flash":{"cost":{"input":1.5,"output":9,"cache_read":0.15}},
+            "claude-opus-5-5@default":{"cost":{"input":4,"output":20,"cache_read":0.2,"cache_write":5}},
+            "claude-haiku-4-5@20251001":{"cost":{"input":1,"output":5}},
+            "openai/gpt-oss-120b-maas":{"cost":{"input":0.09,"output":0.36}},
+            "google/gemma-4-26b-a4b-it-maas":{"cost":{"input":0.15,"output":0.6}}}},
+          "google":{"models":{"gemini-3.5-flash":{"cost":{"input":1.5,"output":7.5}},"gemini-3-pro-image":{"description":"Pictures","cost":{"input":2,"output":12}}}}
+        }
+        """;
+
+    private static ModelDeployment Model(ProviderAccount provider, string upstream, ModelKind kind = ModelKind.Chat) =>
+        new() { Name = upstream, UpstreamModel = upstream, Kind = kind, ProviderAccount = provider };
+
+    [Theory]
+    [InlineData("eu.amazon.nova-pro-v1:0", 0.92)]
+    [InlineData("amazon.nova-pro-v1:0", 0.8)]
+    [InlineData("us.amazon.nova-pro-v1:0", null)] // another geography has another price: none is guessed
+    public void A_Bedrock_model_has_the_price_of_its_own_id_only(string upstream, double? input)
+    {
+        var listed = Parse(CloudList).Find(Model(Provider(ProviderType.AmazonBedrock, "https://bedrock-runtime.eu-north-1.amazonaws.com"), upstream));
+        (listed?.Price?.Input).ShouldBe((decimal?)input);
+    }
+
+    [Theory]
+    [InlineData("gemini-3.5-flash", "google-vertex/gemini-3.5-flash")]
+    [InlineData("google/gemini-3.5-flash", "google-vertex/gemini-3.5-flash")]
+    [InlineData("google/gemma-4-26b-a4b-it-maas", "google-vertex/google/gemma-4-26b-a4b-it-maas")]
+    [InlineData("claude-opus-5-5", "google-vertex/claude-opus-5-5@default")]
+    [InlineData("claude-haiku-4-5@20251001", "google-vertex/claude-haiku-4-5@20251001")]
+    [InlineData("openai/gpt-oss-120b-maas", "google-vertex/openai/gpt-oss-120b-maas")]
+    [InlineData("claude-opus-5", null)]
+    public void Vertex_models_are_found_by_any_of_their_names(string upstream, string? key) =>
+        (Parse(CloudList).Find("google-vertex", upstream)?.Key).ShouldBe(key);
+
+    [Fact]
+    public void Vertex_prices_are_those_of_the_location()
+    {
+        var list = Parse(CloudList);
+        var global = Provider(ProviderType.VertexAI, "https://aiplatform.googleapis.com/v1/projects/p/locations/global");
+        var eu = Provider(ProviderType.VertexAI, "https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/eu");
+
+        var listed = list.Find(Model(global, "claude-opus-5-5")).ShouldNotBeNull();
+        (listed.Price, listed.SourceLabel).ShouldBe((new ListPrice(4, 20, 0.2m, 5), "models.dev google-vertex/claude-opus-5-5@default"));
+        var dearer = list.Find(Model(eu, "claude-opus-5-5")).ShouldNotBeNull();
+        dearer.Price.ShouldBe(new ListPrice(4.4m, 22, 0.22m, 5.5m));
+        dearer.SourceLabel.ShouldBe("models.dev google-vertex/claude-opus-5-5@default, plus 10% outside the global endpoint");
+        list.Find(Model(eu, "openai/gpt-oss-120b-maas"))!.Price.ShouldBe(new ListPrice(0.09m, 0.36m));
+        list.Mode(Model(eu, "claude-opus-5-5"), updatesOn: true).ShouldBe(PriceMode.List);
+    }
+
+    [Fact]
+    public void A_Gemini_image_model_is_priced_by_hand()
+    {
+        var list = Parse(CloudList);
+        var gemini = Provider(ProviderType.Gemini, "https://generativelanguage.googleapis.com/v1beta/openai");
+        var image = Model(gemini, "gemini-3-pro-image", ModelKind.Image);
+        (list.Find(image)!.Price, list.Find(image)!.Description, list.Mode(image, updatesOn: true)).ShouldBe((null, "Pictures", PriceMode.Unlisted));
+        list.FillsMissingPrice(image, updatesOn: true).ShouldBeFalse();
+        list.Mode(Model(gemini, "gemini-3.5-flash"), updatesOn: true).ShouldBe(PriceMode.List);
+    }
 
     [Theory]
     [InlineData("claude-opus-4-5", true, true, true, PriceMode.List)]

@@ -71,9 +71,14 @@ public static class UsageParser
         if (u["prompt_tokens"] is not null)
         {
             var details = u["prompt_tokens_details"];
-            result = new TokenUsage(Long(u["prompt_tokens"]), Long(details?["cached_tokens"]), Long(u["completion_tokens"]),
+            var prompt = Long(u["prompt_tokens"]);
+            var completion = Long(u["completion_tokens"]);
+
+            // Google and xAI count what the model used to reason in the total only. It is output, and they bill it as such.
+            var uncounted = Math.Max(0, Long(u["total_tokens"]) - prompt - completion);
+            result = new TokenUsage(prompt, Long(details?["cached_tokens"]), completion + uncounted,
                 AudioInputTokens: Long(details?["audio_tokens"]), AudioOutputTokens: Long(u["completion_tokens_details"]?["audio_tokens"]),
-                ReasoningTokens: Reasoning(u["completion_tokens_details"] as JsonObject ?? u)); // GDM: top level, details null
+                ReasoningTokens: Math.Max(uncounted, Reasoning(u["completion_tokens_details"] as JsonObject ?? u))); // GDM: top level, details null
             return true;
         }
 

@@ -1,0 +1,23 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hej"
+      }
+    ]
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Hej"
+          }
+        ]
+      }
+    ]
+  }
+}

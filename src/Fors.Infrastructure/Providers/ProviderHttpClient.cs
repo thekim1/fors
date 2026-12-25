@@ -1,3 +1,5 @@
+using Fors.Infrastructure.Providers.Google;
+
 namespace Fors.Infrastructure.Providers;
 
 /// <summary>
@@ -34,6 +36,11 @@ public sealed class ProviderHttpClient : IDisposable
     public HttpClient StreamClient { get; }
 
     internal bool RequireHttps { get; }
+
+    private GoogleAccessTokens? _googleTokens;
+
+    /// <summary>Access tokens for providers that authenticate with a Google service account.</summary>
+    internal GoogleAccessTokens GoogleTokens => LazyInitializer.EnsureInitialized(ref _googleTokens, () => new GoogleAccessTokens(Client, Time));
 
     /// <summary>The clock a provider's <c>Retry-After</c> date is measured against.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;

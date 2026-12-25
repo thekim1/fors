@@ -75,6 +75,13 @@ const profileOptions = PARAMETER_PROFILES.map((v) => ({ value: v, label: PARAMET
 const provider = computed(() => props.providers.find((p) => p.id === (props.model?.providerId ?? draft.value.providerId)))
 const azure = computed(() => provider.value?.type === 'AzureAIFoundry' || provider.value?.type === 'AzureOpenAI')
 const foundry = computed(() => provider.value?.type === 'AzureAIFoundry')
+const bedrock = computed(() => provider.value?.type === 'AmazonBedrock')
+/** The upstream name says nothing about the model: an Azure deployment's own name, or an ARN of the organisation's in Amazon Bedrock. */
+const hasBaseModel = computed(() => azure.value || (bedrock.value && (/^arn:/i.test(draft.value.upstreamModel.trim()) || draft.value.baseModel !== '')))
+const upstreamHint = computed(() =>
+  bedrock.value ? 'The model ID or inference profile, e.g. eu.anthropic.claude-opus-5-5, or the ARN of a profile of your own.'
+  : provider.value?.type === 'VertexAI' ? 'The model’s ID, e.g. gemini-3.5-flash or claude-opus-5-5. Open models are named with their publisher: openai/gpt-oss-120b-maas.'
+  : 'The model or deployment name at the provider.')
 const foundryRerank = computed(() => foundry.value && draft.value.kind === 'Rerank')
 const servedBy = computed(() => ({ foundry: foundry.value, foundryRerank: foundryRerank.value }))
 const residencyOptions = computed(() => [
@@ -84,6 +91,7 @@ const residencyOptions = computed(() => [
 const residencyHint = computed(() =>
   draft.value.residency
     ? `${RESIDENCY[draft.value.residency].description} Routing, keys’ residencies, personal data and the residency header use this instead of the provider’s.`
+    : bedrock.value ? 'Where the model processes data. Its name says so: eu. stays within the EU, while global. and other geographies do not and are External.'
     : 'Where the model processes data. One Foundry resource can hold global, data zone and regional deployments: set this when the deployment does not process data where the provider does (Discover models suggests it from the deployment type).',
 )
 const authOptions = computed(() => [
@@ -100,7 +108,7 @@ const requestAddressHint = computed(() => {
 const badge = computed(() => (props.model ? retirement(props.model) : null))
 const retiresOnHint = computed(() => {
   const published = props.model?.providerRetiresOn
-  if (!published) return 'Optional. When the provider stops serving the model. Fors reads it from Anthropic, OpenAI and GDM; set it for other providers.'
+  if (!published) return 'Optional. When the provider stops serving the model. Fors reads it from Amazon Bedrock, Anthropic, OpenAI and GDM; set it for other providers.'
   return draft.value.retiresOn
     ? `Your date is used. ${props.model!.providerName} says ${formatDate(published)}; empty the field to use that.`
     : `${props.model!.providerName} says ${formatDate(published)}, checked every night. Enter a date only to use your own instead.`
@@ -202,14 +210,16 @@ async function remove(): Promise<void> {
       <FormError :message="formError" :changed="changed" :load="loadNew"><InUseLinks :problem="inUse" /></FormError>
       <SelectField v-if="!model" id="model-provider" v-model="draft.providerId" label="Provider" :options="providerOptions" placeholder="Choose a provider" :error="errors.providerId" />
       <TextField id="model-name" v-model="draft.name" label="Name" mono :error="errors.name" hint="The name clients can request directly." />
-      <TextField id="model-upstream" v-model="draft.upstreamModel" label="Upstream model" mono :error="errors.upstreamModel" hint="The model or deployment name at the provider." />
+      <TextField id="model-upstream" v-model="draft.upstreamModel" label="Upstream model" mono :error="errors.upstreamModel" :hint="upstreamHint" />
       <TextField
-        v-if="azure"
+        v-if="hasBaseModel"
         id="model-base"
         v-model="draft.baseModel"
         label="Base model"
         mono
-        hint="The model behind the deployment, e.g. gpt-4.1 or claude-sonnet-4-5, when the deployment has a name of its own. Finds its details and price; a Claude model is sent to the resource’s Anthropic API. Filled by Discover models."
+        :hint="bedrock
+          ? 'The model behind the ARN, e.g. anthropic.claude-opus-5-5. Decides which of Bedrock’s APIs is called, and finds the model’s details and price. Filled by Discover models.'
+          : 'The model behind the deployment, e.g. gpt-4.1 or claude-sonnet-4-5, when the deployment has a name of its own. Finds its details and price; a Claude model is sent to the resource’s Anthropic API. Filled by Discover models.'"
       />
       <SelectField id="model-kind" v-model="draft.kind" label="Kind" :options="kindOptions" :error="errors.kind" />
       <SelectField id="model-residency" v-model="draft.residency" label="Residency" :options="residencyOptions" :error="errors.residency" :hint="residencyHint" />

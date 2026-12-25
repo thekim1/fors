@@ -518,6 +518,7 @@ public sealed class GatewayTests(GatewayFixture fixture)
     [InlineData(AttachmentPolicy.Allowed, PdfPart, 200)]
     [InlineData(AttachmentPolicy.ImagesOnly, ImagePart, 200)]
     [InlineData(AttachmentPolicy.ImagesOnly, PdfPart, 400)]
+    [InlineData(AttachmentPolicy.ImagesOnly, """{"type":"image_url","image_url":{"url":"data:application/pdf;base64,JVBERi0="}}""", 400)]
     [InlineData(AttachmentPolicy.None, ImagePart, 400)]
     [InlineData(AttachmentPolicy.Allowed, VideoPart, 200)]
     [InlineData(AttachmentPolicy.ImagesOnly, VideoPart, 400)]

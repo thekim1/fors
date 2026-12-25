@@ -120,7 +120,7 @@ export function useDiscoveredModels(provider: Ref<Provider | null>) {
       ...(m.description ? { description: m.description } : {}),
       ...(m.baseModel ? { baseModel: m.baseModel } : {}),
       ...(m.publisher ? { publisher: m.publisher } : {}),
-      // Suggested from the deployment type; the admin can change it in the model.
+      // Suggested from the deployment type or inference profile; the admin can change it in the model.
       ...(m.residency ? { residency: m.residency } : {}),
       ...(m.retiresOn ? { providerRetiresOn: m.retiresOn } : {}),
       ...(price ? { price } : {}),

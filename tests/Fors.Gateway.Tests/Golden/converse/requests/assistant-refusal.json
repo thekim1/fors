@@ -1,0 +1,48 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Fråga"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "refusal": "Det kan jag inte."
+      },
+      {
+        "role": "user",
+        "content": "Varför?"
+      }
+    ]
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Fråga"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Det kan jag inte."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Varför?"
+          }
+        ]
+      }
+    ]
+  }
+}

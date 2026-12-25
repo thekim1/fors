@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Infrastructure.Providers;
 using Fors.Infrastructure.Providers.Anthropic;
@@ -9,25 +5,22 @@ using Fors.Infrastructure.Providers.Anthropic;
 namespace Fors.Gateway.Tests;
 
 /// <summary>
-/// Chat Completions to a Claude model and back, against the files in <c>Golden/claude</c>: one case per file, with what goes in and what
-/// must come out. After a deliberate change, or for a new case with only the input, run the tests with <c>UPDATE_GOLDEN=1</c> and review the
-/// difference. What is refused is below; the table of both is in docs/calling-the-gateway.md.
+/// Chat Completions to a Claude model and back, against the files in <c>Golden/claude</c> (<see cref="GoldenFiles"/>). What is refused is below;
+/// the table of both is in docs/calling-the-gateway.md.
 /// </summary>
 public sealed class ClaudeTranslationTests
 {
     private const long Created = 1700000000;
-    private const string StreamDivider = "=== Chat Completions";
+    private static readonly GoldenFiles Golden = new("claude");
 
-    private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-    public static TheoryData<string> Requests => Cases("requests");
-    public static TheoryData<string> Answers => Cases("answers");
-    public static TheoryData<string> Errors => Cases("errors");
-    public static TheoryData<string> Streams => Cases("streams");
+    public static TheoryData<string> Requests => Golden.Cases("requests");
+    public static TheoryData<string> Answers => Golden.Cases("answers");
+    public static TheoryData<string> Errors => Golden.Cases("errors");
+    public static TheoryData<string> Streams => Golden.Cases("streams");
 
     [Theory]
     [MemberData(nameof(Requests))]
-    public Task Request(string name) => CheckAsync("requests", name, "messages", golden =>
+    public Task Request(string name) => Golden.CheckAsync("requests", name, "messages", golden =>
     {
         var caching = golden["promptCaching"] is { } mode ? Enum.Parse<PromptCacheMode>(mode.GetValue<string>()) : PromptCacheMode.Off;
         var chat = golden["chatCompletions"]!.AsObject();
@@ -39,37 +32,18 @@ public sealed class ClaudeTranslationTests
 
     [Theory]
     [MemberData(nameof(Answers))]
-    public Task Answer(string name) => CheckAsync("answers", name, "chatCompletions", golden => AnthropicTranslator.ToChatCompletion(golden["messages"]!.AsObject(), Created));
+    public Task Answer(string name) => Golden.CheckAsync("answers", name, "chatCompletions", golden => AnthropicTranslator.ToChatCompletion(golden["messages"]!.AsObject(), Created));
 
     [Theory]
     [MemberData(nameof(Errors))]
-    public Task Error(string name) => CheckAsync("errors", name, "chatCompletions", golden =>
+    public Task Error(string name) => Golden.CheckAsync("errors", name, "chatCompletions", golden =>
         JsonNode.Parse(AnthropicTranslator.ToOpenAIError(golden["messages"] is JsonValue text ? text.GetValue<string>() : golden["messages"]!.ToJsonString()))!);
 
     /// <summary>The events as the provider sends them, a divider, and the events the client gets.</summary>
     [Theory]
     [MemberData(nameof(Streams))]
-    public async Task Stream(string name)
-    {
-        var path = PathOf("streams", name);
-        var golden = (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
-        var provider = golden.Split(StreamDivider)[0];
-
-        var usage = new UsageAccumulator();
-        var translator = new AnthropicStreamTranslator(usage, includeUsage: true, Created);
-        var client = new StringBuilder();
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(provider));
-        await foreach (var evt in SseReader.ReadAsync(stream, TestContext.Current.CancellationToken))
-        {
-            foreach (var chunk in translator.Translate(evt))
-            {
-                client.Append("data: ").Append(chunk.Data).Append("\n\n");
-            }
-        }
-
-        var actual = $"{provider}{StreamDivider}\n\n{client.ToString().TrimEnd()}\n";
-        await CheckAsync(path, golden, actual);
-    }
+    public Task Stream(string name) =>
+        Golden.CheckStreamAsync(name, GoldenFiles.ServerSentEvents, new AnthropicStreamTranslator(new UsageAccumulator(), includeUsage: true, Created).Translate);
 
     [Theory]
     // Parameters that would change the answer.
@@ -198,30 +172,4 @@ public sealed class ClaudeTranslationTests
     /// <summary>A conversation that ends with <paramref name="message"/>, which becomes <c>messages[1]</c>.</summary>
     private static JsonObject Ending(string message) =>
         JsonNode.Parse($$"""{"model":"alias","messages":[{"role":"user","content":"Hej"},{{message}}]}""")!.AsObject();
-
-    private static TheoryData<string> Cases(string kind) => [.. Directory.EnumerateFiles(Folder(kind)).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
-
-    private static async Task CheckAsync(string kind, string name, string output, Func<JsonObject, JsonNode> translate)
-    {
-        var path = PathOf(kind, name);
-        var golden = JsonNode.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken))!.AsObject();
-        var expected = golden.ToJsonString(Readable) + "\n";
-        golden[output] = translate(golden);
-        await CheckAsync(path, expected, golden.ToJsonString(Readable) + "\n");
-    }
-
-    private static async Task CheckAsync(string path, string expected, string actual)
-    {
-        if (Environment.GetEnvironmentVariable("UPDATE_GOLDEN") == "1")
-        {
-            await File.WriteAllTextAsync(path, actual, TestContext.Current.CancellationToken);
-            return;
-        }
-
-        actual.ShouldBe(expected);
-    }
-
-    private static string PathOf(string kind, string name) => Path.Combine(Folder(kind), name);
-
-    private static string Folder(string kind, [CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "Golden", "claude", kind);
 }

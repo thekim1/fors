@@ -1,0 +1,40 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hej"
+      }
+    ],
+    "reasoning_effort": "minimal",
+    "response_format": {
+      "type": "text"
+    },
+    "stop": [
+      "A",
+      "B"
+    ]
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Hej"
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "stopSequences": [
+        "A",
+        "B"
+      ]
+    },
+    "outputConfig": {
+      "effort": "low"
+    }
+  }
+}

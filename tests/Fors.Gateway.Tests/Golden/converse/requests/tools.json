@@ -1,0 +1,177 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Vad gäller ärende 7?"
+      },
+      {
+        "role": "assistant",
+        "content": " ",
+        "tool_calls": [
+          {
+            "id": "call_1",
+            "type": "function",
+            "function": {
+              "name": "sla_upp",
+              "arguments": "{\"id\":7}"
+            }
+          },
+          {
+            "id": "call_2",
+            "type": "function",
+            "function": {
+              "name": "klockan",
+              "arguments": ""
+            },
+            "extra_content": {
+              "google": {
+                "thought_signature": "abc"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_1",
+        "content": "Beviljat"
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_2",
+        "content": ""
+      },
+      {
+        "role": "user",
+        "content": "Tack"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "sla_upp",
+          "description": "Slår upp ett ärende",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "klockan",
+          "description": " "
+        }
+      }
+    ],
+    "tool_choice": "required",
+    "parallel_tool_calls": true
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Vad gäller ärende 7?"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "toolUse": {
+              "toolUseId": "call_1",
+              "name": "sla_upp",
+              "input": {
+                "id": 7
+              }
+            }
+          },
+          {
+            "toolUse": {
+              "toolUseId": "call_2",
+              "name": "klockan",
+              "input": {}
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "toolResult": {
+              "toolUseId": "call_1",
+              "content": [
+                {
+                  "text": "Beviljat"
+                }
+              ]
+            }
+          },
+          {
+            "toolResult": {
+              "toolUseId": "call_2",
+              "content": []
+            }
+          },
+          {
+            "text": "Tack"
+          }
+        ]
+      }
+    ],
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "sla_upp",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "description": "Slår upp ett ärende",
+            "strict": true
+          }
+        },
+        {
+          "toolSpec": {
+            "name": "klockan",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        }
+      ],
+      "toolChoice": {
+        "any": {}
+      }
+    }
+  }
+}

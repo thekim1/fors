@@ -31,6 +31,19 @@ public static class ProviderTypes
         ProviderCapabilities.AudioSpeech | ProviderCapabilities.DocumentConversion | ProviderCapabilities.Decision |
         ProviderCapabilities.Forecast | ProviderCapabilities.VllmRealtime;
 
+    /// <summary>Google's Gemini API through its OpenAI-compatible endpoint.</summary>
+    private const ProviderCapabilities GeminiApi =
+        ProviderCapabilities.ChatCompletions | ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming | ProviderCapabilities.Images;
+
+    /// <summary>Everything Vertex AI serves; what one model offers depends on the model (<see cref="VertexEndpoint.Capabilities"/>).</summary>
+    private const ProviderCapabilities VertexApi =
+        ProviderCapabilities.ChatCompletions | ProviderCapabilities.AnthropicMessages | ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming;
+
+    /// <summary>Everything Amazon Bedrock serves; what one model offers depends on the model (<see cref="BedrockEndpoint.Capabilities"/>).</summary>
+    private const ProviderCapabilities BedrockApis =
+        ProviderCapabilities.ChatCompletions | ProviderCapabilities.Responses | ProviderCapabilities.AnthropicMessages |
+        ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming;
+
     /// <summary>The type's capabilities, or null for an OpenAI-compatible server (the admin chooses).</summary>
     public static ProviderCapabilities? Fixed(ProviderType type) => type switch
     {
@@ -39,7 +52,22 @@ public static class ProviderTypes
         ProviderType.Ollama => ProviderCapabilities.ChatCompletions | ProviderCapabilities.Embeddings | ProviderCapabilities.Streaming,
         ProviderType.OllamaCloud => ProviderCapabilities.ChatCompletions | ProviderCapabilities.Streaming,
         ProviderType.Gdm => GdmApi,
+        ProviderType.Gemini => GeminiApi,
+        ProviderType.VertexAI => VertexApi,
+        ProviderType.AmazonBedrock => BedrockApis,
         _ => null,
+    };
+
+    /// <summary>
+    /// How a provider of <paramref name="type"/> can be authenticated. Amazon and Google fix it; the others take a header with
+    /// a key, and which one depends on the server.
+    /// </summary>
+    public static IReadOnlyList<ProviderAuthMode> AuthModes(ProviderType type) => type switch
+    {
+        ProviderType.AmazonBedrock => [ProviderAuthMode.Bearer, ProviderAuthMode.AwsAccessKey],
+        ProviderType.VertexAI => [ProviderAuthMode.GoogleServiceAccount],
+        ProviderType.Gemini => [ProviderAuthMode.Bearer],
+        _ => [ProviderAuthMode.None, ProviderAuthMode.Bearer, ProviderAuthMode.ApiKeyHeader, ProviderAuthMode.XApiKeyHeader],
     };
 
     /// <summary>

@@ -1,0 +1,439 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Fors.Domain;
+using Fors.Domain.Usage;
+using Fors.Infrastructure.Providers;
+using Fors.TestKit;
+
+namespace Fors.Gateway.Tests;
+
+/// <summary>What is sent to Google's two platforms for each kind of model, and what the client gets of the answer.</summary>
+public sealed class GoogleAdapterTests
+{
+    private const string GeminiApi = "https://generativelanguage.googleapis.com/v1beta/openai/";
+    private const string Vertex = "https://aiplatform.eu.rep.googleapis.com/v1/projects/my-project/locations/eu";
+    private const string Completion = """{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hej"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}""";
+    private const string Message = """{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"Hej"}],"stop_reason":"end_turn","usage":{"input_tokens":9,"output_tokens":2}}""";
+
+    private static readonly string ServiceAccount = TestGoogleKey.Create();
+
+    private static FakeProvider OnVertex(Func<FakeProvider.Sent, HttpResponseMessage>? answer = null) => new() { AuthMode = ProviderAuthMode.GoogleServiceAccount, Credential = ServiceAccount, Answer = answer };
+
+    [Fact]
+    public async Task The_Gemini_API_is_called_at_its_OpenAI_compatible_endpoint()
+    {
+        using var provider = new FakeProvider().Answers(Completion);
+        var result = await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions,
+            """{"model":"alias","messages":[{"role":"user","content":"Hej då"}],"temperature":0.2,"user":"u","store":true,"seed":7,"frequency_penalty":0}""");
+
+        provider.Request.Address.AbsoluteUri.ShouldBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+        provider.Request.Headers["Authorization"].ShouldBe("Bearer test-key");
+        provider.Request.Text.ShouldBe("""{"model":"gemini-4-flash","messages":[{"role":"user","content":"Hej då"}],"temperature":0.2,"user":"u"}""");
+        var answer = result.ShouldBeOfType<ProviderJsonResult>();
+        Encoding.UTF8.GetString(answer.Body.Span).ShouldBe(Completion);
+        answer.Usage.ShouldBe(new TokenUsage(4, 0, 2));
+    }
+
+    [Fact]
+    public async Task Vertex_AI_gets_the_publisher_with_the_model_and_a_token_for_the_service_account()
+    {
+        using var provider = OnVertex().Answers(Completion);
+        await provider.SendAsync(ProviderType.VertexAI, Vertex, "gemini-4-flash", GatewayEndpoint.ChatCompletions,
+            """{"model":"alias","messages":[{"role":"user","content":"Hej"}],"user":"u","service_tier":"auto","seed":7,"web_search_options":{"search_context_size":"medium"}}""");
+
+        provider.Request.Address.AbsoluteUri.ShouldBe(Vertex + "/endpoints/openapi/chat/completions");
+        provider.Request.Headers["Authorization"].ShouldBe("Bearer google-token");
+        provider.Request.Text.ShouldBe("""{"model":"google/gemini-4-flash","web_search_options":{},"messages":[{"role":"user","content":"Hej"}],"seed":7}""");
+    }
+
+    [Fact]
+    public async Task Another_publishers_model_on_Vertex_AI_gets_the_request_as_it_is()
+    {
+        using var provider = OnVertex().Answers(Completion);
+        await provider.SendAsync(ProviderType.VertexAI, Vertex, "openai/gpt-oss-120b-maas", GatewayEndpoint.ChatCompletions, """{"model":"alias","messages":[],"top_k":3,"logit_bias":{"1":2}}""");
+        provider.Request.Path.ShouldEndWith("/endpoints/openapi/chat/completions");
+        provider.Request.Text.ShouldBe("""{"model":"openai/gpt-oss-120b-maas","messages":[],"top_k":3,"logit_bias":{"1":2}}""");
+    }
+
+    [Theory]
+    [InlineData("claude-sonnet-5-5")]
+    [InlineData("anthropic/claude-sonnet-5-5")]
+    public async Task Claude_on_Vertex_AI_gets_the_clients_own_request(string model)
+    {
+        using var provider = OnVertex().Answers(Message);
+        var result = await provider.SendAsync(ProviderType.VertexAI, Vertex, model, GatewayEndpoint.AnthropicMessages, """{"model":"alias","max_tokens":5,"messages":[{"role":"user","content":"Hej"}]}""");
+        provider.Request.Address.AbsoluteUri.ShouldBe(Vertex + "/publishers/anthropic/models/claude-sonnet-5-5:rawPredict");
+        provider.Request.Text.ShouldBe("""{"anthropic_version":"vertex-2023-10-16","max_tokens":5,"messages":[{"role":"user","content":"Hej"}]}""");
+        Encoding.UTF8.GetString(result.ShouldBeOfType<ProviderJsonResult>().Body.Span).ShouldBe(Message);
+    }
+
+    [Fact]
+    public async Task Claude_on_Vertex_AI_streams_and_answers_chat_completions()
+    {
+        const string events = """
+            event: message_start
+            data: {"type":"message_start","message":{"id":"m","model":"claude","usage":{"input_tokens":9,"output_tokens":1}}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hej"}}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":4}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+
+
+            """;
+        using var provider = OnVertex().Answers(events, contentType: "text/event-stream");
+        var result = await provider.SendAsync(ProviderType.VertexAI, Vertex, "claude-haiku-4-5@20251001", GatewayEndpoint.ChatCompletions, """{"model":"alias","stream":true,"messages":[{"role":"user","content":"Hej"}]}""");
+        var chunks = await result.EventsAsync();
+
+        provider.Request.Path.ShouldEndWith("/publishers/anthropic/models/claude-haiku-4-5@20251001:streamRawPredict");
+        provider.Request.Json["stream"]!.GetValue<bool>().ShouldBeTrue(); // here the body has to say it too
+        chunks[^1].IsDone.ShouldBeTrue();
+        chunks.ShouldContain(c => c.Data.Contains("\"content\":\"Hej\"", StringComparison.Ordinal));
+        result.ShouldBeOfType<ProviderStreamResult>().Usage.ToTokenUsage(0).ShouldBe(new TokenUsage(9, 0, 4));
+    }
+
+    [Fact]
+    public async Task Tokens_for_Claude_on_Vertex_AI_are_counted_at_an_address_of_its_own()
+    {
+        using var provider = OnVertex().Answers("""{"input_tokens":17}""");
+        var result = await provider.SendAsync(ProviderType.VertexAI, Vertex, "claude-sonnet-5-5", GatewayEndpoint.AnthropicCountTokens, """{"model":"alias","messages":[]}""");
+        provider.Request.Path.ShouldEndWith("/publishers/anthropic/models/count-tokens:rawPredict");
+        provider.Request.Text.ShouldBe("""{"anthropic_version":"vertex-2023-10-16","model":"claude-sonnet-5-5","messages":[]}""");
+        result.Json().ToJsonString().ShouldBe("""{"input_tokens":17}""");
+    }
+
+    [Theory]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.Responses)]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.AnthropicMessages)]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ImageEdits)]
+    [InlineData(ProviderType.VertexAI, Vertex, "gemini-4-flash", GatewayEndpoint.Responses)]
+    [InlineData(ProviderType.VertexAI, Vertex, "gemini-4-flash", GatewayEndpoint.AnthropicMessages)]
+    [InlineData(ProviderType.VertexAI, Vertex, "claude-sonnet-5-5", GatewayEndpoint.Embeddings)]
+    public async Task What_a_model_does_not_serve_is_not_sent(ProviderType type, string address, string model, GatewayEndpoint endpoint)
+    {
+        using var provider = new FakeProvider();
+        (await provider.SendAsync(type, address, model, endpoint, """{"model":"alias","messages":[]}""")).Failure().Reason.ShouldBe(ProviderFailure.EndpointNotSupported.Reason);
+        provider.Requests.ShouldBeEmpty();
+    }
+
+    /// <summary>What the Gemini API answers with "Unknown name", whichever model it is.</summary>
+    [Theory]
+    [InlineData("frequency_penalty", "0.5")]
+    [InlineData("logprobs", "true")]
+    [InlineData("top_logprobs", "3")]
+    [InlineData("logit_bias", """{"1734":-100}""")]
+    [InlineData("verbosity", "\"low\"")]
+    [InlineData("web_search_options", "{}")]
+    [InlineData("functions", """[{"name":"f"}]""")]
+    [InlineData("function_call", "\"auto\"")]
+    [InlineData("top_k", "3")]
+    [InlineData("tools", """[{"type":"custom","custom":{"name":"sql"}}]""", "tools[0].type")]
+    [InlineData("tool_choice", """{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}""")]
+    public Task The_Gemini_API_is_not_sent_what_it_would_refuse(string parameter, string value, string? param = null) =>
+        RefusedAsync(ProviderType.Gemini, GeminiApi, parameter, value, param ?? parameter);
+
+    /// <summary>Vertex AI ignores what it does not know: the client would never learn that its setting had no effect.</summary>
+    [Theory]
+    [InlineData("logprobs", "true")]
+    [InlineData("top_logprobs", "3")]
+    [InlineData("logit_bias", """{"1734":-100}""")]
+    [InlineData("verbosity", "\"low\"")]
+    [InlineData("top_k", "3")]
+    [InlineData("something_new", "1")]
+    [InlineData("parallel_tool_calls", "false")]
+    [InlineData("web_search_options", """{"user_location":{"type":"approximate"}}""", "web_search_options.user_location")]
+    [InlineData("tools", """[{"type":"custom","custom":{"name":"sql"}}]""", "tools[0].type")]
+    [InlineData("tool_choice", """{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}""")]
+    public Task Vertex_AI_is_not_sent_what_it_would_ignore(string parameter, string value, string? param = null) =>
+        RefusedAsync(ProviderType.VertexAI, Vertex, parameter, value, param ?? parameter);
+
+    /// <summary>Google reads both spellings; the gateway's limit on output tokens, say, would only see one of them.</summary>
+    [Theory]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "maxTokens")]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "streamOptions")]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "extraBody")]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, "encodingFormat")]
+    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash-image", GatewayEndpoint.ImageGenerations, "generationConfig")]
+    [InlineData(ProviderType.VertexAI, Vertex, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "maxTokens")]
+    [InlineData(ProviderType.VertexAI, Vertex, "openai/gpt-oss-120b-maas", GatewayEndpoint.ChatCompletions, "maxTokens")]
+    public async Task Another_spelling_of_a_parameter_is_refused(ProviderType type, string address, string model, GatewayEndpoint endpoint, string name)
+    {
+        using var provider = new FakeProvider();
+        var failure = (await provider.SendAsync(type, address, model, endpoint, new JsonObject { ["model"] = "alias", ["messages"] = new JsonArray(), [name] = 5 })).Failure();
+        failure.StatusCode.ShouldBe(400);
+        JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(name);
+        provider.Requests.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// What a key may attach goes by the type of a part, and what a tool may do by the tool's type. Google documents a file in a part of the type
+    /// <c>image_url</c> only, but nothing says that it leaves one alone that stands beside a text.
+    /// </summary>
+    [Theory]
+    [InlineData("messages", """[{"role":"user","content":[{"type":"text","text":"Hej","image_url":{"url":"data:application/pdf;base64,JVBERi0="}}]}]""", "messages[0].content[0].image_url")]
+    [InlineData("messages", """[{"role":"user","content":[{"type":"text","text":"Hej"},{"input_audio":{"data":"AAAA","format":"wav"}}]}]""", "messages[0].content[1].input_audio")]
+    [InlineData("messages", """[{"role":"user","content":[{"type":"text","text":"Hej","imageUrl":{"url":"data:application/pdf;base64,JVBERi0="}}]}]""", "messages[0].content[0].imageUrl")]
+    [InlineData("messages", """[{"role":"tool","tool_call_id":"c","content":"{}","extraContent":{"google":{"parts":[{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0="}}]}}}]""", "messages[0].extraContent")]
+    [InlineData("tools", """[{"type":"function","function":{"name":"f"},"googleSearch":{}}]""", "tools[0].googleSearch")]
+    public async Task A_file_or_a_tool_cannot_hide_behind_another_type(string parameter, string value, string param)
+    {
+        foreach (var (type, address, model) in new[]
+        {
+            (ProviderType.Gemini, GeminiApi, "gemini-4-flash"), (ProviderType.VertexAI, Vertex, "gemini-4-flash"), (ProviderType.VertexAI, Vertex, "openai/gpt-oss-120b-maas"),
+        })
+        {
+            if (parameter == "tools" && model.StartsWith("openai/", StringComparison.Ordinal))
+            {
+                continue; // an open model has its server's own parameters
+            }
+
+            using var provider = new FakeProvider();
+            var failure = (await provider.SendAsync(type, address, model, GatewayEndpoint.ChatCompletions, With(parameter, value))).Failure();
+            failure.StatusCode.ShouldBe(400);
+            JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+            provider.Requests.ShouldBeEmpty();
+        }
+    }
+
+    /// <summary>What an SDK writes out although the caller did not set it, and what does not change the answer.</summary>
+    [Theory]
+    [InlineData("logprobs", "false")]
+    [InlineData("top_logprobs", "0")]
+    [InlineData("logit_bias", "{}")]
+    [InlineData("verbosity", "\"medium\"")]
+    [InlineData("top_k", "null")]
+    [InlineData("metadata", """{"a":"b"}""")]
+    [InlineData("prediction", """{"type":"content","content":"x"}""")]
+    [InlineData("prompt_cache_key", "\"k\"")]
+    [InlineData("prompt_cache_retention", "\"24h\"")]
+    [InlineData("safety_identifier", "\"s\"")]
+    [InlineData("store", "false")]
+    public async Task What_changes_nothing_is_left_out(string parameter, string value)
+    {
+        foreach (var (type, address, model) in new[] { (ProviderType.Gemini, GeminiApi, "gemini-4-flash"), (ProviderType.VertexAI, Vertex, "google/gemini-4-flash") })
+        {
+            using var provider = new FakeProvider { AuthMode = type == ProviderType.Gemini ? ProviderAuthMode.Bearer : ProviderAuthMode.GoogleServiceAccount, Credential = ServiceAccount }.Answers(Completion);
+            await provider.SendAsync(type, address, model, GatewayEndpoint.ChatCompletions, With(parameter, value));
+            provider.Request.Text.ShouldBe($$"""{"model":"{{model}}","messages":[{"role":"user","content":"Hej"}]}""");
+        }
+    }
+
+    [Fact]
+    public async Task Only_the_usage_is_asked_for_in_a_stream()
+    {
+        using var provider = new FakeProvider().Answers("data: [DONE]\n\n", contentType: "text/event-stream");
+        var body = JsonNode.Parse("""{"model":"alias","stream":true,"stream_options":{"include_usage":false,"include_obfuscation":false},"messages":[]}""")!.AsObject();
+        await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, body);
+        provider.Request.Json["stream_options"]!.ToJsonString().ShouldBe("""{"include_usage":true}""");
+    }
+
+    [Theory]
+    [InlineData("""{"filename":"beslut.pdf","file_data":"data:application/pdf;base64,JVBERi0="}""", "data:application/pdf;base64,JVBERi0=")]
+    [InlineData("""{"filename":"beslut.PDF","file_data":"JVBERi0="}""", "data:application/pdf;base64,JVBERi0=")]
+    [InlineData("""{"filename":"lista.csv","file_data":"YTtiCg=="}""", "data:text/plain;base64,YTtiCg==")]
+    public async Task A_file_is_sent_as_Google_takes_it_and_the_clients_request_is_left_as_it_was(string file, string url)
+    {
+        using var provider = OnVertex().Answers(Completion);
+        var body = JsonNode.Parse($$$"""{"model":"alias","messages":[{"role":"user","content":[{"type":"text","text":"Läs"},{"type":"file","file":{{{file}}}}]}]}""")!.AsObject();
+        var messages = body["messages"]!.ToJsonString();
+        await provider.SendAsync(ProviderType.VertexAI, Vertex, "gemini-4-flash", GatewayEndpoint.ChatCompletions, body);
+        provider.Request.Json["messages"]![0]!["content"]![1]!.ToJsonString().ShouldBe($$$"""{"type":"image_url","image_url":{"url":"{{{url}}}"}}""");
+        body["messages"]!.ToJsonString().ShouldBe(messages);
+    }
+
+    [Theory]
+    [InlineData("""{"file_id":"file-abc"}""", "messages[0].content[0].file.file_id")]
+    [InlineData("""{"filename":"a.pdf"}""", "messages[0].content[0].file.file_data")]
+    [InlineData("""{"filename":"a.docx","file_data":"UEs="}""", "messages[0].content[0].file.file_data")]
+    public async Task A_file_Google_cannot_take_is_refused_by_name(string file, string param)
+    {
+        using var provider = new FakeProvider();
+        var body = JsonNode.Parse($$$"""{"model":"alias","messages":[{"role":"user","content":[{"type":"file","file":{{{file}}}}]}]}""")!.AsObject();
+        var before = body["messages"]!.ToJsonString();
+        var failure = (await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, body)).Failure();
+        JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+        body["messages"]!.ToJsonString().ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_tool_call_without_the_signature_Gemini_wants_gets_the_documented_stand_in()
+    {
+        const string conversation = """
+            [{"role":"user","content":"Förra frågan"},
+             {"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"f","arguments":"{}"}}]},{"role":"tool","tool_call_id":"a","content":"1"},
+             {"role":"user","content":"Hej"},
+             {"role":"assistant","tool_calls":[{"id":"b","type":"function","function":{"name":"f","arguments":"{}"},"extra_content":{"google":{"thought_signature":"from-the-model"}}}]},{"role":"tool","tool_call_id":"b","content":"2"},
+             {"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{}"}},{"id":"d","type":"function","function":{"name":"f","arguments":"{}"}}]},{"role":"tool","tool_call_id":"c","content":"3"}]
+            """;
+        var body = new JsonObject { ["model"] = "alias", ["messages"] = JsonNode.Parse(conversation) };
+        var before = body["messages"]!.ToJsonString();
+
+        using var provider = new FakeProvider().Answers(Completion);
+        await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, body);
+        var sent = provider.Request.Json["messages"]!.AsArray();
+        Signature(sent[1]!, 0).ShouldBeNull(); // an earlier turn needs none
+        Signature(sent[4]!, 0).ShouldBe("from-the-model");
+        Signature(sent[6]!, 0).ShouldBe("skip_thought_signature_validator");
+        Signature(sent[6]!, 1).ShouldBeNull(); // only the first call of a step has one
+        body["messages"]!.ToJsonString().ShouldBe(before);
+
+        using var older = new FakeProvider().Answers(Completion);
+        await older.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-2.5-flash", GatewayEndpoint.ChatCompletions, body);
+        older.Request.Json["messages"]!.ToJsonString().ShouldBe(before); // it does not ask for any
+
+        static string? Signature(JsonNode message, int call) => message["tool_calls"]![call]!["extra_content"]?["google"]?["thought_signature"]?.GetValue<string>();
+    }
+
+    /// <summary>A conversation can go on with another provider's model, which may refuse the field Google keeps its signature in.</summary>
+    [Fact]
+    public async Task A_provider_that_refuses_Googles_signatures_gets_the_request_without_them()
+    {
+        var body = JsonNode.Parse("""
+            {"model":"alias","messages":[{"role":"user","content":"Hej"},{"role":"assistant","tool_calls":[{"id":"b","type":"function","function":{"name":"f","arguments":"{}"},"extra_content":{"google":{"thought_signature":"s"}}}]}]}
+            """)!.AsObject();
+        var before = body["messages"]!.ToJsonString();
+        const string refusal = """{"error":{"message":"Unknown parameter: 'messages[1].tool_calls[0].extra_content'.","type":"invalid_request_error","param":"messages[1].tool_calls[0].extra_content","code":"unknown_parameter"}}""";
+        using var provider = new FakeProvider().Answers(refusal, HttpStatusCode.BadRequest).Answers(Completion);
+        (await provider.SendAsync(ProviderType.OpenAI, "https://api.openai.com/v1", "gpt-5.5", GatewayEndpoint.ChatCompletions, body)).ShouldBeOfType<ProviderJsonResult>();
+        provider.Requests.Count.ShouldBe(2);
+        provider.Requests[0].Text.ShouldContain("extra_content");
+        provider.Requests[1].Text.ShouldNotContain("extra_content");
+        body["messages"]!.ToJsonString().ShouldBe(before);
+
+        // Refused for good, or for something the client wrote: sent once more at most.
+        using var stubborn = new FakeProvider().Answers(refusal, HttpStatusCode.BadRequest);
+        (await stubborn.SendAsync(ProviderType.OpenAI, "https://api.openai.com/v1", "gpt-5.5", GatewayEndpoint.ChatCompletions, body)).Failure().StatusCode.ShouldBe(400);
+        stubborn.Requests.Count.ShouldBe(2);
+        using var other = new FakeProvider().Answers(refusal, HttpStatusCode.BadRequest);
+        (await other.SendAsync(ProviderType.OpenAI, "https://api.openai.com/v1", "gpt-5.5", GatewayEndpoint.ChatCompletions, """{"model":"alias","messages":[{"role":"user","content":"extra_content"}]}""")).Failure().StatusCode.ShouldBe(400);
+        other.Requests.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_error_in_the_middle_of_a_stream_reaches_the_client_as_OpenAI_sends_one()
+    {
+        const string events = """
+            data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Hej"}}]}
+
+            data: [{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}]
+
+
+            """;
+        using var provider = new FakeProvider().Answers(events, contentType: "text/event-stream");
+        var result = await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, """{"model":"alias","stream":true,"messages":[]}""");
+        (await result.EventsAsync())[1].Data.ShouldBe("""{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}""");
+
+        using var first = new FakeProvider().Answers("""data: [{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}]""" + "\n\n", contentType: "text/event-stream");
+        (await first.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, """{"model":"alias","stream":true,"messages":[]}""")).Failure().StatusCode.ShouldBe(503);
+    }
+
+    [Fact]
+    public async Task The_Gemini_API_embeds_and_draws_without_the_fields_it_refuses()
+    {
+        using var embeddings = new FakeProvider().Answers("""{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.5]}],"model":"gemini-embedding-2","usage":{"prompt_tokens":3,"total_tokens":3}}""");
+        await embeddings.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Hej"],"user":"u","dimensions":256,"encoding_format":"base64"}""", ModelKind.Embedding);
+        embeddings.Request.Path.ShouldBe("/v1beta/openai/embeddings");
+        embeddings.Request.Text.ShouldBe("""{"model":"gemini-embedding-2","input":["Hej"],"dimensions":256,"encoding_format":"base64"}""");
+
+        using var images = new FakeProvider().Answers("""{"created":1,"data":[{"b64_json":"YWJj"}]}""");
+        await images.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash-image", GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","n":1,"size":"1024x1024","background":"auto","output_format":"png","moderation":"auto"}""", ModelKind.Image);
+        images.Request.Path.ShouldBe("/v1beta/openai/images/generations");
+        images.Request.Text.ShouldBe("""{"model":"gemini-4-flash-image","prompt":"En fors","n":1,"size":"1024x1024"}""");
+    }
+
+    [Theory]
+    [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","background":"transparent"}""", "background")]
+    [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","output_format":"webp"}""", "output_format")]
+    [InlineData(GatewayEndpoint.Embeddings, """{"model":"alias","input":"Hej","input_type":"search_query"}""", "input_type")]
+    public async Task The_Gemini_API_is_not_asked_for_what_it_cannot_do(GatewayEndpoint endpoint, string body, string param)
+    {
+        using var provider = new FakeProvider();
+        var failure = (await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4", endpoint, body)).Failure();
+        failure.StatusCode.ShouldBe(400);
+        failure.AnotherMayAccept.ShouldBeTrue();
+        JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+    }
+
+    [Fact]
+    public async Task Vertex_AI_embeds_several_texts_in_a_call()
+    {
+        using var provider = OnVertex().Answers("""{"predictions":[{"embeddings":{"values":[0.5],"statistics":{"token_count":3.0,"truncated":false}}},{"embeddings":{"values":[0.25],"statistics":{"token_count":4}}}],"metadata":{"billableCharacterCount":6}}""");
+        var result = await provider.SendAsync(ProviderType.VertexAI, Vertex, "text-multilingual-embedding-002", GatewayEndpoint.Embeddings,
+            """{"model":"alias","input":["Ett","Två"],"dimensions":256,"input_type":"search_query"}""", ModelKind.Embedding);
+        provider.Request.Path.ShouldEndWith("/publishers/google/models/text-multilingual-embedding-002:predict");
+        provider.Request.Text.ShouldBe("""{"instances":[{"content":"Ett","task_type":"RETRIEVAL_QUERY"},{"content":"Två","task_type":"RETRIEVAL_QUERY"}],"parameters":{"autoTruncate":false,"outputDimensionality":256}}""");
+        result.Json()["data"]!.AsArray().Select(d => d!["embedding"]![0]!.GetValue<double>()).ShouldBe([0.5, 0.25]);
+        result.ShouldBeOfType<ProviderJsonResult>().Usage.ShouldBe(new TokenUsage(7, 0, 0));
+    }
+
+    [Fact]
+    public async Task Vertex_AI_gets_as_many_texts_as_it_takes_and_newer_models_one()
+    {
+        using var many = OnVertex(Predictions);
+        await many.SendAsync(ProviderType.VertexAI, Vertex, "text-embedding-005", GatewayEndpoint.Embeddings, Texts(300, 10), ModelKind.Embedding);
+        many.Requests.Select(r => r.Json["instances"]!.AsArray().Count).Order().ShouldBe([50, 250]);
+
+        using var longer = OnVertex(Predictions);
+        await longer.SendAsync(ProviderType.VertexAI, Vertex, "text-embedding-005", GatewayEndpoint.Embeddings, Texts(5, 9_000), ModelKind.Embedding);
+        longer.Requests.Select(r => r.Json["instances"]!.AsArray().Count).Order().ShouldBe([1, 2, 2]);
+
+        using var one = OnVertex(Predictions);
+        await one.SendAsync(ProviderType.VertexAI, Vertex, "gemini-embedding-001", GatewayEndpoint.Embeddings, Texts(3, 10), ModelKind.Embedding);
+        one.Requests.Select(r => r.Json["instances"]!.AsArray().Count).ShouldBe([1, 1, 1]);
+        one.TokenRequests.Count.ShouldBe(1); // one token for all of them
+
+        using var newest = OnVertex().Answers("""{"embedding":{"values":[0.5]},"usageMetadata":{"promptTokenCount":3}}""");
+        var result = await newest.SendAsync(ProviderType.VertexAI, Vertex, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Ett","Två"],"dimensions":256}""", ModelKind.Embedding);
+        newest.Requests.Select(r => r.Path[(r.Path.LastIndexOf('/') + 1)..]).ShouldBe(["gemini-embedding-2:embedContent", "gemini-embedding-2:embedContent"]);
+        newest.Requests.Select(r => r.Text).ShouldBe(["""{"content":{"parts":[{"text":"Ett"}]},"embedContentConfig":{"outputDimensionality":256}}""", """{"content":{"parts":[{"text":"Två"}]},"embedContentConfig":{"outputDimensionality":256}}"""], ignoreOrder: true);
+        result.ShouldBeOfType<ProviderJsonResult>().Usage.InputTokens.ShouldBe(6);
+    }
+
+    [Theory]
+    [InlineData("""{"model":"alias","input":"Hej","input_type":"search_query"}""", "input_type")]
+    [InlineData("""{"model":"alias","input":"Mycket lång"}""", "input")]
+    public async Task A_vector_of_something_else_than_the_client_sent_is_refused(string body, string param)
+    {
+        using var provider = OnVertex().Answers("""{"embedding":{"values":[0.5]},"truncated":true}""");
+        var failure = (await provider.SendAsync(ProviderType.VertexAI, Vertex, "gemini-embedding-2", GatewayEndpoint.Embeddings, body, ModelKind.Embedding)).Failure();
+        failure.StatusCode.ShouldBe(400);
+        JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+    }
+
+    /// <summary>A vector for each text of the call.</summary>
+    private static HttpResponseMessage Predictions(FakeProvider.Sent request) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(new JsonObject
+        {
+            ["predictions"] = new JsonArray([.. request.Json["instances"]!.AsArray().Select(_ => JsonNode.Parse("""{"embeddings":{"values":[0.5]}}"""))]),
+        }.ToJsonString()),
+    };
+
+    private static string Texts(int count, int length) => new JsonObject
+    {
+        ["model"] = "alias",
+        ["input"] = new JsonArray([.. Enumerable.Repeat(new string('a', length), count).Select(t => JsonValue.Create(t))]),
+    }.ToJsonString();
+
+    private static async Task RefusedAsync(ProviderType type, string address, string parameter, string value, string param)
+    {
+        using var provider = new FakeProvider();
+        var failure = (await provider.SendAsync(type, address, "gemini-4-flash", GatewayEndpoint.ChatCompletions, With(parameter, value))).Failure();
+        failure.StatusCode.ShouldBe(400);
+        failure.AnotherMayAccept.ShouldBeTrue();
+        JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+        provider.Requests.ShouldBeEmpty();
+    }
+
+    private static JsonObject With(string parameter, string value)
+    {
+        var chat = JsonNode.Parse("""{"model":"alias","messages":[{"role":"user","content":"Hej"}]}""")!.AsObject();
+        chat[parameter] = JsonNode.Parse(value);
+        return chat;
+    }
+}

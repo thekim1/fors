@@ -276,7 +276,7 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
     [InlineData(ProviderType.Anthropic, "https://api.anthropic.com/v1", "https://api.anthropic.com/v1")]
     [InlineData(ProviderType.OpenAICompatible, "https://res.services.ai.azure.com/api/projects/umea", "https://res.services.ai.azure.com/api/projects/umea")]
     public void Requests_go_to_the_resource_address_of_a_saved_project_endpoint(ProviderType type, string saved, string requests) =>
-        FoundryEndpoint.RequestBaseUrl(type, saved).ShouldBe(requests);
+        ProviderViews.RequestBaseUrl(type, saved).ShouldBe(requests);
 
     [Fact]
     public async Task A_404_without_a_project_asks_for_the_project_endpoint()

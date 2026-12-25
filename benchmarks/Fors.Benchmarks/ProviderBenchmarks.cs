@@ -4,7 +4,9 @@ using BenchmarkDotNet.Attributes;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Providers.Amazon;
 using Fors.Infrastructure.Providers.Anthropic;
+using Fors.Infrastructure.Providers.Google;
 using Fors.Infrastructure.Providers.OpenAI;
 
 namespace Fors.Benchmarks;
@@ -19,8 +21,12 @@ public class ProviderBenchmarks
     private OpenAICompatibleAdapter _openai = null!;
     private OpenAICompatibleAdapter _openaiWire = null!;
     private AnthropicAdapter _anthropic = null!;
+    private BedrockAdapter _bedrock = null!;
+    private GoogleAdapter _google = null!;
     private ProviderAccount _openaiProvider = null!;
     private ProviderAccount _anthropicProvider = null!;
+    private ProviderAccount _bedrockProvider = null!;
+    private ProviderAccount _geminiProvider = null!;
     private JsonObject _chat = null!;
     private JsonObject _chatStream = null!;
     private JsonObject _embeddings = null!;
@@ -34,6 +40,10 @@ public class ProviderBenchmarks
         _anthropic = new AnthropicAdapter(http, TimeProvider.System);
         _openaiProvider = Provider(ProviderType.OpenAICompatible);
         _anthropicProvider = Provider(ProviderType.Anthropic);
+        _bedrock = new BedrockAdapter(http, TimeProvider.System);
+        _google = new GoogleAdapter(new ProviderHttpClient(new StubUpstream { ChatStream = Payloads.OpenAIWireStream() }), TimeProvider.System);
+        _bedrockProvider = Provider(ProviderType.AmazonBedrock);
+        _geminiProvider = Provider(ProviderType.Gemini);
         _chat = (JsonObject)JsonNode.Parse(Payloads.ChatRequest("bench-chat"))!;
         _chatStream = (JsonObject)JsonNode.Parse(Payloads.ChatRequest("bench-chat", stream: true))!;
         _embeddings = (JsonObject)JsonNode.Parse(Payloads.EmbeddingsRequest("bench-embed"))!;
@@ -57,9 +67,18 @@ public class ProviderBenchmarks
     [Benchmark(Description = "Chat stream 300 chunks (Anthropic translated)")]
     public Task AnthropicTranslatedStream() => SendAsync(_anthropic, _anthropicProvider, GatewayEndpoint.ChatCompletions, _chatStream, stream: true);
 
+    [Benchmark(Description = "Chat JSON (Amazon Bedrock: Converse, signed)")]
+    public Task BedrockJson() => SendAsync(_bedrock, _bedrockProvider, GatewayEndpoint.ChatCompletions, _chat, stream: false);
+
+    [Benchmark(Description = "Chat stream 300 chunks (Amazon Bedrock: Converse, signed)")]
+    public Task BedrockStream() => SendAsync(_bedrock, _bedrockProvider, GatewayEndpoint.ChatCompletions, _chatStream, stream: true);
+
+    [Benchmark(Description = "Chat stream 300 chunks (Gemini API)")]
+    public Task GeminiStream() => SendAsync(_google, _geminiProvider, GatewayEndpoint.ChatCompletions, _chatStream, stream: true);
+
     private static async Task SendAsync(IProviderAdapter adapter, ProviderAccount provider, GatewayEndpoint endpoint, JsonObject body, bool stream)
     {
-        var call = new ProviderCall(provider, provider.Deployments[0], endpoint, body, stream, "secret", false, StreamIdleTimeout: TimeSpan.FromMinutes(10));
+        var call = new ProviderCall(provider, provider.Deployments[0], endpoint, body, stream, "MADEUPACCESSKEYID:made-up-secret-access-key", false, StreamIdleTimeout: TimeSpan.FromMinutes(10));
         var result = await adapter.SendAsync(call, CancellationToken.None);
         var client = PipeWriter.Create(Stream.Null);
         switch (result)
@@ -110,8 +129,14 @@ public class ProviderBenchmarks
     {
         var provider = new ProviderAccount
         {
-            Name = type.ToString(), Type = type, BaseUrl = "http://upstream/v1", TimeoutSeconds = 60,
-            AuthMode = type == ProviderType.Anthropic ? ProviderAuthMode.XApiKeyHeader : ProviderAuthMode.Bearer,
+            Name = type.ToString(), Type = type, TimeoutSeconds = 60,
+            BaseUrl = type == ProviderType.AmazonBedrock ? "https://bedrock-runtime.eu-north-1.amazonaws.com" : "http://upstream/v1",
+            AuthMode = type switch
+            {
+                ProviderType.Anthropic => ProviderAuthMode.XApiKeyHeader,
+                ProviderType.AmazonBedrock => ProviderAuthMode.AwsAccessKey,
+                _ => ProviderAuthMode.Bearer,
+            },
         };
         provider.Deployments.Add(new ModelDeployment { Name = "bench/chat", UpstreamModel = "bench-chat", ProviderAccount = provider });
         return provider;

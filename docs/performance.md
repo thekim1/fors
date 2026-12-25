@@ -102,7 +102,7 @@ dotnet run -c Release --project benchmarks\Fors.Benchmarks -- check
 | Benchmark | What it measures |
 |---|---|
 | `PipelineBenchmarks` | A full request through the real gateway (same `Program`, DI and middleware) on Postgres, with in-memory or Redis stores. The provider is an instant in-process stub, so the time is gateway overhead only. The key has rate limits and key/team/förvaltning budgets so every step runs. |
-| `ProviderBenchmarks` | The provider leg: serialise, call upstream, read JSON or SSE, write to the client. OpenAI-compatible, Anthropic passthrough and Anthropic translation. |
+| `ProviderBenchmarks` | The provider leg: serialise, call upstream, read JSON or SSE, write to the client. OpenAI-compatible, the Gemini API, Anthropic passthrough, Anthropic translation, and Amazon Bedrock with translation, signature and its binary stream. |
 | `RequestBenchmarks` | Parsing the client body, PII scan, per-attempt rewrite and serialisation (0.5 KB and 64 KB requests). |
 | `PiiBenchmarks` | The personal data detector on text with numbers in it but no personal data: a 0.5 KB message, a 64 KB document and a 64 KB log. |
 | `RoutingBenchmarks` | Model resolution and candidate selection, budget lookup (with 0 and 10 000 rotated keys), key hashing. |

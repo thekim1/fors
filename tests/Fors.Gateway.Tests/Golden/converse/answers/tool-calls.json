@@ -1,0 +1,77 @@
+{
+  "converse": {
+    "output": {
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Jag slår upp det."
+          },
+          {
+            "toolUse": {
+              "toolUseId": "t1",
+              "name": "sla_upp",
+              "input": {
+                "id": 7
+              }
+            }
+          },
+          {
+            "toolUse": {
+              "toolUseId": "t2",
+              "name": "klockan"
+            }
+          }
+        ]
+      }
+    },
+    "stopReason": "tool_use",
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 3,
+      "totalTokens": 13
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "eu.amazon.nova-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Jag slår upp det.",
+          "tool_calls": [
+            {
+              "id": "t1",
+              "type": "function",
+              "function": {
+                "name": "sla_upp",
+                "arguments": "{\"id\":7}"
+              }
+            },
+            {
+              "id": "t2",
+              "type": "function",
+              "function": {
+                "name": "klockan",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 3,
+      "total_tokens": 13,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+}

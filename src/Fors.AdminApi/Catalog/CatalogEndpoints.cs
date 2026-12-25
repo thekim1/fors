@@ -41,13 +41,13 @@ public static class CatalogEndpoints
                 discovery = await ModelDiscovery.DiscoverAsync(provider, clients.CreateClient(ModelDiscovery.HttpClientName), protector,
                     requireHttps: environment.IsProduction(), ct, new DiscoverySources(azurePrices.GetAsync, c => modelList.GetAsync(c), c => gdmCatalog.GetAsync(c), gdmRate));
             }
-            catch (ApiFaultException fault) when (ModelDiscovery.CanList(provider.Type))
+            catch (ApiFaultException fault) when (ModelDiscovery.TellsAvailability(provider.Type))
             {
                 // A failed listing is a failed check: nothing is flagged, the provider shows why (docs/model-availability.md).
                 await availability.RecordAsync(provider, null, fault.Message, null, ct);
                 throw;
             }
-            await availability.RecordAsync(provider, discovery.Listing, null, discovery.Gdm, ct);
+            if (ModelDiscovery.TellsAvailability(provider.Type)) { await availability.RecordAsync(provider, discovery.Listing, null, discovery.Gdm, ct); }
             return TypedResults.Ok(new DiscoveryResultDto(discovery.Models, await availability.UnlistedAsync(id, ct)));
         })
             .WithName("DiscoverModels").WithSummary("Lists the models the provider offers, and records which of its models it no longer lists");

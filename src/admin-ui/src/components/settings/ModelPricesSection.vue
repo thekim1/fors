@@ -22,8 +22,8 @@ const { status, loading, loadError, load, runNow, runError, starting } = useBack
       <p class="m-0">
         Once a day the admin API reads the
         <a class="text-accent-ink underline" href="https://models.dev" target="_blank" rel="noopener noreferrer">models.dev<span class="sr-only"> (opens in a new tab)</span></a>
-        list and adds a changed list price to the price history of every model that follows it, for Anthropic (also Claude on Foundry), Ollama
-        Cloud, OpenAI and OpenRouter. It also fills in an empty description, capabilities and context window. Turn off <em>Price from
+        list and adds a changed list price to the price history of every model that follows it, for Amazon Bedrock, Anthropic (also Claude on
+        Foundry), the Gemini API, Ollama Cloud, OpenAI, OpenRouter and Vertex AI. It also fills in an empty description, capabilities and context window. Turn off <em>Price from
         models.dev</em> on a model or provider to set your own prices; models not in the list are priced by hand until they are. Azure
         deployments keep Azure’s list price from discovery and get the models.dev price only while they have none.
       </p>

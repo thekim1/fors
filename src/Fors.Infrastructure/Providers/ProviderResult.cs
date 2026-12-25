@@ -34,6 +34,9 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
     /// <summary>The stored credential cannot be decrypted (Data Protection key ring missing?).</summary>
     public static ProviderFailure CredentialUnavailable { get; } = new(500, ProviderFailureCause.Misconfigured, "credential_unavailable");
 
+    /// <summary>There is no credential, or it is not what the provider's authentication needs (an AWS access key, a Google service account's key).</summary>
+    public static ProviderFailure CredentialInvalid { get; } = new(500, ProviderFailureCause.Misconfigured, "credential_invalid");
+
     public static ProviderFailure EndpointNotSupported { get; } = new(400, ProviderFailureCause.EndpointNotSupported, "endpoint_not_supported");
 
     public static ProviderFailure Timeout { get; } = new(504, ProviderFailureCause.Timeout, "timeout");

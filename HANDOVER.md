@@ -42,6 +42,20 @@ converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate
 - `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in `Directory.Packages.props` (and referenced by AdminApi and
   DataApi) for GHSA-jhxf-6qff-p2jg; remove the pin when `Microsoft.IdentityModel.Tokens` depends on a fixed version.
 
+## Amazon Bedrock, Vertex AI and the Gemini API
+
+Provider types `AmazonBedrock`, `VertexAI` and `Gemini` (ADR 023; [Providers and models](docs/providers-and-models.md#amazon-bedrock)). Which of a cloud's APIs serves a
+model is decided only in `BedrockEndpoint` and `VertexEndpoint` (Domain); `ProviderViews` gives each deployment what follows from it. The adapters are in
+`src/Fors.Infrastructure/Providers/{Amazon,Google}`, and `ProviderAuth.ApplyAsync` signs or fetches tokens for the gateway and for discovery.
+
+- **Not done: a call with a real account.** Everything was built from the providers' documentation and tested against the shapes it shows, AWS's own test vectors and the providers'
+  refusals of made-up credentials. Try with an account, per provider: discovery, a chat, a stream, a tool call, an embedding and what Usage says about them. Least certain: an empty tool result
+  through Converse, PDFs on the Gemini API, and the exact words of errors that should name a parameter.
+- **A new model family** on Bedrock's OpenAI-compatible API needs a line in `BedrockEndpoint`; until then it is called through Converse. The lists of parameters are in
+  `ConverseRequestTranslator` and `GoogleChatRequest`: change the table in [Calling the gateway](docs/calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions) with them.
+- Google reads JSON names in camel case too, which would pass by the gateway's limits and permissions, so `GoogleChatRequest` refuses them. Keep that for new endpoints.
+- Not built: machine roles and workload identity instead of stored credentials, Google's native `generateContent` API, live audio, and image editing.
+
 ## Models a provider no longer offers
 
 Defined in [docs/model-availability.md](docs/model-availability.md): change that page first, then the code

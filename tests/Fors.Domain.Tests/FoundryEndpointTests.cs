@@ -113,7 +113,7 @@ public class FoundryEndpointTests
         FoundryEndpoint.RerankBaseUrl(foundry, Reranker(publisher: null)).ShouldBeNull();
         FoundryEndpoint.RerankView(foundry, Reranker(publisher: " ")).ShouldBeNull();
         FoundryEndpoint.Capabilities(foundry, Reranker(publisher: null)).ShouldBe(ProviderCapabilities.None);
-        FoundryEndpoint.Routed(foundry, Reranker(publisher: null)).ShouldBeSameAs(foundry); // which serves no Rerank
+        ProviderViews.Of(foundry, Reranker(publisher: null)).ShouldBeSameAs(foundry); // which serves no Rerank
         foundry.Supports(GatewayEndpoint.Rerank).ShouldBeFalse();
     }
 
@@ -149,9 +149,9 @@ public class FoundryEndpointTests
     {
         var foundry = Foundry();
         var gpt = new ModelDeployment { Name = "gpt-4.1", UpstreamModel = "gpt-4.1" };
-        FoundryEndpoint.Routed(foundry, gpt).ShouldBeSameAs(foundry);
+        ProviderViews.Of(foundry, gpt).ShouldBeSameAs(foundry);
         FoundryEndpoint.Capabilities(foundry, gpt).ShouldBe(foundry.SupportedCapabilities);
-        FoundryEndpoint.Routed(foundry, new ModelDeployment { Name = "claude-sonnet-4-5", UpstreamModel = "claude-sonnet-4-5" }).Type.ShouldBe(ProviderType.Anthropic);
+        ProviderViews.Of(foundry, new ModelDeployment { Name = "claude-sonnet-4-5", UpstreamModel = "claude-sonnet-4-5" }).Type.ShouldBe(ProviderType.Anthropic);
     }
 
     [Theory]
@@ -169,7 +169,7 @@ public class FoundryEndpointTests
             new ModelDeployment { Name = "rerank", UpstreamModel = "rerank", Kind = ModelKind.Rerank, Publisher = "Cohere", Residency = own },
         })
         {
-            var routed = FoundryEndpoint.Routed(foundry, deployment);
+            var routed = ProviderViews.Of(foundry, deployment);
             routed.Residency.ShouldBe(expected);
             deployment.EffectiveResidency(foundry).ShouldBe(expected);
             routed.Id.ShouldBe(foundry.Id);

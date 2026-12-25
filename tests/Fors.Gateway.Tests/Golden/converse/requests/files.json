@@ -1,0 +1,201 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Vad står det?"
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,YWJj",
+              "detail": "high"
+            }
+          },
+          {
+            "type": "image_url",
+            "image_url": "data:image/jpg;base64,YWJj"
+          },
+          {
+            "type": "file",
+            "file": {
+              "filename": "Beslut (nr 4).2026.pdf",
+              "file_data": "data:application/pdf;base64,JVBERi0="
+            }
+          },
+          {
+            "type": "file",
+            "file": {
+              "filename": "Beslut (nr 4)_2026.pdf",
+              "file_data": "JVBERi0="
+            }
+          },
+          {
+            "type": "file",
+            "file": {
+              "filename": "åäö.docx",
+              "file_data": "data:application/octet-stream;base64,UEs="
+            }
+          },
+          {
+            "type": "file",
+            "file": {
+              "file_data": "data:text/csv;base64,YTtiCg=="
+            }
+          },
+          {
+            "type": "input_audio",
+            "input_audio": {
+              "format": "wav",
+              "data": "UklGRg=="
+            }
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "c1",
+            "function": {
+              "name": "bild",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "c1",
+        "content": [
+          {
+            "type": "text",
+            "text": "Bilden:"
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/webp;base64,YWJj"
+            }
+          },
+          {
+            "type": "text",
+            "text": ""
+          }
+        ]
+      }
+    ]
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Vad står det?"
+          },
+          {
+            "image": {
+              "format": "png",
+              "source": {
+                "bytes": "YWJj"
+              }
+            }
+          },
+          {
+            "image": {
+              "format": "jpeg",
+              "source": {
+                "bytes": "YWJj"
+              }
+            }
+          },
+          {
+            "document": {
+              "format": "pdf",
+              "source": {
+                "bytes": "JVBERi0="
+              },
+              "name": "Beslut (nr 4) 2026"
+            }
+          },
+          {
+            "document": {
+              "format": "pdf",
+              "source": {
+                "bytes": "JVBERi0="
+              },
+              "name": "Beslut (nr 4) 2026 (2)"
+            }
+          },
+          {
+            "document": {
+              "format": "docx",
+              "source": {
+                "bytes": "UEs="
+              },
+              "name": "document"
+            }
+          },
+          {
+            "document": {
+              "format": "csv",
+              "source": {
+                "bytes": "YTtiCg=="
+              },
+              "name": "document (2)"
+            }
+          },
+          {
+            "audio": {
+              "format": "wav",
+              "source": {
+                "bytes": "UklGRg=="
+              }
+            }
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "toolUse": {
+              "toolUseId": "c1",
+              "name": "bild",
+              "input": {}
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "toolResult": {
+              "toolUseId": "c1",
+              "content": [
+                {
+                  "text": "Bilden:"
+                },
+                {
+                  "image": {
+                    "format": "webp",
+                    "source": {
+                      "bytes": "YWJj"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

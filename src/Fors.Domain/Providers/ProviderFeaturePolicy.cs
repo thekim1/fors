@@ -10,11 +10,11 @@ public readonly record struct ProviderFeatureRefusal(bool Storage, string Featur
 /// for every key unless an admin allows them:
 /// <list type="bullet">
 /// <item><b>Provider tools</b> (<see cref="Entities.VirtualKey.AllowProviderTools"/>): tools the provider runs itself, such as
-/// web search, file search, code interpreter, MCP servers and web fetch. They send the conversation to third parties or the
-/// open internet. Without permission only tools the client runs (functions) are accepted.</item>
-/// <item><b>Provider storage</b> (<see cref="Entities.VirtualKey.AllowProviderStorage"/>): <c>store</c>, background responses and
-/// conversations keep the conversation at the provider for later retrieval. Without permission they are refused, and
-/// Responses API requests get <c>store: false</c> (the API keeps responses unless told otherwise).</item>
+/// web search, file search, code interpreter, MCP servers and web fetch, and Google's in <c>extra_body.google.tools</c>. They send
+/// the conversation to third parties or the open internet. Without permission only tools the client runs (functions) are accepted.</item>
+/// <item><b>Provider storage</b> (<see cref="Entities.VirtualKey.AllowProviderStorage"/>): <c>store</c>, background responses,
+/// conversations and Google's <c>cached_content</c> are kept at the provider for later retrieval. Without permission they are
+/// refused, and Responses API requests get <c>store: false</c> (the API keeps responses unless told otherwise).</item>
 /// </list>
 /// </summary>
 public static class ProviderFeaturePolicy
@@ -24,6 +24,7 @@ public static class ProviderFeaturePolicy
 
     private static readonly string[] OpenAIToolFields = ["web_search_options"];
     private static readonly string[] AnthropicToolFields = ["mcp_servers", "container"];
+    private static readonly (string Name, bool Storage)[] GoogleFeatures = [("tools", false), ("cached_content", true), ("cachedContent", true)];
 
     /// <summary>
     /// Checks <paramref name="body"/> and, when storage is not allowed, sets <c>store: false</c> on a Responses API request that
@@ -32,9 +33,20 @@ public static class ProviderFeaturePolicy
     public static ProviderFeatureRefusal? Apply(JsonObject body, GatewayEndpoint endpoint, bool allowTools, bool allowStorage)
     {
         ArgumentNullException.ThrowIfNull(body);
+        if (endpoint == GatewayEndpoint.ImageGenerations)
+        {
+            // Not OpenAI's: Google's image models search the web for what they draw.
+            return !allowTools && body["tools"] is { } search && !IsEmpty(search) ? new ProviderFeatureRefusal(Storage: false, "tools") : null;
+        }
+
         if (endpoint is not (GatewayEndpoint.ChatCompletions or GatewayEndpoint.Responses or GatewayEndpoint.AnthropicMessages))
         {
             return null;
+        }
+
+        if (endpoint == GatewayEndpoint.ChatCompletions && GoogleFeature(body["extra_body"]) is { } google && !(google.Storage ? allowStorage : allowTools))
+        {
+            return google;
         }
 
         if (!allowTools)
@@ -77,6 +89,28 @@ public static class ProviderFeaturePolicy
             }
 
             body["store"] = false;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// What needs a permission among the settings that Google's OpenAI-compatible endpoints take in <c>extra_body.google</c>, or null. Google reads
+    /// a name in camel case as well.
+    /// </summary>
+    public static ProviderFeatureRefusal? GoogleFeature(JsonNode? extraBody)
+    {
+        if ((extraBody as JsonObject)?["google"] is not JsonObject settings)
+        {
+            return null;
+        }
+
+        foreach (var (name, storage) in GoogleFeatures)
+        {
+            if (settings[name] is { } value && !IsEmpty(value))
+            {
+                return new ProviderFeatureRefusal(storage, $"extra_body.google.{name}");
+            }
         }
 
         return null;
