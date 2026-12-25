@@ -33,11 +33,14 @@ The figures were read on 24 December 2026, and the last slide links to every sou
 
 - the end dates of models, OpenAI's prices and the share of companies that use AI, in `source/deck/app.js`,
 - the other figures and the date they were checked, in `source/deck/content.js`,
-- what is said about Fors, which describes version 0.16.0. The slide about personal data has its own copy of the
-  detection rules in `source/deck/pii.js`.
+- what is said about Fors, which describes version 0.17.0. The slide about personal data has its own copy of the
+  detection rules in `source/deck/pii.js`; `source/test/pii.mjs` compares it with Fors itself.
 
-The pictures of the console are from version 0.16.0 with made-up data. The new logo and neutral provider names were put in
-for the pictures; the console itself has the logo from the version after 0.16.0.
+**Amazon Bedrock, Vertex AI and Gemini are shown as supported.** That holds from 0.17.0, and when the slides were written
+nobody had tried them with a real account. Do that first.
+
+The console pictures and the answers on the slide *Follow a request* come from Fors's trial version, built from `main` on
+25 December 2026. Its data, provider names and credentials are made up.
 
 ## Changing it
 
@@ -47,10 +50,12 @@ All texts are in `source/deck/content.js`, as `[English, Swedish]`. Then, from t
 node presentation/gateway/source/build.mjs
 node presentation/gateway/source/test/test.mjs
 node presentation/gateway/source/test/layout.mjs /tmp/slides 1280 720 "still&nofilm&lang=sv&theme=dark"
+node presentation/gateway/source/test/pii.mjs        # after a change to the detection rules, here or in Fors
 ```
 
 The tests use Playwright from `tests/e2e` (run `npm ci` there first). `layout.mjs` saves a picture of every slide and
-reports text that is cut off, too small or overlapping.
+reports text that is cut off, too small or overlapping. `pii.mjs` sends 200 000 random texts through the slide's rules and
+Fors's own and reports every difference; it needs the .NET SDK.
 
 ## Drawing the logo again
 
