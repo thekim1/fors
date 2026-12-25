@@ -42,11 +42,11 @@ public sealed class TokenQuotaTests(GatewayFixture fixture)
         reservation.RemainingUsd.ShouldBeNull(); // no cost budget applies
         (await ledger.GetAsync([CounterKey(quota)], Ct))[0].ShouldBe(400);
 
-        // Served on-prem: the actual tokens replace the reservation, and the 50 % alert is raised.
+        // Served on-prem: the actual tokens replace the reservation, and the 50 % level is reported.
         var alerts = await service.CommitAsync(reservation, 0, 600, DataResidency.OnPrem, Ct);
         (await ledger.GetAsync([CounterKey(quota)], Ct))[0].ShouldBe(600);
         alerts.ShouldHaveSingleItem().ThresholdPercent.ShouldBe(50);
-        alerts[0].SpentUsd.ShouldBe(600); // in the budget's unit
+        alerts[0].Counter.ShouldBe(600); // in the budget's unit
 
         // Served in the EU after all (fallback): the reserved tokens go back.
         var other = await service.ReserveAsync([quota], 0, 300, [DataResidency.OnPrem, DataResidency.Eu], Ct);
@@ -67,7 +67,8 @@ public sealed class TokenQuotaTests(GatewayFixture fixture)
     public void Thresholds_and_the_refusal_are_in_tokens()
     {
         var quota = OnPremQuota(Guid.NewGuid(), 1_000_000);
-        BudgetEvaluator.CrossedThresholds(quota, 400_000, 1_000_000).ShouldBe([50, 100]);
+        quota.AlertThresholds.Where(t => BudgetEvaluator.HasReached(quota, t, 999_999)).ShouldBe([50]);
+        quota.AlertThresholds.Where(t => BudgetEvaluator.HasReached(quota, t, 1_000_000)).ShouldBe([50, 100]);
         var error = GatewayError.BudgetExceeded(quota, "Contact the budget owner.");
         error.StatusCode.ShouldBe(402);
         error.Message.ShouldContain("token quota (1,000,000 tokens per day on OnPrem models)");

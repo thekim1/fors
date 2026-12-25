@@ -35,6 +35,7 @@ public sealed class RedisAdmissionTests(IntegrationFixture fixture)
         var memory = new SequentialAdmissionStore(expectedLimiter, expectedLedger);
         var prefix = $"fors:integration:{Guid.NewGuid():N}:";
         var outcomes = new Dictionary<string, int>();
+        var lost = 0;
 
         for (var round = 0; round < 12; round++)
         {
@@ -103,8 +104,12 @@ public sealed class RedisAdmissionTests(IntegrationFixture fixture)
                     var used = random.Next(1, 120);
                     await limiter.RecordTokensAsync(key, used, Ct);
                     await expectedLimiter.RecordTokensAsync(key, used, Ct);
-                    long[] deltas = [.. counters.Select(_ => (long)random.Next(-100, 60))];
-                    (await ledger.AddAsync(counters, deltas, Ct)).ShouldBe(await expectedLedger.AddAsync(counters, deltas, Ct), where);
+                    // Not always the amount that was reserved, so now and then a counter looks lost and is taken away.
+                    long[] reserved = [.. counters.Select(_ => (long)random.Next(1, 120))];
+                    long[] spent = [.. counters.Select(_ => (long)random.Next(0, 80))];
+                    var left = await ledger.ReconcileAsync(counters, reserved, spent, Ct);
+                    left.ShouldBe(await expectedLedger.ReconcileAsync(counters, reserved, spent, Ct), where);
+                    lost += left.Count(value => value is null);
                 }
 
                 time.Advance(TimeSpan.FromMilliseconds(random.Next(8) == 0 ? random.Next(20_000, 70_000) : random.Next(0, 3000)));
@@ -117,6 +122,7 @@ public sealed class RedisAdmissionTests(IntegrationFixture fixture)
 
         // Every kind of answer was compared, not only the common one.
         string.Join(' ', outcomes.Keys.Order(StringComparer.Ordinal)).ShouldBe("admitted budget concurrency missing requests tokens", $"seed {seed}");
+        lost.ShouldBePositive($"seed {seed}");
     }
 
     /// <summary>A counter without an expiry would stay in Redis forever, so each way to create one must set it.</summary>
@@ -131,11 +137,6 @@ public sealed class RedisAdmissionTests(IntegrationFixture fixture)
         (await ledger.ReserveAsync([reserved], 5, missingAsZero: true, Ct)).Reserved.ShouldBeTrue();
         (await HasExpiryAsync(reserved.Key)).ShouldBeTrue("reserved from zero");
 
-        // The counter expired, or Redis was emptied, between the reservation and the actual cost.
-        var added = Counter();
-        await ledger.AddAsync([added, reserved], [-3, -3], Ct);
-        (await HasExpiryAsync(added.Key)).ShouldBeTrue("created by the actual cost");
-
         var seeded = Counter();
         await ledger.InitializeAsync(seeded.Key, 0, seeded.TimeToLive, Ct);
         var key = Guid.NewGuid();
@@ -147,6 +148,29 @@ public sealed class RedisAdmissionTests(IntegrationFixture fixture)
         var requests = new[] { minute - 1, minute, minute + 1 }.Select(m => $"fors:rl:req:{key:N}:{m}").ToArray();
         var values = await Redis.GetDatabase().StringGetAsync([.. requests.Select(r => (RedisKey)r)]);
         (await HasExpiryAsync(requests[Array.FindIndex(values, v => v.HasValue)])).ShouldBeTrue("requests this minute");
+    }
+
+    /// <summary>
+    /// Redis keeps nothing on disk, so a restart empties it. The actual cost of a request that was running must not make the counter anew:
+    /// the budget would start over for the rest of its period.
+    /// </summary>
+    [Fact]
+    public async Task A_counter_lost_while_a_request_runs_is_left_to_be_seeded()
+    {
+        var ledger = new RedisSpendLedger(Redis);
+        var (lost, kept) = (Counter(), Counter());
+        foreach (var counter in new[] { lost, kept })
+        {
+            await ledger.InitializeAsync(counter.Key, 900, counter.TimeToLive, Ct);
+        }
+
+        (await ledger.ReserveAsync([lost, kept], 50, missingAsZero: false, Ct)).Reserved.ShouldBeTrue();
+        await Redis.GetDatabase().ExecuteAsync("DEL", lost.Key); // the ACL does not allow UNLINK, which KeyDeleteAsync sends
+        (await ledger.ReconcileAsync([lost, kept], [50, 50], [20, 20], Ct)).ShouldBe([null, 920L]);
+
+        (await ledger.ReserveAsync([lost, kept], 50, missingAsZero: false, Ct)).Missing.ShouldBe([0]);
+        await ledger.InitializeAsync(lost.Key, 920, lost.TimeToLive, Ct);
+        (await ledger.ReserveAsync([lost, kept], 100, missingAsZero: false, Ct)).ExhaustedIndex.ShouldBe(0); // the limit holds: 1000
     }
 
     private static SpendCounter Counter() => new($"fors:integration:{Guid.NewGuid():N}", 1000, TimeSpan.FromMinutes(5));

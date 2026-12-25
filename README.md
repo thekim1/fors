@@ -8,8 +8,8 @@ An LLM gateway for Swedish municipalities and other organisations. Until 0.11 it
 One gateway between an organisation's applications and every language model: virtual keys that teams can manage themselves, department/team/key budgets (in USD, or token quotas for on-prem capacity),
 routing rules that keep personal data on-prem, residency restrictions, provider fallback and retries, request policies
 (output caps, system prompts) per team and key, prompt caching and a per-key policy for attached files. Applications keep the OpenAI or Anthropic SDK they already use: the gateway translates where a model needs another API
-(Claude and most models on Amazon Bedrock through Chat Completions, tool calls on gpt-5.6/GPT-6 through the Responses API). It connects to OpenAI, Azure, Anthropic, Ollama, GDM AI and any
-OpenAI-compatible server, and from 0.17.0 to Amazon Bedrock, Google Vertex AI and the Gemini API ([Providers and models](docs/providers-and-models.md)). The gateway stores usage metadata, **never prompt
+(Claude and most models on Amazon Bedrock through Chat Completions, tool calls on gpt-5.6/GPT-6 through the Responses API). It connects to OpenAI, Azure, Anthropic, Amazon Bedrock,
+Google Vertex AI, the Gemini API, Ollama, GDM AI and any OpenAI-compatible server ([Providers and models](docs/providers-and-models.md)). The gateway stores usage metadata, **never prompt
 or response content**. Chat, Responses, Messages, embeddings, speech to text, images and live audio all go through the
 same pipeline.
 
@@ -81,8 +81,8 @@ younger than 7 days ([npm packages](docs/security-and-compliance.md#npm-packages
 After changing a request or response record of the admin API, `.\scripts\Update-ApiTypes.ps1` writes the admin UI's types again
 ([Admin UI API types](docs/local-development.md#admin-ui-api-types)).
 
-Before pushing, `.\scripts\Test-BeforePush.ps1` runs the same checks as CI, so a pull request passes on its first run:
-Actions minutes are limited, see [CI and Actions minutes](docs/local-development.md#ci-and-actions-minutes).
+Before pushing, `.\scripts\Test-BeforePush.ps1` runs the same checks as CI, so a pull request passes on its first run
+([CI and Actions minutes](docs/local-development.md#ci-and-actions-minutes)).
 
 Browser tests, benchmarks and the pre-commit hook: [Local development](docs/local-development.md#build-and-test) and
 [Performance](docs/performance.md#measuring).
@@ -105,7 +105,7 @@ Every page below is also on the [website](https://thekim1.github.io/fors/docs/),
 | | [Providers and models](docs/providers-and-models.md) | [Architecture](docs/architecture.md) |
 | | [Admin UI](docs/admin-ui.md) | [ADRs](docs/adr.md) |
 | | [Client addresses](docs/client-addresses.md) | [Security and compliance](docs/security-and-compliance.md) |
-| | [Integrations (RAG and other platforms)](docs/integrations.md) | [Alerts in Teams and Slack](docs/alerts.md) (from 0.16.0), [Email notifications](docs/email-notifications.md) (next release) |
+| | [Integrations (RAG and other platforms)](docs/integrations.md) | [Alerts in Teams and Slack](docs/alerts.md) (from 0.16.0), [Email notifications](docs/email-notifications.md) (from 0.17.0) |
 | | [Error codes](docs/errors.md) | [Accessibility statement](docs/accessibility-statement.md) |
 
 Benchmarks: [Performance](docs/performance.md) (with the streaming findings) and the

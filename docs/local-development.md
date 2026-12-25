@@ -179,9 +179,10 @@ CPUs make every race wider. The rules that keep them stable:
 
 ### CI and Actions minutes
 
-The GitHub Actions minutes of the plan are shared by every developer and repository, and every job is billed rounded up
-to a whole minute, so CI runs each check once per change: on the pull request, and again on the release tag before
-anything is published. Merging to `main` builds nothing (only the website is published), because the pull request was
+CI runs each check once per change: on the pull request, and again on the release tag before anything is published. The
+reason is time: a run takes six minutes or more, and all runs share the account's limit on simultaneous jobs. The minutes
+cost nothing while the repository is public and uses GitHub's standard runners; in a private repository every job counts
+against the plan, rounded up to a whole minute. Merging to `main` builds nothing (only the website is published), because the pull request was
 already verified on its merge with `main`; a merge followed by a tag therefore runs *Verify* twice, not three times.
 
 | Workflow | Runs on | Not on |
@@ -189,7 +190,7 @@ already verified on its merge with `main`; a merge followed by a tag therefore r
 | *Verify* (about 6 min) | ready pull requests (their merge with `main`), release tags | draft pull requests; pushes to `main`; changes to Markdown, `docs/`, `site/`, `benchmarks/compare/` or the design prototype only |
 | *Deploy end to end* (about 7 min) | ready pull requests that change `deploy/`, ServiceDefaults or the migrations; release tags; or by hand | drafts |
 | *Browser tests* (about 7 min) | ready pull requests that change the admin UI, the admin API or `tests/e2e`; Mondays; release tags; or by hand | drafts |
-| *Website* (1 min) | pull requests and pushes to `main` that change the site, `docs/`, the CHANGELOG or the design tokens (on `main` it builds and publishes in one job) | drafts |
+| *Website* (1 min) | pull requests and pushes to `main` that change the site, `docs/`, the CHANGELOG, the design tokens or the logo (on `main` it builds and publishes in one job) | drafts |
 | *Release* | `v*.*.*` tags: runs *Verify*, *Browser tests* and *Deploy end to end* on the tag, then builds and publishes | |
 | *Flake hunt* | Mondays, or by hand (also scans the base image for new CVEs) | |
 
@@ -205,7 +206,7 @@ Habits that keep it that way:
   then fails in CI.
 - **Open pull requests as drafts** (agents too, see [AGENTS.md](../AGENTS.md)) and push as often as you like; mark the pull request *Ready for review* when it is
   done, which runs CI once. Push follow-up fixes together rather than one commit at a time: a newer push cancels the
-  run in progress, but the minutes already used are billed.
+  run in progress and starts over.
 - **Merge with squash**, and tag right after merging if it is a release: the tag is the only build of `main`. A push
   straight to `main` is not verified until the next tag, so go through a pull request.
 - **`[skip ci]`** in a commit message skips every workflow for that push.
@@ -287,7 +288,7 @@ and every documentation page listed in `site/content.mjs`, rendered from the Mar
 GitHub Pages on `main`. To add a page, write the Markdown file in `docs/` and add it to `DOCS` in `site/content.mjs`.
 
 The website follows `main`, so it is ahead of the latest release. Mark what a reader of the latest release does not have
-with `*From 0.16.0*` (the next version), alone under a heading or in a sentence: the website shows it as *not released yet*
+with `*From 0.18.0*` (the next version), alone under a heading or in a sentence: the website shows it as *not released yet*
 until the CHANGELOG has that version. The build fails when the release turns out to have another number.
 
 ```powershell
@@ -299,6 +300,8 @@ npm run serve        # builds into site/dist and serves http://localhost:4321/
 The build fails on a link to a page, file or heading that does not exist, and when `docs/errors.md` lacks a code that the
 gateway answers with. Links between Markdown files and to `docs/images`
 and `docs/reports` become site links; links to other repository files go to GitHub.
+
+The colours, the logo and the icons come from the admin UI (`tokens.css`, `forsMark.ts` and `public/`), so change them there.
 
 The admin UI pictures on the website (`site/public/screenshots`, one per theme) come from the real UI. To regenerate them,
 start the test stack and run `npx playwright test -c playwright.docs.config.ts website` in `tests\e2e`. Only demo data

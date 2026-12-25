@@ -21,7 +21,8 @@ the model, and with it the estimate): 2 round trips before the first byte.
 | Rate limit + budget reservation + circuit state | 1 | One Lua script checks the rate limit and, only when it admits the request, reads, checks and reserves every applicable budget (key lineage, team, förvaltning) and reports counters that need seeding; one `MGET` for circuit state, issued with it so they are pipelined. With a routing rule for the key, the reservation is its own script after routing (+1). |
 | Circuit reset on success | 0 | Fire-and-forget. |
 | Budget reconciliation + token count | 1 | Pipelined, after the response has been written. |
-| Usage record | 0 | Queued in memory; written in batches of up to 5 000 with one binary `COPY`, budget alerts and `LastUsedAt` (one statement for all keys, each at most once a minute) in the same transaction. |
+| Usage record | 0 | Queued in memory; written in batches of up to 5 000 with one binary `COPY`, and `LastUsedAt` (one statement for all keys, each at most once a minute) in the same transaction. |
+| Budget alerts | 0 | In the background. A budget's counter also holds what running requests have reserved, so a request that finds it at an alert threshold only reports the budget. Once its usage is stored, the budget's usage records are added up (0.1 s for 3 million), at most every 10 seconds. |
 
 Cache behaviour:
 
@@ -44,7 +45,7 @@ Cache behaviour:
 - Budget alert webhooks are sent from their own queue, so a slow receiver never holds up the usage writer.
 - Trusted proxies come with the catalogue snapshot and a key's allowed networks are parsed once when the key is cached,
   so client address restrictions add no external call (see *Components* below for their cost).
-- Usage records, budget alerts and `LastUsedAt` are written in one transaction; a batch retried after a lost commit
+- Usage records and `LastUsedAt` are written in one transaction; a batch retried after a lost commit
   answer skips the records already stored by request id, so it cannot write them twice.
 
 Logging and telemetry: successful requests log their "Request … status … in … ms" line at Debug (refused, failed and
@@ -120,7 +121,7 @@ gate on time: timing is noisy on shared machines (the same streaming benchmark m
 one day) while two runs of `check` agree within 0.3 % on allocations and exactly on call counts. Background Postgres
 writes are printed by `audit`, not gated, because they depend on how the usage writer batches.
 
-Run it before tagging a release, not on every pull request (Actions minutes are limited). It exits 1 and prints one
+Run it before tagging a release, not on every pull request. It exits 1 and prints one
 `REGRESSION:` line per failed scenario. When the change is intended (a feature that needs another Redis command, a
 cache that now allocates), run `check --update`, commit the new `regression-baseline.json` and give the reason in the
 pull request. The baseline holds 50.6 KB per warm chat, 248.9 KB with a 64 KB prompt, 185.3 KB per

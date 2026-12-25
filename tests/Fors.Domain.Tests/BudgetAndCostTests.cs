@@ -127,16 +127,20 @@ public class BudgetEvaluatorTests
     public void Inactive_budgets_are_ignored() =>
         BudgetEvaluator.Evaluate([State(BudgetScope.Team, 10, 50, active: false)]).Allowed.ShouldBeTrue();
 
-    [Fact]
-    public void Crossed_thresholds_are_reported_once()
-    {
-        var budget = new Budget { LimitUsd = 1000, AlertThresholds = [50, 80, 100] };
+    [Theory]
+    [InlineData(80, 799.999999, false)]
+    [InlineData(80, 800, true)]
+    [InlineData(80, 1200, true)]
+    [InlineData(150, 1499.99, false)] // a level above the limit: an answer can cost more than its estimate
+    [InlineData(150, 1500, true)]
+    [InlineData(0, 1000, false)] // not a level
+    [InlineData(1001, 1_000_000, false)]
+    public void An_alert_level_is_reached_from_its_share_of_the_limit(int threshold, double used, bool reached) =>
+        BudgetEvaluator.HasReached(new Budget { LimitUsd = 1000 }, threshold, (decimal)used).ShouldBe(reached);
 
-        BudgetEvaluator.CrossedThresholds(budget, 400, 450).ShouldBeEmpty();
-        BudgetEvaluator.CrossedThresholds(budget, 450, 850).ShouldBe([50, 80]);
-        BudgetEvaluator.CrossedThresholds(budget, 850, 1200).ShouldBe([100]);
-        BudgetEvaluator.CrossedThresholds(budget, 1200, 1300).ShouldBeEmpty();
-    }
+    [Fact]
+    public void A_budget_without_a_limit_has_no_alert_levels() =>
+        BudgetEvaluator.HasReached(new Budget { LimitUsd = 0 }, 50, 10).ShouldBeFalse();
 
     [Fact]
     public void Percent_used_is_rounded() => BudgetEvaluator.PercentUsed(1, 3).ShouldBe(33.3m);

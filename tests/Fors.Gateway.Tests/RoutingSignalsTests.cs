@@ -37,9 +37,9 @@ public sealed class RoutingSignalsTests(GatewayFixture fixture)
         (await service.PeekUsedPercentAsync([budget], Ct)).ShouldBe(0);
 
         var counter = new SpendCounter(SpendCounter.KeyFor(budget.Scope, budget.ScopeId, budget.Period, BudgetPeriods.GetWindow(budget.Period, DateTimeOffset.UtcNow).Start), 200_000_000, TimeSpan.FromDays(2));
-        await ledger.AddAsync([counter], 50_000_000, Ct); // 50 SEK
+        await ledger.ReserveAsync([counter], 50_000_000, missingAsZero: false, Ct); // 50 USD
         (await service.PeekUsedPercentAsync([budget], Ct)).ShouldBe(25);
-        await ledger.AddAsync([counter], 500_000_000, Ct); // overspend
+        await ledger.ReconcileAsync([counter], [50_000_000], [550_000_000], Ct); // overspend
         (await service.PeekUsedPercentAsync([budget], Ct)).ShouldBe(100);
     }
 

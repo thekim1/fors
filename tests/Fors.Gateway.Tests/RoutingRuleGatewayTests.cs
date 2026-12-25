@@ -157,8 +157,8 @@ public sealed class RoutingRuleGatewayTests(GatewayFixture fixture) : IAsyncLife
         var ledger = fixture.Services.GetRequiredService<Fors.Infrastructure.Stores.ISpendLedger>();
         var budgetKey = Fors.Infrastructure.Stores.SpendCounter.KeyFor(BudgetScope.VirtualKey, key.Id, BudgetPeriod.Monthly,
             Fors.Domain.Budgets.BudgetPeriods.GetWindow(BudgetPeriod.Monthly, DateTimeOffset.UtcNow).Start);
-        await Fors.Infrastructure.Stores.SpendLedgerExtensions.AddAsync(ledger,
-            [new Fors.Infrastructure.Stores.SpendCounter(budgetKey, 100_000_000, TimeSpan.FromDays(40))], 95_000_000, Ct);
+        await Fors.Infrastructure.Stores.SpendLedgerExtensions.ReserveAsync(ledger,
+            [new Fors.Infrastructure.Stores.SpendCounter(budgetKey, 100_000_000, TimeSpan.FromDays(40))], 95_000_000, missingAsZero: false, Ct);
 
         using var nearly = await fixture.SendAsync(key, "eu/ok");
         nearly.StatusCode.ShouldBe(HttpStatusCode.OK);
