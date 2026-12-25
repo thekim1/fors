@@ -25,7 +25,7 @@ public sealed class RequestTranslationException : Exception
     /// <summary>The request is wrong whatever the provider; otherwise another provider may be able to take it.</summary>
     public bool IsInvalid => Code == InvalidRequestCode;
 
-    /// <summary>A parameter this provider has no counterpart for, and that would change the answer.</summary>
+    /// <summary>A parameter this provider has no counterpart for, and that asks for another kind of answer than it can give.</summary>
     public static RequestTranslationException Parameter(string param, string message) => new(UnsupportedParameterCode, param, message);
 
     /// <summary>A message, or a part of one, that this provider cannot be sent.</summary>

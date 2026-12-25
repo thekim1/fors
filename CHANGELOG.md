@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **A setting that a Claude model does not have no longer stops the request.** It is translated to what comes closest, or left out, and the answer's new header
+  `x-fors-ignored` names what was left out. This goes for applications, and for the request policies of keys and teams, where one such parameter made every request to Claude fail. The
+  gateway now knows what each version of Claude takes ([table](docs/calling-the-gateway.md#claude-models-through-chat-completions)):
+  - `temperature`, `top_p` and `top_k` are left out for Claude 4.7 and later, which refuse them. Up to 4.6, a `temperature` above 1 becomes 1, and `top_p` is left out beside a `temperature`.
+  - The newest models cannot be forced to use a tool: for `tool_choice` `required` or a named function, the gateway asks the model to use it.
+  - `reasoning_effort` becomes the closest level that the model has.
+  - `response_format: json_object` becomes an instruction to answer with JSON.
+  - Penalties, `logprobs`, `logit_bias`, `verbosity` and parameters that only another server knows are left out.
+  - Only what asks for another kind of answer still goes to the alias's next target or is refused by name: `n` above 1, sound, `web_search_options`, `functions` and other types of tools.
+
+  The same rule holds for Google's models and for Amazon Bedrock's through Converse. `/v1/messages` still goes on as the application wrote it, but without the parameters of a request policy
+  that Claude does not take. The header also names what the gateway already left out for OpenAI's reasoning models. No migration. **Rolling update: yes.**
+- **Claude's answers are no longer cut short at 4,096 tokens** when a Chat Completions request sets no limit. The Messages API requires one, and Claude 5 counts its thinking towards it. The
+  limit is now 16,000 tokens for Claude 3.7 and later. Long answers can cost more; a request policy can set another limit. No migration. **Rolling update: yes.**
+
 ## 0.17.0 - 2026-12-25
 
 **Amazon Bedrock, Google Vertex AI and the Gemini API** are provider types. What needs attention can be **emailed**, to your administrators

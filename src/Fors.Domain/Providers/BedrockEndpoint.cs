@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Fors.Domain.Entities;
 
@@ -185,12 +184,7 @@ public static partial class BedrockEndpoint
     /// Whether the runtime endpoint counts the tokens of a request to this Claude model: it does up to version 4.6. AWS counts for newer ones at
     /// <see cref="MantleBaseUrl"/>.
     /// </summary>
-    public static bool CountsTokens(ModelDeployment deployment)
-    {
-        var version = ClaudeVersion().Match(ModelId(deployment));
-        return version.Groups["major"] is { Success: true } major && int.Parse(major.ValueSpan, CultureInfo.InvariantCulture) is var number &&
-            (number < 4 || (number == 4 && (version.Groups["minor"] is not { Success: true } minor || int.Parse(minor.ValueSpan, CultureInfo.InvariantCulture) <= 6)));
-    }
+    public static bool CountsTokens(ModelDeployment deployment) => ClaudeModel.Of(ModelId(deployment)).IsUpTo(4, 6);
 
     /// <summary>What <paramref name="deployment"/> can be called for; nothing when no API the gateway speaks serves it.</summary>
     public static ProviderCapabilities Capabilities(ModelDeployment deployment) => Api(deployment) switch
@@ -240,10 +234,6 @@ public static partial class BedrockEndpoint
         var id = modelId.Trim();
         return IsArn(id) ? id[(id.LastIndexOf('/') + 1)..] : id;
     }
-
-    /// <summary><c>claude-opus-4-6-v1</c>, <c>claude-sonnet-4-20250514-v1:0</c>, <c>claude-3-5-haiku-20241022-v1:0</c>: a version has one or two digits, a date eight.</summary>
-    [GeneratedRegex(@"claude-([a-z]+-)?(?<major>\d{1,2})(-(?<minor>\d{1,2}))?(?!\d)", RegexOptions.CultureInvariant)]
-    private static partial Regex ClaudeVersion();
 
     [GeneratedRegex(@"(^|\.)bedrock(-runtime|-mantle)?(-fips)?\.(?<region>[a-z]{2,4}(-[a-z]+)+-\d+)\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RegionInHost();

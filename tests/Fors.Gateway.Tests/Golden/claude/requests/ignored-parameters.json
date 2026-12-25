@@ -26,7 +26,18 @@
     "stop": [
       "A",
       "B"
-    ]
+    ],
+    "frequency_penalty": 0.5,
+    "presence_penalty": 0,
+    "logprobs": true,
+    "top_logprobs": 3,
+    "logit_bias": {
+      "1734": -100
+    },
+    "verbosity": "low",
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
   },
   "messages": {
     "model": "claude-x",
@@ -46,5 +57,22 @@
       "A",
       "B"
     ]
-  }
+  },
+  "ignored": [
+    "chat_template_kwargs",
+    "frequency_penalty",
+    "logit_bias",
+    "logprobs",
+    "metadata",
+    "prediction",
+    "prompt_cache_key",
+    "prompt_cache_retention",
+    "safety_identifier",
+    "seed",
+    "service_tier",
+    "store",
+    "top_logprobs",
+    "user",
+    "verbosity"
+  ]
 }

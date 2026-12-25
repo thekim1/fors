@@ -121,17 +121,39 @@ public sealed class GoogleAdapterTests
         provider.Requests.ShouldBeEmpty();
     }
 
-    /// <summary>What the Gemini API answers with "Unknown name", whichever model it is.</summary>
+    /// <summary>
+    /// The Gemini API answers these with "Unknown name", whichever model it is, and Vertex AI ignores them without a word. The answer is of the same
+    /// kind without them, so the request is not stopped. The client is told which they were.
+    /// </summary>
     [Theory]
-    [InlineData("frequency_penalty", "0.5")]
-    [InlineData("logprobs", "true")]
-    [InlineData("top_logprobs", "3")]
-    [InlineData("logit_bias", """{"1734":-100}""")]
-    [InlineData("verbosity", "\"low\"")]
+    [InlineData(ProviderType.Gemini, "frequency_penalty", "0.5")]
+    [InlineData(ProviderType.Gemini, "logprobs", "true")]
+    [InlineData(ProviderType.Gemini, "top_logprobs", "3")]
+    [InlineData(ProviderType.Gemini, "logit_bias", """{"1734":-100}""")]
+    [InlineData(ProviderType.Gemini, "verbosity", "\"low\"")]
+    [InlineData(ProviderType.Gemini, "top_k", "3")]
+    [InlineData(ProviderType.Gemini, "seed", "7")]
+    [InlineData(ProviderType.Gemini, "metadata", """{"a":"b"}""")]
+    [InlineData(ProviderType.VertexAI, "logprobs", "true")]
+    [InlineData(ProviderType.VertexAI, "top_logprobs", "3")]
+    [InlineData(ProviderType.VertexAI, "logit_bias", """{"1734":-100}""")]
+    [InlineData(ProviderType.VertexAI, "verbosity", "\"low\"")]
+    [InlineData(ProviderType.VertexAI, "top_k", "3")]
+    [InlineData(ProviderType.VertexAI, "user", "\"u\"")]
+    [InlineData(ProviderType.VertexAI, "service_tier", "\"flex\"")]
+    [InlineData(ProviderType.VertexAI, "metadata", """{"a":"b"}""")]
+    [InlineData(ProviderType.VertexAI, "something_new", "1")]
+    public async Task What_the_endpoint_does_not_know_is_left_out_and_named(ProviderType type, string parameter, string value)
+    {
+        using var provider = await SentAsync(type, parameter, value);
+        provider.Ignored.ShouldBe([parameter]);
+    }
+
+    /// <summary>Without these the client could not use the answer: another target may take them.</summary>
+    [Theory]
     [InlineData("web_search_options", "{}")]
     [InlineData("functions", """[{"name":"f"}]""")]
     [InlineData("function_call", "\"auto\"")]
-    [InlineData("top_k", "3")]
     [InlineData("tools", """[{"type":"custom","custom":{"name":"sql"}}]""", "tools[0].type")]
     [InlineData("tool_choice", """{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}""")]
     public Task The_Gemini_API_is_not_sent_what_it_would_refuse(string parameter, string value, string? param = null) =>
@@ -139,18 +161,19 @@ public sealed class GoogleAdapterTests
 
     /// <summary>Vertex AI ignores what it does not know: the client would never learn that its setting had no effect.</summary>
     [Theory]
-    [InlineData("logprobs", "true")]
-    [InlineData("top_logprobs", "3")]
-    [InlineData("logit_bias", """{"1734":-100}""")]
-    [InlineData("verbosity", "\"low\"")]
-    [InlineData("top_k", "3")]
-    [InlineData("something_new", "1")]
-    [InlineData("parallel_tool_calls", "false")]
     [InlineData("web_search_options", """{"user_location":{"type":"approximate"}}""", "web_search_options.user_location")]
     [InlineData("tools", """[{"type":"custom","custom":{"name":"sql"}}]""", "tools[0].type")]
     [InlineData("tool_choice", """{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}""")]
     public Task Vertex_AI_is_not_sent_what_it_would_ignore(string parameter, string value, string? param = null) =>
         RefusedAsync(ProviderType.VertexAI, Vertex, parameter, value, param ?? parameter);
+
+    [Fact]
+    public Task Vertex_AI_cannot_be_told_to_call_one_tool_at_a_time()
+    {
+        var chat = With("tools", """[{"type":"function","function":{"name":"f"}}]""");
+        chat["parallel_tool_calls"] = false;
+        return RefusedAsync(ProviderType.VertexAI, Vertex, chat, "parallel_tool_calls");
+    }
 
     /// <summary>Google reads both spellings; the gateway's limit on output tokens, say, would only see one of them.</summary>
     [Theory]
@@ -200,26 +223,19 @@ public sealed class GoogleAdapterTests
         }
     }
 
-    /// <summary>What an SDK writes out although the caller did not set it, and what does not change the answer.</summary>
+    /// <summary>What an SDK writes out although the caller did not set it.</summary>
     [Theory]
     [InlineData("logprobs", "false")]
     [InlineData("top_logprobs", "0")]
     [InlineData("logit_bias", "{}")]
     [InlineData("verbosity", "\"medium\"")]
     [InlineData("top_k", "null")]
-    [InlineData("metadata", """{"a":"b"}""")]
-    [InlineData("prediction", """{"type":"content","content":"x"}""")]
-    [InlineData("prompt_cache_key", "\"k\"")]
-    [InlineData("prompt_cache_retention", "\"24h\"")]
-    [InlineData("safety_identifier", "\"s\"")]
-    [InlineData("store", "false")]
     public async Task What_changes_nothing_is_left_out(string parameter, string value)
     {
-        foreach (var (type, address, model) in new[] { (ProviderType.Gemini, GeminiApi, "gemini-4-flash"), (ProviderType.VertexAI, Vertex, "google/gemini-4-flash") })
+        foreach (var type in new[] { ProviderType.Gemini, ProviderType.VertexAI })
         {
-            using var provider = new FakeProvider { AuthMode = type == ProviderType.Gemini ? ProviderAuthMode.Bearer : ProviderAuthMode.GoogleServiceAccount, Credential = ServiceAccount }.Answers(Completion);
-            await provider.SendAsync(type, address, model, GatewayEndpoint.ChatCompletions, With(parameter, value));
-            provider.Request.Text.ShouldBe($$"""{"model":"{{model}}","messages":[{"role":"user","content":"Hej"}]}""");
+            using var provider = await SentAsync(type, parameter, value);
+            provider.Ignored.ShouldBeEmpty();
         }
     }
 
@@ -420,10 +436,23 @@ public sealed class GoogleAdapterTests
         ["input"] = new JsonArray([.. Enumerable.Repeat(new string('a', length), count).Select(t => JsonValue.Create(t))]),
     }.ToJsonString();
 
-    private static async Task RefusedAsync(ProviderType type, string address, string parameter, string value, string param)
+    /// <summary>Sends a request with the parameter, which must arrive without it.</summary>
+    private static async Task<FakeProvider> SentAsync(ProviderType type, string parameter, string value)
+    {
+        var gemini = type == ProviderType.Gemini;
+        var provider = new FakeProvider { AuthMode = gemini ? ProviderAuthMode.Bearer : ProviderAuthMode.GoogleServiceAccount, Credential = ServiceAccount }.Answers(Completion);
+        var model = gemini ? "gemini-4-flash" : "google/gemini-4-flash";
+        await provider.SendAsync(type, gemini ? GeminiApi : Vertex, model, GatewayEndpoint.ChatCompletions, With(parameter, value));
+        provider.Request.Text.ShouldBe($$"""{"model":"{{model}}","messages":[{"role":"user","content":"Hej"}]}""");
+        return provider;
+    }
+
+    private static Task RefusedAsync(ProviderType type, string address, string parameter, string value, string param) => RefusedAsync(type, address, With(parameter, value), param);
+
+    private static async Task RefusedAsync(ProviderType type, string address, JsonObject chat, string param)
     {
         using var provider = new FakeProvider();
-        var failure = (await provider.SendAsync(type, address, "gemini-4-flash", GatewayEndpoint.ChatCompletions, With(parameter, value))).Failure();
+        var failure = (await provider.SendAsync(type, address, "gemini-4-flash", GatewayEndpoint.ChatCompletions, chat)).Failure();
         failure.StatusCode.ShouldBe(400);
         failure.AnotherMayAccept.ShouldBeTrue();
         JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);

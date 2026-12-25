@@ -1,61 +1,65 @@
 using System.Collections.Frozen;
 using System.Text.Json.Nodes;
+using Fors.Domain.Providers;
+using Fors.Domain.Requests;
 
 namespace Fors.Infrastructure.Providers.Anthropic;
 
 /// <summary>
-/// A client's Chat Completions request as a Messages API request. Every parameter is translated, refused by name because Claude
-/// has no counterpart and the answer would be another (<see cref="RequestTranslationException"/>), or ignored because it does not
-/// change the answer. The table is in docs/calling-the-gateway.md; keep the two in step.
+/// A client's Chat Completions request as a Messages API request that the model takes (<see cref="ClaudeModel"/>). A parameter is translated to what
+/// comes closest, left out because the model does not have it, or refused by name because the client could not use the answer without it
+/// (<see cref="ChatContent.IsEssential"/>). The table is in docs/calling-the-gateway.md; keep the two in step.
 /// </summary>
 public static class AnthropicRequestTranslator
 {
-    public const int DefaultMaxTokens = 4096;
-
     private static readonly FrozenSet<string> Translated = FrozenSet.Create(StringComparer.Ordinal,
         "model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "top_k", "stop", "stream", "stream_options",
         "tools", "tool_choice", "parallel_tool_calls", "response_format", "reasoning_effort");
 
-    /// <summary>Parameters for the provider's bookkeeping, routing or speed: the answer is as good without them.</summary>
-    private static readonly FrozenSet<string> Ignored = FrozenSet.Create(StringComparer.Ordinal,
-        "metadata", "prediction", "prompt_cache_key", "prompt_cache_retention", "safety_identifier", "seed", "service_tier", "store", "user");
-
     /// <param name="fetchesUrls">Whether the platform fetches a picture from an address (<see cref="ClaudePlatform.FetchesUrls"/>).</param>
-    public static JsonObject Translate(JsonObject chat, string upstreamModel, PromptCacheMode caching = PromptCacheMode.Off, bool fetchesUrls = true)
+    /// <param name="modelName">The model's own name, when <paramref name="upstreamModel"/> is a deployment's.</param>
+    /// <param name="ignored">Gets the names of the parameters that are left out.</param>
+    public static JsonObject Translate(JsonObject chat, string upstreamModel, PromptCacheMode caching = PromptCacheMode.Off, bool fetchesUrls = true, string? modelName = null,
+        ISet<string>? ignored = null)
     {
         ArgumentNullException.ThrowIfNull(chat);
-        RefuseUnsupported(chat);
+        LeaveOutOrRefuse(chat, ignored);
 
+        var model = ClaudeModel.Of(modelName ?? upstreamModel);
         var result = new JsonObject { ["model"] = upstreamModel };
         AnthropicMessages.Add(result, chat, fetchesUrls);
-        result["max_tokens"] = (chat["max_completion_tokens"] ?? chat["max_tokens"])?.DeepClone() ?? DefaultMaxTokens;
-        foreach (var name in (string[])["temperature", "top_p", "top_k"])
-        {
-            if (chat[name] is { } value)
-            {
-                result[name] = value.DeepClone();
-            }
-        }
-
+        result["max_tokens"] = (chat["max_completion_tokens"] ?? chat["max_tokens"])?.DeepClone() ?? model.DefaultMaxTokens;
+        AddSampling(result, chat, model, ignored);
         AddStop(result, chat);
         if (ChatFields.Flag(chat, "stream", ChatPath.Root) == true)
         {
             result["stream"] = true;
         }
 
-        AddTools(result, chat);
-        AddOutputConfig(result, chat);
+        var toolRequest = AddTools(result, chat, model);
+        AddOutputConfig(result, chat, model, ignored);
         AddCacheMarkers(result, caching);
+        if (toolRequest is not null)
+        {
+            AnthropicMessages.AddUserText(result, toolRequest); // behind the cache markers: the client's next request does not have it
+        }
+
         return result;
     }
 
-    /// <summary>Everything that is neither translated nor ignored, unless it has the value it would have when left out.</summary>
-    private static void RefuseUnsupported(JsonObject chat)
+    /// <summary>What is not translated, unless it has the value it would have when left out.</summary>
+    private static void LeaveOutOrRefuse(JsonObject chat, ISet<string>? ignored)
     {
         foreach (var (name, value) in chat)
         {
-            if (value is null || Translated.Contains(name) || Ignored.Contains(name) || ChatContent.IsDefault(name, value))
+            if (value is null || Translated.Contains(name) || ChatParameters.IsDefault(name, value))
             {
+                continue;
+            }
+
+            if (!ChatContent.IsEssential(name))
+            {
+                ignored?.Add(name);
                 continue;
             }
 
@@ -65,6 +69,40 @@ public static class AnthropicRequestTranslator
                 "functions" or "function_call" => $"Claude models do not support '{name}'. Use 'tools' and 'tool_choice' instead.",
                 _ => $"Claude models do not support '{name}' in Chat Completions. Leave it out, or use another model.",
             });
+        }
+    }
+
+    /// <summary>
+    /// <c>temperature</c>, <c>top_p</c> and <c>top_k</c>, which Claude has up to version 4.6: a temperature of at most 1, and not together with
+    /// <c>top_p</c>. The temperature is the one most clients mean when they send both.
+    /// </summary>
+    private static void AddSampling(JsonObject result, JsonObject chat, ClaudeModel model, ISet<string>? ignored)
+    {
+        foreach (var name in (string[])["temperature", "top_p", "top_k"])
+        {
+            if (chat[name] is not { } value)
+            {
+                continue;
+            }
+
+            if (!model.IsClaude)
+            {
+                result[name] = value.DeepClone();
+                continue;
+            }
+
+            if (ChatParameters.IsDefault(name, value))
+            {
+                continue;
+            }
+
+            if (!model.TakesSampling || (name == "top_p" && result["temperature"] is not null))
+            {
+                ignored?.Add(name);
+                continue;
+            }
+
+            result[name] = name == "temperature" && value is JsonValue number && number.TryGetValue<double>(out var temperature) && temperature > 1 ? 1 : value.DeepClone();
         }
     }
 
@@ -85,7 +123,8 @@ public static class AnthropicRequestTranslator
         }
     }
 
-    private static void AddTools(JsonObject result, JsonObject chat)
+    /// <returns>What the model is to be asked in words when it cannot be forced to use a tool; null otherwise.</returns>
+    private static string? AddTools(JsonObject result, JsonObject chat, ClaudeModel model)
     {
         var tools = ChatFields.List(chat, "tools", ChatPath.Root);
         if (tools is not null)
@@ -100,6 +139,14 @@ public static class AnthropicRequestTranslator
         }
 
         var choice = ToolChoice(chat["tool_choice"]);
+        string? inWords = null;
+        if (!model.CanBeForcedToUseTools && choice is not null && (ChatContent.IsText(choice["type"], "any") || ChatContent.IsText(choice["type"], "tool")))
+        {
+            // What Anthropic recommends for these models: the model is asked, which is no guarantee.
+            inWords = choice["name"] is { } name ? $"Use the {name.GetValue<string>()} tool in your response." : "Use one of the tools in your response.";
+            choice = new JsonObject { ["type"] = "auto" };
+        }
+
         if (ChatFields.Flag(chat, "parallel_tool_calls", ChatPath.Root) == false && tools is { Count: > 0 })
         {
             choice ??= new JsonObject { ["type"] = "auto" };
@@ -113,6 +160,8 @@ public static class AnthropicRequestTranslator
         {
             result["tool_choice"] = choice;
         }
+
+        return inWords;
     }
 
     private static JsonObject Tool(JsonArray tools, int index)
@@ -153,36 +202,44 @@ public static class AnthropicRequestTranslator
             "none" => new JsonObject { ["type"] = "none" },
             _ => throw RequestTranslationException.Invalid("tool_choice", "must be auto, required, none or a function."),
         },
-        JsonObject named when named["function"] is JsonObject function => new JsonObject { ["type"] = "tool", ["name"] = function["name"]?.DeepClone() },
+        JsonObject named when named["function"] is JsonObject function =>
+            new JsonObject { ["type"] = "tool", ["name"] = ChatFields.RequiredText(function, "name", new ChatPath("tool_choice", Child: "function")) },
         JsonObject => throw RequestTranslationException.Parameter("tool_choice", "Claude models can be told to use one function, any or none in 'tool_choice', not a list of allowed tools or another type of tool."),
         _ => throw RequestTranslationException.Invalid("tool_choice", "must be a string or an object."),
     };
 
     /// <summary>
-    /// <c>response_format</c> and <c>reasoning_effort</c>. Which schemas and efforts a model takes is for the provider to say: its refusal
-    /// reaches the client.
+    /// <c>response_format</c> and <c>reasoning_effort</c>. Which schemas a model takes is for the provider to say: its refusal reaches the client.
     /// </summary>
-    private static void AddOutputConfig(JsonObject result, JsonObject chat)
+    private static void AddOutputConfig(JsonObject result, JsonObject chat, ClaudeModel model, ISet<string>? ignored)
     {
         var config = new JsonObject();
-        switch (ChatFields.Text(chat, "reasoning_effort", ChatPath.Root))
+        if (ChatFields.Text(chat, "reasoning_effort", ChatPath.Root) is { } reasoning)
         {
-            case null:
-                break;
-            case "none":
+            if (reasoning == "none" && model.CanStopThinking)
+            {
                 result["thinking"] = new JsonObject { ["type"] = "disabled" };
-                break;
-            case "minimal":
-                config["effort"] = "low"; // the lowest there is
-                break;
-            case var effort:
+            }
+            else if (model.Effort(reasoning) is { } effort)
+            {
                 config["effort"] = effort;
-                break;
+            }
+            else
+            {
+                ignored?.Add("reasoning_effort");
+            }
         }
 
-        if (ChatFields.Object(chat, "response_format", ChatPath.Root) is { } format && OutputFormat(format) is { } outputFormat)
+        if (ChatFields.Object(chat, "response_format", ChatPath.Root) is { } format)
         {
-            config["format"] = outputFormat;
+            if (ChatContent.IsText(format["type"], "json_object"))
+            {
+                AnthropicMessages.AddInstruction(result, ChatContent.JsonObjectInstruction);
+            }
+            else if (OutputFormat(format) is { } outputFormat)
+            {
+                config["format"] = outputFormat;
+            }
         }
 
         if (config.Count > 0)
@@ -207,10 +264,8 @@ public static class AnthropicRequestTranslator
                 }
 
                 return new JsonObject { ["type"] = "json_schema", ["schema"] = schema };
-            case "json_object":
-                throw RequestTranslationException.Parameter(at.Of("type"), "Claude models have no 'json_object' format. Use 'json_schema' with the schema of the answer you want.");
             default:
-                throw RequestTranslationException.Parameter(at.Of("type"), "Claude models support 'text' and 'json_schema' as the type of 'response_format'.");
+                throw RequestTranslationException.Parameter(at.Of("type"), "Claude models support 'text', 'json_object' and 'json_schema' as the type of 'response_format'.");
         }
     }
 

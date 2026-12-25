@@ -493,6 +493,17 @@ public class RequestRewriterTests
         body["reasoning_effort"]!.GetValue<string>().ShouldBe("high");
     }
 
+    /// <summary>Client libraries write out parameters that nobody set: leaving those out changes nothing.</summary>
+    [Fact]
+    public void Reasoning_profile_tells_what_it_left_out()
+    {
+        var ignored = new SortedSet<string>(StringComparer.Ordinal);
+        var body = JsonNode.Parse("""{"model":"x","max_tokens":5,"temperature":0.2,"top_p":1,"presence_penalty":0,"frequency_penalty":0.5,"logprobs":false,"top_logprobs":null,"logit_bias":{}}""")!.AsObject();
+        RequestRewriter.Apply(body, GatewayEndpoint.ChatCompletions, "gpt-6", ParameterProfile.OpenAIReasoning, streaming: false, ignored);
+        body.ToJsonString().ShouldBe("""{"model":"gpt-6","max_completion_tokens":5}""");
+        ignored.ShouldBe(["frequency_penalty", "temperature"]);
+    }
+
     [Fact]
     public void Streaming_requests_ask_for_usage()
     {

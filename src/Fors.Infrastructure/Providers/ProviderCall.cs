@@ -8,7 +8,9 @@ namespace Fors.Infrastructure.Providers;
 /// One upstream call attempt. <see cref="Body"/> is already rewritten for the target deployment; for an upload it holds the
 /// form's text fields and <see cref="Upload"/> the files. <see cref="StreamStartTimeout"/> is how long a stream may take to send
 /// its first event; zero for no limit of its own. <see cref="StreamIdleTimeout"/> is how long it may send nothing at all, from its headers on;
-/// zero for no limit. A complete answer larger than <see cref="MaxAnswerBytes"/> is a failure.
+/// zero for no limit. A complete answer larger than <see cref="MaxAnswerBytes"/> is a failure. <see cref="PolicyParameters"/> names the parameters of
+/// the body that the key's or team's request policy set, not the client. <see cref="Ignored"/> gets the names of those that the model does not have and
+/// that the adapter therefore left out.
 /// </summary>
 public sealed record ProviderCall(
     ProviderAccount Provider,
@@ -22,7 +24,9 @@ public sealed record ProviderCall(
     PromptCacheMode PromptCaching = PromptCacheMode.Off,
     TimeSpan StreamStartTimeout = default,
     TimeSpan StreamIdleTimeout = default,
-    int MaxAnswerBytes = ProviderCall.DefaultMaxAnswerBytes)
+    int MaxAnswerBytes = ProviderCall.DefaultMaxAnswerBytes,
+    IReadOnlySet<string>? PolicyParameters = null,
+    ISet<string>? Ignored = null)
 {
     /// <summary>Room for ten large pictures as base64.</summary>
     public const int DefaultMaxAnswerBytes = 256 * 1024 * 1024;

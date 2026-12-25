@@ -1,13 +1,14 @@
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json.Nodes;
+using Fors.Domain.Requests;
 
 namespace Fors.Infrastructure.Providers.Amazon;
 
 /// <summary>
-/// A client's Chat Completions request as a request to Converse, Amazon Bedrock's own chat API. Every parameter is translated, refused
-/// by name because Converse has no counterpart and the answer would be another (<see cref="RequestTranslationException"/>), or ignored
-/// because it does not change the answer. The table is in docs/calling-the-gateway.md; keep the two in step.
+/// A client's Chat Completions request as a request to Converse, Amazon Bedrock's own chat API. A parameter is translated, left out because Converse
+/// does not have it, or refused by name because the client could not use the answer without it (<see cref="ChatContent.IsEssential"/>). The table is in
+/// docs/calling-the-gateway.md; keep the two in step.
 /// </summary>
 internal static class ConverseRequestTranslator
 {
@@ -16,10 +17,6 @@ internal static class ConverseRequestTranslator
     private static readonly FrozenSet<string> Translated = FrozenSet.Create(StringComparer.Ordinal,
         "model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "stop", "stream", "stream_options",
         "tools", "tool_choice", "response_format", "reasoning_effort");
-
-    /// <summary>Parameters for the provider's bookkeeping, routing or speed: the answer is as good without them.</summary>
-    private static readonly FrozenSet<string> Ignored = FrozenSet.Create(StringComparer.Ordinal,
-        "metadata", "prediction", "prompt_cache_key", "prompt_cache_retention", "safety_identifier", "seed", "service_tier", "store", "user");
 
     /// <summary>The picture formats Converse knows, by media type.</summary>
     private static readonly FrozenDictionary<string, string> Pictures = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -41,26 +38,33 @@ internal static class ConverseRequestTranslator
         ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = "xlsx", [".xlsx"] = "xlsx",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    public static JsonObject Translate(JsonObject chat)
+    /// <param name="ignored">Gets the names of the parameters that are left out.</param>
+    public static JsonObject Translate(JsonObject chat, ISet<string>? ignored = null)
     {
         ArgumentNullException.ThrowIfNull(chat);
-        RefuseUnsupported(chat);
+        LeaveOutOrRefuse(chat, ignored);
         var result = new JsonObject();
         AddMessages(result, chat);
         AddInferenceConfig(result, chat);
         AddTools(result, chat);
-        AddOutputConfig(result, chat);
+        AddOutputConfig(result, chat, ignored);
         return result;
     }
 
-    /// <summary>Everything that is neither translated nor ignored, unless it has the value it would have when left out.</summary>
-    private static void RefuseUnsupported(JsonObject chat)
+    /// <summary>What is not translated, unless it has the value it would have when left out.</summary>
+    private static void LeaveOutOrRefuse(JsonObject chat, ISet<string>? ignored)
     {
+        var oneToolCall = ChatContent.WantsOneToolCall(chat);
         foreach (var (name, value) in chat)
         {
-            if (value is null || Translated.Contains(name) || Ignored.Contains(name) || ChatContent.IsDefault(name, value)
-                || (name == "parallel_tool_calls" && ChatFields.Flag(chat, name, ChatPath.Root) == true))
+            if (value is null || Translated.Contains(name) || ChatParameters.IsDefault(name, value) || (name == "parallel_tool_calls" && !oneToolCall))
             {
+                continue;
+            }
+
+            if (!ChatContent.IsEssential(name))
+            {
+                ignored?.Add(name);
                 continue;
             }
 
@@ -459,7 +463,7 @@ internal static class ConverseRequestTranslator
     /// <summary>
     /// <c>response_format</c> and <c>reasoning_effort</c>. Whether a model takes them is for Bedrock to say: its refusal reaches the client.
     /// </summary>
-    private static void AddOutputConfig(JsonObject result, JsonObject chat)
+    private static void AddOutputConfig(JsonObject result, JsonObject chat, ISet<string>? ignored)
     {
         var config = new JsonObject();
         switch (ChatFields.Text(chat, "reasoning_effort", ChatPath.Root))
@@ -467,7 +471,8 @@ internal static class ConverseRequestTranslator
             case null:
                 break;
             case "none":
-                throw RequestTranslationException.Parameter("reasoning_effort", "Amazon Bedrock's Converse API cannot turn reasoning off. Leave 'reasoning_effort' out, or use another model.");
+                ignored?.Add("reasoning_effort"); // Converse cannot turn reasoning off, and many of its models have none
+                break;
             case "minimal":
                 config["effort"] = "low"; // the lowest there is
                 break;
@@ -476,9 +481,18 @@ internal static class ConverseRequestTranslator
                 break;
         }
 
-        if (ChatFields.Object(chat, "response_format", ChatPath.Root) is { } format && TextFormat(format) is { } textFormat)
+        if (ChatFields.Object(chat, "response_format", ChatPath.Root) is { } format)
         {
-            config["textFormat"] = textFormat;
+            if (ChatContent.IsText(format["type"], "json_object"))
+            {
+                var system = result["system"] as JsonArray ?? [];
+                system.Add(TextBlock(ChatContent.JsonObjectInstruction));
+                result["system"] = system;
+            }
+            else if (TextFormat(format) is { } textFormat)
+            {
+                config["textFormat"] = textFormat;
+            }
         }
 
         if (config.Count > 0)
@@ -509,10 +523,8 @@ internal static class ConverseRequestTranslator
                 }
 
                 return new JsonObject { ["type"] = "json_schema", ["structure"] = new JsonObject { ["jsonSchema"] = schema } };
-            case "json_object":
-                throw RequestTranslationException.Parameter(at.Of("type"), "Amazon Bedrock's Converse API has no 'json_object' format. Use 'json_schema' with the schema of the answer you want.");
             default:
-                throw RequestTranslationException.Parameter(at.Of("type"), "Amazon Bedrock's Converse API supports 'text' and 'json_schema' as the type of 'response_format'.");
+                throw RequestTranslationException.Parameter(at.Of("type"), "Models through Amazon Bedrock's Converse API support 'text', 'json_object' and 'json_schema' as the type of 'response_format'.");
         }
     }
 }

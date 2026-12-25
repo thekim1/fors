@@ -24,8 +24,8 @@ public sealed class ProviderUnitTests
              "tools":[{"type":"function","function":{"name":"lookup","description":"Lookup","parameters":{"type":"object"}}}],
              "tool_choice":{"type":"function","function":{"name":"lookup"}}}
             """)!.AsObject();
-        var output = AnthropicRequestTranslator.Translate(chat, "claude-new");
-        output["model"]!.GetValue<string>().ShouldBe("claude-new");
+        var output = AnthropicRequestTranslator.Translate(chat, "claude-opus-5");
+        output["model"]!.GetValue<string>().ShouldBe("claude-opus-5");
         output["system"]!.GetValue<string>().ShouldBe("Instructions\n\nMore instructions");
         output["max_tokens"]!.GetValue<int>().ShouldBe(123);
         output["stream"]!.GetValue<bool>().ShouldBeTrue();

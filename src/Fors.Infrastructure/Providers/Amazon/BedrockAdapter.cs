@@ -87,7 +87,7 @@ public sealed class BedrockAdapter(ProviderHttpClient http, TimeProvider time) :
         JsonObject body;
         try
         {
-            body = ConverseRequestTranslator.Translate(call.Body);
+            body = ConverseRequestTranslator.Translate(call.Body, call.Ignored);
         }
         catch (RequestTranslationException ex)
         {

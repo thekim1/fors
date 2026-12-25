@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Domain.Requests;
 using Fors.Gateway.Usage;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Providers;
@@ -236,11 +238,11 @@ public sealed class CloudProviderPipelineTests(GatewayFixture fixture)
     }
 
     [Fact]
-    public async Task A_route_moves_on_when_one_cloud_throttles_and_the_next_one_does_not_know_a_setting()
+    public async Task A_route_moves_on_when_one_cloud_throttles_and_the_next_one_cannot_do_as_asked()
     {
         var clouds = await AddCloudsAsync();
         var route = await AddRouteAsync(
-            clouds.Bedrock.Deployments.Single(d => d.UpstreamModel == "eu.anthropic.claude-opus-5-5").Id, clouds.Gemini.Deployments.Single().Id, clouds.Vertex.Deployments.Single(d => d.UpstreamModel == "gemini-3.5-flash").Id);
+            clouds.Bedrock.Deployments.Single(d => d.UpstreamModel == "eu.anthropic.claude-opus-5-5").Id, clouds.Vertex.Deployments.Single(d => d.UpstreamModel == "gemini-3.5-flash").Id, clouds.Gemini.Deployments.Single().Id);
         using var fake = new FakeProvider
         {
             Answer = sent => sent.Address.Host.StartsWith("bedrock", StringComparison.Ordinal)
@@ -249,18 +251,122 @@ public sealed class CloudProviderPipelineTests(GatewayFixture fixture)
         await using var gateway = Gateway(fake);
         using var client = gateway.CreateHttpsClient();
         var body = Chat(route);
-        body["frequency_penalty"] = 0.5; // Claude has none and the Gemini API refuses it; Gemini on Vertex AI takes it
-        body["user"] = "anna";
+        body["tools"] = JsonNode.Parse("""[{"type":"function","function":{"name":"vader"}}]""");
+        body["parallel_tool_calls"] = false; // Vertex AI has nothing to limit Gemini with; the Gemini API does
+        body["temperature"] = 0.2; // Claude has none from version 4.7
+        body["frequency_penalty"] = 0.5; // neither Claude nor the Gemini API has it
 
         using var response = await SendAsync(client, await fixture.CreateKeyAsync(), "/v1/chat/completions", body);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        Header(response, "x-fors-provider").ShouldBe(clouds.Vertex.Name);
-        // The third provider got the request as the client wrote it, without what the first two needed.
+        fake.Requests.Select(r => r.Address.Host.Split('.')[0]).ShouldBe(["bedrock-runtime", "generativelanguage"]);
+        (Header(response, "x-fors-provider"), Header(response, "x-fors-fallbacks")).ShouldBe((clouds.Gemini.Name, "2"));
+        // The third provider got the request as the client wrote it, and only what that one lacks is named.
+        Header(response, "x-fors-ignored").ShouldBe("frequency_penalty");
         var sent = fake.Requests[^1].Json;
-        (sent["frequency_penalty"]!.GetValue<double>(), sent["model"]!.GetValue<string>(), sent["max_tokens"]!.GetValue<int>()).ShouldBe((0.5, "google/gemini-3.5-flash", 50));
+        (sent["temperature"]!.GetValue<double>(), sent["model"]!.GetValue<string>(), sent["max_tokens"]!.GetValue<int>()).ShouldBe((0.2, "gemini-3.5-flash", 50));
+        sent["parallel_tool_calls"]!.GetValue<bool>().ShouldBeFalse();
+        sent.ContainsKey("frequency_penalty").ShouldBeFalse();
         sent["messages"]![0]!["content"]!.GetValue<string>().ShouldBe("Hej");
     }
+
+    /// <summary>A policy is written once for every model of a key or team, and applications cannot change it.</summary>
+    [Fact]
+    public async Task A_request_policy_does_not_stop_the_models_that_lack_a_parameter()
+    {
+        var clouds = await AddCloudsAsync();
+        using var fake = new FakeProvider { Answer = Answer };
+        await using var gateway = Gateway(fake);
+        using var client = gateway.CreateHttpsClient();
+        var key = await fixture.CreateKeyAsync(k => k.RequestPolicy = new RequestPolicy
+        {
+            Defaults = Parameters("""{"temperature":0.2}"""),
+            Overrides = Parameters("""{"frequency_penalty":0.5,"logprobs":false}"""), // the last one changes nothing, so nobody is told that it was left out
+        });
+
+        (string Endpoint, ProviderAccount Provider, string Upstream, string? Ignored, string Sent)[] calls =
+        [
+            ("/v1/chat/completions", clouds.Bedrock, "eu.anthropic.claude-opus-5-5", "frequency_penalty, temperature", "{}"),
+            ("/v1/chat/completions", clouds.Vertex, "claude-opus-5-5", "frequency_penalty, temperature", "{}"),
+            ("/v1/messages", clouds.Bedrock, "eu.anthropic.claude-opus-5-5", "frequency_penalty, temperature", "{}"),
+            ("/v1/messages", clouds.Vertex, "claude-opus-5-5", "frequency_penalty, temperature", "{}"),
+            ("/v1/chat/completions", clouds.Bedrock, "eu.amazon.nova-pro-v1:0", "frequency_penalty", """{"inferenceConfig":{"maxTokens":50,"temperature":0.2}}"""),
+            ("/v1/chat/completions", clouds.Vertex, "gemini-3.5-flash", null, """{"temperature":0.2,"frequency_penalty":0.5}"""),
+            ("/v1/chat/completions", clouds.Gemini, "gemini-3.5-flash", "frequency_penalty", """{"temperature":0.2}"""),
+        ];
+        foreach (var (endpoint, provider, upstream, ignored, settings) in calls)
+        {
+            using var response = await SendAsync(client, key, endpoint, Chat(clouds.Model(provider, upstream)));
+            var call = $"{endpoint} to {upstream}";
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, call);
+            (response.Headers.TryGetValues("x-fors-ignored", out var names) ? names.Single() : null).ShouldBe(ignored, call);
+            var sent = fake.Requests[^1].Json;
+            foreach (var name in (string[])["model", "messages", "max_tokens", "stream", "anthropic_version", "extra_body"])
+            {
+                sent.Remove(name);
+            }
+
+            sent.ToJsonString().ShouldBe(settings, call);
+        }
+    }
+
+    /// <summary>The Messages API is passed on as the client wrote it: the refusal of a parameter tells the client more than an answer without it.</summary>
+    [Fact]
+    public async Task What_a_client_of_the_Messages_API_sends_itself_is_not_left_out()
+    {
+        var clouds = await AddCloudsAsync();
+        using var fake = new FakeProvider { Answer = Answer };
+        await using var gateway = Gateway(fake);
+        using var client = gateway.CreateHttpsClient();
+        var key = await fixture.CreateKeyAsync(k => k.RequestPolicy = new RequestPolicy { Defaults = Parameters("""{"temperature":0.2}""") });
+        var body = Chat(clouds.Model(clouds.Vertex, "claude-opus-5-5"));
+        body["temperature"] = 0.9;
+
+        using var response = await SendAsync(client, key, "/v1/messages", body);
+
+        response.Headers.Contains("x-fors-ignored").ShouldBeFalse();
+        fake.Request.Json["temperature"]!.GetValue<double>().ShouldBe(0.9);
+    }
+
+    [Fact]
+    public async Task A_retry_still_tells_what_was_left_out()
+    {
+        var reasoning = await fixture.AddDeploymentAsync("eu", "ok", contextWindow: null, ParameterProfile.OpenAIReasoning);
+        using var fake = new FakeProvider().Answers("""{"error":{"message":"overloaded"}}""", HttpStatusCode.ServiceUnavailable).Answers(GeminiAnswer);
+        await using var gateway = Gateway(fake);
+        using var client = gateway.CreateHttpsClient();
+        var body = Chat(reasoning);
+        body["temperature"] = 0.2;
+
+        using var response = await SendAsync(client, await fixture.CreateKeyAsync(), "/v1/chat/completions", body);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        fake.Requests.Count.ShouldBe(2);
+        fake.Requests.ShouldAllBe(r => !r.Json.ContainsKey("temperature"));
+        Header(response, "x-fors-ignored").ShouldBe("temperature");
+    }
+
+    [Fact]
+    public async Task A_refused_request_names_only_the_parameter_that_stopped_it()
+    {
+        var clouds = await AddCloudsAsync();
+        using var fake = new FakeProvider { Answer = Answer };
+        await using var gateway = Gateway(fake);
+        using var client = gateway.CreateHttpsClient();
+        var body = Chat(clouds.Model(clouds.Vertex, "claude-opus-5-5"));
+        body["frequency_penalty"] = 0.5;
+        body["n"] = 2;
+
+        using var response = await SendAsync(client, await fixture.CreateKeyAsync(), "/v1/chat/completions", body);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var error = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!["error"]!;
+        (error["code"]!.GetValue<string>(), error["param"]!.GetValue<string>()).ShouldBe(("unsupported_parameter", "n"));
+        response.Headers.Contains("x-fors-ignored").ShouldBeFalse();
+        fake.Requests.ShouldBeEmpty();
+    }
+
+    private static Dictionary<string, JsonElement> Parameters(string json) => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;
 
     [Fact]
     public async Task A_key_that_must_stay_in_the_EU_does_not_reach_a_global_model_or_the_Gemini_API()

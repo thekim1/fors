@@ -34,7 +34,8 @@ public static class RequestRewriter
         return new RewrittenFields(Rewritten, values);
     }
 
-    public static void Apply(JsonObject body, GatewayEndpoint endpoint, string upstreamModel, ParameterProfile profile, bool streaming)
+    /// <param name="ignored">Gets the names of the client's parameters that the model does not have and that are left out.</param>
+    public static void Apply(JsonObject body, GatewayEndpoint endpoint, string upstreamModel, ParameterProfile profile, bool streaming, ISet<string>? ignored = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         body["model"] = upstreamModel;
@@ -51,6 +52,11 @@ public static class RequestRewriter
 
                 foreach (var p in ReasoningUnsupported)
                 {
+                    if (body[p] is { } value && !ChatParameters.IsDefault(p, value))
+                    {
+                        ignored?.Add(p);
+                    }
+
                     body.Remove(p);
                 }
             }

@@ -22,9 +22,9 @@
         ]
       }
     ],
-    "max_tokens": 4096,
-    "thinking": {
-      "type": "disabled"
+    "max_tokens": 16000,
+    "output_config": {
+      "effort": "low"
     }
   }
 }

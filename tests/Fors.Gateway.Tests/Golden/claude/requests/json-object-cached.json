@@ -1,0 +1,43 @@
+{
+  "promptCaching": "Static",
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Svara med JSON."
+      },
+      {
+        "role": "user",
+        "content": "Lista tre kommuner."
+      }
+    ],
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "messages": {
+    "model": "claude-x",
+    "system": [
+      {
+        "type": "text",
+        "text": "Svara med JSON.\n\nYour answer must be one valid JSON object and nothing else: no text before or after it, and no code fence around it.",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Lista tre kommuner."
+          }
+        ]
+      }
+    ],
+    "max_tokens": 16000
+  }
+}

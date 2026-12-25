@@ -17,6 +17,9 @@ public static class GatewayHeaders
     /// <summary>Providers tried before the one that answered (or all of them, when every one failed).</summary>
     public const string Fallbacks = "x-fors-fallbacks";
 
+    /// <summary>Parameters of the request that the model does not have and that were left out, comma separated.</summary>
+    public const string Ignored = "x-fors-ignored";
+
     /// <summary>Cost of the request in USD, the currency it is calculated in (complete JSON answers only).</summary>
     public const string CostUsd = "x-fors-cost-usd";
 

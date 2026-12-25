@@ -193,6 +193,8 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
   `max_*` token parameters, or the provider tool and storage fields (`tools`, `tool_choice`, `web_search_options`,
   `mcp_servers`, `container`, `store`, `background`, `conversation`, `previous_response_id`), which need the key's own
   *Allow provider tools* / *Allow provider storage* (400). A key's own policy wins over its team's field by field (parameters by name).
+  In a chat request, and on `/v1/messages`, a parameter of the policy that a Claude or Gemini model, or one through Amazon Bedrock's Converse, does not have is left out
+  ([what each model takes](calling-the-gateway.md#claude-models-through-chat-completions)), so one policy can serve them all.
 - `DELETE /api/teams/{id}` → 204 (409 if it has keys)
 
 ## Virtual keys
@@ -718,7 +720,7 @@ and invalidate the gateway catalogue.
   (opaque ids stored on the usage record), `x-fors-stream-cost: 1` (a streamed answer ends with `: fors-cost-usd=…`); see
   [integrations](integrations.md).
 - Response headers: `x-request-id`, `x-fors-provider`, `x-fors-model`, `x-fors-residency` (`OnPrem`, `Eu` or `External`: the
-  residency of the model that answered, its own or its provider's), `x-fors-fallbacks`, `x-fors-cost-usd`,
+  residency of the model that answered, its own or its provider's), `x-fors-fallbacks`, `x-fors-cost-usd`, `x-fors-ignored` (parameters that the model does not have and that were left out),
   `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests`, `x-fors-budget-remaining-usd`,
   `x-fors-rule` (id(s) of the routing rule(s) that applied; see [routing rules](routing-rules.md)), `x-fors-pii` ([personal data](personal-data.md)), `x-fors-guard` ([content guard](content-guard.md)).
 - Every error code with its status and what to do about it: [error codes](errors.md). Error body (OpenAI style): `{ "error": { "message", "type", "code", "request_id", "doc_url" } }` (English `message`;
@@ -784,7 +786,7 @@ gateway does not understand is refused, never ignored.
   *The provider rejected the request.* (`provider_rejected`). The gateway raises three itself, with the field in `param`,
   when it cannot translate a Chat Completions request for the model
   ([table for Claude models](calling-the-gateway.md#claude-models-through-chat-completions)): `unsupported_content` (400: audio,
-  video, an OpenAI `file_id`, or a file other than PDF or plain text), `unsupported_parameter` (400: `n: 2`, `logprobs` …) and
+  video, an OpenAI `file_id`, or a file other than PDF or plain text), `unsupported_parameter` (400: `n: 2`, `functions` …) and
   `invalid_request` (400: a field of the wrong type). The first two are returned only when no other target of the alias can take the
   request. An audio upload with no `file`, or
   one that is not `multipart/form-data`, gets `invalid_request` (400) or `unsupported_media_type` (415); one over the

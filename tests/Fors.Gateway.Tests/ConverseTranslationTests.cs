@@ -7,7 +7,7 @@ namespace Fors.Gateway.Tests;
 
 /// <summary>
 /// Chat Completions to Amazon Bedrock's Converse API and back, against the files in <c>Golden/converse</c> (<see cref="GoldenFiles"/>). What is
-/// refused is below; the table of both is in docs/calling-the-gateway.md.
+/// left out and what is refused is below; the table is in docs/calling-the-gateway.md.
 /// </summary>
 public sealed class ConverseTranslationTests
 {
@@ -49,29 +49,49 @@ public sealed class ConverseTranslationTests
         usage.ToTokenUsage(99).ShouldBe(new TokenUsage(17, 5, 12, CacheWriteInputTokens: 2));
     }
 
+    /// <summary>The answer is of the same kind without them, so the request is not stopped. The client is told which they were.</summary>
+    [Theory]
+    [InlineData("top_k", "5")]
+    [InlineData("frequency_penalty", "0.5")]
+    [InlineData("presence_penalty", "-1")]
+    [InlineData("logit_bias", """{"1734":-100}""")]
+    [InlineData("logprobs", "true")]
+    [InlineData("top_logprobs", "3")]
+    [InlineData("audio", """{"voice":"alloy","format":"wav"}""")]
+    [InlineData("verbosity", "\"low\"")]
+    [InlineData("seed", "7")]
+    [InlineData("reasoning_effort", "\"none\"")]
+    [InlineData("something_new", "1")]
+    [InlineData("parallel_tool_calls", "false", false)] // there are no tools to call
+    [InlineData("parallel_tool_calls", "true", false)]
+    [InlineData("frequency_penalty", "0", false)]
+    public void Parameter_without_a_counterpart_is_left_out_and_named(string parameter, string value, bool named = true)
+    {
+        var ignored = new HashSet<string>(StringComparer.Ordinal);
+        ConverseRequestTranslator.Translate(With(parameter, value), ignored).ToJsonString()
+            .ShouldBe(ConverseRequestTranslator.Translate(With("model", "\"alias\"")).ToJsonString());
+        ignored.ShouldBe(named ? [parameter] : []);
+    }
+
     [Theory]
     [InlineData("n", "2", "n")]
-    [InlineData("top_k", "5", "top_k")]
-    [InlineData("frequency_penalty", "0.5", "frequency_penalty")]
-    [InlineData("presence_penalty", "-1", "presence_penalty")]
-    [InlineData("logit_bias", """{"1734":-100}""", "logit_bias")]
-    [InlineData("logprobs", "true", "logprobs")]
-    [InlineData("top_logprobs", "3", "top_logprobs")]
     [InlineData("modalities", """["text","audio"]""", "modalities")]
-    [InlineData("audio", """{"voice":"alloy","format":"wav"}""", "audio")]
-    [InlineData("verbosity", "\"low\"", "verbosity")]
     [InlineData("web_search_options", "{}", "web_search_options")]
     [InlineData("functions", """[{"name":"f"}]""", "functions")]
     [InlineData("function_call", "\"auto\"", "function_call")]
-    [InlineData("parallel_tool_calls", "false", "parallel_tool_calls")]
-    [InlineData("reasoning_effort", "\"none\"", "reasoning_effort")]
-    [InlineData("something_new", "1", "something_new")]
-    [InlineData("response_format", """{"type":"json_object"}""", "response_format.type")]
     [InlineData("response_format", """{"type":"grammar"}""", "response_format.type")]
     [InlineData("tools", """[{"type":"custom","custom":{"name":"sql"}}]""", "tools[0].type")]
     [InlineData("tool_choice", """{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}""", "tool_choice")]
     public void Unsupported_parameter_is_refused_by_name(string parameter, string value, string param) =>
         Refused(With(parameter, value), "unsupported_parameter", param);
+
+    [Fact]
+    public void One_tool_call_at_a_time_is_refused_when_there_are_tools()
+    {
+        var chat = With("tools", """[{"type":"function","function":{"name":"f"}}]""");
+        chat["parallel_tool_calls"] = false;
+        Refused(chat, "unsupported_parameter", "parallel_tool_calls");
+    }
 
     [Fact]
     public void No_tools_cannot_be_asked_for_once_tools_were_used() => Refused(JsonNode.Parse("""
