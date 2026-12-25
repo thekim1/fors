@@ -349,6 +349,7 @@ describe('ProviderFormDrawer at Amazon and Google', () => {
   it('knows the address of the Gemini API, which has no residency but External', async () => {
     const wrapper = await mountNew('Gemini')
     expect(disabled(wrapper)).toEqual(['OnPrem', 'Eu'])
+    expect(wrapper.text()).toContain('Supports Chat completions, Embeddings, Image generation, with streaming.')
     expect(await submit(wrapper)).toMatchObject({ type: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', authMode: 'Bearer', residency: 'External' })
   })
 

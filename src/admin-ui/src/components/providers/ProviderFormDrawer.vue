@@ -49,7 +49,7 @@ const chooseEndpoints = computed(() => choosesEndpoints(draft.value.type))
 const typeSupports = computed(() =>
   (TYPE_CAPABILITIES[draft.value.type] ?? [])
     .filter((c) => c !== 'Streaming')
-    .map((c) => CAPABILITY_LABEL[c])
+    .map((c) => (c === 'Images' && draft.value.type === 'Gemini' ? 'Image generation' : CAPABILITY_LABEL[c])) // it has no endpoint for editing
     .join(', '),
 )
 /** The address is the one thing that is saved; at Amazon and Google these fields read it and write it. */
@@ -221,7 +221,7 @@ async function remove(): Promise<void> {
           label="Location"
           mono
           :error="errors.location"
-          hint="eu stays within the EU and has the newest models; a region, such as europe-west1, has older ones. global lets Google choose the country."
+          hint="Use eu for the newest models within the EU, or a region such as europe-west1 for older ones. With global, Google chooses the country."
         />
       </div>
       <TextField id="prov-url" v-model="baseUrl" label="Base URL" type="url" inputmode="url" mono :error="errors.baseUrl" :hint="baseUrlHint" />
@@ -241,7 +241,8 @@ async function remove(): Promise<void> {
       </div>
       <SelectField id="prov-residency" v-model="draft.residency" label="Residency" :options="residencyOptions" :error="errors.residency" :hint="RESIDENCY[draft.residency].description" />
       <p v-if="!chooseEndpoints" class="m-0 text-small text-fg-2">
-        Supports {{ typeSupports }}, with streaming. Which models get which requests follows from each model’s kind.
+        Supports {{ typeSupports }}, with streaming.
+        {{ type === 'AmazonBedrock' || type === 'VertexAI' ? 'Which of them a model has depends on the model: only Claude takes Anthropic messages.' : 'Which models get which requests follows from each model’s kind.' }}
       </p>
       <FieldGroup
         v-else
