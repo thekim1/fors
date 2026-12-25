@@ -41,7 +41,7 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `request_too_large` | 413 | The body is larger than the gateway accepts | Send less or compress it ([limits](attached-files.md)) |
 | `context_length_exceeded` | 400 | The input is longer than the model's context window | Shorten it, or use a model with a larger window |
 | `unsupported_content` | 400 | The model was sent a message or part it cannot take, such as audio to a Claude model. `param` says which | Remove the part, or use another model |
-| `unsupported_parameter` | 400 | The model has no counterpart for a parameter that would change the answer, such as `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions) | Leave out the one in `param`, or use another model |
+| `unsupported_parameter` | 400 | The model has no counterpart for a parameter that would change the answer, such as `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions), or one of [Google's or Amazon Bedrock's](calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions) | Leave out the one in `param`, or use another model |
 
 ## Model
 

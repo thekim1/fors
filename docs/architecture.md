@@ -207,7 +207,7 @@ Originally approved scope, kept here after the delivery plan was retired. The
 
 | Topic | Decision |
 |---|---|
-| Providers | Ollama (local and cloud), Azure OpenAI, Azure AI Foundry, OpenAI, Anthropic, GDM AI, generic OpenAI-compatible (vLLM etc.) |
+| Providers | Ollama (local and cloud), Azure OpenAI, Azure AI Foundry, OpenAI, Anthropic, GDM AI, Amazon Bedrock, Google Vertex AI, the Gemini API, generic OpenAI-compatible (vLLM etc.) |
 | Hierarchy | Department (förvaltning) -> team -> virtual key, budgets at every level |
 | Admin auth | Generic OIDC through a BFF; Keycloak in local run mode, an external HTTPS IdP in production |
 | Content logging | Metadata only; prompts and responses are never persisted |

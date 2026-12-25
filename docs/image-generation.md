@@ -18,6 +18,10 @@ models) and put it behind an alias with the same kind. Fallback, residency, prov
 and routing rules (`endpoint == "image_generations"` or `"image_edits"`) work as for chat. The dev seed has `fors/image`
 on FakeLlm.
 
+*From 0.17.0*, the Gemini API makes pictures too, with its `gemini-…-image` models. It cannot edit them: a request to `/v1/images/edits` goes to the alias's next
+target, and fails when there is none. OpenAI's `background`, `moderation`, `output_format` and `output_compression` are refused there, unless they have the value they have when left out.
+Google's search in `tools` needs a key that may use the provider's tools. Set the price per picture by hand.
+
 **Prices.** DALL·E-style models are priced per picture (*Image (USD per picture)* in the price form, `perImageUsd`);
 gpt-image-1 per token (the usual input and output prices; the answer's `usage` is read). The pictures are counted from
 the answer's `data` array, so a request for `n=4` that returns three is billed for three. A per-picture price is one

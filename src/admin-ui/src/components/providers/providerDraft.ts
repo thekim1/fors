@@ -89,7 +89,7 @@ export const excludedResidencies = (type: ProviderType): readonly DataResidency[
 /** What to enter as the credential, where that is more than a key of the provider's. */
 export function credentialHint({ type, authMode }: Pick<ProviderDraft, 'type' | 'authMode'>): string {
   if (authMode === 'AwsAccessKey') return 'ACCESS_KEY_ID:SECRET_ACCESS_KEY of an IAM user that may call Amazon Bedrock.'
-  if (authMode === 'GoogleServiceAccount') return 'Paste the whole JSON key file of a service account with the role Vertex AI User.'
+  if (authMode === 'GoogleServiceAccount') return 'Paste the whole JSON key file of a service account with the role Agent Platform User (roles/aiplatform.user).'
   if (type === 'AmazonBedrock') return 'A long-term Amazon Bedrock API key. A short-term key stops working within 12 hours.'
   return type === 'Gemini' ? 'A Gemini API key from Google AI Studio.' : ''
 }

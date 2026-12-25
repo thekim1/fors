@@ -20,6 +20,9 @@ provider or the address of a model server of your own.
    | OpenAI | OpenAI | `https://api.openai.com/v1` |
    | Anthropic | Anthropic | `https://api.anthropic.com/v1` |
    | Azure AI Foundry | Azure AI Foundry | the project endpoint from the Foundry portal |
+   | Amazon Bedrock (*from 0.17.0*) | Amazon Bedrock | filled in from the AWS region ([credential and residency](providers-and-models.md#amazon-bedrock)) |
+   | Google, for organisations (*from 0.17.0*) | Google Vertex AI | filled in from the project and location ([setup](providers-and-models.md#google-vertex-ai-or-the-gemini-api)) |
+   | Google, with an API key (*from 0.17.0*) | Gemini API | filled in |
    | vLLM, LiteLLM or another OpenAI-compatible server | OpenAI-compatible | `https://<your server>/v1` |
 
    In production the address must be `https`. A server behind your own CA needs that CA in the gateway's trust store

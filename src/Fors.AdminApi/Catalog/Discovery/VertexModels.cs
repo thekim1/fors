@@ -36,7 +36,7 @@ internal sealed partial class VertexModels(ProviderAccount provider) : ProviderM
     private Uri Publisher(string publisher) => Address(() => new Uri(VertexEndpoint.PublisherModelsUrl(Provider.BaseUrl, publisher)));
 
     public override string Hint(HttpStatusCode status) => status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-        ? "Check that the service account has the role Vertex AI User (roles/aiplatform.user) and that the Vertex AI API is enabled in its project. Models can also be added by hand."
+        ? "Check that the service account has the role Agent Platform User (roles/aiplatform.user) and that the API aiplatform.googleapis.com is enabled in its project. Models can also be added by hand."
         : "Check the project and the location in the address. Models can also be added by hand.";
 
     protected override string NotAuthenticated(ProviderFailure failure) => failure.Cause switch

@@ -10,10 +10,144 @@ request then follows from the model's kind (an embedding model gets `/v1/embeddi
 |---|---|
 | OpenAI, Azure OpenAI, Azure AI Foundry | chat completions, Responses, embeddings, speech to text, live audio (realtime), image generation and editing, streaming (Claude on Foundry: chat completions and Anthropic Messages; a reranker on Foundry: rerank) |
 | Anthropic | chat completions (translated), Anthropic Messages, streaming |
+| Amazon Bedrock (*from 0.17.0*) | chat completions, embeddings, streaming; Anthropic Messages for Claude; Responses for some models ([more](#amazon-bedrock)) |
+| Google Vertex AI (*from 0.17.0*) | chat completions, embeddings, streaming; Anthropic Messages for Claude ([more](#google-vertex-ai-or-the-gemini-api)) |
+| Gemini API (*from 0.17.0*) | chat completions, embeddings, image generation, streaming ([more](#google-vertex-ai-or-the-gemini-api)) |
 | Ollama | chat completions, embeddings, streaming |
 | Ollama Cloud | chat completions, streaming |
 | OpenAI-compatible | the endpoints you choose under *Endpoints this server offers* (default chat completions, streaming and embeddings), since they depend on the server (vLLM, LiteLLM, Speaches, an on-prem speech server); *Rerank* can be ticked here |
 | GDM AI | chat completions, embeddings, image generation and editing, speech to text, text to speech, rerank, SystemOne decisions, forecasts, document conversion and live transcription (GDM's vLLM protocol) |
+
+### Amazon Bedrock
+
+*From 0.17.0*
+
+A provider is one AWS region. Choose the type **Amazon Bedrock** and enter the **AWS region**, for example `eu-north-1`. The address follows from
+it: `https://bedrock-runtime.<region>.amazonaws.com`, or `….amazonaws.eu` for the AWS European Sovereign Cloud (`eusc-de-east-1`), which is a cloud of
+its own with other accounts.
+
+**Credential.** An IAM user with nothing but the permissions below, in one of two forms:
+
+| Authentication | Enter | |
+|---|---|---|
+| *AWS access key* | `ACCESS_KEY_ID:SECRET_ACCESS_KEY`, and `:SESSION_TOKEN` after it for temporary credentials | For production: every request is signed (Signature Version 4), and the secret never leaves the gateway |
+| *Bearer token* | An Amazon Bedrock API key | Quick to try. AWS recommends long-term keys for exploration only, and a short-term key stops working within 12 hours |
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": [
+      "bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:CountTokens",
+      "bedrock:ListFoundationModels", "bedrock:ListInferenceProfiles", "bedrock-mantle:CountTokens"
+    ],
+    "Resource": "*"
+  }]
+}
+```
+
+An API key also needs `bedrock:CallWithBearerToken`. The gateway cannot use a role of the machine it runs on (an instance profile or IRSA).
+To change the key, save the new one in Fors before you delete the old one in AWS. Access to some publishers' models, Anthropic's among them, is requested once
+in the Bedrock console.
+
+**Where a request is processed** is in the beginning of the model's name. *Discover models* lists the names that work in the region, and many newer models
+can only be called through an inference profile, which has such a beginning:
+
+| Name | Processed in |
+|---|---|
+| `amazon.titan-embed-text-v2:0` | the provider's region |
+| `eu.anthropic.claude-opus-5-5` | AWS regions in the EU |
+| `global.anthropic.claude-opus-5-5` | any commercial AWS region: residency *External* |
+| `us.`, `apac.`, `jp.` and others | that part of the world: *External* |
+
+A provider in an EU region can have the residency *EU*. A profile that may leave the EU cannot: discovery adds it as *External*, saving it as *EU* is refused,
+and so is an EU residency for a region outside the EU, such as London or Zurich. The newest models do not always have an `eu.` profile.
+
+**You choose the model, and the gateway chooses the API.** Bedrock has several:
+
+| Models | Called through | Clients can use |
+|---|---|---|
+| Claude | InvokeModel, in Anthropic's format | chat completions, Anthropic Messages |
+| GPT, Grok, GLM 5.3 and later, Kimi K3, Amazon Ergo | Bedrock's OpenAI-compatible API | chat completions, Responses (not `gpt-oss`) |
+| Other chat models: Nova, Llama, Mistral, DeepSeek, Qwen … | Converse | chat completions ([what is translated](calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions)) |
+| Titan Text Embeddings, Cohere Embed | InvokeModel | embeddings |
+
+Images, video, speech and reranking on Bedrock are not supported, nor are Bedrock's Guardrails, Agents and Knowledge Bases. Fors has its own
+[content guard](content-guard.md).
+
+- **Your own inference profiles**, which AWS uses to divide costs, are listed under the name you gave them. For a model called by an ARN that you add by hand,
+  set its **Base model** (`anthropic.claude-opus-5-5`): the ARN does not say what it is.
+- **A few models are only at Bedrock's other endpoint**, `bedrock-mantle`. Add it as a provider of its own, with the type *OpenAI-compatible*, the base URL
+  `https://bedrock-mantle.<region>.api.aws/v1` and a Bedrock API key.
+- **Token counting** (`/v1/messages/count_tokens`) of Claude 4.7 and later happens at that endpoint too, so the gateway must reach
+  `bedrock-mantle.<region>.api.aws` for it. AWS does not count for every model.
+- **Prices** come from models.dev, one for each part of the world. It has no price for the embedding models: enter it by hand.
+
+**Claude Opus 5.6, Fable and Mythos require that prompts and answers are kept for 30 days**, on Bedrock and Vertex AI as at Anthropic itself, unless your
+organisation has been approved without it. Until that is turned on, the cloud refuses the request. On Bedrock it is a data retention mode, which applies to the
+whole account in a region ([how](https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy#data-retention)). On Vertex AI it is *data
+sharing* for Opus 5.6, which lets Anthropic read the prompts and answers
+([how](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed#data-retention)). Claude Opus 5.5 and the other models
+have no such condition.
+
+### Google: Vertex AI or the Gemini API
+
+*From 0.17.0*
+
+Google sells the same Gemini models in two services:
+
+| | Vertex AI | Gemini API |
+|---|---|---|
+| Made for | organisations, with a Google Cloud agreement | developers |
+| Processed in | the location you choose, also only in the EU | any country Google chooses: always *External* |
+| Credential | the key of a service account | an API key from Google AI Studio |
+| Models | Gemini, Claude, open models, text embeddings | Gemini, Gemini's image models, embeddings |
+| Clients can use | chat completions, embeddings; Anthropic Messages for Claude | chat completions, embeddings, image generation |
+
+Google's documentation now also calls Vertex AI *Gemini platform* and *Agent Platform*.
+
+**Vertex AI**
+
+1. In Google Cloud, enable the API `aiplatform.googleapis.com` in a project, and create a service account with the role *Agent Platform User*
+   (`roles/aiplatform.user`) and a JSON key for it. Claude and other partners' models are also
+   [enabled one by one](https://docs.cloud.google.com/gemini/platform/models/partner-models/enable-partner-models) in the project's Model Garden.
+2. In Fors, choose the type **Google Vertex AI**, enter the project's ID and a location, and paste the whole key file as the credential.
+
+The gateway exchanges the key for access tokens at `oauth2.googleapis.com`, which it must reach, and renews them itself. Workload identity is not supported.
+
+The **location** decides both where requests are processed and which models there are:
+
+| Location | Processed in | Has, in December 2026 |
+|---|---|---|
+| `eu` | EU member states | the newer models: Gemini 3.5 and later, `gemini-embedding-2`, Claude 4.7 and later |
+| A region in the EU, such as `europe-west1` | the EU, for some models in that very region | the older ones: Gemini 2.5, `gemini-embedding-001`, Claude up to 4.6 (in `europe-west1`) |
+| `global` | any country: residency *External* | all Gemini and Claude models, previews too |
+
+If you need both newer and older models within the EU, add two providers. Before you set the residency to *EU*, read what Google promises for each model
+([Data residency](https://docs.cloud.google.com/gemini/platform/resources/data-residency)) and check your agreement.
+
+- *Discover models* lists Gemini, Claude and text embeddings. Google does not say which of them your project and location have: the first request does. Add **open models**
+  by hand with their publisher (`openai/gpt-oss-120b-maas`).
+- **Prices** come from models.dev, which has those of `global`. Google charges 10 % more elsewhere for Claude 4.5 and later and for Gemini 3 and later
+  that are not previews, so Fors adds it, and the price's source says so.
+- **For a new search index,** choose `gemini-embedding-001` or `gemini-embedding-2`: Google retires the `text-embedding-*` models on 1 April 2027.
+- Mistral's models, image models and private endpoints on Vertex AI are not supported.
+
+**Gemini API**
+
+Choose the type **Gemini API** and enter the key; the address is filled in. Two things in [Google's terms](https://aistudio.google.com/docs/terms) matter to an
+organisation: only a **paid** project may serve people in the EEA (the EU included), Switzerland and the UK, and data may be stored or cached in any country where
+Google or its agents have facilities. That is why the residency is always *External*. Use Vertex AI for anything that must stay in the EU.
+
+A provider of the type *OpenAI-compatible* that already points at `generativelanguage.googleapis.com` can be changed to *Gemini API* and keeps its key, provided the
+residency is *External*. It then gets prices, tool calls that work with Gemini 3 and later, and errors that name what Google does not support.
+
+Enter the price of the image models (`gemini-…-image`) by hand, per picture: models.dev has only what their text costs, a fraction of it.
+
+**Tool calls.** Gemini 3 and later put a signature in each tool call (`extra_content.google.thought_signature`) and want it back with the result. Clients that send
+the assistant's message back unchanged do that. When one has dropped it, the gateway adds the value that Google documents for this, and the model goes on
+without its earlier thoughts. When another provider refuses the field, the gateway asks again without it, so a conversation can move between models.
 
 ### GDM AI
 
@@ -129,8 +263,12 @@ it before routing traffic:
 | Data zone (`DataZoneStandard`, `DataZoneProvisionedManaged`, ...) | EU when the provider's residency is EU (a resource in an EU region uses the EU data zone), otherwise External |
 | Regional (`Standard`, `ProvisionedManaged`) or unknown | none: the provider's |
 
+For Amazon Bedrock it follows from the inference profile, and for Vertex AI from the provider's location ([Amazon Bedrock](#amazon-bedrock),
+[Google](#google-vertex-ai-or-the-gemini-api)).
+
 The residency is a classification the admin is responsible for; check the deployment in the Foundry portal (its type
-and the resource's region) and your agreement, as for a provider.
+and the resource's region) and your agreement, as for a provider. For Amazon and Google, a residency that the address or the model's name contradicts is not
+saved, such as *EU* for a `global.` profile.
 
 ## Removing a provider
 
@@ -158,6 +296,9 @@ the gateway creates them with what the provider reports:
 | Azure AI Foundry | `GET https://<resource>.services.ai.azure.com/api/projects/<project>/deployments?api-version=v1` (only the deployed models, by deployment name) | model, version, capabilities and a suggested USD price from Azure's list prices |
 | Anthropic | `GET {baseUrl}/models`; an Anthropic provider at a Foundry project endpoint lists the project's Claude deployments | context size and capabilities |
 | Ollama, Ollama Cloud | `GET /api/tags` then `POST /api/show` (a trailing `/v1` is stripped from the base URL) | context size and capabilities (tools, vision, thinking, embedding, ...) |
+| Amazon Bedrock | `GET /foundation-models` and `GET /inference-profiles` at `https://bedrock.<region>.amazonaws.com` (only what the gateway can call) | base model of your own profiles, suggested residency and retirement date |
+| Google Vertex AI | `GET /v1beta1/publishers/google/models` and `…/anthropic/models` at the location's address (Google's whole offer, not what the project may call) | names only |
+| Gemini API | `GET /v1beta/models` | context size, and what each model can be called for |
 | Azure OpenAI | not supported (deployments are not listable via the data plane) | add models manually |
 
 **On or off.** *From 0.16.0*. A model with a price, reported, suggested or entered with *Edit*, is added switched on. A model without one is
@@ -172,7 +313,7 @@ or keep it as it is. The admin API checks every provider once a night as well an
 empty list flags nothing. The details, including what counts as listed and the optional automatic disabling, are in
 [model availability](model-availability.md).
 
-**Retirement dates.** *From 0.16.0*. Anthropic, OpenAI and GDM publish the day they retire a model. Discovery and the nightly check read
+**Retirement dates.** *From 0.16.0*. Anthropic, OpenAI, GDM and Amazon Bedrock publish the day they retire a model. Discovery and the nightly check read
 it, and *Providers & models* shows it, with a *Retiring* status filter. For other providers, or to use another date, set
 **Retirement date** in the model; it wins until you empty it. Nothing is disabled on the date
 ([details](model-availability.md#retirement-dates)).
@@ -276,11 +417,12 @@ Each changed route, rule, key and the model get their own entry in the audit log
 
 ### List prices
 
-Model prices and details from models.dev. Prices for Anthropic (including Claude on
-Foundry), Ollama Cloud, OpenAI and OpenRouter, and details and missing prices for Azure deployments, come from
+Model prices and details from models.dev. Prices for Amazon Bedrock, Anthropic (including Claude on
+Foundry), the Gemini API, Ollama Cloud, OpenAI, OpenRouter and Vertex AI, and details and missing prices for Azure deployments, come from
 [models.dev](https://models.dev), an open list maintained by its community (`Admin:PriceListUrl`, default `https://models.dev/api.json`, no key; the admin API needs outbound HTTPS to
 `models.dev`). A provider's list is chosen by its type and address: `Anthropic` uses `anthropic` (at a Foundry address
-`azure`), `AzureAIFoundry` and `AzureOpenAI` `azure`, `OllamaCloud` (or `Ollama` at `ollama.com`) `ollama-cloud`, an
+`azure`), `AzureAIFoundry` and `AzureOpenAI` `azure`, `AmazonBedrock` `amazon-bedrock` (by the whole name, since `eu.` and `global.` have prices of their
+own), `Gemini` `google`, `VertexAI` `google-vertex`, `OllamaCloud` (or `Ollama` at `ollama.com`) `ollama-cloud`, an
 OpenAI or OpenAI-compatible provider at `api.openai.com` `openai` and at `openrouter.ai` `openrouter`; the model is looked
 up by its base model, else its upstream model name (Ollama's `:latest` and `-cloud` suffixes are tried without). Local
 Ollama and other servers are not in the list.
@@ -363,7 +505,8 @@ translates (OpenAI SDK clients calling a Claude model through `/v1/chat/completi
 on every request; `Conversation` also marks the conversation so far, so the next turn of a chat reads it from the cache;
 `Off` adds none. A cache hit costs a tenth of the input price, a write 1.25 times (enter the *Cache write* price below);
 prompts below Anthropic's minimum (1 024 tokens, 2 048 for Haiku) are not cached and cost nothing extra.
-`POST /v1/messages/count_tokens` is passed to the Anthropic provider and is free: no budget, no tokens counted.
+`POST /v1/messages/count_tokens` is passed to the provider and is free: no budget, no tokens counted. On Amazon Bedrock, AWS counts for most Claude models only
+([more](#amazon-bedrock)).
 
 *Cache write* is for providers that charge for writing the prompt cache:
 Anthropic bills `cache_creation_input_tokens` at 1.25 times the input price (2 times for the 1-hour cache), so enter

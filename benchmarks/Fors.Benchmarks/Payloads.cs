@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using Fors.Infrastructure.Providers.Amazon;
 
 namespace Fors.Benchmarks;
 
@@ -119,5 +121,49 @@ public static class Payloads
         sb.Append("event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":").Append(chunks).Append("}}\n\n");
         sb.Append("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n");
         return Encoding.UTF8.GetBytes(sb.ToString());
+    }
+
+    /// <summary>An answer of Amazon Bedrock's Converse API.</summary>
+    public static readonly byte[] ConverseResponse = Encoding.UTF8.GetBytes("""
+        {"output":{"message":{"role":"assistant","content":[{"text":"Kommunen ansvarar för skola, omsorg och samhällsplanering."}]}},"stopReason":"end_turn","usage":{"inputTokens":96,"outputTokens":42,"totalTokens":138},"metrics":{"latencyMs":412}}
+        """);
+
+    /// <summary>A stream of Amazon Bedrock's Converse API, in AWS's binary event stream format.</summary>
+    public static byte[] ConverseStream(int chunks = 300)
+    {
+        var stream = new MemoryStream();
+        stream.Write(AwsMessage("messageStart", """{"p":"abcdef","role":"assistant"}"""));
+        for (var i = 0; i < chunks; i++)
+        {
+            stream.Write(AwsMessage("contentBlockDelta", """{"contentBlockIndex":0,"delta":{"text":"ord "},"p":"abcdefghijklmn"}"""));
+        }
+
+        stream.Write(AwsMessage("contentBlockStop", """{"contentBlockIndex":0,"p":"abcdef"}"""));
+        stream.Write(AwsMessage("messageStop", """{"p":"abcdef","stopReason":"end_turn"}"""));
+        stream.Write(AwsMessage("metadata", $$$"""{"metrics":{"latencyMs":412},"p":"abcdef","usage":{"inputTokens":96,"outputTokens":{{{chunks}}},"totalTokens":{{{96 + chunks}}}}}"""));
+        return stream.ToArray();
+    }
+
+    /// <summary>Lengths, their checksum, headers (name, type 7 = text, value), the payload and the checksum of it all.</summary>
+    private static byte[] AwsMessage(string eventType, string payload)
+    {
+        var headers = new MemoryStream();
+        foreach (var (name, value) in ((string, string)[])[(":event-type", eventType), (":content-type", "application/json"), (":message-type", "event")])
+        {
+            headers.WriteByte((byte)name.Length);
+            headers.Write(Encoding.UTF8.GetBytes(name));
+            headers.Write([7, 0, (byte)value.Length]);
+            headers.Write(Encoding.UTF8.GetBytes(value));
+        }
+
+        var body = Encoding.UTF8.GetBytes(payload);
+        var message = new byte[16 + (int)headers.Length + body.Length];
+        BinaryPrimitives.WriteInt32BigEndian(message, message.Length);
+        BinaryPrimitives.WriteInt32BigEndian(message.AsSpan(4), (int)headers.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(message.AsSpan(8), AwsEventReader.Checksum(message.AsSpan(0, 8)));
+        headers.ToArray().CopyTo(message, 12);
+        body.CopyTo(message, 12 + (int)headers.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(message.AsSpan(message.Length - 4), AwsEventReader.Checksum(message.AsSpan(0, message.Length - 4)));
+        return message;
     }
 }
