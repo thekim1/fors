@@ -11,13 +11,18 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
-## Next release
+## 0.17.1: settings that a model does not have
 
-- **Rolling update: yes** from 0.17.0. No migration and no configuration change.
+- **Rolling update: yes** from 0.17.0. No migration and no configuration change. From an older release, follow [0.17.0](#0170-amazon-bedrock-vertex-ai-and-gemini-and-email-notifications)
+  and go straight to this one.
 - **Chat Completions to Claude models: what 0.17.0 refused mostly works again.** Penalties, `logprobs`, `json_object` and unknown parameters no longer stop a request, and neither
   does a `temperature` or a forced tool that the model no longer takes. The request policies of keys and teams need no check any more. Refused is only what asks for another kind of
   answer: `n` above 1, sound, `web_search_options` and `functions` ([table](calling-the-gateway.md#claude-models-through-chat-completions)). The answer's header `x-fors-ignored` names
   what was left out. The same goes for Google's models and for Amazon Bedrock's through Converse.
+- **A request policy only adds a parameter to the kinds of request that have it.** A `temperature` in a policy no longer stops embeddings, and a `dimensions` no longer stops chat.
+  - **`reasoning_effort` in a policy now works on `/v1/responses` and `/v1/messages` too**, where OpenAI and Claude refused it and some servers ignored it. It changes cost and answers.
+  - A policy no longer adds a setting for text to speech, pictures or embeddings on a server of your own that has it there, such as `temperature` for speech or `seed` for
+    pictures. Let the application send it instead.
 - **An alias with Claude first and another provider after it** sends such requests to Claude again. In 0.17.0 they went to the other provider.
 - **Longer answers from Claude** when the application sets no limit on output tokens: at most 16,000 tokens instead of 4,096, since Claude's thinking counts too. This can cost more. A
   request policy's *Max output tokens* sets another limit.

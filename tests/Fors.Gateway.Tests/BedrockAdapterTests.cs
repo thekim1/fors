@@ -289,6 +289,22 @@ public sealed class BedrockAdapterTests
         result.ShouldBeOfType<ProviderJsonResult>().Usage.InputTokens.ShouldBe(200); // from the header of each answer
     }
 
+    /// <summary>The client did not ask for what a request policy added. A length that the model does not have is still refused: other vectors are of no use.</summary>
+    [Fact]
+    public async Task An_embeddings_request_is_not_refused_for_a_setting_that_a_policy_added()
+    {
+        var policy = new HashSet<string> { "truncation", "dimensions" };
+        using var provider = new FakeProvider { PolicyParameters = policy }.Answers("""{"embedding":[0.5],"inputTextTokenCount":3}""");
+        var result = await SendAsync(provider, "amazon.titan-embed-text-v2:0", GatewayEndpoint.Embeddings, """{"model":"a","input":"Hej","truncation":true,"dimensions":256}""", ModelKind.Embedding);
+        result.ShouldBeOfType<ProviderJsonResult>().StatusCode.ShouldBe(200);
+        provider.Request.Text.ShouldBe("""{"inputText":"Hej","dimensions":256}""");
+        provider.Ignored.ShouldBe(["truncation"]);
+
+        using var older = new FakeProvider { PolicyParameters = policy };
+        var failure = (await SendAsync(older, "amazon.titan-embed-text-v1", GatewayEndpoint.Embeddings, """{"model":"a","input":"Hej","dimensions":256}""", ModelKind.Embedding)).Failure();
+        JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe("dimensions");
+    }
+
     [Theory]
     [InlineData("cohere.embed-multilingual-v3", """{"model":"a","input":"Hej","dimensions":256}""", "dimensions")]
     [InlineData("amazon.titan-embed-text-v1", """{"model":"a","input":"Hej","dimensions":256}""", "dimensions")]

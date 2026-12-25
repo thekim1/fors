@@ -34,6 +34,28 @@ public sealed class MessagesPolicyParametersTests
         string.Join(", ", (MessagesPolicyParameters.NotTaken(JsonNode.Parse(body)!.AsObject(), written.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(), model) ?? new HashSet<string>()).Order(StringComparer.Ordinal))
             .ShouldBe(expected);
 
+    /// <summary>A forced effort holds for an application that speaks the Messages API too, at the closest level that the model has.</summary>
+    [Theory]
+    [InlineData("claude-opus-5-6", """{"reasoning_effort":"low"}""", """{"output_config":{"effort":"low"}}""")]
+    [InlineData("claude-opus-5-6", """{"reasoning_effort":"low","output_config":{"effort":"max","format":{"type":"json_schema"}}}""", """{"output_config":{"effort":"low","format":{"type":"json_schema"}}}""")]
+    [InlineData("claude-opus-5-6", """{"reasoning_effort":"none"}""", """{"output_config":{"effort":"low"}}""")]
+    [InlineData("claude-sonnet-4-6", """{"reasoning_effort":"xhigh"}""", """{"output_config":{"effort":"high"}}""")]
+    // Claude 5 refuses the two highest levels while thinking is off.
+    [InlineData("claude-opus-5", """{"reasoning_effort":"xhigh","thinking":{"type":"disabled"}}""", """{"output_config":{"effort":"high"}}""")]
+    [InlineData("claude-sonnet-5-5", """{"reasoning_effort":"max","thinking":{"type":"between_tools"}}""", """{"output_config":{"effort":"high"}}""")]
+    [InlineData("claude-opus-5", """{"reasoning_effort":"max","thinking":{"type":"adaptive"}}""", """{"output_config":{"effort":"max"}}""")]
+    [InlineData("claude-opus-5", """{"reasoning_effort":"low","thinking":{"type":"disabled"}}""", """{"output_config":{"effort":"low"}}""")]
+    // No such setting, no such model, no such value.
+    [InlineData("claude-haiku-4-5", """{"reasoning_effort":"low"}""", null)]
+    [InlineData("claude-opus-5-6", """{"reasoning_effort":3}""", null)]
+    public void Translates_the_effort_of_a_policy(string model, string body, string? expected)
+    {
+        var request = JsonNode.Parse(body)!.AsObject();
+        MessagesPolicyParameters.Effort(request, new HashSet<string> { "reasoning_effort" }, model)?.ToJsonString().ShouldBe(expected);
+        request.ToJsonString().ShouldBe(body); // the next target gets the request as it was
+        MessagesPolicyParameters.Effort(request, new HashSet<string> { "temperature" }, model).ShouldBeNull();
+    }
+
     [Fact]
     public void Without_a_policy_there_is_nothing_to_leave_out() =>
         MessagesPolicyParameters.NotTaken(new JsonObject { ["temperature"] = 0.2 }, null, "claude-opus-5-6").ShouldBeNull();

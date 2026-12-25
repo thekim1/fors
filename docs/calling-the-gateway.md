@@ -67,7 +67,8 @@ var reply = await client.GetChatClient("fors/chat-standard")
 Console.WriteLine(reply.Value.Content[0].Text);
 ```
 
-`POST /v1/responses` works the same way (`client.responses.create`), for models whose provider has it.
+`POST /v1/responses` works the same way (`client.responses.create`), for models whose provider has it. Your request goes on as you wrote it. A setting that the key's or
+team's request policy adds is put where this API has it, such as `reasoning.effort`, or left out when OpenAI does not have it here; `x-fors-ignored` then names it.
 
 ## Streaming
 
@@ -155,7 +156,7 @@ You need it only for what the Messages API has and Chat Completions does not. Fo
 SDK too.
 
 Your request goes on as you wrote it. Only what the key's or team's request policy adds is left out, when the model does not take it; `x-fors-ignored` then
-names it.
+names it. The policy's `reasoning_effort` sets Claude's effort (`output_config.effort`).
 
 On Amazon Bedrock and Vertex AI, Claude lacks some of it: pictures and documents by address (send them in the request), the Files API, MCP servers, and tools that
 Anthropic runs, except web search on Vertex AI.
@@ -220,7 +221,7 @@ your request as it is.
 | `presence_penalty` | Yes | Left out |
 | `frequency_penalty`, `seed` | Vertex AI; left out for the Gemini API | Left out |
 | `service_tier`, `user` | Gemini API; left out for Vertex AI | Left out |
-| `logprobs`, `top_logprobs`, `logit_bias`, `verbosity`, `top_k`, `metadata`, `prediction`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `store` | Left out | Left out |
+| `logprobs`, `top_logprobs`, `logit_bias`, `verbosity`, `top_k`, `metadata`, `moderation`, `prediction`, `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`, `safety_identifier`, `store`; other servers' `min_p`, `repetition_penalty`, `chat_template_kwargs` and `thinking` | Left out | Left out |
 | `extra_body` | Google's own settings, see below | Left out |
 | Anything else | The Gemini API answers for itself; Vertex AI: left out | Left out |
 
