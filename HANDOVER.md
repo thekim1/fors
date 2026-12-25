@@ -25,8 +25,8 @@ The project is not a production approval, legal attestation or WCAG certificatio
 ## GDM AI provider (thekim1/fors#157)
 
 Merged. Provider type `Gdm` with chat, embeddings, images (per megapixel), rerank, speech to text, text to speech,
-document conversion (per page; `docling-advanced` is always sent with `quality=advanced`, and `quality=advanced` on
-plain GDM `docling` is refused), SystemOne, forecasts and GDM live transcription (`/v1/realtime/gdm`, vLLM protocol).
+document conversion (per page; `docling-advanced` is always sent with `quality=advanced`, and plain GDM `docling` never
+is: a client that asks for it is refused, and what a request policy asks for is left out), SystemOne, forecasts and GDM live transcription (`/v1/realtime/gdm`, vLLM protocol).
 Prices come from GDM's public model status JSON (`GdmCatalogService`, `https://ai.gdm.se/api/model-status`), SEK
 converted with `Admin:GdmSekPerUsd`, or per provider at Riksbanken's latest rate (`RiksbankExchangeRateService`,
 `riksbankExchangeRate`, off by default; the price list `gdm-riksbank`).

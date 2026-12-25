@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fix: advanced document conversion is never charged at the standard price.** GDM bills `quality=advanced` as the model `docling-advanced`, so the gateway refuses it on plain `docling`. Two
+  ways passed it by: the request policy of a key or team could ask for it, and an application could send `quality` twice. GDM then converted the pages as advanced, and the cost in Fors was too low.
+  - What a policy asks for is now left out for plain `docling` and named in `x-fors-ignored`, so the conversion is a standard one. For advanced conversion, let the key use `docling-advanced`.
+  - An application that sends both values is refused, as when it asks for advanced only.
+  - A policy that forces `"quality": "standard"` is now obeyed also when the application asks for advanced. Such requests were refused.
+
+  Costs that are already recorded do not change. No migration. **Rolling update: yes.**
 - **A presentation for organisations that are choosing an LLM gateway**, in `presentation/gateway/`: 18 slides in English and Swedish in one
   HTML file that works offline, with a short film, moving diagrams and the three themes. It says why a gateway is needed (also when it is
   not), what Fors does and what it does not do. The same folder has the new Fors logo, a matching one for Källa, the logo sheet and the

@@ -220,6 +220,20 @@ public sealed class GatewayFixture : IAsyncLifetime
                 });
                 _models.Add(standard.Name, standard);
                 _models.Add(advanced.Name, advanced);
+
+                // One that is down, so that an alias goes on to its next target.
+                var failing = new ModelDeployment
+                {
+                    Name = "gdmdocsfail/docling", UpstreamModel = "docling", Kind = ModelKind.DocumentConversion,
+                    Prices = [new ModelPrice { PerPageUsd = 0.001m, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1) }],
+                };
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    Name = "gdmdocsfail", Type = ProviderType.Gdm, Residency = DataResidency.Eu, BaseUrl = $"{Upstream.Url}/gdmdocsfail/v1",
+                    AuthMode = ProviderAuthMode.Bearer, EncryptedCredential = protector.Protect(ProviderSecret),
+                    Capabilities = ProviderCapabilities.DocumentConversion, TimeoutSeconds = 10, CreatedAt = DateTimeOffset.UtcNow, Deployments = [failing],
+                });
+                _models.Add(failing.Name, failing);
             }
 
             MapDocuments();
@@ -425,6 +439,7 @@ public sealed class GatewayFixture : IAsyncLifetime
         Upstream.Given(Request.Create().WithPath("/gdmdocs/v1/documents/convert").UsingPost())
             .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
                 .WithBody("""{"document":{"md_content":"# Rapport"},"status":"success","usage":{"pages":2,"unit":"pages"}}"""));
+        Upstream.Given(Request.Create().WithPath("/gdmdocsfail/v1/documents/convert").UsingPost()).RespondWith(Response.Create().WithStatusCode(503));
     }
 
     private void MapImages()

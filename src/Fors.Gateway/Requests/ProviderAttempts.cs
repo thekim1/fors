@@ -76,10 +76,9 @@ public sealed partial class ProviderAttempts(
 
             original = i == candidates.Count - 1 ? null : RequestRewriter.Save(body);
             RequestRewriter.Apply(body, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed, ignored);
-            if (state.Endpoint == GatewayEndpoint.DocumentConversion && GdmDocumentQuality.IsAdvanced(deployment))
+            if (state.Endpoint == GatewayEndpoint.DocumentConversion)
             {
-                // Billed as docling-advanced, so GDM must convert it that way whatever the client sent.
-                body[GdmDocumentQuality.Field] = GdmDocumentQuality.Advanced;
+                GdmDocumentQuality.Match(body, deployment, ignored);
             }
 
             ProviderResult result;
