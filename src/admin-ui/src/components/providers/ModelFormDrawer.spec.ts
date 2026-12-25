@@ -199,6 +199,26 @@ describe('ModelFormDrawer residency and request address', () => {
   })
 })
 
+describe('ModelFormDrawer on Amazon Bedrock', () => {
+  const bedrock = { ...foundry, id: 'p3', name: 'bedrock', type: 'AmazonBedrock', baseUrl: 'https://bedrock-runtime.eu-north-1.amazonaws.com', residency: 'Eu', priceList: 'amazon-bedrock' } as unknown as Provider
+
+  it('asks which model an ARN stands for, and nothing for a name that says so', async () => {
+    create.mockReset()
+    create.mockResolvedValue(reranker)
+    const wrapper = mountForm(null, [bedrock])
+    await wrapper.find('#model-name').setValue('finance')
+    await wrapper.find('#model-upstream').setValue('eu.anthropic.claude-opus-5-5')
+    expect(wrapper.find('#model-base').exists()).toBe(false)
+
+    await wrapper.find('#model-upstream').setValue('arn:aws:bedrock:eu-north-1:123456789012:application-inference-profile/ab12cd34')
+    await wrapper.find('#model-base').setValue('anthropic.claude-opus-5-5')
+    expect(wrapper.text()).toContain('The model behind the ARN')
+    await submit(wrapper)
+
+    expect(create.mock.lastCall?.[0]).toMatchObject({ providerId: 'p3', baseModel: 'anthropic.claude-opus-5-5' })
+  })
+})
+
 describe('ModelFormDrawer output limit', () => {
   beforeEach(() => {
     update.mockReset()

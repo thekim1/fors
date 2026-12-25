@@ -60,10 +60,10 @@ const discovered = (overrides: Partial<DiscoveredModel>): DiscoveredModel => ({
 })
 
 /** Opened after mounting, as the provider drawer does: opening starts discovery. */
-async function mountDialog() {
+async function mountDialog(of: Provider = provider) {
   const pinia = createPinia()
   setActivePinia(pinia)
-  const wrapper = mount(DiscoverModelsDialog, { props: { open: false, provider }, global: { plugins: [pinia], stubs: { UiDialog: inlineOverlay, AddedModels: added } } })
+  const wrapper = mount(DiscoverModelsDialog, { props: { open: false, provider: of }, global: { plugins: [pinia], stubs: { UiDialog: inlineOverlay, AddedModels: added } } })
   await wrapper.setProps({ open: true })
   await flushPromises()
   return wrapper
@@ -107,6 +107,18 @@ describe('DiscoverModelsDialog on Azure AI Foundry', () => {
     const chat = create.mock.calls.map((c) => c[0]).find((b) => b.name === 'gpt-4.1')
     expect(chat).toMatchObject({ kind: 'Chat', publisher: 'OpenAI' })
     expect(chat).not.toHaveProperty('residency') // a regional deployment: the provider's
+  })
+
+  it('says what the lists of Amazon Bedrock and Vertex AI mean', async () => {
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'global.anthropic.claude-opus-5-5', kind: 'Chat', baseModel: null, publisher: null, residency: 'External' })], unlisted: [] })
+    const bedrock = await mountDialog({ ...provider, type: 'AmazonBedrock' } as Provider)
+    expect(bedrock.text()).toContain('External (from the inference profile)')
+    expect(bedrock.text()).toContain('one that starts with global. may run in any region')
+    expect(bedrock.text()).not.toContain('Foundry')
+
+    discoverModels.mockResolvedValue({ models: [discovered({ id: 'claude-opus-5-5', kind: 'Chat', baseModel: null, publisher: null, residency: null })], unlisted: [] })
+    const vertex = await mountDialog({ ...provider, type: 'VertexAI' } as Provider)
+    expect(vertex.text()).toContain('Turn on Claude in Google Cloud’s Model Garden first')
   })
 
   it('says when a model retires, and adds it with the date the provider publishes', async () => {

@@ -226,9 +226,17 @@ const notAdded = computed(() => (sharedOpen.value ? [] : shared.value.map((s) =>
         <UnlistedModelsList :items="unlisted" @changed="reloadUnlisted" />
       </section>
       <p v-if="list.found.length" class="text-small text-fg-3">
-        Context size, capabilities and prices are only filled in when the provider reports them. Most do not report prices, so use Edit to correct capabilities and set prices before you route traffic.
-        Azure AI Foundry prices are suggested from Azure's public list prices for the deployment's model and type (Global, Data Zone or Regional); check them against your agreement, and Claude, provisioned and batch deployments are left without a price.
-        The deployment type also suggests where a Foundry deployment processes data (Global: External, Data Zone: the resource’s zone, Regional: the provider’s); confirm or change it in the model before you route traffic.
+        Context size, capabilities and prices are only filled in when they are known. Use Edit to correct capabilities and set prices before you route traffic.
+        <template v-if="target?.type === 'AzureAIFoundry'">
+          Azure AI Foundry prices are suggested from Azure's public list prices for the deployment's model and type (Global, Data Zone or Regional); check them against your agreement, and Claude, provisioned and batch deployments are left without a price.
+          The deployment type also suggests where a Foundry deployment processes data (Global: External, Data Zone: the resource’s zone, Regional: the provider’s); confirm or change it in the model before you route traffic.
+        </template>
+        <template v-else-if="target?.type === 'AmazonBedrock'">
+          A name that starts with eu. is an inference profile that stays within the EU, and one that starts with global. may run in any region: it is added as External. Whether your AWS account may use a model shows at the first request.
+        </template>
+        <template v-else-if="target?.type === 'VertexAI'">
+          This is Google’s whole catalogue of Gemini and Claude, not what your project has turned on or what this location serves. Turn on Claude in Google Cloud’s Model Garden first. Add open models by hand, for example openai/gpt-oss-120b-maas.
+        </template>
       </p>
       <DiscoveredModelsList v-if="list.found.length" v-model:filters="filters" :list="list" :updating="updating" @update="updateFromProvider" />
     </template>

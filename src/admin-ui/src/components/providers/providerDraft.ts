@@ -1,6 +1,7 @@
 import type { DataResidency, Provider, ProviderAuthMode, ProviderCapability, ProviderRequest, ProviderType } from '@/api/types'
-import { TYPE_CAPABILITIES } from '@/utils/labels'
+import { TYPE_CAPABILITIES, authModesOf } from '@/utils/labels'
 import { isBlank } from '@/utils/validation'
+import { GEMINI_ADDRESS, awsRegion, bedrockAddress, cloudResidency, googlePlace, vertexAddress } from './cloudAddress'
 
 /** A provider as the form edits it. The credential is only what is typed now: a stored one is never sent to the browser. */
 export interface ProviderDraft {
@@ -25,6 +26,10 @@ export const PROVIDER_FIELDS = {
   name: 'prov-name',
   displayName: 'prov-display',
   type: 'prov-type',
+  // What the address of a provider at Amazon or Google follows from; the form's own, not the API's.
+  region: 'prov-region',
+  project: 'prov-project',
+  location: 'prov-location',
   baseUrl: 'prov-url',
   authMode: 'prov-auth',
   credential: 'prov-credential',
@@ -56,6 +61,39 @@ export function toProviderDraft(provider: Provider | null | undefined): Provider
   }
 }
 
+/** Whether the form wrote the address (from a region, a project and location, or Google's own), or nobody has. */
+const isWritten = (baseUrl: string): boolean =>
+  [bedrockAddress(awsRegion(baseUrl)), vertexAddress(googlePlace(baseUrl)), GEMINI_ADDRESS].includes(baseUrl) || isBlank(baseUrl)
+
+/**
+ * The draft with another type: with an authentication the type takes, and for a new provider the address and residency it
+ * starts with. A saved provider keeps both, but for a residency that Amazon or Google cannot have.
+ */
+export function withType(draft: ProviderDraft, type: ProviderType, existing: Provider | null): ProviderDraft {
+  const modes = authModesOf(type)
+  const baseUrl = isWritten(draft.baseUrl) && (!existing || isBlank(draft.baseUrl)) ? (type === 'Gemini' ? GEMINI_ADDRESS : '') : draft.baseUrl
+  const residency = (!existing || draft.residency === 'OnPrem' ? cloudResidency(type, baseUrl) : null) ?? draft.residency
+  return { ...draft, type, authMode: modes.includes(draft.authMode) ? draft.authMode : modes[0]!, baseUrl, residency }
+}
+
+/** The draft with another address. The residency of a new provider follows it, until somebody chooses another one. */
+export function withAddress(draft: ProviderDraft, baseUrl: string, existing: Provider | null): ProviderDraft {
+  const follows = !existing && draft.residency === cloudResidency(draft.type, draft.baseUrl)
+  return { ...draft, baseUrl, residency: (follows ? cloudResidency(draft.type, baseUrl) : null) ?? draft.residency }
+}
+
+/** Residencies the type cannot have, whatever the address: Amazon and Google run the models, and the Gemini API promises no country. */
+export const excludedResidencies = (type: ProviderType): readonly DataResidency[] =>
+  type === 'Gemini' ? ['OnPrem', 'Eu'] : type === 'VertexAI' || type === 'AmazonBedrock' ? ['OnPrem'] : []
+
+/** What to enter as the credential, where that is more than a key of the provider's. */
+export function credentialHint({ type, authMode }: Pick<ProviderDraft, 'type' | 'authMode'>): string {
+  if (authMode === 'AwsAccessKey') return 'ACCESS_KEY_ID:SECRET_ACCESS_KEY of an IAM user that may call Amazon Bedrock.'
+  if (authMode === 'GoogleServiceAccount') return 'Paste the whole JSON key file of a service account with the role Vertex AI User.'
+  if (type === 'AmazonBedrock') return 'A long-term Amazon Bedrock API key. A short-term key stops working within 12 hours.'
+  return type === 'Gemini' ? 'A Gemini API key from Google AI Studio.' : ''
+}
+
 function parseUrl(value: string): URL | null {
   try {
     return new URL(value.trim())
@@ -76,17 +114,35 @@ function timeoutError(value: string): string | false {
   return (isBlank(value) || !Number.isFinite(seconds) || seconds < 1 || seconds > 900) && 'Enter a timeout between 1 and 900 seconds.'
 }
 
+/** What is missing for the address of a provider at Amazon or Google. */
+function placeErrors({ type, baseUrl }: ProviderDraft) {
+  const { project, location } = googlePlace(baseUrl)
+  return {
+    region: type === 'AmazonBedrock' && isBlank(baseUrl) && 'Enter the AWS region, for example eu-north-1.',
+    project: type === 'VertexAI' && !project && 'Enter the ID of the Google Cloud project.',
+    location: type === 'VertexAI' && !location && 'Enter the location, for example eu.',
+  } as const
+}
+
+/** An access key and a service account are nothing to put in a header, nor the other way around. */
+const hasOwnForm = (mode: ProviderAuthMode): boolean => mode === 'AwsAccessKey' || mode === 'GoogleServiceAccount'
+
 /** What is wrong with the draft, by field. */
 export function providerErrors(draft: ProviderDraft, existing: Provider | null) {
   // The server refuses to keep a stored credential when the address moves to another scheme, host or port.
   const keepsCredential = !!existing?.hasCredential && !draft.clearCredential && !draft.credential
   const address = parseUrl(draft.baseUrl)
+  const place = placeErrors(draft)
   return {
     name: isBlank(draft.name) && 'Give the provider a name.',
-    baseUrl: addressError(draft.baseUrl),
+    ...place,
+    baseUrl: !Object.values(place).some(Boolean) && addressError(draft.baseUrl),
     credential:
-      keepsCredential && address !== null && address.origin !== parseUrl(existing.baseUrl)?.origin &&
-      "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address.",
+      keepsCredential &&
+      (address !== null && address.origin !== parseUrl(existing.baseUrl)?.origin
+        ? "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address."
+        : draft.authMode !== existing.authMode && (hasOwnForm(draft.authMode) || hasOwnForm(existing.authMode)) &&
+          'Enter the credential again: the stored one is of another kind.'),
     timeoutSeconds: timeoutError(draft.timeoutSeconds),
   } satisfies Partial<Record<keyof typeof PROVIDER_FIELDS, string | false>>
 }

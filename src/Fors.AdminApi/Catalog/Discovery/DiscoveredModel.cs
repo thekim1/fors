@@ -10,7 +10,7 @@ namespace Fors.AdminApi.Catalog.Discovery;
 /// <param name="Description">From models.dev when the provider has a list.</param>
 /// <param name="BaseModel">The model behind an Azure deployment.</param>
 /// <param name="Publisher">The publisher of a Foundry deployment's model (Cohere).</param>
-/// <param name="Residency">Where the deployment processes data, suggested from its deployment type; null = the provider's.</param>
+/// <param name="Residency">Where the deployment processes data, suggested from its deployment type (Foundry) or inference profile (Bedrock); null = the provider's.</param>
 /// <param name="UpstreamModel">What the provider expects when it differs from Id (GDM bills quality=advanced as docling-advanced, but the request still goes to docling with the quality field). Null means Id.</param>
 /// <param name="RetiresOn">The day the provider retires the model, when it publishes one (docs/model-availability.md, Retirement dates).</param>
 public sealed record DiscoveredModel(

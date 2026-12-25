@@ -6,6 +6,7 @@ namespace Fors.Domain.Tests;
 public sealed class BedrockEndpointTests
 {
     private const string Runtime = "https://bedrock-runtime.eu-north-1.amazonaws.com";
+    private const string Sovereign = "https://bedrock-runtime.eusc-de-east-1.amazonaws.eu"; // the AWS European Sovereign Cloud
     private const string Profile = "arn:aws:bedrock:eu-north-1:123456789012:inference-profile/";
     private const string OwnProfile = "arn:aws:bedrock:eu-north-1:123456789012:application-inference-profile/a1b2c3";
 
@@ -28,6 +29,8 @@ public sealed class BedrockEndpointTests
     [InlineData("https://bedrock-runtime.us-gov-west-1.amazonaws.com", "us-gov-west-1")]
     [InlineData("https://vpce-0a1b2c3d-abcd1234.bedrock-runtime.eu-north-1.vpce.amazonaws.com", "eu-north-1")]
     [InlineData("https://bedrock.eu-north-1.amazonaws.com", "eu-north-1")]
+    [InlineData(Sovereign, "eusc-de-east-1")]
+    [InlineData("https://bedrock-runtime.eu.amazonaws.com", null)]
     [InlineData("https://proxy.example.se/bedrock-runtime.eu-north-1.amazonaws.com", null)]
     [InlineData("https://notbedrock.eu-north-1.amazonaws.com", null)]
     [InlineData("not an address", null)]
@@ -38,6 +41,7 @@ public sealed class BedrockEndpointTests
     [InlineData(Runtime + "/openai/v1", "https://bedrock.eu-north-1.amazonaws.com")]
     [InlineData("https://bedrock-runtime-fips.us-east-1.amazonaws.com", "https://bedrock-fips.us-east-1.amazonaws.com")]
     [InlineData("https://vpce-0a1b2c3d.bedrock-runtime.eu-north-1.vpce.amazonaws.com", "https://bedrock.eu-north-1.amazonaws.com")]
+    [InlineData(Sovereign, "https://bedrock.eusc-de-east-1.amazonaws.eu")]
     [InlineData("http://localhost:4010/", "http://localhost:4010")]
     public void The_models_are_listed_at_the_control_plane(string baseUrl, string controlPlane) => BedrockEndpoint.ControlPlaneBaseUrl(baseUrl).ShouldBe(controlPlane);
 
@@ -47,6 +51,8 @@ public sealed class BedrockEndpointTests
         BedrockEndpoint.IsMantle("https://bedrock-mantle.eu-north-1.api.aws/v1").ShouldBeTrue();
         BedrockEndpoint.IsMantle(Runtime).ShouldBeFalse();
         BedrockEndpoint.MantleBaseUrl(Runtime).ShouldBe("https://bedrock-mantle.eu-north-1.api.aws");
+        BedrockEndpoint.MantleBaseUrl(Sovereign).ShouldBe("https://bedrock-mantle.eusc-de-east-1.api.amazonwebservices.eu");
+        BedrockEndpoint.IsMantle(BedrockEndpoint.MantleBaseUrl(Sovereign)!).ShouldBeTrue();
         BedrockEndpoint.MantleBaseUrl("https://proxy.example.se").ShouldBeNull();
     }
 
@@ -132,6 +138,8 @@ public sealed class BedrockEndpointTests
     [InlineData("https://bedrock-runtime.us-east-1.amazonaws.com", null, true)]
     [InlineData("https://bedrock-runtime.eu-west-2.amazonaws.com", null, true)] // London
     [InlineData("https://bedrock-runtime.eu-central-2.amazonaws.com", null, true)] // Zurich
+    [InlineData(Sovereign, null, false)]
+    [InlineData(Sovereign, "google.gemma-4-31b", false)]
     [InlineData("https://proxy.example.se", null, false)]
     public void A_region_and_a_geography_say_whether_data_can_leave_the_EU(string baseUrl, string? modelId, bool may) => BedrockEndpoint.MayLeaveEu(baseUrl, modelId).ShouldBe(may);
 }

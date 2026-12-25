@@ -2,15 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import { useDirty } from '@/composables/useDirty'
-import type { Provider, ProviderCapability } from '@/api/types'
-import { DATA_RESIDENCIES, PROVIDER_AUTH_MODES, PROVIDER_CAPABILITIES, PROVIDER_TYPES } from '@/api/types'
+import type { Provider, ProviderCapability, ProviderType } from '@/api/types'
+import { DATA_RESIDENCIES, PROVIDER_CAPABILITIES, PROVIDER_TYPES } from '@/api/types'
 import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
 import { useProvidersStore } from '@/stores/providers'
 import { useUiStore } from '@/stores/ui'
-import { AUTH_MODE_LABEL, CAPABILITY_LABEL, MENU, PROVIDER_TYPE_LABEL, RESIDENCY, TYPE_CAPABILITIES, plural } from '@/utils/labels'
+import { AUTH_MODE_LABEL, CAPABILITY_LABEL, MENU, PROVIDER_TYPE_LABEL, RESIDENCY, TYPE_CAPABILITIES, authModesOf, plural } from '@/utils/labels'
 import { formatDateTime } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import { toggled } from '@/utils/toggled'
@@ -27,8 +27,9 @@ import UiButton from '../ui/UiButton.vue'
 import UiDrawer from '../ui/UiDrawer.vue'
 import DiscoverModelsDialog from './DiscoverModelsDialog.vue'
 import ImpactDialog from './ImpactDialog.vue'
+import { awsRegion, bedrockAddress, googlePlace, vertexAddress } from './cloudAddress'
 import { hasImpact, type ImpactChange } from './impact'
-import { PROVIDER_FIELDS, choosesEndpoints, fromProviderDraft, providerErrors, toProviderDraft } from './providerDraft'
+import { PROVIDER_FIELDS, choosesEndpoints, credentialHint, excludedResidencies, fromProviderDraft, providerErrors, toProviderDraft, withAddress, withType } from './providerDraft'
 
 const discoverOpen = ref(false)
 const props = defineProps<{ open: boolean; provider: Provider | null }>()
@@ -51,8 +52,22 @@ const typeSupports = computed(() =>
     .map((c) => CAPABILITY_LABEL[c])
     .join(', '),
 )
+/** The address is the one thing that is saved; at Amazon and Google these fields read it and write it. */
+const baseUrl = computed({ get: () => draft.value.baseUrl, set: (url) => (draft.value = withAddress(draft.value, url, edited.value)) })
+const region = computed({ get: () => awsRegion(baseUrl.value), set: (name) => (baseUrl.value = bedrockAddress(name)) })
+const project = computed({ get: () => googlePlace(baseUrl.value).project, set: (id) => (baseUrl.value = vertexAddress({ ...googlePlace(baseUrl.value), project: id })) })
+const location = computed({ get: () => googlePlace(baseUrl.value).location, set: (name) => (baseUrl.value = vertexAddress({ ...googlePlace(baseUrl.value), location: name })) })
+const type = computed({ get: () => draft.value.type, set: (value: ProviderType) => (draft.value = withType(draft.value, value, edited.value)) })
+/** Vertex AI lists Google's whole catalogue, and Azure OpenAI nothing: neither says that a model is gone. */
+const tellsWhatIsGone = computed(() => type.value !== 'AzureOpenAI' && type.value !== 'VertexAI')
 const baseUrlHint = computed(() =>
-  draft.value.type === 'AzureAIFoundry'
+  draft.value.type === 'AmazonBedrock'
+    ? 'Follows from the region. Change it only for a VPC endpoint or a proxy.'
+    : draft.value.type === 'VertexAI'
+      ? 'Follows from the project and location. Change it only for a private endpoint or a proxy.'
+      : draft.value.type === 'Gemini'
+        ? 'Google’s address. Change it only for a proxy.'
+    : draft.value.type === 'AzureAIFoundry'
     ? 'Paste the project endpoint from the Foundry portal (…services.ai.azure.com/api/projects/<project>). Discover models lists that project’s deployments, Claude included; requests go to the resource’s …/openai/v1, and Claude’s to …/anthropic/v1.'
     : draft.value.type === 'Gdm'
       ? 'GDM AI: use https://ai.gdm.se/api/v1 with a Bearer token. Discover models reads the model types from GDM’s public catalogue; its SEK list prices are converted at Admin:GdmSekPerUsd, or at Riksbanken’s daily rate when you choose that below.'
@@ -63,8 +78,12 @@ const drainBusy = ref(false)
 const drainError = ref<unknown>(null)
 
 const typeOptions = PROVIDER_TYPES.map((v) => ({ value: v, label: PROVIDER_TYPE_LABEL[v] }))
-const authOptions = PROVIDER_AUTH_MODES.map((v) => ({ value: v, label: AUTH_MODE_LABEL[v] }))
-const residencyOptions = DATA_RESIDENCIES.map((v) => ({ value: v, label: `${RESIDENCY[v].glyph} ${RESIDENCY[v].label}` }))
+const authOptions = computed(() =>
+  authModesOf(type.value).map((v) => ({ value: v, label: type.value === 'AmazonBedrock' && v === 'Bearer' ? 'Amazon Bedrock API key' : AUTH_MODE_LABEL[v] })),
+)
+const residencyOptions = computed(() =>
+  DATA_RESIDENCIES.map((v) => ({ value: v, label: `${RESIDENCY[v].glyph} ${RESIDENCY[v].label}`, disabled: excludedResidencies(type.value).includes(v) })),
+)
 const modelCount = computed(() => props.provider?.deploymentCount ?? 0)
 const { edited, start, loadNew } = useEdited<Provider>(fromStore(providers), fill)
 /** What uses the provider's models, read before a change that can break something; the dialog opens when it is known. */
@@ -184,9 +203,29 @@ async function remove(): Promise<void> {
       <TextField id="prov-name" v-model="draft.name" label="Name" mono :error="errors.name" hint="Shown in routes and reports." />
       <InlineError v-if="renamed" tone="warn" title="Clients may need a change" :message="renameNote" data-test="rename-note" />
       <TextField id="prov-display" v-model="draft.displayName" label="Display name" hint="Optional." :error="errors.displayName" />
-      <SelectField id="prov-type" v-model="draft.type" label="Type" :options="typeOptions" :error="errors.type" />
-      <TextField id="prov-url" v-model="draft.baseUrl" label="Base URL" type="url" inputmode="url" mono :error="errors.baseUrl" :hint="baseUrlHint" />
-      <SelectField id="prov-auth" v-model="draft.authMode" label="Authentication" :options="authOptions" :error="errors.authMode" />
+      <SelectField id="prov-type" v-model="type" label="Type" :options="typeOptions" :error="errors.type" />
+      <TextField
+        v-if="type === 'AmazonBedrock'"
+        id="prov-region"
+        v-model="region"
+        label="AWS region"
+        mono
+        :error="errors.region"
+        hint="For example eu-north-1 (Stockholm), or eusc-de-east-1 in the AWS European Sovereign Cloud."
+      />
+      <div v-if="type === 'VertexAI'" class="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+        <TextField id="prov-project" v-model="project" label="Google Cloud project" mono :error="errors.project" hint="The project’s ID, not its name." />
+        <TextField
+          id="prov-location"
+          v-model="location"
+          label="Location"
+          mono
+          :error="errors.location"
+          hint="eu stays within the EU and has the newest models; a region, such as europe-west1, has older ones. global lets Google choose the country."
+        />
+      </div>
+      <TextField id="prov-url" v-model="baseUrl" label="Base URL" type="url" inputmode="url" mono :error="errors.baseUrl" :hint="baseUrlHint" />
+      <SelectField v-if="authOptions.length > 1" id="prov-auth" v-model="draft.authMode" label="Authentication" :options="authOptions" :error="errors.authMode" />
       <div class="flex flex-col gap-2">
         <TextField
           id="prov-credential"
@@ -196,7 +235,7 @@ async function remove(): Promise<void> {
           autocomplete="new-password"
           :disabled="draft.clearCredential"
           :error="errors.credential"
-          :hint="provider?.hasCredential ? 'A credential is stored. Leave empty to keep it. It is never shown again.' : 'Write-only. It is never shown again.'"
+          :hint="`${credentialHint(draft)} ${provider?.hasCredential ? 'A credential is stored. Leave empty to keep it. It is never shown again.' : 'Write-only. It is never shown again.'}`.trim()"
         />
         <CheckField v-if="provider?.hasCredential" v-model="draft.clearCredential" label="Remove stored credential" />
       </div>
@@ -224,7 +263,7 @@ async function remove(): Promise<void> {
       <CheckField
         v-model="draft.autoUpdatePrices"
         label="Prices from the provider's list"
-        description="Models follow the provider's list price, updated daily, unless a model opts out (Anthropic, Ollama Cloud, OpenAI, OpenRouter, Claude on Azure, and GDM when a SEK/USD rate is chosen). Other Azure deployments keep their own price and get the models.dev price only while they have none. Turn off to set every price yourself."
+        description="Models follow the provider's list price, updated daily, unless a model opts out (Amazon Bedrock, Anthropic, the Gemini API, Ollama Cloud, OpenAI, OpenRouter, Vertex AI, Claude on Azure, and GDM when a SEK/USD rate is chosen). Other Azure deployments keep their own price and get the models.dev price only while they have none. Turn off to set every price yourself."
       />
       <CheckField
         v-if="draft.type === 'Gdm'"
@@ -233,7 +272,7 @@ async function remove(): Promise<void> {
         description="GDM's list prices are in SEK. On, they are converted at Riksbanken's latest SEK/USD rate, and a model's price changes when the rate has moved 2% or more. Off, they use the fixed Admin:GdmSekPerUsd, or stay manual without it. The rate is your organisation's accounting choice."
       />
       <CheckField
-        v-if="draft.type !== 'AzureOpenAI'"
+        v-if="tellsWhatIsGone"
         v-model="draft.disableUnlistedModels"
         label="Disable models the provider no longer offers"
         description="The nightly check disables a model the provider stopped listing, unless a route or routing rule would be left without a working target. Off, the model is only flagged and you decide. Whether models may be switched off without a person deciding is your organisation's choice."

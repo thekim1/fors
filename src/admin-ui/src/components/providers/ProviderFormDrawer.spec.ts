@@ -7,6 +7,7 @@ import { impact, inlineOverlay, use } from '@/test/fixtures'
 import { chooseMenuItem } from '@/test/helpers'
 import ProviderFormDrawer from './ProviderFormDrawer.vue'
 
+const create = vi.fn()
 const update = vi.fn()
 const remove = vi.fn()
 const loadModels = vi.fn()
@@ -14,7 +15,7 @@ const setDrained = vi.fn()
 const readImpact = vi.fn()
 
 vi.mock('@/stores/providers', () => ({
-  useProvidersStore: () => ({ update: (...a: unknown[]) => update(...a), create: vi.fn(), setDrained: (...a: unknown[]) => setDrained(...a), remove: (...a: unknown[]) => remove(...a) }),
+  useProvidersStore: () => ({ update: (...a: unknown[]) => update(...a), create: (...a: unknown[]) => create(...a), setDrained: (...a: unknown[]) => setDrained(...a), remove: (...a: unknown[]) => remove(...a) }),
 }))
 vi.mock('@/api', () => ({ api: { providers: { impact: (...a: unknown[]) => readImpact(...a) } } }))
 vi.mock('@/stores/models', () => ({ useModelsStore: () => ({ loaded: true, load: () => loadModels() }) }))
@@ -41,7 +42,7 @@ beforeEach(() => {
   readImpact.mockResolvedValue(impact())
 })
 
-function mountForm(provider: Provider = saved) {
+function mountForm(provider: Provider | null = saved) {
   const pinia = createPinia()
   setActivePinia(pinia)
   return mount(ProviderFormDrawer, {
@@ -285,5 +286,87 @@ describe('ProviderFormDrawer delete', () => {
     await wrapper.get('[data-test="confirm"]').trigger('click')
     await flushPromises()
     expect(setDrained).toHaveBeenCalledWith('p1', true)
+  })
+})
+
+describe('ProviderFormDrawer at Amazon and Google', () => {
+  const value = (wrapper: ReturnType<typeof mountForm>, id: string) => (wrapper.find(`#${id}`).element as HTMLInputElement).value
+  const disabled = (wrapper: ReturnType<typeof mountForm>) => wrapper.findAll('#prov-residency option').filter((o) => (o.element as HTMLOptionElement).disabled).map((o) => o.attributes('value'))
+
+  async function mountNew(type: string) {
+    const wrapper = mountForm(null)
+    await wrapper.find('#prov-name').setValue('cloud')
+    await wrapper.find('#prov-type').setValue(type)
+    return wrapper
+  }
+
+  async function submit(wrapper: ReturnType<typeof mountForm>) {
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    return create.mock.lastCall?.[0]
+  }
+
+  beforeEach(() => {
+    create.mockReset()
+    create.mockResolvedValue(saved)
+  })
+
+  it('asks for the AWS region and works out the address and the residency', async () => {
+    const wrapper = await mountNew('AmazonBedrock')
+    expect(wrapper.findAll('#prov-auth option').map((o) => o.text())).toEqual(['Amazon Bedrock API key', 'AWS access key'])
+    expect(wrapper.text()).toContain('A short-term key stops working')
+    expect(disabled(wrapper)).toEqual(['OnPrem'])
+
+    await wrapper.find('#prov-region').setValue('eu-north-1')
+    expect(value(wrapper, 'prov-url')).toBe('https://bedrock-runtime.eu-north-1.amazonaws.com')
+    expect(value(wrapper, 'prov-residency')).toBe('Eu')
+    await wrapper.find('#prov-auth').setValue('AwsAccessKey')
+    expect(wrapper.text()).toContain('ACCESS_KEY_ID:SECRET_ACCESS_KEY')
+    await wrapper.find('#prov-credential').setValue('AKIAIOSFODNN7EXAMPLE:secret')
+
+    expect(await submit(wrapper)).toMatchObject({
+      type: 'AmazonBedrock', baseUrl: 'https://bedrock-runtime.eu-north-1.amazonaws.com', authMode: 'AwsAccessKey', residency: 'Eu', credential: 'AKIAIOSFODNN7EXAMPLE:secret',
+    })
+  })
+
+  it('asks for the project and location of Vertex AI', async () => {
+    const wrapper = await mountNew('VertexAI')
+    expect(wrapper.find('#prov-auth').exists()).toBe(false) // there is one way only
+    expect(wrapper.text()).toContain('JSON key file')
+    expect(wrapper.text()).not.toContain('Disable models the provider no longer offers')
+
+    await submit(wrapper)
+    expect(create).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Enter the ID of the Google Cloud project.')
+
+    await wrapper.find('#prov-project').setValue('my-project')
+    await wrapper.find('#prov-location').setValue('eu')
+    expect(await submit(wrapper)).toMatchObject({
+      type: 'VertexAI', baseUrl: 'https://aiplatform.eu.rep.googleapis.com/v1/projects/my-project/locations/eu', authMode: 'GoogleServiceAccount', residency: 'Eu',
+    })
+  })
+
+  it('knows the address of the Gemini API, which has no residency but External', async () => {
+    const wrapper = await mountNew('Gemini')
+    expect(disabled(wrapper)).toEqual(['OnPrem', 'Eu'])
+    expect(await submit(wrapper)).toMatchObject({ type: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', authMode: 'Bearer', residency: 'External' })
+  })
+
+  it('shows the region and project of a saved provider and takes an address of another kind', async () => {
+    const wrapper = mountForm({ ...saved, type: 'AmazonBedrock', baseUrl: 'https://bedrock-runtime.eu-west-1.amazonaws.com', authMode: 'Bearer' } as Provider)
+    expect(value(wrapper, 'prov-region')).toBe('eu-west-1')
+    await wrapper.find('#prov-url').setValue('https://proxy.example.se/bedrock')
+    expect(value(wrapper, 'prov-region')).toBe('')
+    expect(value(wrapper, 'prov-residency')).toBe('Eu')
+
+    const vertex = mountForm({ ...saved, type: 'VertexAI', baseUrl: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global', authMode: 'GoogleServiceAccount' } as Provider)
+    expect([value(vertex, 'prov-project'), value(vertex, 'prov-location')]).toEqual(['p', 'global'])
+  })
+
+  it('has none of this for other types', () => {
+    const wrapper = mountForm()
+    for (const id of ['prov-region', 'prov-project', 'prov-location']) expect(wrapper.find(`#${id}`).exists()).toBe(false)
+    expect(wrapper.findAll('#prov-auth option')).toHaveLength(4)
+    expect(disabled(wrapper)).toEqual([])
   })
 })

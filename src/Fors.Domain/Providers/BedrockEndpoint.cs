@@ -25,8 +25,8 @@ public enum BedrockApi
 
 /// <summary>
 /// Amazon Bedrock addresses and model ids. A provider is one AWS region's runtime endpoint
-/// (<c>https://bedrock-runtime.&lt;region&gt;.amazonaws.com</c>), which has several APIs; the model id decides which of them
-/// serves a model. An id starts with its publisher (<c>anthropic.claude-…</c>); a cross-region inference profile puts a
+/// (<c>https://bedrock-runtime.&lt;region&gt;.amazonaws.com</c>, in the AWS European Sovereign Cloud <c>….amazonaws.eu</c>),
+/// which has several APIs; the model id decides which of them serves a model. An id starts with its publisher (<c>anthropic.claude-…</c>); a cross-region inference profile puts a
 /// geography in front of it (<c>eu.anthropic.claude-…</c>, <c>global.…</c>), which decides where AWS processes the request.
 /// </summary>
 public static partial class BedrockEndpoint
@@ -43,7 +43,13 @@ public static partial class BedrockEndpoint
     /// <summary>OpenAI's open-weight models have no Responses API on the runtime endpoint.</summary>
     private const string OpenWeightModels = "openai.gpt-oss";
 
-    /// <summary>The AWS regions inside the EU/EEA. London (eu-west-2) and Zurich (eu-central-2) are not.</summary>
+    /// <summary>
+    /// The regions of the AWS European Sovereign Cloud (<c>eusc-de-east-1</c>) start with this. It is a separate cloud inside
+    /// the EU, with accounts and host names of its own.
+    /// </summary>
+    private const string SovereignRegions = "eusc-";
+
+    /// <summary>AWS's other regions inside the EU/EEA. London (eu-west-2) and Zurich (eu-central-2) are not.</summary>
     private static readonly HashSet<string> EuRegions = new(StringComparer.OrdinalIgnoreCase)
     {
         "eu-central-1", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1", "eu-west-3",
@@ -75,7 +81,8 @@ public static partial class BedrockEndpoint
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.Host.Contains("bedrock-mantle", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The <c>bedrock-mantle</c> endpoint of the address's region, which counts tokens for newer Claude models; null without a region.</summary>
-    public static string? MantleBaseUrl(string baseUrl) => Region(baseUrl) is { } region ? $"https://bedrock-mantle.{region}.api.aws" : null;
+    public static string? MantleBaseUrl(string baseUrl) =>
+        Region(baseUrl) is { } region ? $"https://bedrock-mantle.{region}.{(IsSovereign(region) ? "api.amazonwebservices.eu" : "api.aws")}" : null;
 
     /// <summary>
     /// The control plane of the region, which lists the models (the runtime endpoint cannot):
@@ -93,7 +100,7 @@ public static partial class BedrockEndpoint
         const string runtime = "bedrock-runtime";
         return uri.Host.StartsWith(runtime, StringComparison.OrdinalIgnoreCase)
             ? $"{uri.Scheme}://bedrock{uri.Authority[runtime.Length..]}"
-            : $"https://bedrock.{region}.amazonaws.com"; // a VPC endpoint of the runtime does not serve the control plane
+            : $"https://bedrock.{region}.{Domain(region)}"; // a VPC endpoint of the runtime does not serve the control plane
     }
 
     /// <summary>
@@ -104,13 +111,14 @@ public static partial class BedrockEndpoint
     public static string? AddressProblem(string baseUrl, bool signs)
     {
         var region = Region(baseUrl);
-        var runtime = $"https://bedrock-runtime.{region ?? "<region>"}.amazonaws.com";
+        var runtime = $"https://bedrock-runtime.{region ?? "<region>"}.{Domain(region)}";
+        var isRuntime = Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.Host.Contains("bedrock-runtime", StringComparison.OrdinalIgnoreCase);
         return IsMantle(baseUrl)
                 ? $"This is Bedrock's OpenAI-compatible endpoint. Add it with the type OpenAI-compatible and a Bedrock API key, or use {runtime} here."
-            : region is not null && !new Uri(baseUrl).Host.Contains("bedrock-runtime", StringComparison.OrdinalIgnoreCase)
+            : region is not null && !isRuntime
                 ? $"This address lists models but does not run them. Use {runtime}."
-            : signs && region is null
-                ? $"An access key works in one AWS region, which the address must name: {runtime}."
+            : region is null && (signs || isRuntime)
+                ? $"The address must name one AWS region: {runtime}, for example with eu-north-1."
             : null;
     }
 
@@ -204,7 +212,7 @@ public static partial class BedrockEndpoint
     /// </summary>
     public static bool MayLeaveEu(string baseUrl, string? modelId)
     {
-        if (Region(baseUrl) is { } region && !EuRegions.Contains(region))
+        if (Region(baseUrl) is { } region && !IsEuRegion(region))
         {
             return true;
         }
@@ -213,7 +221,12 @@ public static partial class BedrockEndpoint
     }
 
     /// <summary>Whether <paramref name="region"/> is an AWS region inside the EU/EEA.</summary>
-    public static bool IsEuRegion(string region) => EuRegions.Contains(region);
+    public static bool IsEuRegion(string region) => IsSovereign(region) || EuRegions.Contains(region);
+
+    private static bool IsSovereign(string? region) => region?.StartsWith(SovereignRegions, StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>What the host names of a region's endpoints end with.</summary>
+    private static string Domain(string? region) => IsSovereign(region) ? "amazonaws.eu" : "amazonaws.com";
 
     public static bool IsArn(string modelId)
     {
@@ -232,6 +245,6 @@ public static partial class BedrockEndpoint
     [GeneratedRegex(@"claude-([a-z]+-)?(?<major>\d{1,2})(-(?<minor>\d{1,2}))?(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex ClaudeVersion();
 
-    [GeneratedRegex(@"(^|\.)bedrock(-runtime|-mantle)?(-fips)?\.(?<region>[a-z]{2}(-[a-z]+)+-\d+)\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(^|\.)bedrock(-runtime|-mantle)?(-fips)?\.(?<region>[a-z]{2,4}(-[a-z]+)+-\d+)\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RegionInHost();
 }
