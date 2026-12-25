@@ -1,0 +1,44 @@
+{
+  "converse": {
+    "output": {
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Hej d"
+          }
+        ]
+      }
+    },
+    "stopReason": "max_tokens",
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 3,
+      "totalTokens": 13
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "eu.amazon.nova-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Hej d"
+        },
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 3,
+      "total_tokens": 13,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+}

@@ -3,6 +3,8 @@ using System.Net.WebSockets;
 using System.Reflection;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Domain.Providers;
+using Fors.Infrastructure.Providers.Amazon;
 using Fors.Infrastructure.Providers.Anthropic;
 
 namespace Fors.Infrastructure.Providers;
@@ -57,6 +59,64 @@ public static class ProviderAuth
         }
 
         Apply(provider, credential, request.Headers, static (headers, name, value) => headers.TryAddWithoutValidation(name, value));
+    }
+
+    /// <summary>
+    /// As <see cref="Apply(HttpRequestMessage, ProviderAccount, string?)"/> for every way to authenticate: also signs a request to AWS, body
+    /// included, and gets the access token of a Google service account. Call it when the request is otherwise ready to be sent.
+    /// </summary>
+    /// <returns>Null when the request can be sent, else why it cannot.</returns>
+    public static ValueTask<ProviderFailure?> ApplyAsync(HttpRequestMessage request, ProviderAccount provider, string? credential, ProviderHttpClient http, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        switch (provider.AuthMode)
+        {
+            case ProviderAuthMode.AwsAccessKey:
+                return SignAsync(request, provider, credential, http, cancellationToken);
+            case ProviderAuthMode.GoogleServiceAccount:
+                return AddGoogleTokenAsync(request, credential, http, cancellationToken);
+            default:
+                Apply(request, provider, credential);
+                return default;
+        }
+    }
+
+    private static async ValueTask<ProviderFailure?> SignAsync(HttpRequestMessage request, ProviderAccount provider, string? credential, ProviderHttpClient http, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(http);
+        if (!AwsAccessKey.TryParse(credential, out var key))
+        {
+            return ProviderFailure.CredentialInvalid;
+        }
+
+        if (BedrockEndpoint.Region(provider.BaseUrl) is not { } region)
+        {
+            return new ProviderFailure(500, ProviderFailureCause.Misconfigured, "aws_region_unknown");
+        }
+
+        Apply(request, provider, credential); // the headers that are not a credential
+        var body = request.Content switch
+        {
+            null => default,
+            PooledJsonContent json => json.Written,
+            var other => await other.ReadAsByteArrayAsync(cancellationToken),
+        };
+        AwsSignature.Sign(request, body.Span, key, region, http.Time.GetUtcNow(), BedrockEndpoint.IsMantle(provider.BaseUrl) ? AwsSignature.MantleService : AwsSignature.BedrockService);
+        return null;
+    }
+
+    private static async ValueTask<ProviderFailure?> AddGoogleTokenAsync(HttpRequestMessage request, string? credential, ProviderHttpClient http, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(http);
+        var (token, failure) = await http.GoogleTokens.GetAsync(credential, cancellationToken);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return failure;
     }
 
     public static void Apply(ClientWebSocketOptions options, ProviderAccount provider, string? credential)

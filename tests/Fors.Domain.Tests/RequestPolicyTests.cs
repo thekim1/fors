@@ -118,6 +118,12 @@ public sealed class RequestPolicyTests
         };
         sneaky.Validate().Count().ShouldBe(2);
 
+        // Google takes them in extra_body, beside settings that a policy may well set.
+        new RequestPolicy { Overrides = new Dictionary<string, JsonElement> { ["extra_body"] = Json("""{"google":{"tools":[{"google_search":{}}]}}""") } }
+            .Validate().ShouldHaveSingleItem().ShouldContain("'extra_body.google.tools'");
+        new RequestPolicy { Defaults = new Dictionary<string, JsonElement> { ["extra_body"] = Json("""{"google":{"thinking_config":{"thinking_budget":0}}}""") } }
+            .Validate().ShouldBeEmpty();
+
         // A rerank request's query and documents are content: a policy cannot replace them.
         new RequestPolicy { Overrides = new Dictionary<string, JsonElement> { ["query"] = Json("\"x\""), ["documents"] = Json("[]") } }
             .Validate().Count().ShouldBe(2);

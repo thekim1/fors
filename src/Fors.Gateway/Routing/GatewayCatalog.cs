@@ -428,16 +428,16 @@ public sealed partial class GatewayCatalog : IDisposable
         var views = new Dictionary<ViewKey, ProviderAccount>();
         foreach (var provider in providers)
         {
-            // A Foundry provider keeps the project endpoint the admin entered (it names the project for discovery);
-            // requests go to the resource's /openai/v1. Its Claude deployments are served only by the Anthropic API and its
-            // rerankers by their publisher's API, so they get a view of the provider; a deployment with a residency of its
-            // own gets one with that residency. Routing, the ceiling and /v1/models then read the deployment's provider as
+            // A provider keeps the address the admin entered (a Foundry project endpoint names the project for discovery);
+            // requests go to the address derived from it. A model served through another API than the provider's others
+            // (Claude and rerankers on Foundry, every model on Bedrock and Vertex AI) gets a view of the provider, and so does
+            // one with a residency of its own. Routing, the ceiling and /v1/models then read the deployment's provider as
             // they always did. Derived once per snapshot, never per request; deployments that look the same share a view.
-            provider.BaseUrl = FoundryEndpoint.RequestBaseUrl(provider.Type, provider.BaseUrl);
+            provider.BaseUrl = ProviderViews.RequestBaseUrl(provider.Type, provider.BaseUrl);
             views.Clear();
             foreach (var deployment in provider.Deployments)
             {
-                var routed = FoundryEndpoint.Routed(provider, deployment);
+                var routed = ProviderViews.Of(provider, deployment);
                 if (!ReferenceEquals(routed, provider))
                 {
                     var key = new ViewKey(routed.Type, routed.BaseUrl, routed.AuthMode, routed.Capabilities, routed.Residency);

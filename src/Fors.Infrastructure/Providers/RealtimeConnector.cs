@@ -43,7 +43,7 @@ public sealed class RealtimeConnector(ProviderHttpClient http) : IRealtimeConnec
     public async Task<(WebSocket? Socket, ProviderFailure? Failure)> ConnectAsync(RealtimeCall call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
-        if (call.Provider.Type == ProviderType.Anthropic)
+        if (call.Provider.Type is ProviderType.Anthropic or ProviderType.AmazonBedrock or ProviderType.VertexAI or ProviderType.Gemini)
         {
             return (null, ProviderFailure.EndpointNotSupported);
         }

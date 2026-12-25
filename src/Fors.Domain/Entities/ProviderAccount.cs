@@ -65,8 +65,14 @@ public sealed class ProviderAccount : IVersioned
 
     public bool IsAvailable => IsEnabled && !IsDrained;
 
-    /// <summary>What the provider serves: fixed by its type (<see cref="ProviderTypes"/>), or for an OpenAI-compatible server <see cref="Capabilities"/>.</summary>
-    public ProviderCapabilities SupportedCapabilities => ProviderTypes.Capabilities(Type, Capabilities);
+    /// <summary>What a view was made to serve, which may be less than its type does (<see cref="View"/>); null for the provider itself.</summary>
+    private ProviderCapabilities? _viewCapabilities;
+
+    /// <summary>
+    /// What the provider serves: fixed by its type (<see cref="ProviderTypes"/>), or for an OpenAI-compatible server
+    /// <see cref="Capabilities"/>. A <see cref="View"/> serves what it was made for.
+    /// </summary>
+    public ProviderCapabilities SupportedCapabilities => _viewCapabilities ?? ProviderTypes.Capabilities(Type, Capabilities);
 
     public bool Supports(GatewayEndpoint endpoint) => GatewayEndpoints.Info(endpoint).IsSupportedBy(SupportedCapabilities);
 
@@ -74,7 +80,7 @@ public sealed class ProviderAccount : IVersioned
     /// This provider as some of its deployments are called: the same id (so health, circuit, usage and the credential cache
     /// stay this provider's), name, credential and switches, with another API, address, authentication, capabilities or
     /// residency. The gateway gives such a view to the deployments that need it when it loads the catalogue
-    /// (<see cref="FoundryEndpoint"/>, <see cref="ModelDeployment.Residency"/>). The view has no deployments.
+    /// (<see cref="ProviderViews"/>). The view has no deployments.
     /// </summary>
     public ProviderAccount View(ProviderType type, string baseUrl, ProviderAuthMode authMode, ProviderCapabilities capabilities, DataResidency residency) => new()
     {
@@ -87,6 +93,7 @@ public sealed class ProviderAccount : IVersioned
         EncryptedCredential = EncryptedCredential,
         Residency = residency,
         Capabilities = capabilities,
+        _viewCapabilities = capabilities,
         IsEnabled = IsEnabled,
         IsDrained = IsDrained,
         TimeoutSeconds = TimeoutSeconds,

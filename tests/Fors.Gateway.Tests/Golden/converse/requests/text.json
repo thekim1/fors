@@ -1,0 +1,109 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Svara kort."
+      },
+      {
+        "role": "developer",
+        "content": [
+          {
+            "type": "text",
+            "text": "På svenska."
+          },
+          {
+            "type": "text",
+            "text": "Utan emoji."
+          }
+        ]
+      },
+      {
+        "role": "system",
+        "content": " "
+      },
+      {
+        "role": "user",
+        "content": "Fråga 1"
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Fråga 2"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": "Svar"
+      },
+      {
+        "role": "assistant",
+        "content": ""
+      },
+      {
+        "role": "user",
+        "content": "Fråga 3"
+      }
+    ],
+    "max_completion_tokens": 200,
+    "max_tokens": 100,
+    "temperature": 0.2,
+    "top_p": 0.9,
+    "stop": "SLUT",
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    }
+  },
+  "converse": {
+    "system": [
+      {
+        "text": "Svara kort."
+      },
+      {
+        "text": "På svenska.\nUtan emoji."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Fråga 1"
+          },
+          {
+            "text": "Fråga 2"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Svar"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Fråga 3"
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 200,
+      "temperature": 0.2,
+      "topP": 0.9,
+      "stopSequences": [
+        "SLUT"
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+event: messageStart
+data: {"role":"assistant"}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":0,"delta":{"reasoningContent":{"text":"Hm, text."}}}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":0,"delta":{"reasoningContent":{"signature":"abc"}}}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":1,"delta":{"text":"Ja."}}
+
+event: messageStop
+data: {"stopReason":"max_tokens"}
+
+event: metadata
+data: {"usage":{"inputTokens":10,"outputTokens":12,"totalTokens":29,"cacheReadInputTokens":5,"cacheWriteInputTokens":2},"metrics":{"latencyMs":9}}
+
+=== Chat Completions
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"content":"Ja."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{},"finish_reason":"length"}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[],"usage":{"prompt_tokens":17,"completion_tokens":12,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":5}}}
+
+data: [DONE]

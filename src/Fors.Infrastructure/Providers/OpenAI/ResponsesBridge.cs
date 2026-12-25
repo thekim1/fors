@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Requests;
-using Fors.Infrastructure.Providers.Anthropic;
 
 namespace Fors.Infrastructure.Providers.OpenAI;
 
@@ -17,8 +16,8 @@ namespace Fors.Infrastructure.Providers.OpenAI;
 /// </summary>
 public static partial class ResponsesBridge
 {
-    /// <summary>gpt-5.6 and later, GPT-6 and later (also behind a prefix such as <c>azure/</c> or a date suffix).</summary>
-    [GeneratedRegex(@"(^|/)gpt-(5\.[6-9]|[6-9])", RegexOptions.IgnoreCase)]
+    /// <summary>gpt-5.6 and later, GPT-6 and later (also behind a prefix such as <c>azure/</c> or <c>us.openai.</c>, or with a date suffix).</summary>
+    [GeneratedRegex(@"(^|[/.])gpt-(5\.[6-9]|[6-9])", RegexOptions.IgnoreCase)]
     private static partial Regex ToolsNeedResponsesModel();
 
     /// <summary>Whether the model is known to need the bridge for tool calls with reasoning.</summary>
@@ -214,7 +213,7 @@ public static partial class ResponsesBridge
             return null;
         }
 
-        var result = AnthropicTranslator.ToOpenAIUsage(tokens);
+        var result = ChatCompletionUsage.ToJson(tokens);
         result["completion_tokens_details"] = new JsonObject { ["reasoning_tokens"] = UsageParser.Long(usage?["output_tokens_details"]?["reasoning_tokens"]) };
         return result;
     }

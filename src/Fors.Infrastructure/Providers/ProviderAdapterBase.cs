@@ -2,6 +2,8 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain;
+using Fors.Infrastructure.Providers.Amazon;
+using Fors.Infrastructure.Providers.Google;
 
 namespace Fors.Infrastructure.Providers;
 
@@ -26,12 +28,33 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// transient 504 failure.
     /// </summary>
     protected Task<(HttpResponseMessage? Response, ProviderFailure? Failure)> SendRawAsync(
-        Uri uri, JsonObject body, ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken) =>
-        SendRawAsync(uri, new PooledJsonContent(body), call, timeout, cancellationToken);
+        Uri uri, JsonObject body, ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken)
+    {
+        HttpContent content;
+        try
+        {
+            content = Content(call, body);
+        }
+        catch (RequestTranslationException ex)
+        {
+            return Task.FromResult<(HttpResponseMessage?, ProviderFailure?)>((null, Untranslatable(ex)));
+        }
 
-    /// <summary>As above with any request content (the multipart upload of the audio endpoints). The content is disposed.</summary>
+        return SendRawAsync(uri, content, call, timeout, cancellationToken);
+    }
+
+    /// <summary>
+    /// The JSON body as it is sent. Overridden for a provider that takes the format but not all of it, which may throw
+    /// <see cref="RequestTranslationException"/>. The body has to be left as it was: the next target of the alias may need it.
+    /// </summary>
+    protected virtual HttpContent Content(ProviderCall call, JsonObject body) => new PooledJsonContent(body);
+
+    /// <summary>
+    /// As above with any request content (the multipart upload of the audio endpoints), and with <paramref name="streams"/> when the provider does not
+    /// send a stream as server-sent events. The content is disposed.
+    /// </summary>
     protected async Task<(HttpResponseMessage? Response, ProviderFailure? Failure)> SendRawAsync(
-        Uri uri, HttpContent content, ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken)
+        Uri uri, HttpContent content, ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken, StreamFormat? streams = null)
     {
         ArgumentNullException.ThrowIfNull(timeout);
         ArgumentNullException.ThrowIfNull(call);
@@ -41,16 +64,19 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             return (null, ProviderFailure.HttpsRequired);
         }
 
-        if (call.Stream)
+        if (call.Stream && (streams ?? StreamFormat.ServerSentEvents).Accept is { } accept)
         {
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
         }
-
-        ProviderAuth.Apply(request, call.Provider, call.Credential);
 
         HttpResponseMessage response;
         try
         {
+            if (await ProviderAuth.ApplyAsync(request, call.Provider, call.Credential, http, timeout.Token) is { } unauthenticated)
+            {
+                return (null, unauthenticated);
+            }
+
             response = await (call.Stream ? http.StreamClient : http.Client).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -83,11 +109,17 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
                 // The status decides what happens next; only the provider's message is lost.
             }
 
-            var status = (int)response.StatusCode;
-            return (null, ProviderFailure.FromStatus(status, errorBody, response.Content.Headers.ContentType?.ToString(),
-                ProviderTransport.RetryAfter(response, http.Time.GetUtcNow())));
+            return (null, Failure(call.Provider.Type, response, errorBody, ProviderTransport.RetryAfter(response, http.Time.GetUtcNow())));
         }
     }
+
+    /// <summary>What an error answer means. Amazon and Google have error formats of their own.</summary>
+    private static ProviderFailure Failure(ProviderType type, HttpResponseMessage response, string? body, TimeSpan? retryAfter) => type switch
+    {
+        ProviderType.AmazonBedrock => AwsErrors.Failure(response, body, retryAfter),
+        ProviderType.Gemini or ProviderType.VertexAI => GoogleErrors.Failure((int)response.StatusCode, body, retryAfter),
+        _ => ProviderFailure.FromStatus((int)response.StatusCode, body, response.Content.Headers.ContentType?.ToString(), retryAfter),
+    };
 
     /// <summary>
     /// Reads a complete JSON answer and its token usage without building a document tree: the bytes are passed to
@@ -145,6 +177,92 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// <summary>What reading a body throws when the connection breaks, or when the body cannot be decompressed.</summary>
     private static bool IsBrokenBody(Exception ex) => ex is IOException or HttpRequestException or InvalidDataException;
 
+    /// <summary>How many of a request's embedding calls run at once: some models take one text at a time, and providers limit the calls per minute.</summary>
+    private const int ParallelEmbeddings = 8;
+
+    /// <summary>
+    /// An embeddings request to a provider with a format of its own, as the calls it takes there. The first call that fails is the request's
+    /// failure, and ends the others.
+    /// </summary>
+    private protected async Task<ProviderResult> EmbedAsync(ProviderCall call, Uri address, Func<EmbeddingsRequest, IReadOnlyList<EmbeddingsBatch>> batches, EmbeddingsReader read,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        try
+        {
+            var request = EmbeddingsRequest.Read(call.Body);
+            var answer = new EmbeddingsAnswer(request, call.Deployment.UpstreamModel);
+            using var timeout = CreateTimeout(call, cancellationToken);
+            return await SendAllAsync(batches(request), ParallelEmbeddings, async (batch, ending) =>
+            {
+                var (response, failure) = await SendRawAsync(address, new PooledJsonContent(batch.Body), call, ending, cancellationToken);
+                if (failure is not null)
+                {
+                    return failure;
+                }
+
+                using (response)
+                {
+                    return await ReadCompleteAsync(response!, call, (read, batch, request, answer), static (response, buffer, length, state) =>
+                    {
+                        using (var document = JsonDocument.Parse(buffer.AsMemory(0, length)))
+                        {
+                            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                            {
+                                throw new JsonException("The answer is not an object.");
+                            }
+
+                            state.read(response, document.RootElement, state.batch, state.request, state.answer);
+                        }
+
+                        System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+                        return Collected;
+                    }, ending.Token, cancellationToken) as ProviderFailure;
+                }
+            }, timeout, cancellationToken) ?? answer.ToResult();
+        }
+        catch (RequestTranslationException ex)
+        {
+            return Untranslatable(ex);
+        }
+    }
+
+    /// <summary>What reading one of several answers gives when it went well.</summary>
+    private static readonly ProviderJsonResult Collected = new(200, default, default);
+
+    /// <summary>
+    /// Makes the several calls that one request takes, at most <paramref name="parallel"/> at once. The first failure is returned and ends the others;
+    /// null when all succeeded. <paramref name="send"/> gets the source of the token to call with.
+    /// </summary>
+    private static async Task<ProviderFailure?> SendAllAsync<T>(IReadOnlyList<T> calls, int parallel, Func<T, CancellationTokenSource, Task<ProviderFailure?>> send,
+        CancellationTokenSource timeout, CancellationToken cancellationToken)
+    {
+        if (calls.Count == 1)
+        {
+            return await send(calls[0], timeout);
+        }
+
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        ProviderFailure? first = null;
+        try
+        {
+            await Parallel.ForEachAsync(calls, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ending.Token }, async (call, _) =>
+            {
+                ending.Token.ThrowIfCancellationRequested(); // the loop notices it a few calls later, and each of them costs money
+                if (await send(call, ending) is { } failure && Interlocked.CompareExchange(ref first, failure, null) is null)
+                {
+                    await ending.CancelAsync();
+                }
+            });
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Ended by the first failure or by the timeout.
+        }
+
+        return first ?? (timeout.IsCancellationRequested ? ProviderFailure.Timeout : null);
+    }
+
     protected static CancellationTokenSource CreateTimeout(ProviderCall call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -163,9 +281,10 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// silent ends the stream: before the first event as a timeout, later as a <see cref="StreamIdleException"/>.
     /// <paramref name="transform"/> gives the events the client gets for one of the provider's, or null to pass it on as it is
     /// (nearly every event: nothing is allocated for it). An event is valid until the next one is read (<see cref="SseEvent"/>).
+    /// <paramref name="streams"/> reads the events when they are not server-sent events.
     /// </summary>
     protected static async Task<ProviderResult> OpenStreamAsync(HttpResponseMessage response, UsageAccumulator usage, Func<SseEvent, IEnumerable<SseEvent>?> transform,
-        ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken)
+        ProviderCall call, CancellationTokenSource timeout, CancellationToken cancellationToken, StreamFormat? streams = null)
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(usage);
@@ -187,7 +306,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             try
             {
                 var stream = Decoded(await response.Content.ReadAsStreamAsync(token), response.Content.Headers.ContentEncoding);
-                events = SseReader.ReadAsync(stream, token, idle).GetAsyncEnumerator(CancellationToken.None);
+                events = (streams ?? StreamFormat.ServerSentEvents).Read(stream, token, idle).GetAsyncEnumerator(CancellationToken.None);
                 failure = await events.MoveNextAsync() ? StreamErrors.Read(events.Current) : ProviderFailure.EmptyStream;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

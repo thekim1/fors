@@ -111,6 +111,19 @@ public sealed class ProviderUnitTests
         acc.ToTokenUsage(0).ShouldBe(usage);
     }
 
+    /// <summary>Google and xAI have what the model used to reason in the total only; it is charged as output.</summary>
+    [Theory]
+    [InlineData("""{"prompt_tokens":663,"completion_tokens":50,"total_tokens":837,"completion_tokens_details":{"reasoning_tokens":124}}""", 663, 174, 124)]
+    [InlineData("""{"prompt_tokens":10,"completion_tokens":5,"total_tokens":75}""", 10, 65, 60)]
+    [InlineData("""{"prompt_tokens":10,"completion_tokens":65,"total_tokens":75,"completion_tokens_details":{"reasoning_tokens":60}}""", 10, 65, 60)]
+    [InlineData("""{"prompt_tokens":10,"completion_tokens":5,"total_tokens":0}""", 10, 5, 0)]
+    [InlineData("""{"prompt_tokens":10,"total_tokens":10}""", 10, 0, 0)]
+    public void Reasoning_that_only_the_total_has_is_output(string json, long input, long output, long reasoning)
+    {
+        UsageParser.TryRead(JsonNode.Parse(json), out var usage).ShouldBeTrue();
+        usage.ShouldBe(new TokenUsage(input, 0, output, ReasoningTokens: reasoning));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

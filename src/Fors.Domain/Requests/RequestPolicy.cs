@@ -102,6 +102,10 @@ public sealed record RequestPolicy
                 {
                     yield return $"{label}: '{name}' cannot be set by a policy{(name.StartsWith("max_", StringComparison.Ordinal) ? "; use Max output tokens" : string.Empty)}.";
                 }
+                else if (name == "extra_body" && ProviderFeaturePolicy.GoogleFeature(JsonNode.Parse(parameters[name].GetRawText())) is { } google)
+                {
+                    yield return $"{label}: '{google.Feature}' cannot be set by a policy: it takes a permission of the key's.";
+                }
             }
         }
     }

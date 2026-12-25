@@ -35,6 +35,53 @@ internal sealed class PooledJsonContent : HttpContent
         Headers.ContentType = new MediaTypeHeaderValue("application/json");
     }
 
+    /// <summary>
+    /// The body without the fields that <paramref name="leaveOut"/> names, and with those of <paramref name="add"/>. The body itself is not
+    /// changed: the next target of the alias may need it as it is.
+    /// </summary>
+    public PooledJsonContent(JsonObject body, IReadOnlySet<string> leaveOut, JsonObject add)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(leaveOut);
+        ArgumentNullException.ThrowIfNull(add);
+        using (var writer = new Utf8JsonWriter(_buffer, WriterOptions))
+        {
+            writer.WriteStartObject();
+            foreach (var (name, value) in add)
+            {
+                Write(writer, name, value);
+            }
+
+            foreach (var (name, value) in body)
+            {
+                if (!leaveOut.Contains(name) && !add.ContainsKey(name))
+                {
+                    Write(writer, name, value);
+                }
+            }
+
+            writer.WriteEndObject();
+        }
+
+        Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+        static void Write(Utf8JsonWriter writer, string name, JsonNode? value)
+        {
+            writer.WritePropertyName(name);
+            if (value is null)
+            {
+                writer.WriteNullValue();
+            }
+            else
+            {
+                value.WriteTo(writer);
+            }
+        }
+    }
+
+    /// <summary>The body as it is sent, for signing it. Valid until the content is disposed.</summary>
+    public ReadOnlyMemory<byte> Written => _buffer.Written;
+
     protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
         SerializeToStreamAsync(stream, context, CancellationToken.None);
 

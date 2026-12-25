@@ -1,0 +1,79 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hej"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "sla_upp",
+          "description": "Slår upp ett ärende",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      }
+    ],
+    "tool_choice": {
+      "type": "function",
+      "function": {
+        "name": "sla_upp"
+      }
+    }
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Hej"
+          }
+        ]
+      }
+    ],
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "sla_upp",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "description": "Slår upp ett ärende",
+            "strict": true
+          }
+        }
+      ],
+      "toolChoice": {
+        "tool": {
+          "name": "sla_upp"
+        }
+      }
+    }
+  }
+}

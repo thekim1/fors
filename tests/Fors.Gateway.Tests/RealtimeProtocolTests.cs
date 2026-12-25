@@ -131,6 +131,18 @@ public sealed class RealtimeProtocolTests
         RealtimeConnector.BuildUri(baseUrl, GatewayEndpoint.Realtime, "gpt-realtime", query).ShouldBe(new Uri(expected));
     }
 
+    [Theory]
+    [InlineData(ProviderType.Anthropic)]
+    [InlineData(ProviderType.AmazonBedrock)]
+    [InlineData(ProviderType.VertexAI)]
+    [InlineData(ProviderType.Gemini)]
+    public async Task Providers_without_OpenAIs_protocol_are_not_connected_to(ProviderType type)
+    {
+        using var http = new ProviderHttpClient();
+        var call = new RealtimeCall(new ProviderAccount { Name = "p", Type = type, BaseUrl = "https://provider.example" }, new ModelDeployment { Name = "m", UpstreamModel = "m" }, GatewayEndpoint.Realtime, "key", [], []);
+        (await new RealtimeConnector(http).ConnectAsync(call, TestContext.Current.CancellationToken)).ShouldBe((null, ProviderFailure.EndpointNotSupported));
+    }
+
     [Fact]
     public void Translations_have_their_own_path() =>
         RealtimeConnector.BuildUri("https://api.openai.com/v1", GatewayEndpoint.RealtimeTranslations, "gpt-realtime-translate", [])

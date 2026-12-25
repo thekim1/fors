@@ -98,8 +98,9 @@ public static class PiiJsonScanner
         return items.Count > 0;
     }
 
-    private static bool IsMedia(string text) => text.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-        || (text.Length >= MinRawBase64Length && !text.AsSpan().ContainsAnyExcept(Base64Chars));
+    private static bool IsMedia(string text) => text.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || IsRawBase64(text);
+
+    private static bool IsRawBase64(string text) => text.Length >= MinRawBase64Length && !text.AsSpan().ContainsAnyExcept(Base64Chars);
 
     /// <summary>A file in data a client made up; stricter than <see cref="IsMedia(string)"/>, since "data: 19900101-1234" is text there.</summary>
     private static bool IsFile(string text) => IsMedia(text)
@@ -203,6 +204,13 @@ public static class PiiJsonScanner
                     if (key is "images" or "videos" && child is JsonArray media && IsMedia(media))
                     {
                         continue; // SystemOne media payloads
+                    }
+
+                    // Google's models have one in every tool call, several thousand characters that say nothing to the guard and
+                    // that a chance match would break.
+                    if (key == "thought_signature" && child is JsonValue signature && signature.TryGetValue<string>(out var encoded) && IsRawBase64(encoded))
+                    {
+                        continue;
                     }
 
                     Walk(child, key, IsFreeData(obj, key, child), visitor);

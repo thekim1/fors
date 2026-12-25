@@ -25,6 +25,21 @@ public enum ProviderType
 
     /// <summary>GDM AI's OpenAI- and Anthropic-compatible inference API, with its own model catalogue.</summary>
     Gdm = 7,
+
+    /// <summary>Google's Gemini API (Google AI Studio) through its OpenAI-compatible endpoint.</summary>
+    Gemini = 8,
+
+    /// <summary>
+    /// Google Cloud's Vertex AI in one project and location: Gemini and open models through its OpenAI-compatible endpoint,
+    /// Claude through Anthropic's format, embeddings through Google's own (<see cref="Providers.VertexEndpoint"/>).
+    /// </summary>
+    VertexAI = 9,
+
+    /// <summary>
+    /// Amazon Bedrock in one AWS region: Claude, OpenAI's and xAI's models in their own formats, other chat models through the
+    /// Converse API, embeddings (<see cref="Providers.BedrockEndpoint"/>).
+    /// </summary>
+    AmazonBedrock = 10,
 }
 
 public enum ProviderAuthMode
@@ -39,6 +54,18 @@ public enum ProviderAuthMode
 
     /// <summary>x-api-key: &lt;credential&gt; (Anthropic).</summary>
     XApiKeyHeader = 3,
+
+    /// <summary>
+    /// An AWS access key, <c>ACCESS_KEY_ID:SECRET_ACCESS_KEY[:SESSION_TOKEN]</c> (Amazon Bedrock): every request is signed with
+    /// it (Signature Version 4), and the secret itself is never sent.
+    /// </summary>
+    AwsAccessKey = 4,
+
+    /// <summary>
+    /// A Google Cloud service account's JSON key (Vertex AI): the gateway signs an assertion with it, exchanges that for an
+    /// access token that is valid for an hour, and sends the token as <c>Authorization: Bearer</c>.
+    /// </summary>
+    GoogleServiceAccount = 5,
 }
 
 [Flags]

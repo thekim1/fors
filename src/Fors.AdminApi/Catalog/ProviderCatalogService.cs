@@ -389,5 +389,5 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
 
     /// <summary>What the model can be called for: its provider may serve more than the model's kind does.</summary>
     private static ProviderCapabilities Callable(ModelDeployment m) =>
-        FoundryEndpoint.Capabilities(m.ProviderAccount!, m) & GatewayEndpoints.CapabilitiesFor(m.Kind);
+        ProviderViews.Capabilities(m.ProviderAccount!, m) & GatewayEndpoints.CapabilitiesFor(m.Kind);
 }
