@@ -203,7 +203,9 @@ in GDM's `/models`, so discovery offers it alongside `docling` with upstream mod
 the public catalogue lists one. Give it its per-page price; clients ask for `docling-advanced` (or a routing rule
 `params["quality"] == "advanced"` targets it). The provider receives a `docling` request that always has
 `quality=advanced`, whatever the client sent. A `quality=advanced` request routed to plain GDM `docling` is refused
-(400), so advanced pages are never charged at the standard price.
+(400), so advanced pages are never charged at the standard price. When only a [request policy](admin-api.md#organisation)
+asks for it, it is left out and the conversion is a standard one (*from 0.17.2*): let the key use `docling-advanced`
+instead. A policy that forces `"quality": "standard"` holds every conversion on plain `docling` to that.
 
 ### Reranking (optional)
 

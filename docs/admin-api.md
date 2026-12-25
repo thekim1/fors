@@ -200,7 +200,8 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
     `/v1/messages`, `reasoning_effort` becomes `output_config.effort`.
   - What the model does not have is left out: for Claude, Gemini and models through Amazon Bedrock's Converse
     ([what each model takes](calling-the-gateway.md#claude-models-through-chat-completions)), on OpenAI's `/v1/responses`, in embeddings on Amazon Bedrock and Google, and in
-    pictures with the Gemini API.
+    pictures with the Gemini API. `quality: advanced` is left out for GDM's plain `docling`, since GDM bills it as
+    [another model](providers-and-models.md#gdm-ai) (*from 0.17.2*).
 - `DELETE /api/teams/{id}` → 204 (409 if it has keys)
 
 ## Virtual keys
@@ -714,7 +715,7 @@ and invalidate the gateway catalogue.
   the actual count is used afterwards, so a document with more pages can exceed a hard budget by the difference. An
   answer without `usage.pages` is charged the estimate. On a GDM provider, `quality=advanced` is billed as the model
   `docling-advanced` (always sent upstream as `docling` with `quality=advanced`); asking a plain `docling` deployment for
-  it is refused with 400.
+  it is refused with 400, and a request policy that asks for it is left out there.
 - `POST /v1/systemone` (GDM decisions) and `POST /v1/forecast` (GDM forecasts): the provider's JSON is passed through
   unchanged (apart from the model name) and the answer comes back as sent. Only models of kind `Decision` /
   `Forecast` on providers with the `Decision` / `Forecast` capability are used. Billing: `usage.input_tokens` and

@@ -136,7 +136,7 @@ public sealed class GatewayRequestHandler(
         // 4. Rate limits (requests and tokens per minute), and the budget with them when it can be.
         state.Sent = RequestEstimates.Sent(info, request, attachments, options.CurrentValue);
         var stream = info.SupportsStreaming && RequestRewriter.IsStreaming(body);
-        // The team's and key's request policy, applied in 7b; needed now when the budget estimate is made here.
+        // The team's and key's request policy, applied in 7a; needed now when the budget estimate is made here.
         var policy = info.Format is RequestFormat.AudioUpload or RequestFormat.ImageUpload ? null : RequestPolicy.Merge(key.Team?.RequestPolicy, key.RequestPolicy);
         var applicable = BudgetService.ApplicableBudgets(snapshot, key);
         var admitted = await AdmitAsync(http, state, info, snapshot, key, requested, body, stream, policy, applicable, now, ct);
@@ -186,19 +186,21 @@ public sealed class GatewayRequestHandler(
             return;
         }
 
-        // 7a. GDM bills quality=advanced as docling-advanced: a plain docling deployment would be charged the standard price.
-        if (endpoint == GatewayEndpoint.DocumentConversion && selected.Candidates.Any(c => GdmDocumentQuality.BillsAdvancedAsStandard(c.ModelDeployment!, body)))
-        {
-            await refusals.RejectAsync(http, state, GatewayError.DocumentQualityAdvanced(GdmDocumentQuality.AdvancedModel), RequestOutcome.Rejected);
-            return;
-        }
-
-        // 7b. The team's and key's request policy (output-token cap, system prompt, parameter defaults and overrides).
+        // 7a. The team's and key's request policy (output-token cap, system prompt, parameter defaults and overrides).
         //     After the PII guard and the rules, which see what the client sent; before the budget estimate it changes.
+        var clientAsksForAdvanced = endpoint == GatewayEndpoint.DocumentConversion && GdmDocumentQuality.RequestsAdvanced(body); // for 7b, before the policy changes it
         if (policy is not null)
         {
             state.PolicyParameters = new HashSet<string>(StringComparer.Ordinal);
             state.Sent = RequestEstimates.WithPolicyPrompt(state.Sent, info, RequestPolicies.Apply(body, endpoint, policy, state.PolicyParameters));
+        }
+
+        // 7b. GDM bills quality=advanced as docling-advanced: a plain docling deployment would be charged the standard price. A client that
+        //     asks for it is told so, unless its policy holds it to another quality. What only the policy asks for is left out in step 9.
+        if (clientAsksForAdvanced && selected.Candidates.Any(c => GdmDocumentQuality.BillsAdvancedAsStandard(c.ModelDeployment!, body)))
+        {
+            await refusals.RejectAsync(http, state, GatewayError.DocumentQualityAdvanced(GdmDocumentQuality.AdvancedModel), RequestOutcome.Rejected);
+            return;
         }
 
         // 8. Budget reservation across key, team and förvaltning, unless it was made in step 4.
