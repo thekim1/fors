@@ -30,7 +30,7 @@ public static class EndpointSettings
     /// <summary>
     /// Whether a request to <paramref name="endpoint"/> has the setting. A name that is not known here may be one of the provider's own, and counts as one it has.
     /// </summary>
-    public static bool Has(GatewayEndpoint endpoint, string name, JsonElement value) => (KindOf(endpoint) & KindsWith(name, value.ValueKind)) != 0;
+    public static bool Has(GatewayEndpoint endpoint, string name, JsonElement value) => (KindOf(GatewayEndpoints.Info(endpoint)) & KindsWith(name, value.ValueKind)) != 0;
 
     /// <summary>
     /// Where another chat API has the setting that Chat Completions calls <paramref name="name"/>: the object it is in, and its name there. Null when that API has it
@@ -45,15 +45,13 @@ public static class EndpointSettings
         _ => null,
     };
 
-    private static Kinds KindOf(GatewayEndpoint endpoint) => endpoint switch
-    {
-        GatewayEndpoint.ChatCompletions or GatewayEndpoint.Responses or GatewayEndpoint.AnthropicMessages => Kinds.Text,
-        GatewayEndpoint.Embeddings => Kinds.Embeddings,
-        GatewayEndpoint.ImageGenerations or GatewayEndpoint.ImageEdits => Kinds.Pictures,
-        GatewayEndpoint.AudioSpeech => Kinds.Speech,
-        GatewayEndpoint.DocumentConversion => Kinds.Documents,
-        _ => Kinds.Others,
-    };
+    private static Kinds KindOf(GatewayEndpointInfo endpoint) =>
+        endpoint.Serves(ModelKind.Chat) ? Kinds.Text
+        : endpoint.Serves(ModelKind.Embedding) ? Kinds.Embeddings
+        : endpoint.Serves(ModelKind.Image) ? Kinds.Pictures
+        : endpoint.Serves(ModelKind.SpeechSynthesis) ? Kinds.Speech
+        : endpoint.Serves(ModelKind.DocumentConversion) ? Kinds.Documents
+        : Kinds.Others;
 
     /// <summary>Some names mean one thing for text and another for a picture or speech, and the type of the value tells which.</summary>
     private static Kinds KindsWith(string name, JsonValueKind type) => (name, type) switch
