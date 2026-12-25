@@ -11,6 +11,12 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
+## Next release
+
+- **Rolling update: yes** from 0.17.1. No migration and no configuration change.
+- **Only with GDM's document conversion: a request policy with `"quality": "advanced"` no longer gives advanced conversions on plain `docling`.** GDM bills them as `docling-advanced`, while
+  Fors charged the standard price. Let the key use the model `docling-advanced`, which has its own price. Costs that are already recorded do not change.
+
 ## 0.17.1: settings that a model does not have
 
 - **Rolling update: yes** from 0.17.0. No migration and no configuration change. From an older release, follow [0.17.0](#0170-amazon-bedrock-vertex-ai-and-gemini-and-email-notifications)

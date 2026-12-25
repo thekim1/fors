@@ -16,7 +16,7 @@ public static class RequestRewriter
     public static bool IsRefusedByReasoningModels(string name) => ReasoningUnsupported.Contains(name);
 
     /// <summary>
-    /// Every field an attempt may change: those of <see cref="Apply"/>, and the document quality the gateway sets for GDM.
+    /// Every field an attempt may change: those of <see cref="Apply"/>, and the document quality, which the gateway decides for GDM.
     /// </summary>
     private static readonly string[] Rewritten =
         ["model", "max_tokens", "max_completion_tokens", "stream_options", GdmDocumentQuality.Field, .. ReasoningUnsupported];

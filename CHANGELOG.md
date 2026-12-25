@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fix: advanced document conversion is never charged at the standard price.** GDM bills `quality=advanced` as the model `docling-advanced`, so the gateway refuses it on plain `docling`. Two
+  ways passed it by: the request policy of a key or team could ask for it, and an application could send `quality` twice. GDM then converted the pages as advanced, and the cost in Fors was too low.
+  - What a policy asks for is now left out for plain `docling` and named in `x-fors-ignored`, so the conversion is a standard one. For advanced conversion, let the key use `docling-advanced`.
+  - An application that sends both values is refused, as when it asks for advanced only.
+  - A policy that forces `"quality": "standard"` is now obeyed also when the application asks for advanced. Such requests were refused.
+
+  Costs that are already recorded do not change. No migration. **Rolling update: yes.**
+
 ## 0.17.1 - 2026-12-25
 
 Patch release: **a setting that a model does not have no longer stops the request.** It is translated or left out, whether the application sent it or a

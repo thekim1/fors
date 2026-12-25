@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain;
+using Fors.Domain.Requests;
 
 namespace Fors.Gateway.Tests;
 
@@ -105,7 +106,7 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
     [Fact]
     public async Task Document_conversion_without_a_page_count_is_charged_by_the_page_estimate()
     {
-        using var response = await ConvertAsync("docsnousage/document", quality: null, "NOUSAGE-" + Guid.NewGuid().ToString("N"));
+        using var response = await ConvertAsync("docsnousage/document", "NOUSAGE-" + Guid.NewGuid().ToString("N"));
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var usage = await fixture.UsageAsync(response);
@@ -113,10 +114,15 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
         usage.CostUsd.ShouldBe(0.1m); // 100 pages at $0.001
     }
 
-    [Fact]
-    public async Task Gdm_advanced_document_conversion_is_refused_on_standard_docling()
+    [Theory]
+    [InlineData(null, "advanced")]
+    [InlineData(null, " Advanced ")]
+    [InlineData(null, "standard", "advanced")] // a form can hold a field twice, and the provider chooses which one counts
+    [InlineData(null, "advanced", "standard")]
+    [InlineData("advanced", "advanced")] // the client asked for it itself, whatever the policy adds
+    public async Task Gdm_advanced_document_conversion_is_refused_on_standard_docling(string? forced, params string[] quality)
     {
-        using var response = await ConvertAsync("gdmdocs/docling", "advanced", "ADVSTD-" + Guid.NewGuid().ToString("N"));
+        using var response = await ConvertAsync("gdmdocs/docling", "ADVSTD-" + Guid.NewGuid().ToString("N"), forced is null ? null : new RequestPolicy { Overrides = Quality(forced) }, quality);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("docling-advanced");
@@ -129,7 +135,7 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
     public async Task Gdm_docling_advanced_is_always_sent_with_quality_advanced(string? quality)
     {
         var marker = "ADV-" + Guid.NewGuid().ToString("N");
-        using var response = await ConvertAsync("gdmdocs/docling-advanced", quality, marker);
+        using var response = await ConvertAsync("gdmdocs/docling-advanced", marker, policy: null, quality is null ? [] : [quality]);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var sent = await fixture.UpstreamBodyAsync("gdmdocs", marker);
@@ -141,13 +147,72 @@ public sealed class GdmTypeTests(GatewayFixture fixture)
         usage.CostUsd.ShouldBe(0.02m); // 2 pages at the advanced $0.01
     }
 
-    private async Task<HttpResponseMessage> ConvertAsync(string model, string? quality, string marker)
+    /// <summary>GDM bills advanced conversion as another model. Plain docling does not have it, whoever asks, so the price is right.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_a_policy_asks_for_is_left_out_for_standard_docling(bool forced)
     {
-        var key = await fixture.CreateKeyAsync();
+        var marker = "POLSTD-" + Guid.NewGuid().ToString("N");
+        using var response = await ConvertAsync("gdmdocs/docling", marker, forced ? new RequestPolicy { Overrides = Quality("advanced") } : new RequestPolicy { Defaults = Quality("advanced") });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fixture.UpstreamBodyAsync("gdmdocs", marker)).ShouldNotContain("name=quality");
+        Ignored(response).ShouldBe("quality");
+        (await fixture.UsageAsync(response)).CostUsd.ShouldBe(0.002m); // 2 pages at the standard $0.001
+    }
+
+    [Fact]
+    public async Task What_a_policy_asks_for_goes_to_the_model_that_has_it()
+    {
+        var marker = "POLADV-" + Guid.NewGuid().ToString("N");
+        using var response = await ConvertAsync("gdmdocs/docling-advanced", marker, new RequestPolicy { Overrides = Quality("advanced") });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fixture.UpstreamBodyAsync("gdmdocs", marker)).ShouldContain("advanced");
+        Ignored(response).ShouldBeNull();
+        (await fixture.UsageAsync(response)).CostUsd.ShouldBe(0.02m);
+    }
+
+    [Fact]
+    public async Task A_policy_can_hold_every_conversion_to_standard()
+    {
+        var marker = "FORCESTD-" + Guid.NewGuid().ToString("N");
+        using var response = await ConvertAsync("gdmdocs/docling", marker, new RequestPolicy { Overrides = Quality("standard") }, "advanced");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var sent = await fixture.UpstreamBodyAsync("gdmdocs", marker);
+        sent.ShouldContain("standard");
+        sent.ShouldNotContain("advanced");
+        Ignored(response).ShouldBeNull();
+        (await fixture.UsageAsync(response)).CostUsd.ShouldBe(0.002m);
+    }
+
+    /// <summary>A server that is not GDM's has its own idea of quality, so it gets the policy's value although GDM's docling did not.</summary>
+    [Fact]
+    public async Task What_was_left_out_for_docling_goes_to_the_next_target()
+    {
+        var alias = await fixture.CreateRouteAsync("gdmdocsfail/docling", "docs/document");
+        var marker = "POLNEXT-" + Guid.NewGuid().ToString("N");
+        using var response = await ConvertAsync(alias, marker, new RequestPolicy { Defaults = Quality("advanced") });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fixture.UpstreamBodyAsync("gdmdocsfail", marker)).ShouldNotContain("name=quality");
+        (await fixture.UpstreamBodyAsync("docs", marker)).ShouldContain("advanced");
+        Ignored(response).ShouldBeNull();
+    }
+
+    private static Dictionary<string, JsonElement> Quality(string value) => new() { ["quality"] = JsonSerializer.SerializeToElement(value) };
+
+    private static string? Ignored(HttpResponseMessage response) => response.Headers.TryGetValues("x-fors-ignored", out var names) ? names.Single() : null;
+
+    private async Task<HttpResponseMessage> ConvertAsync(string model, string marker, RequestPolicy? policy = null, params string[] quality)
+    {
+        var key = await fixture.CreateKeyAsync(k => k.RequestPolicy = policy);
         using var form = new MultipartFormDataContent { { new StringContent(model), "model" } };
-        if (quality is not null)
+        foreach (var value in quality)
         {
-            form.Add(new StringContent(quality), "quality");
+            form.Add(new StringContent(value), "quality");
         }
 
         var file = new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.7 " + marker));
