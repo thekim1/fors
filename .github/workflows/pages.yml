@@ -1,6 +1,6 @@
 name: Website
 # Builds site/ (the product page, Getting started, Benchmarks and every Markdown page in site/content.mjs) and publishes it
-# to GitHub Pages whenever the site, the documentation or the admin UI's design tokens change on main, in one job (each job
+# to GitHub Pages whenever the site, the documentation or the admin UI's design tokens or logo change on main, in one job (each job
 # is billed at least a minute). Pull requests that change the same files build it without publishing, unless they are
 # drafts, so a broken link in docs/ fails the pull request rather than the deployment.
 on:
@@ -12,6 +12,8 @@ on:
       - 'CHANGELOG.md'
       - 'src/Fors.Gateway/Requests/GatewayErrors.cs'
       - 'src/admin-ui/src/styles/tokens.css'
+      - 'src/admin-ui/src/components/layout/forsMark.ts'
+      - 'src/admin-ui/public/**'
       - '.github/workflows/pages.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -21,6 +23,8 @@ on:
       - 'CHANGELOG.md'
       - 'src/Fors.Gateway/Requests/GatewayErrors.cs'
       - 'src/admin-ui/src/styles/tokens.css'
+      - 'src/admin-ui/src/components/layout/forsMark.ts'
+      - 'src/admin-ui/public/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
