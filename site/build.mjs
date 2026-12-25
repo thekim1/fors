@@ -28,6 +28,7 @@ const latest = releases[0]
 const unreleased = (changelog.match(/^## Unreleased\n([\s\S]*?)(?=^## )/m)?.[1].match(/^- \*\*/gm) ?? []).length
 const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); const i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] > y[i] }
 const PATHS = C.PATHS.filter(p => !p.since || !newer(p.since, latest))
+const mark = /'(M[^']+)'/.exec(readFileSync(join(repo, 'src/admin-ui/src/components/layout/forsMark.ts'), 'utf8'))[1] // the admin UI's logo
 const sdk = readFileSync(join(repo, '.github/actions/toolchain/action.yml'), 'utf8').match(/dotnet-version:\s*(\S+)/)[1] // the SDK CI uses
 const icons = new Set(['arrow_forward', 'check', 'check_circle', 'close', 'content_copy', 'dark_mode', 'description', 'edit', 'info', 'light_mode', 'menu', 'search', 'warning', 'auto_awesome'])
 
@@ -179,6 +180,7 @@ function layout({ page, title, description, path, body }) {
 <meta property="og:title" content="${esc(fullTitle)}">
 <meta property="og:description" content="${esc(description)}">
 ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<link rel="icon" href="${url('assets/favicon.svg')}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${url('assets/apple-touch-icon.png')}">
 <script>try{var t=localStorage.getItem('fors-site-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -192,7 +194,7 @@ ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<li
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="top-in">
-    <a class="brand" href="${url('')}"><span class="logo" aria-hidden="true">F</span><span>Fors</span></a>
+    <a class="brand" href="${url('')}"><svg class="logo" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="${mark}"/></svg><span>Fors</span></a>
     <nav class="nav-main" aria-label="Main">${nav}</nav>
     <div class="spacer"></div>
     <button type="button" class="search-btn" data-search-open hidden>${icon('search')}<span>Search</span><kbd>Ctrl K</kbd></button>
@@ -479,6 +481,7 @@ for (const [path, html] of out) {
 cpSync(join(here, 'assets'), join(dist, 'assets'), { recursive: true })
 cpSync(join(here, 'public'), dist, { recursive: true })
 cpSync(join(repo, 'src/admin-ui/src/styles/tokens.css'), join(dist, 'assets/tokens.css')) // the admin UI's tokens, so both look the same
+for (const f of ['favicon.svg', 'apple-touch-icon.png']) cpSync(join(repo, 'src/admin-ui/public', f), join(dist, 'assets', f)) // and its icons
 for (const a of C.DOC_ASSETS) cpSync(join(repo, a), join(dist, a.replace(/^docs\//, '')), { recursive: true })
 writeFileSync(join(dist, '.nojekyll'), '')
 writeFileSync(join(dist, 'assets/search.json'), JSON.stringify(index))

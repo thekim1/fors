@@ -272,7 +272,8 @@
 - **Fors has a logo, and the admin console shows it:** a stone cut by a river, where the river forms an F. It replaces the hub icon at the top
   of the menu, in the phone header and on the sign-in and setup pages, in the text colour of the theme or of the system's high-contrast
   mode. The browser tab has the same mark instead of the green F and follows the browser's light or dark mode, and a shortcut on a phone's
-  home screen gets an icon. An organisation's own logo (*Settings > Branding*) is shown as before. **Rolling update: yes.**
+  home screen gets an icon. An organisation's own logo (*Settings > Branding*) is shown as before. The website has the same logo and icons,
+  and its pictures of the admin console show it. **Rolling update: yes.**
 
 ## 0.16.0 - 2026-12-22
 
