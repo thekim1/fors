@@ -31,8 +31,7 @@ git tag v0.2.0 && git push origin v0.2.0
 ```
 
 A new package on GHCR is private when it is first pushed. Make it public in the package's settings on GitHub, or the
-installation commands in the guides fail. `fake-llm` is new in 0.16.0: the smoke test does not notice, because the
-workflow is signed in.
+installation commands in the guides fail. The smoke tests do not notice, because the workflow is signed in.
 
 ## Build the images yourself
 

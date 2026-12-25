@@ -2,7 +2,7 @@
 .SYNOPSIS
   Runs the checks of the Verify workflow locally, so a pull request is green on its first CI run.
 .DESCRIPTION
-  Actions minutes are limited (docs/local-development.md, "CI and Actions minutes"). This runs what CI runs:
+  CI should run once per change (docs/local-development.md, "CI and Actions minutes"). This runs what CI runs:
   a Release build of the solution (warnings and unnecessary usings are errors), the tests without the Flaky ones, the
   .NET and npm vulnerability audits, the admin UI's lint, typecheck, tests and build, and the website. It also regenerates the deployment
   files that hold copies of others (the Portainer stack, the Kubernetes base) and fails when one was out of date.

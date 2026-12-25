@@ -1,6 +1,6 @@
 # Email notifications
 
-*From the next release*
+*From 0.17.0*
 
 Fors can email people when something needs attention. A gateway admin sets it up under **Settings > Email notifications**: the mail
 server, who gets the emails and what each list is told about. It is off until then, and needs no change where Fors is deployed.

@@ -11,12 +11,21 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
-## Next release
+## 0.17.0: Amazon Bedrock, Vertex AI and Gemini, and email notifications
 
-- **Rolling update: yes.** The migration `EditVersions` adds a number to thirteen tables without rewriting them. While instances of both releases run, a change saved
-  through an old one is not noticed by a form that was opened before it; this is as it was until now.
+- **Rolling update: yes** from 0.12.2 on, with the notes of the releases in between; from anything older, upgrade to 0.15.1 first. The six migrations only
+  add tables and columns, without rewriting any table, and fill in who created each key. No configuration change is required.
+- `EditVersions` adds a number to thirteen tables. While instances of both releases run, a change saved through an old one is not noticed by a form that was opened
+  before it; this is as it was until now.
 - The admin role gets the right to update the new columns from `app-roles.sql`, which the usual upgrade applies. Where the roles are kept by hand, apply it
   before the new admin API starts, or saving under *Settings* fails.
+- **Add your own personal data filters when every instance runs this release.** A gateway of an earlier release does not know them and lets the text through, also if
+  you go back to one.
+- **Keys with a PII policy** now find more ways to write a personnummer or a phone number, and have fewer false positives ([Personal data](personal-data.md)). A key with
+  *Block* may refuse requests it let through before, and the other way round.
+- **When Postgres is away,** a running gateway goes on serving the keys it has in memory for up to 60 minutes instead of one, as long as Redis is connected, since that is how a
+  revocation arrives. `Gateway__KeyStaleMinutes=0` turns this off. `/health/ready` then answers 200 with `Degraded` instead of 503, so a monitor that only looks at the
+  status no longer notices: look for `Degraded`, or monitor Postgres itself ([table](runbook.md#when-postgres-or-redis-is-down)).
 - Scripts that call the admin API need no change: `version` is optional in a `PUT`. Send it to not overwrite someone else's change
   ([Simultaneous changes](admin-api.md#simultaneous-changes)).
 - **Chat Completions to Claude models: some requests are now refused** that worked because a parameter was ignored, unless the alias has a

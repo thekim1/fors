@@ -89,7 +89,9 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 0. **Left from the review of the whole repository** on 2026-12-24 (its nine plans are done, #243-#255):
    - **Decide:** major versions of packages (the .NET 11 ones, Aspire 17, Scalar 3).
    - `deploy/Test-Deployment.ps1` (backup, restore and roles on a running stack) runs in no workflow, and the rolling update in *Deploy end to end* has
-     the same build on both sides, so no test runs the previous release on a new schema.
+     the same build on both sides, so no workflow runs the previous release on a new schema. Done by hand for 0.17.0 (2026-12-25), from 0.16.0,
+     0.15.1 and 0.12.2: `compose.trial.yaml` with the old release's images, `init.sql`, `app-roles.sql` and Redis ACL, updated under traffic, with every
+     request looked up in the usage records afterwards. Do the same before a release with a migration.
    - A gateway that starts while Postgres is away takes about a minute before it answers at all.
    - Not read in full: the setup wizard, the browser tests, the Kubernetes manifests, the routing expression engine, the Responses bridge, model
      replacement and budget administration.
@@ -121,7 +123,7 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
 - **Toolchain:** .NET SDK as in `.github/actions/toolchain/action.yml`, Aspire CLI 13.6, Node 24, Docker. Windows/PowerShell 5.1 is the primary dev environment (use `;`, not `&&`); WSL works for most things.
 - **UI under WSL:** `src/admin-ui/node_modules` holds Windows binaries, so `npm test` / `npm run build` fail in WSL. Copy the UI without `node_modules` to a scratch directory, `npm ci` there and
   `rsync -a --delete --exclude node_modules --exclude dist <repo>/src/admin-ui/ <scratch>/ui/` before each run. Never run `npm ci` in the repo copy. Gate: `npm run lint -- --max-warnings 0`, `npm run typecheck`, `npm test`, `npm run build`.
-- **CI minutes are limited:** run `scripts/Test-BeforePush.ps1` before pushing, open pull requests as drafts until the
+- **CI runs once per change:** run `scripts/Test-BeforePush.ps1` before pushing, open pull requests as drafts until the
   change is finished or ready for review, squash-merge (agents: [AGENTS.md](AGENTS.md));
   see *CI and Actions minutes* in docs/local-development.md for what runs when. Give every new job a `timeout-minutes`.
 - **Tests:** `dotnet test --solution Fors.slnx` (Microsoft Testing Platform, set in `global.json`); xUnit v3 + Shouldly. Do not assert on the whole content of a shared table or list in
