@@ -6,12 +6,12 @@ using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Usage;
 
-/// <summary>Work item for the background writer: one usage record plus any budget alerts it triggered.</summary>
+/// <summary>Work item for the background writer: one usage record, and the alert levels its request found budgets at.</summary>
 public sealed record UsageWork(UsageRecord Record, IReadOnlyList<AlertCandidate> Alerts);
 
 /// <summary>
 /// Decouples request latency from database writes: usage metadata is queued in a bounded channel and written
-/// in batches. Budget alerts are stored with the batch and handed to <see cref="AlertNotifier"/> once it has committed.
+/// in batches. Once a batch has committed, <see cref="BudgetAlerts"/> is told which alert levels may have been reached.
 /// <para>
 /// When the database refuses a batch, the <see cref="IUsageJournal"/> keeps it (<see cref="UsageJournalMode.Spill"/>,
 /// the default): the writer keeps draining the queue into the journal, so requests are not held up and nothing is
@@ -50,7 +50,7 @@ public sealed partial class UsageWriter : BackgroundService
     /// Without <paramref name="journal"/> (or with <see cref="UsageJournalMode.Off"/> in <paramref name="options"/>) a
     /// refused batch is retried in memory, as before the journal existed.
     /// </summary>
-    public UsageWriter(IServiceScopeFactory scopes, AlertNotifier alerts, TimeProvider time, ILogger<UsageWriter> logger, GatewayMetrics metrics,
+    public UsageWriter(IServiceScopeFactory scopes, BudgetAlerts alerts, TimeProvider time, ILogger<UsageWriter> logger, GatewayMetrics metrics,
         IUsageJournal? journal = null, Microsoft.Extensions.Options.IOptions<GatewayOptions>? options = null)
     {
         ArgumentNullException.ThrowIfNull(metrics);

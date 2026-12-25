@@ -26,28 +26,11 @@ public static class BudgetEvaluator
         return exceeded is null ? BudgetDecision.Allow : new BudgetDecision(false, exceeded);
     }
 
-    /// <summary>
-    /// Returns the alert thresholds crossed when use moved from <paramref name="before"/> to <paramref name="after"/>, in
-    /// the budget's unit (USD or tokens).
-    /// </summary>
-    public static IReadOnlyList<int> CrossedThresholds(Budget budget, decimal before, decimal after)
+    /// <summary>Whether use of <paramref name="used"/>, in the budget's unit (USD or tokens), is at or above <paramref name="threshold"/> % of its limit.</summary>
+    public static bool HasReached(Budget budget, int threshold, decimal used)
     {
         ArgumentNullException.ThrowIfNull(budget);
-        if (budget.Limit <= 0 || after <= before)
-        {
-            return [];
-        }
-
-        return budget.AlertThresholds
-            .Where(t => t is > 0 and <= 1000)
-            .Distinct()
-            .Order()
-            .Where(t =>
-            {
-                var level = budget.Limit * t / 100m;
-                return before < level && after >= level;
-            })
-            .ToList();
+        return budget.Limit > 0 && threshold is > 0 and <= 1000 && used * 100 >= budget.Limit * threshold;
     }
 
     public static decimal PercentUsed(decimal spent, decimal limit) =>

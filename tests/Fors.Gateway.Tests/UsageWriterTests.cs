@@ -50,7 +50,7 @@ public sealed class UsageWriterTests(GatewayFixture fixture)
     {
         using var logs = new CapturingLoggerProvider();
         using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
-        using var writer = new UsageWriter(new NoDatabase(), fixture.Services.GetRequiredService<AlertNotifier>(), TimeProvider.System,
+        using var writer = new UsageWriter(new NoDatabase(), fixture.Services.GetRequiredService<BudgetAlerts>(), TimeProvider.System,
             factory.CreateLogger<UsageWriter>(), fixture.Services.GetRequiredService<GatewayMetrics>(), journal ? new InMemoryUsageJournal(TimeProvider.System) : null,
             Options.Create(new GatewayOptions { UsageJournal = new UsageJournalOptions { Mode = UsageJournalMode.Spill } }));
         await writer.StartAsync(Ct);

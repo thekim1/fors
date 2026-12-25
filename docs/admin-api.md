@@ -527,7 +527,8 @@ and invalidate the gateway catalogue.
   field (`recipients[0].addresses`); on `password` also when `host`, `port` or `userName` changes without it. · `POST /api/settings/email/test`
   `{ to, …the mail server }` sends a test with these values, saved or not → `{ sent, failure, statusCode }` (the mail server's SMTP code, never its text). Both are audited
   (`Settings`, entity id `email`; lists by number of addresses and domains). See [Email notifications](email-notifications.md).
-- Budget alerts are stored with the usage batch that crossed the threshold. With `Gateway:AlertWebhookUrl` set, the gateway
+- Budget alerts are stored once per budget, period and threshold for all gateway instances together, when the stored usage adds up to the threshold: usually
+  a second or two after the request that reached it, or some ten seconds later when requests ran on several instances. With `Gateway:AlertWebhookUrl` set, the gateway
   also POSTs each alert once (metadata only, 5 s timeout, no retries) from its own queue of 1 000; when that queue is
   full the alert is stored but not sent (a warning is logged). Body with `Gateway:AlertWebhookFormat` = `Json` (the default;
   `Teams` and `Slack` get a message instead, see [alerts.md](alerts.md)): `{ type: "budget_threshold", scope, scopeId, scopeName,

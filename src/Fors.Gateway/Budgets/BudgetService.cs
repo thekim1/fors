@@ -39,8 +39,11 @@ public sealed class BudgetReservation
 /// <summary>What a reservation asks the ledger for: one amount per counter (micro-USD or tokens), see <see cref="BudgetService.Prepare"/>.</summary>
 public sealed record BudgetRequest(IReadOnlyList<BudgetCheck> Checks, IReadOnlyList<SpendCounter> Counters, IReadOnlyList<long> Amounts, long MicroUsd, long Tokens);
 
-/// <summary>A crossed alert threshold. <c>SpentUsd</c> is the budget's use in its unit: USD, or tokens for a token budget.</summary>
-public sealed record AlertCandidate(Budget Budget, PeriodWindow Window, int ThresholdPercent, decimal SpentUsd);
+/// <summary>
+/// An alert level a budget may have reached: its counter is there, which also holds what other running requests have
+/// reserved, or was lost. <see cref="BudgetAlerts"/> finds out. <c>Counter</c> is in the budget's unit: USD, or tokens for a token budget.
+/// </summary>
+public sealed record AlertCandidate(Budget Budget, PeriodWindow Window, int ThresholdPercent, decimal Counter);
 
 /// <summary>
 /// Hierarchical budget enforcement (key → team → förvaltning). Uses shared counters with
@@ -57,8 +60,17 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
     /// <summary>How long a request waits for the database to say what has been spent.</summary>
     private static readonly TimeSpan SeedWait = TimeSpan.FromSeconds(5);
 
+    /// <summary>How often a request seeds missing counters before it counts them from zero.</summary>
+    private const int SeedAttempts = 3;
+
     /// <summary>Seeding in progress per counter key, so a cold counter is summed from Postgres once, not once per concurrent request.</summary>
     private readonly ConcurrentDictionary<string, Lazy<Task>> _seeding = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The alerts known to be stored, per budget and for the latest period. A budget stays above a level for the rest of its
+    /// period; without this, every request would report it.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset PeriodStart, IReadOnlyCollection<int> Thresholds)> _storedAlerts = new();
 
     public static IReadOnlyList<Budget> ApplicableBudgets(CatalogSnapshot catalog, VirtualKey key)
     {
@@ -125,9 +137,10 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
             return null;
         }
 
+        // At least one unit: a counter that holds a reservation is never zero, so one that was lost is noticed (ISpendLedger.ReconcileAsync).
         var checks = BuildChecks(applicable);
-        var micro = Math.Max(0, ToMicro(estimatedUsd));
-        var tokens = Math.Max(0, estimatedTokens);
+        var micro = Math.Max(1, ToMicro(estimatedUsd));
+        var tokens = Math.Max(1, estimatedTokens);
         var counters = new SpendCounter[checks.Count];
         var amounts = new long[checks.Count];
         for (var i = 0; i < checks.Count; i++)
@@ -148,11 +161,12 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(result);
         var (checks, counters) = (request.Checks, request.Counters);
-        if (result.Missing.Count > 0)
+        for (var attempt = 1; result.Missing.Count > 0; attempt++)
         {
+            // More than once: when Redis was emptied, a request that was running can end just now and take the counter away
+            // (ISpendLedger.ReconcileAsync). A counter that keeps vanishing is counted from zero rather than looped on.
             await SeedAsync([.. result.Missing.Select(i => checks[i])], cancellationToken);
-            // A counter can only vanish again if it expired in between; count it from zero rather than loop.
-            result = await ledger.ReserveAsync(counters, request.Amounts, missingAsZero: true, cancellationToken);
+            result = await ledger.ReserveAsync(counters, request.Amounts, missingAsZero: attempt == SeedAttempts, cancellationToken);
         }
 
         decimal? remaining = null;
@@ -187,14 +201,15 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
         return checks.Select((c, i) => BudgetEvaluator.UtilisationPercent(InUnit(c.Budget, values[i] ?? 0), c.Budget.Limit)).Max();
     }
 
-    /// <summary>Replaces the reservation with the actual cost; token budgets get no tokens. Returns alert thresholds crossed.</summary>
+    /// <summary>Replaces the reservation with the actual cost; token budgets get no tokens. Returns alert levels that may have been reached.</summary>
     public Task<IReadOnlyList<AlertCandidate>> CommitAsync(BudgetReservation reservation, decimal actualUsd, CancellationToken cancellationToken) =>
         CommitAsync(reservation, actualUsd, 0, null, cancellationToken);
 
     /// <summary>
     /// Replaces the reservation with what the request used: <paramref name="actualUsd"/> on cost budgets, and
     /// <paramref name="actualTokens"/> on each token budget that counts <paramref name="servedBy"/> (the residency of the
-    /// provider that served it; a request no provider served is charged no tokens). Returns alert thresholds crossed.
+    /// provider that served it; a request no provider served is charged no tokens). Returns the alert levels the budgets may
+    /// have reached, except those whose alert is known to be stored.
     /// </summary>
     public async Task<IReadOnlyList<AlertCandidate>> CommitAsync(BudgetReservation reservation, decimal actualUsd, long actualTokens,
         DataResidency? servedBy, CancellationToken cancellationToken)
@@ -209,7 +224,7 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
         var checks = reservation.Checks;
         var counters = new SpendCounter[checks.Count];
         var used = new long[checks.Count];
-        var deltas = new long[checks.Count];
+        var reserved = new long[checks.Count];
         for (var i = 0; i < checks.Count; i++)
         {
             var budget = checks[i].Budget;
@@ -217,24 +232,38 @@ public sealed class BudgetService(ISpendLedger ledger, IServiceScopeFactory scop
             counters[i] = checks[i].Counter;
             used[i] = !tokens ? actualMicro
                 : servedBy is { } served && (budget.Residency is null || budget.Residency == served) ? Math.Max(0, actualTokens) : 0;
-            deltas[i] = used[i] - (tokens ? reservation.ReservedTokens : reservation.ReservedMicroUsd);
+            reserved[i] = tokens ? reservation.ReservedTokens : reservation.ReservedMicroUsd;
         }
 
-        var after = await ledger.AddAsync(counters, deltas, cancellationToken);
-        var alerts = new List<AlertCandidate>();
-        for (var i = 0; i < reservation.Checks.Count; i++)
+        var after = await ledger.ReconcileAsync(counters, reserved, used, cancellationToken);
+        List<AlertCandidate>? alerts = null;
+        for (var i = 0; i < checks.Count; i++)
         {
-            var check = reservation.Checks[i];
-            var afterValue = InUnit(check.Budget, after[i]);
-            var beforeValue = afterValue - InUnit(check.Budget, used[i]);
-            foreach (var threshold in BudgetEvaluator.CrossedThresholds(check.Budget, beforeValue, afterValue))
+            // A counter that was lost (null) says nothing, so any level may have been reached.
+            var (budget, window) = (checks[i].Budget, checks[i].Window);
+            var value = InUnit(budget, after[i] ?? 0);
+            foreach (var threshold in budget.AlertThresholds)
             {
-                alerts.Add(new AlertCandidate(check.Budget, check.Window, threshold, afterValue));
+                if ((after[i] is null || BudgetEvaluator.HasReached(budget, threshold, value)) && !IsAlertStored(budget.Id, window.Start, threshold))
+                {
+                    (alerts ??= []).Add(new AlertCandidate(budget, window, threshold, value));
+                }
             }
         }
 
-        return alerts;
+        return alerts ?? (IReadOnlyList<AlertCandidate>)[];
     }
+
+    /// <summary>What the budget's counter holds, in its unit: what has been spent, plus what running requests have reserved. Null when it is gone.</summary>
+    internal async Task<decimal?> CounterAsync(Budget budget, PeriodWindow window, CancellationToken cancellationToken) =>
+        (await ledger.GetAsync([SpendCounter.KeyFor(budget, window.Start)], cancellationToken))[0] is { } counter ? InUnit(budget, counter) : null;
+
+    /// <summary>The budget's alerts for <paramref name="thresholds"/> are stored: requests need not report those levels again in the period.</summary>
+    internal void AlertsStored(Guid budgetId, DateTimeOffset periodStart, IReadOnlyCollection<int> thresholds) =>
+        _storedAlerts[budgetId] = (periodStart, thresholds);
+
+    private bool IsAlertStored(Guid budgetId, DateTimeOffset periodStart, int threshold) =>
+        _storedAlerts.TryGetValue(budgetId, out var known) && known.PeriodStart == periodStart && known.Thresholds.Contains(threshold);
 
     /// <summary>A counter value in the budget's unit: USD from micro-USD, tokens as they are.</summary>
     private static decimal InUnit(Budget budget, long counter) => budget.Unit == BudgetUnit.Tokens ? counter : counter / (decimal)MicroPerUsd;

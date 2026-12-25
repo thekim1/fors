@@ -53,8 +53,12 @@ public interface ISpendLedger
     /// </summary>
     Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken);
 
-    /// <summary>Adds each (possibly negative) delta to its counter; returns the new values.</summary>
-    Task<IReadOnlyList<long>> AddAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> deltas, CancellationToken cancellationToken);
+    /// <summary>
+    /// Replaces what was reserved in each counter (at least 1) with what was used, and returns the new values: what has been
+    /// spent, plus what other running requests have reserved. Null for a counter that was lost after the reservation (Redis
+    /// was emptied): it is left missing, so that the next reservation has it seeded.
+    /// </summary>
+    Task<IReadOnlyList<long?>> ReconcileAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> reserved, IReadOnlyList<long> used, CancellationToken cancellationToken);
 }
 
 public static class SpendLedgerExtensions
@@ -66,14 +70,6 @@ public static class SpendLedgerExtensions
         ArgumentNullException.ThrowIfNull(ledger);
         ArgumentNullException.ThrowIfNull(counters);
         return ledger.ReserveAsync(counters, [.. Enumerable.Repeat(amount, counters.Count)], missingAsZero, cancellationToken);
-    }
-
-    /// <summary>The same delta added to every counter.</summary>
-    public static Task<IReadOnlyList<long>> AddAsync(this ISpendLedger ledger, IReadOnlyList<SpendCounter> counters, long delta, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(ledger);
-        ArgumentNullException.ThrowIfNull(counters);
-        return ledger.AddAsync(counters, [.. Enumerable.Repeat(delta, counters.Count)], cancellationToken);
     }
 }
 
@@ -129,12 +125,25 @@ public sealed class InMemorySpendLedger : ISpendLedger
         }
     }
 
-    public Task<IReadOnlyList<long>> AddAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> deltas, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<long?>> ReconcileAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> reserved, IReadOnlyList<long> used, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            IReadOnlyList<long> result = [.. counters.Select((c, i) => _values[c.Key] = _values.GetValueOrDefault(c.Key) + deltas[i])];
-            return Task.FromResult(result);
+            var result = new long?[counters.Count];
+            for (var i = 0; i < counters.Count; i++)
+            {
+                var value = _values.GetValueOrDefault(counters[i].Key) + used[i] - reserved[i];
+                if (value < used[i])
+                {
+                    _values.Remove(counters[i].Key);
+                }
+                else
+                {
+                    result[i] = _values[counters[i].Key] = value;
+                }
+            }
+
+            return Task.FromResult<IReadOnlyList<long?>>(result);
         }
     }
 }
@@ -145,7 +154,7 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
     // ARGV[ao + 1] on: missing-as-zero, then per counter: amount, limit, TTL (s). Returns {-2, missing indexes} | {exhausted
     // index, values before} | {-1, values before}. A function with offsets, so the admission script (RedisAdmissionStore) can
     // run it after the rate limit's keys and arguments. Only a counter it creates gets its TTL here: the others have one
-    // from InitializeAsync or AddAsync, and it always ends at the same time (a day after the budget period).
+    // from InitializeAsync, and it always ends at the same time (a day after the budget period).
     internal const string ReserveFunction = """
         local function reserve(ko, ao, v, vo)
           local values, missing, count = {}, {}, #KEYS - ko
@@ -228,22 +237,28 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
             : new SpendReservation(status, [.. items.Select(r => (long)r)], []);
     }
 
-    public async Task<IReadOnlyList<long>> AddAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> deltas, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<long?>> ReconcileAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> reserved, IReadOnlyList<long> used, CancellationToken cancellationToken)
     {
         // Issued together so they are pipelined: one round trip however many budgets apply.
         var db = redis.GetDatabase();
-        var values = await Task.WhenAll(counters.Select((c, i) => db.StringIncrementAsync(c.Key, deltas[i]))).AnsweredAsync();
+        var values = await Task.WhenAll(counters.Select((c, i) => db.StringIncrementAsync(c.Key, used[i] - reserved[i]))).AnsweredAsync();
+        var result = new long?[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            // The counter was gone (expired, or Redis was emptied) and INCRBY created it, which gives it no expiry: without one it
-            // would stay forever. A counter that stood at zero looks the same and gets the expiry it already has.
-            if (values[i] == deltas[i])
+            // The reservation was in the counter, so at least what was used is left. Less means that the counter was lost while the
+            // request ran (Redis was emptied) and INCRBY made a new one that knows nothing of what was spent before. Kept, it would
+            // start the budget over for the rest of its period.
+            if (values[i] < used[i])
             {
-                db.KeyExpire(counters[i].Key, Expiry(counters[i]), CommandFlags.FireAndForget);
+                _ = db.DeleteKeysAsync([counters[i].Key], CommandFlags.FireAndForget);
+            }
+            else
+            {
+                result[i] = values[i];
             }
         }
 
-        return values;
+        return result;
     }
 
     private static TimeSpan Expiry(SpendCounter counter) => TimeSpan.FromSeconds(Math.Max(60, Math.Floor(counter.TimeToLive.TotalSeconds)));

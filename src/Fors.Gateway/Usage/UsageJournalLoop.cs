@@ -213,13 +213,16 @@ internal sealed partial class UsageJournalLoop(IUsageJournal journal, UsageJourn
         }
     }
 
-    /// <summary>A batch as journaled: the records, and the alerts without the budget entity (only the fields alerts use).</summary>
+    /// <summary>
+    /// A batch as journaled: the records, and the alert levels without the budget entity. <c>SpentUsd</c> is the counter; an instance of an
+    /// earlier release that takes the batch over stores an alert from these fields.
+    /// </summary>
     private sealed record JournalBatch(List<UsageRecord> Records, List<JournalAlert> Alerts)
     {
         public static JournalBatch Of(List<UsageWork> batch) => new(
             [.. batch.Select(w => w.Record)],
             [.. batch.SelectMany((w, i) => w.Alerts.Select(a => new JournalAlert(i, a.Budget.Id, a.Budget.Scope, a.Budget.ScopeId, a.Budget.LimitUsd,
-                a.Window.Start, a.Window.End, a.ThresholdPercent, a.SpentUsd, a.Budget.Unit, a.Budget.LimitTokens)))]);
+                a.Window.Start, a.Window.End, a.ThresholdPercent, a.Counter, a.Budget.Unit, a.Budget.LimitTokens)))]);
 
         public List<UsageWork> ToWork() => [.. Records.Select((r, i) => new UsageWork(r, [.. Alerts.Where(a => a.Record == i).Select(a =>
             new AlertCandidate(new Budget { Id = a.BudgetId, Scope = a.Scope, ScopeId = a.ScopeId, LimitUsd = a.LimitUsd, Unit = a.Unit, LimitTokens = a.LimitTokens },

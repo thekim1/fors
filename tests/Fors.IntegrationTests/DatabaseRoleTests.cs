@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
+using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Infrastructure;
 using Fors.Infrastructure.Persistence;
@@ -163,6 +164,27 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
         }
 
         (await ScalarAsync<long>(Connection("fors_gateway"), $"""SELECT count(*) FROM "UsageRecords" WHERE "RequestId" = '{requestId}' """)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Gateway_role_stores_a_budget_alert_once()
+    {
+        await using var db = new GatewayDbContext(new DbContextOptionsBuilder<GatewayDbContext>().UseNpgsql(Connection("fors_gateway")).Options);
+        var budget = Guid.NewGuid();
+        AlertEvent Alert(int threshold) => new()
+        {
+            BudgetId = budget, Scope = BudgetScope.Team, ScopeId = Guid.NewGuid(), PeriodStart = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.FromHours(1)),
+            ThresholdPercent = threshold, SpentTokens = 800, LimitTokens = 1000, Timestamp = DateTimeOffset.UtcNow,
+        };
+
+        var first = Alert(80);
+        (await db.AddAlertAsync(first, Ct)).ShouldBeTrue();
+        (await db.AddAlertAsync(first, Ct)).ShouldBeTrue(); // run again because the answer was lost: still this instance's to send
+        (await db.AddAlertAsync(Alert(80), Ct)).ShouldBeFalse(); // another instance was first
+        (await db.AddAlertAsync(Alert(100), Ct)).ShouldBeTrue();
+
+        var stored = await db.AlertEvents.AsNoTracking().Where(a => a.BudgetId == budget).OrderBy(a => a.ThresholdPercent).ToListAsync(Ct);
+        stored.Select(a => (a.ThresholdPercent, a.Scope, a.SpentTokens, a.Acknowledged)).ShouldBe([(80, BudgetScope.Team, 800, false), (100, BudgetScope.Team, 800, false)]);
     }
 
     [Fact]

@@ -38,9 +38,11 @@ public static class GatewayServices
         services.AddSingleton<BudgetService>();
         services.AddSingleton<GatewayMetrics>();
 
-        // Registered before the usage writer so it stops after it: alerts raised while the writer drains are still sent.
+        // Stopped in the opposite order: the usage writer drains, the budgets it reports are looked at, and their alerts are sent.
         services.AddSingleton<AlertNotifier>();
         services.AddHostedService(sp => sp.GetRequiredService<AlertNotifier>());
+        services.AddSingleton<BudgetAlerts>();
+        services.AddHostedService(sp => sp.GetRequiredService<BudgetAlerts>());
         services.AddSingleton<UsageWriter>();
         services.AddHostedService(sp => sp.GetRequiredService<UsageWriter>());
         services.AddSingleton<AuthFailureRecorder>();
