@@ -7,7 +7,7 @@ On a Linux Docker host (Docker 28+, Compose v2.24+), download a
 that release's images on GHCR, pinned by digest:
 
 ```bash
-# The newest release's number, such as 0.16.0
+# The newest release's number, such as 0.17.0
 version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/thekim1/fors/releases/latest | sed 's#.*/v##')
 curl -fsSLO "https://github.com/thekim1/fors/releases/download/v$version/fors-$version.tar.gz"
 tar -xzf "fors-$version.tar.gz" && cd "fors-$version"

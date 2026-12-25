@@ -121,7 +121,7 @@ gate on time: timing is noisy on shared machines (the same streaming benchmark m
 one day) while two runs of `check` agree within 0.3 % on allocations and exactly on call counts. Background Postgres
 writes are printed by `audit`, not gated, because they depend on how the usage writer batches.
 
-Run it before tagging a release, not on every pull request (Actions minutes are limited). It exits 1 and prints one
+Run it before tagging a release, not on every pull request. It exits 1 and prints one
 `REGRESSION:` line per failed scenario. When the change is intended (a feature that needs another Redis command, a
 cache that now allocates), run `check --update`, commit the new `regression-baseline.json` and give the reason in the
 pull request. The baseline holds 50.6 KB per warm chat, 248.9 KB with a 64 KB prompt, 185.3 KB per

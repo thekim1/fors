@@ -4,7 +4,7 @@ Read [HANDOVER.md](HANDOVER.md) first: the current state, the toolchain and the 
 
 ## Pull requests and CI
 
-GitHub Actions minutes are limited and shared by everyone ([CI and Actions minutes](docs/local-development.md#ci-and-actions-minutes)),
+A CI run takes six minutes or more, and everyone shares the runners ([CI and Actions minutes](docs/local-development.md#ci-and-actions-minutes)),
 so CI should run once per finished change, and pass the first time.
 
 - **Open every pull request as a draft** (`gh pr create --draft`) and keep it a draft while you implement. Draft pull

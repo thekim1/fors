@@ -179,9 +179,10 @@ CPUs make every race wider. The rules that keep them stable:
 
 ### CI and Actions minutes
 
-The GitHub Actions minutes of the plan are shared by every developer and repository, and every job is billed rounded up
-to a whole minute, so CI runs each check once per change: on the pull request, and again on the release tag before
-anything is published. Merging to `main` builds nothing (only the website is published), because the pull request was
+CI runs each check once per change: on the pull request, and again on the release tag before anything is published. The
+reason is time: a run takes six minutes or more, and all runs share the account's limit on simultaneous jobs. The minutes
+cost nothing while the repository is public and uses GitHub's standard runners; in a private repository every job counts
+against the plan, rounded up to a whole minute. Merging to `main` builds nothing (only the website is published), because the pull request was
 already verified on its merge with `main`; a merge followed by a tag therefore runs *Verify* twice, not three times.
 
 | Workflow | Runs on | Not on |
@@ -205,7 +206,7 @@ Habits that keep it that way:
   then fails in CI.
 - **Open pull requests as drafts** (agents too, see [AGENTS.md](../AGENTS.md)) and push as often as you like; mark the pull request *Ready for review* when it is
   done, which runs CI once. Push follow-up fixes together rather than one commit at a time: a newer push cancels the
-  run in progress, but the minutes already used are billed.
+  run in progress and starts over.
 - **Merge with squash**, and tag right after merging if it is a release: the tag is the only build of `main`. A push
   straight to `main` is not verified until the next tag, so go through a pull request.
 - **`[skip ci]`** in a commit message skips every workflow for that push.
@@ -287,7 +288,7 @@ and every documentation page listed in `site/content.mjs`, rendered from the Mar
 GitHub Pages on `main`. To add a page, write the Markdown file in `docs/` and add it to `DOCS` in `site/content.mjs`.
 
 The website follows `main`, so it is ahead of the latest release. Mark what a reader of the latest release does not have
-with `*From 0.16.0*` (the next version), alone under a heading or in a sentence: the website shows it as *not released yet*
+with `*From 0.18.0*` (the next version), alone under a heading or in a sentence: the website shows it as *not released yet*
 until the CHANGELOG has that version. The build fails when the release turns out to have another number.
 
 ```powershell
