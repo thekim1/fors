@@ -89,7 +89,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
 
         var fail = 1;
         var scopes = new OutageScopeFactory(fixture.Services, () => Volatile.Read(ref fail) == 1);
-        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<AlertNotifier>(), TimeProvider.System,
+        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<BudgetAlerts>(), TimeProvider.System,
             NullLogger<UsageWriter>.Instance, fixture.Services.GetRequiredService<GatewayMetrics>());
         await writer.StartAsync(TestContext.Current.CancellationToken);
         try
@@ -114,7 +114,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
     {
         var key = await fixture.CreateKeyAsync();
         var scopes = new CountingScopeFactory(fixture.Services);
-        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<AlertNotifier>(), TimeProvider.System,
+        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<BudgetAlerts>(), TimeProvider.System,
             NullLogger<UsageWriter>.Instance, fixture.Services.GetRequiredService<GatewayMetrics>(), null,
             Options.Create(new GatewayOptions { UsageBatchWindowMs = 500 }));
         await writer.StartAsync(TestContext.Current.CancellationToken);
@@ -151,7 +151,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
         };
         var fail = 1;
         var scopes = new OutageScopeFactory(fixture.Services, () => Volatile.Read(ref fail) == 1);
-        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<AlertNotifier>(), TimeProvider.System,
+        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<BudgetAlerts>(), TimeProvider.System,
             NullLogger<UsageWriter>.Instance, fixture.Services.GetRequiredService<GatewayMetrics>());
         await writer.StartAsync(TestContext.Current.CancellationToken);
         try
@@ -187,7 +187,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
         var scopes = new OutageScopeFactory(fixture.Services, () => Volatile.Read(ref fail) == 1);
         var journal = new InMemoryUsageJournal(TimeProvider.System);
         var options = Options.Create(new GatewayOptions { UsageJournal = new UsageJournalOptions { Mode = mode } });
-        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<AlertNotifier>(), TimeProvider.System,
+        using var writer = new UsageWriter(scopes, fixture.Services.GetRequiredService<BudgetAlerts>(), TimeProvider.System,
             NullLogger<UsageWriter>.Instance, fixture.Services.GetRequiredService<GatewayMetrics>(), journal, options);
         await writer.StartAsync(TestContext.Current.CancellationToken);
         try
@@ -231,7 +231,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
         };
         var journal = new CountingJournal(new InMemoryUsageJournal(TimeProvider.System));
         var options = Options.Create(new GatewayOptions { UsageJournal = new UsageJournalOptions { Mode = UsageJournalMode.Always } });
-        using var writer = new UsageWriter(fixture.Services.GetRequiredService<IServiceScopeFactory>(), fixture.Services.GetRequiredService<AlertNotifier>(),
+        using var writer = new UsageWriter(fixture.Services.GetRequiredService<IServiceScopeFactory>(), fixture.Services.GetRequiredService<BudgetAlerts>(),
             TimeProvider.System, NullLogger<UsageWriter>.Instance, fixture.Services.GetRequiredService<GatewayMetrics>(), journal, options);
         await writer.StartAsync(TestContext.Current.CancellationToken);
         try

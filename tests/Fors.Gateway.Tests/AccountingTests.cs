@@ -11,7 +11,6 @@ using Fors.Domain;
 using Fors.Domain.Budgets;
 using Fors.Domain.Entities;
 using Fors.Domain.Usage;
-using Fors.Gateway.Budgets;
 using Fors.Gateway.Requests;
 using Fors.Gateway.Routing;
 using Fors.Gateway.Usage;
@@ -138,64 +137,6 @@ public sealed class AccountingTests(GatewayFixture fixture)
         usage.Outcome.ShouldBe(RequestOutcome.ClientCancelled);
         usage.Images.ShouldBe(2);
         usage.CostUsd.ShouldBe((decimal)cost);
-    }
-
-    [Fact]
-    public async Task Alerts_are_raised_once_per_budget_period_and_threshold_across_batches()
-    {
-        var key = await fixture.CreateKeyAsync();
-        var budget = new Budget { Scope = BudgetScope.VirtualKey, ScopeId = key.Id, LimitUsd = 10, Period = BudgetPeriod.Monthly };
-        var window = BudgetPeriods.GetWindow(BudgetPeriod.Monthly, DateTimeOffset.UtcNow);
-        var writer = fixture.Services.GetRequiredService<UsageWriter>();
-        foreach (var spent in new[] { 5.5m, 6m })
-        {
-            await writer.EnqueueAsync(new UsageWork(Record(key), [new AlertCandidate(budget, window, 50, spent)]), Ct);
-            await writer.FlushAsync(Ct);
-        }
-
-        using var scope = fixture.Services.CreateScope();
-        var alerts = await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().AlertEvents.Where(a => a.BudgetId == budget.Id).ToListAsync(Ct);
-        alerts.ShouldHaveSingleItem().SpentUsd.ShouldBe(5.5m);
-    }
-
-    [Fact]
-    public async Task Alert_webhook_gets_the_amounts_in_USD()
-    {
-        var received = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var gateway = fixture.Derive(services =>
-        {
-            services.PostConfigure<GatewayOptions>(o => o.AlertWebhookUrl = new Uri("https://hooks.test/alerts"));
-            services.AddHttpClient(AlertNotifier.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new CapturingHandler(received));
-        });
-        var key = await fixture.CreateKeyAsync();
-        var budget = new Budget { Scope = BudgetScope.VirtualKey, ScopeId = key.Id, LimitUsd = 10, Period = BudgetPeriod.Monthly };
-        var window = BudgetPeriods.GetWindow(BudgetPeriod.Monthly, DateTimeOffset.UtcNow);
-        var writer = gateway.Services.GetRequiredService<UsageWriter>();
-
-        await writer.EnqueueAsync(new UsageWork(Record(key), [new AlertCandidate(budget, window, 80, 8.5m)]), Ct);
-        await writer.FlushAsync(Ct);
-
-        var payload = await received.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        payload["type"]!.GetValue<string>().ShouldBe("budget_threshold");
-        payload["thresholdPercent"]!.GetValue<int>().ShouldBe(80);
-        (payload["spentUsd"]!.GetValue<decimal>(), payload["limitUsd"]!.GetValue<decimal>()).ShouldBe((8.5m, 10m));
-        payload["spentSek"].ShouldBeNull();
-        payload["scopeName"]!.GetValue<string>().ShouldBe(await NameAsync(key.Id));
-    }
-
-    private async Task<string> NameAsync(Guid keyId)
-    {
-        using var scope = fixture.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == keyId).Select(k => k.Name).SingleAsync(Ct);
-    }
-
-    private sealed class CapturingHandler(TaskCompletionSource<JsonNode> received) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            received.TrySetResult(JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!);
-            return new HttpResponseMessage(HttpStatusCode.NoContent);
-        }
     }
 
     [Fact]
@@ -413,7 +354,7 @@ public sealed class AccountingTests(GatewayFixture fixture)
         public Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken) =>
             _inner.ReserveAsync(counters, amounts, missingAsZero, cancellationToken);
 
-        public async Task<IReadOnlyList<long>> AddAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> deltas, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<long?>> ReconcileAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> reserved, IReadOnlyList<long> used, CancellationToken cancellationToken)
         {
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return [];

@@ -4,7 +4,8 @@
 
 Fors can send a message to a Teams or Slack channel when something needs attention:
 
-- **Budgets:** a department, team or key passes one of its budget's thresholds.
+- **Budgets:** a department, team or key passes one of its budget's thresholds. Once per threshold in each budget period. Requests are refused when what they may cost no
+  longer fits in the budget, which is often just below 100 %, so have a threshold such as 90 to know before that.
 - **Provider accounts:** a provider rejects its stored credential or is out of credit, also while a fallback still answers. At most once
   per provider and cause in 24 hours, and again if a new credential fails too.
 
