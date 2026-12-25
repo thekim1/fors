@@ -131,12 +131,12 @@ public sealed record RequestPolicy
 public static class RequestPolicies
 {
     /// <summary>
-    /// Changes <paramref name="body"/> as the policy says. Text endpoints (chat completions, Responses, Messages) get
-    /// all of it; token counting only the system prompt (so the count matches what will be sent); other JSON endpoints
-    /// only defaults and overrides. Multipart uploads (audio, image edits) are left alone. Returns the characters of
-    /// system prompt added, for the token estimate.
+    /// Changes <paramref name="body"/> as the policy says. Text endpoints (chat completions, Responses, Messages) get the system prompt,
+    /// the cap and the parameters; token counting only the system prompt (so the count matches what will be sent); other endpoints only the
+    /// parameters. A parameter goes to the endpoints that have it (<see cref="EndpointSettings"/>), under the name it has there. Uploads of audio
+    /// and pictures are left alone. Returns the characters of system prompt added, for the token estimate.
     /// </summary>
-    /// <param name="written">Gets the names of the parameters that were set: the client did not ask for them.</param>
+    /// <param name="written">Gets the names of the parameters that were set as they are: the client did not ask for them, and the model may not have them.</param>
     public static int Apply(JsonObject body, GatewayEndpoint endpoint, RequestPolicy? policy, ISet<string>? written = null)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -160,19 +160,17 @@ public static class RequestPolicies
 
         foreach (var (name, value) in policy.Defaults ?? new Dictionary<string, JsonElement>())
         {
-            if (!RequestPolicy.ProtectedParameters.Contains(name) && body[name] is null)
+            if (IsFor(name, value) && !IsSet(body, endpoint, name))
             {
-                body[name] = JsonNode.Parse(value.GetRawText());
-                written?.Add(name);
+                Set(body, endpoint, name, value, written);
             }
         }
 
         foreach (var (name, value) in policy.Overrides ?? new Dictionary<string, JsonElement>())
         {
-            if (!RequestPolicy.ProtectedParameters.Contains(name))
+            if (IsFor(name, value))
             {
-                body[name] = JsonNode.Parse(value.GetRawText());
-                written?.Add(name);
+                Set(body, endpoint, name, value, written);
             }
         }
 
@@ -182,6 +180,61 @@ public static class RequestPolicies
         }
 
         return added;
+
+        bool IsFor(string name, JsonElement value) =>
+            !RequestPolicy.ProtectedParameters.Contains(name) && EndpointSettings.Has(endpoint, name, value);
+    }
+
+    /// <summary>Whether the client set the parameter, also by the name that the endpoint's own API has for it.</summary>
+    private static bool IsSet(JsonObject body, GatewayEndpoint endpoint, string name) =>
+        body[name] is not null || (EndpointSettings.PlaceIn(endpoint, name) is { } place && body[place.Parent] switch
+        {
+            null => false,
+            JsonObject parent => parent[place.Name] is not null,
+            _ => true, // of the wrong type, which is for the provider to say
+        });
+
+    private static void Set(JsonObject body, GatewayEndpoint endpoint, string name, JsonElement value, ISet<string>? written)
+    {
+        var node = JsonNode.Parse(value.GetRawText());
+        if (endpoint == GatewayEndpoint.Responses && EndpointSettings.PlaceIn(endpoint, name) is { } place)
+        {
+            var parent = body[place.Parent] as JsonObject;
+            if (node is null)
+            {
+                parent?.Remove(place.Name); // the model decides, as when the setting is left out; OpenAI does not take null for all of them
+                return;
+            }
+
+            if (parent is null)
+            {
+                body[place.Parent] = parent = [];
+            }
+
+            parent[place.Name] = name == "response_format" ? ResponsesFormat(node) : node;
+            return;
+        }
+
+        // The effort of the Messages API keeps this name until the model is known, which decides the level (ClaudeModel).
+        body[name] = node;
+        written?.Add(name);
+    }
+
+    /// <summary>The Responses API has a schema's name and rules beside its type, not in an object of their own.</summary>
+    private static JsonNode ResponsesFormat(JsonNode format)
+    {
+        if ((format as JsonObject)?["json_schema"] is not JsonObject schema)
+        {
+            return format;
+        }
+
+        var result = new JsonObject { ["type"] = "json_schema" };
+        foreach (var (name, value) in schema)
+        {
+            result[name] = value?.DeepClone();
+        }
+
+        return result;
     }
 
     /// <summary>The fields the budget estimate reads that <see cref="Apply"/> may change: output tokens and pictures.</summary>

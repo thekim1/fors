@@ -8,7 +8,7 @@ namespace Fors.Infrastructure.Providers;
 
 /// <summary>
 /// An embeddings request in OpenAI's format, read for a provider that has another one (Amazon Bedrock, Vertex AI). A parameter that would be lost
-/// is refused by name.
+/// is refused by name, unless a request policy added it: the client could not help that.
 /// </summary>
 /// <param name="Texts">What is to be embedded: one text or several.</param>
 /// <param name="Dimensions">The length of the vectors, or null for the model's own.</param>
@@ -18,15 +18,24 @@ namespace Fors.Infrastructure.Providers;
 /// </param>
 internal sealed record EmbeddingsRequest(IReadOnlyList<string> Texts, int? Dimensions, bool Base64, string? InputType)
 {
-    public static EmbeddingsRequest Read(JsonObject body)
+    /// <param name="fromPolicy">The names of the parameters that a request policy added.</param>
+    /// <param name="ignored">Gets those of them that are left out.</param>
+    public static EmbeddingsRequest Read(JsonObject body, IReadOnlySet<string>? fromPolicy = null, ISet<string>? ignored = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         foreach (var (name, value) in body)
         {
-            if (value is not null && name is not ("model" or "input" or "dimensions" or "encoding_format" or "input_type" or "user"))
+            if (value is null || name is "model" or "input" or "dimensions" or "encoding_format" or "input_type" or "user")
+            {
+                continue;
+            }
+
+            if (fromPolicy?.Contains(name) != true)
             {
                 throw RequestTranslationException.Parameter(name, $"The provider of this model does not support '{name}' in embeddings. Leave it out, or use another model.");
             }
+
+            ignored?.Add(name);
         }
 
         var format = ChatFields.Text(body, "encoding_format", ChatPath.Root);

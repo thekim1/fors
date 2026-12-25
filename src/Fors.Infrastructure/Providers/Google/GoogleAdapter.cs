@@ -81,9 +81,9 @@ public sealed class GoogleAdapter(ProviderHttpClient http, TimeProvider time) : 
                 case GatewayEndpoint.ChatCompletions:
                     return GoogleChatRequest.Content(body, call.Deployment, vertex, call.Ignored);
                 case GatewayEndpoint.Embeddings:
-                    return GoogleChatRequest.Embeddings(body);
+                    return GoogleChatRequest.Embeddings(body, call.PolicyParameters, call.Ignored);
                 case GatewayEndpoint.ImageGenerations:
-                    return GoogleChatRequest.Images(body);
+                    return GoogleChatRequest.Images(body, call.PolicyParameters, call.Ignored);
                 default:
                     return base.Content(call, body);
             }

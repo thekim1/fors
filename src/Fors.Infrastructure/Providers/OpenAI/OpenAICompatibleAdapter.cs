@@ -27,6 +27,15 @@ public class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderAdapterB
         return ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(endpoint));
     }
 
+    /// <summary>A client's own Responses request goes on without what a request policy added to it and the model does not take.</summary>
+    protected override HttpContent Content(ProviderCall call, JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return call.Endpoint == GatewayEndpoint.Responses && ResponsesPolicyParameters.NotTaken(body, call) is { } notTaken
+            ? new PooledJsonContent(body, notTaken, [])
+            : base.Content(call, body);
+    }
+
     public override async Task<ProviderResult> SendAsync(ProviderCall call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);

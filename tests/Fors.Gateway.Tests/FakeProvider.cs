@@ -37,6 +37,9 @@ internal sealed class FakeProvider : HttpMessageHandler
     /// <summary>The parameters that were left out of what was sent, of all requests.</summary>
     public SortedSet<string> Ignored { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The parameters that a request policy added to the request, as far as the adapter knows.</summary>
+    public IReadOnlySet<string>? PolicyParameters { get; init; }
+
     /// <summary>What was sent to Google to get an access token; not among the <see cref="Requests"/>.</summary>
     public List<Sent> TokenRequests { get; } = [];
 
@@ -86,7 +89,7 @@ internal sealed class FakeProvider : HttpMessageHandler
         var streamed = RequestRewriter.IsStreaming(body);
         RequestRewriter.Apply(body, endpoint, model, deployment.ParameterProfile, streamed, Ignored);
         return Adapters.Single(adapter => adapter.CanHandle(type)).SendAsync(
-            new ProviderCall(ProviderViews.Of(provider, deployment), deployment, endpoint, body, streamed, Credential, wantsUsage, Ignored: Ignored), TestContext.Current.CancellationToken);
+            new ProviderCall(ProviderViews.Of(provider, deployment), deployment, endpoint, body, streamed, Credential, wantsUsage, PolicyParameters: PolicyParameters, Ignored: Ignored), TestContext.Current.CancellationToken);
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

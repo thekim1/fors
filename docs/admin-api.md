@@ -193,8 +193,14 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
   `max_*` token parameters, or the provider tool and storage fields (`tools`, `tool_choice`, `web_search_options`,
   `mcp_servers`, `container`, `store`, `background`, `conversation`, `previous_response_id`), which need the key's own
   *Allow provider tools* / *Allow provider storage* (400). A key's own policy wins over its team's field by field (parameters by name).
-  In a chat request, and on `/v1/messages`, a parameter of the policy that a Claude or Gemini model, or one through Amazon Bedrock's Converse, does not have is left out
-  ([what each model takes](calling-the-gateway.md#claude-models-through-chat-completions)), so one policy can serve them all.
+  One policy can serve a key with several models that is used for more than chat (*from 0.17.1*):
+  - A parameter goes only to the kinds of request that have it: `temperature` to chat and not to embeddings, `dimensions` to embeddings and not to chat. A name that the gateway
+    does not know goes to every request.
+  - It goes where the API has it. On `/v1/responses`, `reasoning_effort`, `verbosity` and `response_format` become `reasoning.effort`, `text.verbosity` and `text.format`. On
+    `/v1/messages`, `reasoning_effort` becomes `output_config.effort`.
+  - What the model does not have is left out: for Claude, Gemini and models through Amazon Bedrock's Converse
+    ([what each model takes](calling-the-gateway.md#claude-models-through-chat-completions)), on OpenAI's `/v1/responses`, in embeddings on Amazon Bedrock and Google, and in
+    pictures with the Gemini API.
 - `DELETE /api/teams/{id}` → 204 (409 if it has keys)
 
 ## Virtual keys

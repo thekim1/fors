@@ -281,18 +281,19 @@ public sealed class CloudProviderPipelineTests(GatewayFixture fixture)
         var key = await fixture.CreateKeyAsync(k => k.RequestPolicy = new RequestPolicy
         {
             Defaults = Parameters("""{"temperature":0.2}"""),
-            Overrides = Parameters("""{"frequency_penalty":0.5,"logprobs":false}"""), // the last one changes nothing, so nobody is told that it was left out
+            // logprobs: false changes nothing, so nobody is told that it was left out.
+            Overrides = Parameters("""{"frequency_penalty":0.5,"logprobs":false,"reasoning_effort":"low"}"""),
         });
 
         (string Endpoint, ProviderAccount Provider, string Upstream, string? Ignored, string Sent)[] calls =
         [
-            ("/v1/chat/completions", clouds.Bedrock, "eu.anthropic.claude-opus-5-5", "frequency_penalty, temperature", "{}"),
-            ("/v1/chat/completions", clouds.Vertex, "claude-opus-5-5", "frequency_penalty, temperature", "{}"),
-            ("/v1/messages", clouds.Bedrock, "eu.anthropic.claude-opus-5-5", "frequency_penalty, temperature", "{}"),
-            ("/v1/messages", clouds.Vertex, "claude-opus-5-5", "frequency_penalty, temperature", "{}"),
-            ("/v1/chat/completions", clouds.Bedrock, "eu.amazon.nova-pro-v1:0", "frequency_penalty", """{"inferenceConfig":{"maxTokens":50,"temperature":0.2}}"""),
-            ("/v1/chat/completions", clouds.Vertex, "gemini-3.5-flash", null, """{"temperature":0.2,"frequency_penalty":0.5}"""),
-            ("/v1/chat/completions", clouds.Gemini, "gemini-3.5-flash", "frequency_penalty", """{"temperature":0.2}"""),
+            ("/v1/chat/completions", clouds.Bedrock, "eu.anthropic.claude-opus-5-5", "frequency_penalty, temperature", """{"output_config":{"effort":"low"}}"""),
+            ("/v1/chat/completions", clouds.Vertex, "claude-opus-5-5", "frequency_penalty, temperature", """{"output_config":{"effort":"low"}}"""),
+            ("/v1/messages", clouds.Bedrock, "eu.anthropic.claude-opus-5-5", "frequency_penalty, temperature", """{"output_config":{"effort":"low"}}"""),
+            ("/v1/messages", clouds.Vertex, "claude-opus-5-5", "frequency_penalty, temperature", """{"output_config":{"effort":"low"}}"""),
+            ("/v1/chat/completions", clouds.Bedrock, "eu.amazon.nova-pro-v1:0", "frequency_penalty", """{"inferenceConfig":{"maxTokens":50,"temperature":0.2},"outputConfig":{"effort":"low"}}"""),
+            ("/v1/chat/completions", clouds.Vertex, "gemini-3.5-flash", null, """{"temperature":0.2,"reasoning_effort":"low","frequency_penalty":0.5}"""),
+            ("/v1/chat/completions", clouds.Gemini, "gemini-3.5-flash", "frequency_penalty", """{"temperature":0.2,"reasoning_effort":"low"}"""),
         ];
         foreach (var (endpoint, provider, upstream, ignored, settings) in calls)
         {
@@ -308,6 +309,56 @@ public sealed class CloudProviderPipelineTests(GatewayFixture fixture)
 
             sent.ToJsonString().ShouldBe(settings, call);
         }
+    }
+
+    /// <summary>A key may both chat and make embeddings. No provider takes a temperature for the one, or a number of dimensions for the other.</summary>
+    [Fact]
+    public async Task A_policy_adds_a_setting_only_to_the_requests_that_have_it()
+    {
+        var clouds = await AddCloudsAsync();
+        using var fake = new FakeProvider { Answer = Answer };
+        await using var gateway = Gateway(fake);
+        using var client = gateway.CreateHttpsClient();
+        var key = await fixture.CreateKeyAsync(k => k.RequestPolicy = new RequestPolicy
+        {
+            Defaults = Parameters("""{"temperature":0.2,"something_new":1}"""),
+            Overrides = Parameters("""{"reasoning_effort":"low","dimensions":256}"""),
+        });
+
+        using var embeddings = await SendAsync(client, key, "/v1/embeddings", new JsonObject { ["model"] = clouds.Model(clouds.Bedrock, "amazon.titan-embed-text-v2:0"), ["input"] = "Hej" });
+        embeddings.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Header(embeddings, "x-fors-ignored").ShouldBe("something_new"); // not the temperature: nobody asked for one here
+        fake.Requests[^1].Text.ShouldBe("""{"inputText":"Hej","dimensions":256}""");
+
+        using var chat = await SendAsync(client, key, "/v1/chat/completions", Chat(clouds.Model(clouds.Bedrock, "eu.amazon.nova-pro-v1:0")));
+        chat.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Header(chat, "x-fors-ignored").ShouldBe("something_new");
+        fake.Requests[^1].Json["inferenceConfig"]!["temperature"]!.GetValue<double>().ShouldBe(0.2);
+    }
+
+    /// <summary>In the Responses API the effort has another place, and a reasoning model takes no temperature.</summary>
+    [Fact]
+    public async Task A_policy_reaches_the_Responses_API_in_its_own_words()
+    {
+        var reasoning = await fixture.AddDeploymentAsync("eu", "ok", contextWindow: null, ParameterProfile.OpenAIReasoning);
+        using var fake = new FakeProvider().Answers("""{"id":"resp_1","object":"response","output":[],"usage":{"input_tokens":5,"output_tokens":3}}""");
+        await using var gateway = Gateway(fake);
+        using var client = gateway.CreateHttpsClient();
+        var key = await fixture.CreateKeyAsync(k => k.RequestPolicy = new RequestPolicy
+        {
+            Defaults = Parameters("""{"temperature":0.2,"verbosity":"low"}"""),
+            Overrides = Parameters("""{"reasoning_effort":"low"}"""),
+        });
+        var body = JsonNode.Parse("""{"input":"Hej","reasoning":{"effort":"high","summary":"auto"},"text":{"verbosity":"high"}}""")!.AsObject();
+        body["model"] = reasoning;
+
+        using var response = await SendAsync(client, key, "/v1/responses", body);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Header(response, "x-fors-ignored").ShouldBe("temperature");
+        var sent = fake.Request.Json;
+        sent.Remove("model");
+        sent.ToJsonString().ShouldBe("""{"input":"Hej","reasoning":{"effort":"low","summary":"auto"},"text":{"verbosity":"high"},"store":false}""");
     }
 
     /// <summary>The Messages API is passed on as the client wrote it: the refusal of a parameter tells the client more than an answer without it.</summary>
