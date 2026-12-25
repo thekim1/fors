@@ -56,33 +56,57 @@ public static class ProviderViews
             : view;
     }
 
+    /// <summary>What is wrong with the address of a provider at Amazon or Google, worded for the admin who entered it; null when nothing is.</summary>
+    public static string? AddressProblem(ProviderType type, ProviderAuthMode authMode, string baseUrl) => type switch
+    {
+        ProviderType.AmazonBedrock => BedrockEndpoint.AddressProblem(baseUrl, signs: authMode == ProviderAuthMode.AwsAccessKey),
+        ProviderType.VertexAI => VertexEndpoint.AddressProblem(baseUrl),
+        _ => null,
+    };
+
     /// <summary>
-    /// Why <paramref name="provider"/> cannot claim to process everything inside the EU/EEA, or null. A claim that the address
-    /// or the model id contradicts would let a key that is limited to the EU send personal data out of it, so it is refused
-    /// when it is saved. Only what Google's and Amazon's addresses and ids state is judged; for other providers the admin's
-    /// word stands.
+    /// Why <paramref name="provider"/> cannot have the data residency it is given, or null. A claim that the type, the
+    /// address or a model's id contradicts would let a key that is limited to on-premises models or to the EU send personal
+    /// data further, so it is refused when it is saved. Only what Amazon's and Google's addresses, ids and terms state is
+    /// judged; for other providers the admin's word stands.
     /// </summary>
-    public static string? EuClaimProblem(ProviderAccount provider)
+    public static string? ResidencyProblem(ProviderAccount provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
+        return ResidencyProblem(provider, provider.Residency, null);
+    }
+
+    /// <summary>As <see cref="ResidencyProblem(ProviderAccount)"/> for the residency one of the provider's models has, its own or the provider's.</summary>
+    public static string? ResidencyProblem(ProviderAccount provider, ModelDeployment deployment)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(deployment);
+        return ResidencyProblem(provider, deployment.EffectiveResidency(provider), deployment.UpstreamModel);
+    }
+
+    private static string? ResidencyProblem(ProviderAccount provider, DataResidency claimed, string? upstreamModel)
+    {
+        if (claimed == DataResidency.External || provider.Type is not (ProviderType.AmazonBedrock or ProviderType.VertexAI or ProviderType.Gemini))
+        {
+            return null;
+        }
+
+        if (claimed == DataResidency.OnPrem)
+        {
+            return $"{(provider.Type == ProviderType.AmazonBedrock ? "Amazon" : "Google")} runs these models, so the data leaves your premises. Set the data residency to EU or External.";
+        }
+
         return provider.Type switch
         {
             ProviderType.AmazonBedrock when BedrockEndpoint.MayLeaveEu(provider.BaseUrl, null) =>
                 $"The AWS region {BedrockEndpoint.Region(provider.BaseUrl)} is not in the EU/EEA. Choose another region, or set the data residency to External.",
+            ProviderType.AmazonBedrock when upstreamModel is not null && BedrockEndpoint.MayLeaveEu(provider.BaseUrl, upstreamModel) =>
+                $"The inference profile {upstreamModel} may process data outside the EU/EEA. Use the model's eu. profile, or set the model's data residency to External.",
             ProviderType.VertexAI when VertexEndpoint.MayLeaveEu(provider.BaseUrl) =>
                 $"The location {VertexEndpoint.LocationName(provider.BaseUrl)} may process data outside the EU/EEA. Choose eu or a region in the EU/EEA, or set the data residency to External.",
+            ProviderType.Gemini =>
+                "Google may process requests to the Gemini API in any country. Set the data residency to External, or use Vertex AI in the location eu or in a region in the EU/EEA.",
             _ => null,
         };
-    }
-
-    /// <summary>As <see cref="EuClaimProblem(ProviderAccount)"/> for one model of the provider.</summary>
-    public static string? EuClaimProblem(ProviderAccount provider, ModelDeployment deployment)
-    {
-        ArgumentNullException.ThrowIfNull(provider);
-        ArgumentNullException.ThrowIfNull(deployment);
-        return EuClaimProblem(provider)
-            ?? (provider.Type == ProviderType.AmazonBedrock && BedrockEndpoint.MayLeaveEu(provider.BaseUrl, deployment.UpstreamModel)
-                ? $"The inference profile {deployment.UpstreamModel} may process data outside the EU/EEA. Use the model's eu. profile, or set the model's data residency to External."
-                : null);
     }
 }

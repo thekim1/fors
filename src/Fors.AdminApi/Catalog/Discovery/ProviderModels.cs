@@ -1,9 +1,11 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.WebUtilities;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Providers;
 using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Providers.Google;
 
 namespace Fors.AdminApi.Catalog.Discovery;
 
@@ -14,6 +16,9 @@ namespace Fors.AdminApi.Catalog.Discovery;
 /// </summary>
 internal class ProviderModels(ProviderAccount provider)
 {
+    /// <summary>How many pages of a list are followed; one with more is read as incomplete.</summary>
+    protected const int MaxPages = 20;
+
     protected ProviderAccount Provider { get; } = provider;
 
     /// <summary>
@@ -30,6 +35,9 @@ internal class ProviderModels(ProviderAccount provider)
             ProviderType.Anthropic => new AnthropicModels(provider),
             ProviderType.Ollama or ProviderType.OllamaCloud => new OllamaModels(provider),
             ProviderType.Gdm => new GdmModels(provider),
+            ProviderType.AmazonBedrock => new BedrockModels(provider),
+            ProviderType.Gemini => new GeminiModels(provider),
+            ProviderType.VertexAI => new VertexModels(provider),
             var type when !ModelDiscovery.CanList(type) =>
                 throw new ApiFaultException(400, "Azure OpenAI cannot list deployments through its API. Add the models manually."),
             _ => new ProviderModels(provider),
@@ -38,7 +46,17 @@ internal class ProviderModels(ProviderAccount provider)
 
     public virtual Uri ListUri => Address(() => ProviderTransport.BuildUri(Provider.BaseUrl, "models"));
 
-    public virtual void Authenticate(HttpRequestMessage request, string? credential) => ProviderAuth.Apply(request, Provider, credential);
+    /// <summary>Authenticates a request that is otherwise ready to be sent; a fault says why it cannot be.</summary>
+    public virtual async ValueTask AuthenticateAsync(HttpRequestMessage request, string? credential, GoogleAccessTokens googleTokens, CancellationToken ct)
+    {
+        if (await ProviderAuth.ApplyAsync(request, Provider, credential, googleTokens, TimeProvider.System, ct) is { } failure)
+        {
+            throw new ApiFaultException(502, NotAuthenticated(failure));
+        }
+    }
+
+    /// <summary>Why the stored credential could not be used, before the provider was asked at all.</summary>
+    protected virtual string NotAuthenticated(ProviderFailure failure) => "The stored credential cannot be used. Enter it again.";
 
     /// <summary>What the admin can check when the provider answers <paramref name="status"/>.</summary>
     public virtual string Hint(HttpStatusCode status) => status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
@@ -62,7 +80,48 @@ internal class ProviderModels(ProviderAccount provider)
 
     /// <summary>Whether the model is one of the provider's saved models.</summary>
     public virtual bool IsAdded(DiscoveredModel model) =>
-        Provider.Deployments.Any(d => string.Equals(d.UpstreamModel, model.Id, StringComparison.OrdinalIgnoreCase));
+        Provider.Deployments.Any(d => string.Equals(d.UpstreamModel, model.UpstreamModel ?? model.Id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Whether the provider can serve <paramref name="upstreamModel"/> without listing it, so that its absence says nothing.</summary>
+    public virtual bool MayBeUnlisted(string upstreamModel) => false;
+
+    /// <summary>
+    /// The objects in <paramref name="name"/> of every page of a list whose pages name the next one with a token
+    /// (<paramref name="tokenField"/>, sent back as <paramref name="tokenParameter"/>), and whether the last page was
+    /// reached. Null when the answer is not such a list.
+    /// </summary>
+    protected static async Task<(IReadOnlyList<JsonObject>? Items, bool Complete)> PagesAsync(
+        ProviderConnection connection, Uri uri, string name, string tokenField, string tokenParameter, CancellationToken ct)
+    {
+        List<JsonObject>? all = null;
+        var next = uri;
+        for (var page = 0; page < MaxPages; page++)
+        {
+            if (await connection.GetAsync(next, ct) is not JsonObject body)
+            {
+                return (all, false);
+            }
+
+            // Google leaves out a list that is empty, but then it says nothing else either.
+            var items = body[name] as JsonArray;
+            if (items is null && body.Count > 0 && body[tokenField] is null)
+            {
+                return (all, false);
+            }
+
+            (all ??= []).AddRange((items ?? []).OfType<JsonObject>());
+            if (ModelEntry.Text(body, tokenField) is not { Length: > 0 } token)
+            {
+                return (all, true);
+            }
+
+            next = new Uri(QueryHelpers.AddQueryString(uri.AbsoluteUri, tokenParameter, token));
+        }
+        return (all, false);
+    }
+
+    /// <summary>A list in the form the rest of discovery reads.</summary>
+    protected static JsonObject ListOf(IEnumerable<JsonObject> entries) => new() { ["data"] = new JsonArray([.. entries]) };
 
     /// <summary>The address <paramref name="build"/> makes from the base URL; one the admin mistyped is a fault, not an error.</summary>
     protected static Uri Address(Func<Uri> build)

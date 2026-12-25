@@ -6,6 +6,7 @@ using Fors.Domain.Entities;
 using Fors.Domain.Providers;
 using Fors.Infrastructure.Providers.Amazon;
 using Fors.Infrastructure.Providers.Anthropic;
+using Fors.Infrastructure.Providers.Google;
 
 namespace Fors.Infrastructure.Providers;
 
@@ -68,23 +69,31 @@ public static class ProviderAuth
     /// <returns>Null when the request can be sent, else why it cannot.</returns>
     public static ValueTask<ProviderFailure?> ApplyAsync(HttpRequestMessage request, ProviderAccount provider, string? credential, ProviderHttpClient http, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(http);
+        return ApplyAsync(request, provider, credential, http.GoogleTokens, http.Time, cancellationToken);
+    }
+
+    /// <summary>The same for a caller with an HTTP client of its own (model discovery).</summary>
+    public static ValueTask<ProviderFailure?> ApplyAsync(
+        HttpRequestMessage request, ProviderAccount provider, string? credential, GoogleAccessTokens googleTokens, TimeProvider time, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(provider);
         switch (provider.AuthMode)
         {
             case ProviderAuthMode.AwsAccessKey:
-                return SignAsync(request, provider, credential, http, cancellationToken);
+                return SignAsync(request, provider, credential, time, cancellationToken);
             case ProviderAuthMode.GoogleServiceAccount:
-                return AddGoogleTokenAsync(request, credential, http, cancellationToken);
+                return AddGoogleTokenAsync(request, credential, googleTokens, cancellationToken);
             default:
                 Apply(request, provider, credential);
                 return default;
         }
     }
 
-    private static async ValueTask<ProviderFailure?> SignAsync(HttpRequestMessage request, ProviderAccount provider, string? credential, ProviderHttpClient http, CancellationToken cancellationToken)
+    private static async ValueTask<ProviderFailure?> SignAsync(HttpRequestMessage request, ProviderAccount provider, string? credential, TimeProvider time, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(time);
         if (!AwsAccessKey.TryParse(credential, out var key))
         {
             return ProviderFailure.CredentialInvalid;
@@ -102,15 +111,15 @@ public static class ProviderAuth
             PooledJsonContent json => json.Written,
             var other => await other.ReadAsByteArrayAsync(cancellationToken),
         };
-        AwsSignature.Sign(request, body.Span, key, region, http.Time.GetUtcNow(), BedrockEndpoint.IsMantle(provider.BaseUrl) ? AwsSignature.MantleService : AwsSignature.BedrockService);
+        AwsSignature.Sign(request, body.Span, key, region, time.GetUtcNow(), BedrockEndpoint.IsMantle(provider.BaseUrl) ? AwsSignature.MantleService : AwsSignature.BedrockService);
         return null;
     }
 
-    private static async ValueTask<ProviderFailure?> AddGoogleTokenAsync(HttpRequestMessage request, string? credential, ProviderHttpClient http, CancellationToken cancellationToken)
+    private static async ValueTask<ProviderFailure?> AddGoogleTokenAsync(HttpRequestMessage request, string? credential, GoogleAccessTokens googleTokens, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(http);
-        var (token, failure) = await http.GoogleTokens.GetAsync(credential, cancellationToken);
+        ArgumentNullException.ThrowIfNull(googleTokens);
+        var (token, failure) = await googleTokens.GetAsync(credential, cancellationToken);
         if (token is not null)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

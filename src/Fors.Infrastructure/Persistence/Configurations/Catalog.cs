@@ -11,7 +11,7 @@ internal sealed class ProviderAccountConfiguration : IEntityTypeConfiguration<Pr
         e.Property(x => x.Name).HasMaxLength(100);
         e.Property(x => x.DisplayName).HasMaxLength(200);
         e.Property(x => x.BaseUrl).HasMaxLength(500);
-        e.Property(x => x.EncryptedCredential).HasMaxLength(4000);
+        e.Property(x => x.EncryptedCredential).HasMaxLength(ProviderAccount.MaxEncryptedCredentialLength);
         e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
         e.Property(x => x.AuthMode).HasConversion<string>().HasMaxLength(30);
         e.Property(x => x.Residency).HasConversion<string>().HasMaxLength(20);

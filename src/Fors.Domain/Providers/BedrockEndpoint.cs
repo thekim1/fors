@@ -97,6 +97,24 @@ public static partial class BedrockEndpoint
     }
 
     /// <summary>
+    /// What is wrong with the address of a Bedrock provider, worded for the admin; null when nothing is. AWS has three
+    /// endpoints with similar names, and only one of them has the APIs this provider type calls.
+    /// </summary>
+    /// <param name="signs">The provider signs requests with an access key, which AWS checks against the region.</param>
+    public static string? AddressProblem(string baseUrl, bool signs)
+    {
+        var region = Region(baseUrl);
+        var runtime = $"https://bedrock-runtime.{region ?? "<region>"}.amazonaws.com";
+        return IsMantle(baseUrl)
+                ? $"This is Bedrock's OpenAI-compatible endpoint. Add it with the type OpenAI-compatible and a Bedrock API key, or use {runtime} here."
+            : region is not null && !new Uri(baseUrl).Host.Contains("bedrock-runtime", StringComparison.OrdinalIgnoreCase)
+                ? $"This address lists models but does not run them. Use {runtime}."
+            : signs && region is null
+                ? $"An access key works in one AWS region, which the address must name: {runtime}."
+            : null;
+    }
+
+    /// <summary>
     /// The model's id without geography, for choosing its API: the base model when an admin or discovery named one (an
     /// application inference profile or provisioned throughput has an ARN that says nothing about the model), else the id
     /// itself or the one an ARN ends with. Lower case.

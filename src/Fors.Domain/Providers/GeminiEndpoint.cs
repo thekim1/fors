@@ -24,6 +24,17 @@ public static class GeminiEndpoint
     }
 
     /// <summary>
+    /// Where Google lists the models (<c>…/v1beta/models</c>, as many to a page as it allows), with what each of them can be
+    /// called for, which the OpenAI-compatible list lacks.
+    /// </summary>
+    public static string ModelsUrl(string baseUrl)
+    {
+        var address = RequestBaseUrl(baseUrl);
+        const string compatible = "/openai";
+        return $"{(address.EndsWith(compatible, StringComparison.OrdinalIgnoreCase) ? address[..^compatible.Length] : address)}/models?pageSize=1000";
+    }
+
+    /// <summary>
     /// Whether the model wants the thought signature of its earlier tool calls back: Gemini 3 and later refuse a tool call
     /// in the current turn without one.
     /// </summary>

@@ -19,6 +19,9 @@ public sealed class ProviderAccount : IVersioned
 
     public ProviderAuthMode AuthMode { get; set; }
 
+    /// <summary>The longest <see cref="EncryptedCredential"/> the database keeps.</summary>
+    public const int MaxEncryptedCredentialLength = 4000;
+
     /// <summary>Credential encrypted with ASP.NET Data Protection. Never returned by any API.</summary>
     public string? EncryptedCredential { get; set; }
 

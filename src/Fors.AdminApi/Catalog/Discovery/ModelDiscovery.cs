@@ -20,8 +20,8 @@ public static class ModelDiscovery
 
     /// <summary>
     /// The provider's models. With <paramref name="requireHttps"/> (production) only an https base URL is called, the same
-    /// rule the gateway applies to provider calls. When the provider is in the models.dev list (Anthropic, Ollama Cloud,
-    /// OpenAI, OpenRouter), a model gets what the provider does not report from it: price, capability tags, context window
+    /// rule the gateway applies to provider calls. When the provider is in the models.dev list (Amazon Bedrock, Anthropic,
+    /// Gemini, Ollama Cloud, OpenAI, OpenRouter, Vertex AI), a model gets what the provider does not report from it: price, capability tags, context window
     /// and a description; an Azure deployment is looked up by the model behind it (<c>BaseModel</c>).
     /// </summary>
     public static async Task<DiscoveryOutcome> DiscoverAsync(
@@ -36,7 +36,7 @@ public static class ModelDiscovery
         var list = sources.ModelList is not null && ModelList.ProviderId(provider) is not null ? await sources.ModelList(ct) : ModelList.Empty;
         return new DiscoveryOutcome(
             [.. found
-                .Select(m => list.Find(provider, m.BaseModel ?? m.Id) is { } listed ? Enrich(m, listed) : m)
+                .Select(m => list.Find(provider, m.BaseModel ?? m.Id, m.Kind) is { } listed ? Enrich(m, listed) : m)
                 .Where(m => !ModelEntry.IsUnsupported(m))
                 .Select(m => m with { AlreadyAdded = models.IsAdded(m) })
                 .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)],
@@ -45,6 +45,12 @@ public static class ModelDiscovery
 
     /// <summary>Whether the provider's model list can be read at all (Azure OpenAI cannot list its deployments).</summary>
     public static bool CanList(ProviderType type) => type != ProviderType.AzureOpenAI;
+
+    /// <summary>
+    /// Whether a model that is missing from the list is no longer offered. Vertex AI lists Google's catalogue and not what the
+    /// project may call, so its list is good for finding models but says nothing about the ones that are saved.
+    /// </summary>
+    public static bool TellsAvailability(ProviderType type) => CanList(type) && type != ProviderType.VertexAI;
 
     /// <summary>
     /// Reads the provider's model list only, without prices or details: what the availability check needs
@@ -81,7 +87,7 @@ public static class ModelDiscovery
                 JsonObject obj => (obj["data"] ?? obj["models"] ?? obj["value"]) as JsonArray,
                 _ => null,
             };
-            return new ModelListing(items ?? throw new ApiFaultException(502, "The provider returned no model list."), complete);
+            return new ModelListing(items ?? throw new ApiFaultException(502, "The provider returned no model list."), complete) { MayBeUnlisted = models.MayBeUnlisted };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

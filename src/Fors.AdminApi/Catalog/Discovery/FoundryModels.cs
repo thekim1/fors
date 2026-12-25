@@ -4,6 +4,7 @@ using Fors.AdminApi.Catalog.Pricing;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Providers;
+using Fors.Infrastructure.Providers.Google;
 
 namespace Fors.AdminApi.Catalog.Discovery;
 
@@ -14,19 +15,17 @@ namespace Fors.AdminApi.Catalog.Discovery;
 /// </summary>
 internal sealed class FoundryModels(ProviderAccount provider, bool claudeOnly) : ProviderModels(provider)
 {
-    private const int MaxPages = 20;
-
     public override Uri ListUri => Address(() => FoundryEndpoint.DeploymentsUri(Provider.BaseUrl));
 
-    public override void Authenticate(HttpRequestMessage request, string? credential)
+    public override ValueTask AuthenticateAsync(HttpRequestMessage request, string? credential, GoogleAccessTokens googleTokens, CancellationToken ct)
     {
         if (Provider.AuthMode == ProviderAuthMode.XApiKeyHeader)
         {
             // Claude on Foundry takes x-api-key or api-key; the project API only api-key.
             request.Headers.TryAddWithoutValidation("api-key", credential);
-            return;
+            return ValueTask.CompletedTask;
         }
-        base.Authenticate(request, credential);
+        return base.AuthenticateAsync(request, credential, googleTokens, ct);
     }
 
     public override string Hint(HttpStatusCode status) => status switch

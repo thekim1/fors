@@ -58,10 +58,79 @@ public sealed class ProviderViewsTests
     [InlineData(ProviderType.AmazonBedrock, "https://proxy.example.se", null)] // not known: the admin's word stands
     [InlineData(ProviderType.VertexAI, Eu, null)]
     [InlineData(ProviderType.VertexAI, Global, "global")]
+    [InlineData(ProviderType.Gemini, GeminiEndpoint.DefaultBaseUrl, "any country")]
     [InlineData(ProviderType.OpenAI, "https://api.openai.com/v1", null)]
     public void An_address_can_contradict_that_everything_stays_in_the_EU(ProviderType type, string baseUrl, string? mentions)
     {
-        var problem = ProviderViews.EuClaimProblem(Provider(type, baseUrl));
+        var provider = Provider(type, baseUrl);
+        var problem = ProviderViews.ResidencyProblem(provider);
+        if (mentions is null)
+        {
+            problem.ShouldBeNull();
+        }
+        else
+        {
+            problem!.ShouldContain(mentions);
+            provider.Residency = DataResidency.External;
+            ProviderViews.ResidencyProblem(provider).ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public void So_can_a_models_id()
+    {
+        var bedrock = Provider(ProviderType.AmazonBedrock, Stockholm);
+        ProviderViews.ResidencyProblem(bedrock, Model("eu.anthropic.claude-opus-5-5")).ShouldBeNull();
+        ProviderViews.ResidencyProblem(bedrock, Model("amazon.nova-micro-v1:0")).ShouldBeNull();
+        ProviderViews.ResidencyProblem(bedrock, Model("global.anthropic.claude-opus-5-5"))!.ShouldContain("global.anthropic.claude-opus-5-5");
+        ProviderViews.ResidencyProblem(bedrock, Model("global.anthropic.claude-opus-5-5", DataResidency.External)).ShouldBeNull();
+        ProviderViews.ResidencyProblem(Provider(ProviderType.VertexAI, Global), Model("gemini-4-neon"))!.ShouldContain("global");
+
+        // A model that claims more than its provider is judged by the same facts.
+        var external = Provider(ProviderType.AmazonBedrock, "https://bedrock-runtime.us-east-1.amazonaws.com");
+        external.Residency = DataResidency.External;
+        ProviderViews.ResidencyProblem(external, Model("eu.anthropic.claude-opus-5-5", DataResidency.Eu))!.ShouldContain("us-east-1");
+    }
+
+    [Theory]
+    [InlineData(ProviderType.AmazonBedrock, "https://proxy.example.se", "Amazon")]
+    [InlineData(ProviderType.VertexAI, Eu, "Google")]
+    [InlineData(ProviderType.Gemini, GeminiEndpoint.DefaultBaseUrl, "Google")]
+    [InlineData(ProviderType.Anthropic, "https://api.anthropic.com/v1", null)]
+    public void Amazons_and_Googles_models_never_run_on_premises(ProviderType type, string baseUrl, string? mentions)
+    {
+        var provider = Provider(type, baseUrl);
+        provider.Residency = DataResidency.OnPrem;
+        if (mentions is null)
+        {
+            ProviderViews.ResidencyProblem(provider).ShouldBeNull();
+        }
+        else
+        {
+            ProviderViews.ResidencyProblem(provider)!.ShouldStartWith(mentions);
+        }
+    }
+
+    [Theory]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.Bearer, Stockholm, null)]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.AwsAccessKey, Stockholm, null)]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.AwsAccessKey, "https://vpce-0abc.bedrock-runtime.eu-north-1.vpce.amazonaws.com", null)]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.Bearer, "https://proxy.example.se/bedrock", null)]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.AwsAccessKey, "https://proxy.example.se/bedrock", "https://bedrock-runtime.<region>.amazonaws.com")]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.Bearer, "https://bedrock-mantle.eu-north-1.api.aws/v1", "OpenAI-compatible")]
+    [InlineData(ProviderType.AmazonBedrock, ProviderAuthMode.Bearer, "https://bedrock.eu-north-1.amazonaws.com", "https://bedrock-runtime.eu-north-1.amazonaws.com")]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, Eu, null)]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, Global + "/endpoints/openapi", null)]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, "https://europe-west1-aiplatform.googleapis.com/v1beta1/projects/p/locations/europe-west1", null)]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, "https://proxy.example.se/vertex/projects/p/locations/eu", null)]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, "https://aiplatform.googleapis.com", "https://aiplatform.eu.rep.googleapis.com/v1/projects/<project>/locations/eu")]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, "https://aiplatform.googleapis.com/v1/projects/p/locations/europe-west1", "https://europe-west1-aiplatform.googleapis.com/v1/projects/p/locations/europe-west1")]
+    [InlineData(ProviderType.VertexAI, ProviderAuthMode.GoogleServiceAccount, "https://aiplatform.eu.rep.googleapis.com/projects/p/locations/eu", Eu)] // without the API version
+    [InlineData(ProviderType.Gemini, ProviderAuthMode.Bearer, GeminiEndpoint.DefaultBaseUrl, null)]
+    [InlineData(ProviderType.OpenAICompatible, ProviderAuthMode.Bearer, "https://bedrock-mantle.eu-north-1.api.aws/v1", null)]
+    public void A_wrong_address_is_met_with_the_right_one(ProviderType type, ProviderAuthMode authMode, string baseUrl, string? mentions)
+    {
+        var problem = ProviderViews.AddressProblem(type, authMode, baseUrl);
         if (mentions is null)
         {
             problem.ShouldBeNull();
@@ -73,12 +142,14 @@ public sealed class ProviderViewsTests
     }
 
     [Fact]
-    public void So_can_a_models_id()
+    public void Amazon_and_Google_fix_how_they_are_authenticated()
     {
-        var bedrock = Provider(ProviderType.AmazonBedrock, Stockholm);
-        ProviderViews.EuClaimProblem(bedrock, Model("eu.anthropic.claude-opus-5-5")).ShouldBeNull();
-        ProviderViews.EuClaimProblem(bedrock, Model("amazon.nova-micro-v1:0")).ShouldBeNull();
-        ProviderViews.EuClaimProblem(bedrock, Model("global.anthropic.claude-opus-5-5"))!.ShouldContain("global.anthropic.claude-opus-5-5");
-        ProviderViews.EuClaimProblem(Provider(ProviderType.VertexAI, Global), Model("gemini-4-flash"))!.ShouldContain("global");
+        ProviderTypes.AuthModes(ProviderType.VertexAI).ShouldBe([ProviderAuthMode.GoogleServiceAccount]);
+        ProviderTypes.AuthModes(ProviderType.Gemini).ShouldBe([ProviderAuthMode.Bearer]);
+        ProviderTypes.AuthModes(ProviderType.AmazonBedrock).ShouldBe([ProviderAuthMode.Bearer, ProviderAuthMode.AwsAccessKey]);
+        foreach (var type in Enum.GetValues<ProviderType>().Except([ProviderType.VertexAI, ProviderType.Gemini, ProviderType.AmazonBedrock]))
+        {
+            ProviderTypes.AuthModes(type).ShouldBe([ProviderAuthMode.None, ProviderAuthMode.Bearer, ProviderAuthMode.ApiKeyHeader, ProviderAuthMode.XApiKeyHeader], type.ToString());
+        }
     }
 }

@@ -59,6 +59,18 @@ public static class ProviderTypes
     };
 
     /// <summary>
+    /// How a provider of <paramref name="type"/> can be authenticated. Amazon and Google fix it; the others take a header with
+    /// a key, and which one depends on the server.
+    /// </summary>
+    public static IReadOnlyList<ProviderAuthMode> AuthModes(ProviderType type) => type switch
+    {
+        ProviderType.AmazonBedrock => [ProviderAuthMode.Bearer, ProviderAuthMode.AwsAccessKey],
+        ProviderType.VertexAI => [ProviderAuthMode.GoogleServiceAccount],
+        ProviderType.Gemini => [ProviderAuthMode.Bearer],
+        _ => [ProviderAuthMode.None, ProviderAuthMode.Bearer, ProviderAuthMode.ApiKeyHeader, ProviderAuthMode.XApiKeyHeader],
+    };
+
+    /// <summary>
     /// What a provider of <paramref name="type"/> serves: fixed by the type, else <paramref name="chosen"/>. An
     /// OpenAI-compatible server that offers speech to text keeps the translations it was offered before the two
     /// capabilities were separated; a fixed type such as GDM states exactly what it serves.

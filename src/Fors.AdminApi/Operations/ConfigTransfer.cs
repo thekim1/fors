@@ -157,6 +157,12 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
                 }
             }
             await ctx.Db.SaveChangesAsync(ct);
+            // Only now: a model that takes its provider's data residency may be changed by the same document.
+            var imported = input.Providers.Select(p => p.Configuration.Name).ToList();
+            foreach (var provider in await ctx.Db.ProviderAccounts.Include(p => p.Deployments).Where(p => imported.Contains(p.Name)).ToListAsync(ct))
+            {
+                ProviderCatalogService.EnsureResidency(provider);
+            }
             // Route targets name a model by its public name or provider/name, as clients do.
             var names = new ModelNames(await ctx.Db.ModelDeployments.Include(m => m.ProviderAccount).ToListAsync(ct));
             foreach (var item in input.Routes)

@@ -67,4 +67,35 @@ public sealed class GoogleEndpointTests
     [InlineData("gemma-4-31b-it", false)]
     [InlineData("claude-sonnet-5-5", false)]
     public void Newer_Gemini_models_want_their_thoughts_back(string upstream, bool needs) => GeminiEndpoint.NeedsThoughtSignatures(Model(upstream)).ShouldBe(needs);
+
+    [Theory]
+    [InlineData("global", "https://aiplatform.googleapis.com/v1/projects/p/locations/global")]
+    [InlineData("eu", "https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/eu")]
+    [InlineData("us", "https://aiplatform.us.rep.googleapis.com/v1/projects/p/locations/us")]
+    [InlineData("europe-north1", "https://europe-north1-aiplatform.googleapis.com/v1/projects/p/locations/europe-north1")]
+    public void Each_kind_of_location_has_a_host_of_its_own(string location, string address)
+    {
+        VertexEndpoint.BaseUrl("p", location).ShouldBe(address);
+        VertexEndpoint.AddressProblem(address).ShouldBeNull();
+        VertexEndpoint.LocationName(address).ShouldBe(location);
+        VertexEndpoint.ProjectName(address).ShouldBe("p");
+    }
+
+    [Theory]
+    [InlineData("eu", "claude-opus-5-5", true)]
+    [InlineData("europe-west1", "claude-sonnet-4-6", true)]
+    [InlineData("us", "publishers/anthropic/models/claude-haiku-4-5@20251001", true)]
+    [InlineData("eu", "claude-opus-4-5@20251101", true)]
+    [InlineData("eu", "claude-opus-4-1@20250805", false)]
+    [InlineData("eu", "claude-sonnet-4@20250514", false)]
+    [InlineData("eu", "gemini-3.5-flash", true)]
+    [InlineData("eu", "google/gemini-4-neon", true)]
+    [InlineData("eu", "gemini-3.1-pro-preview", false)] // not generally available
+    [InlineData("eu", "gemini-2.5-flash", false)]
+    [InlineData("eu", "gemini-embedding-001", false)]
+    [InlineData("eu", "openai/gpt-oss-120b-maas", false)]
+    [InlineData("global", "claude-opus-5-5", false)]
+    [InlineData("global", "gemini-3.5-flash", false)]
+    public void A_location_costs_a_tenth_more_than_global_for_newer_models(string location, string model, bool more) =>
+        VertexEndpoint.PriceFactor(VertexEndpoint.BaseUrl("p", location), model).ShouldBe(more ? 1.1m : 1m);
 }

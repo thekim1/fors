@@ -11,7 +11,8 @@ namespace Fors.AdminApi.Catalog;
 // scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
 /// <param name="Capabilities">The endpoints an OpenAI-compatible server offers; other types serve what their API offers (ProviderTypes), so it is ignored for them. Omitted = unchanged (a new OpenAI-compatible server: chat, streaming and embeddings).</param>
-/// <param name="Credential">Write-only. On update: omitted/null = unchanged, "" = remove.</param>
+/// <param name="AuthMode">Amazon Bedrock: Bearer (a Bedrock API key) or AwsAccessKey. Vertex AI: GoogleServiceAccount. Gemini: Bearer. Other types: any of the rest.</param>
+/// <param name="Credential">Write-only. On update: omitted/null = unchanged, "" = remove. AwsAccessKey: ACCESS_KEY_ID:SECRET_ACCESS_KEY, with :SESSION_TOKEN after it for temporary credentials. GoogleServiceAccount: the content of the service account's JSON key file.</param>
 /// <param name="AutoUpdatePrices">The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on).</param>
 /// <param name="RiksbankExchangeRate">GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off).</param>
 /// <param name="DisableUnlistedModels">The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off).</param>
@@ -25,7 +26,7 @@ public sealed record ProviderRequest(
     [property: Range(1, 900)] int TimeoutSeconds = 120,
     bool IsEnabled = true,
     [property: StringLength(200)] string? DisplayName = null,
-    [property: StringLength(2000), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Credential = null,
+    [property: StringLength(10_000), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Credential = null,
     bool? AutoUpdatePrices = null,
     bool? RiksbankExchangeRate = null,
     bool? DisableUnlistedModels = null) : EditRequest, IValidatableObject
@@ -41,6 +42,20 @@ public sealed record ProviderRequest(
         {
             // Query parameters such as api-version are fine; credentials belong in the encrypted credential field.
             yield return new ValidationResult("The query string must not contain keys or tokens. Give them as the credential instead.", [nameof(BaseUrl)]);
+        }
+        else if (ProviderViews.AddressProblem(Type, AuthMode, BaseUrl) is { } problem)
+        {
+            yield return new ValidationResult(problem, [nameof(BaseUrl)]);
+        }
+        if (!ProviderTypes.AuthModes(Type).Contains(AuthMode))
+        {
+            yield return new ValidationResult(Type switch
+            {
+                ProviderType.AmazonBedrock => "Amazon Bedrock takes an API key (Bearer) or an AWS access key.",
+                ProviderType.VertexAI => "Vertex AI takes the key of a Google Cloud service account.",
+                ProviderType.Gemini => "The Gemini API takes an API key (Bearer).",
+                _ => "Only Amazon Bedrock takes an AWS access key, and only Vertex AI a Google Cloud service account.",
+            }, [nameof(AuthMode)]);
         }
         if (Type == ProviderType.OpenAICompatible && Capabilities is { Length: 0 })
         {
@@ -93,7 +108,7 @@ public sealed record PriceRequest(
 
 /// <param name="AutoUpdatePrice">The price follows the models.dev list price when the model is listed. Omitted = unchanged (a new model: on).</param>
 /// <param name="Description">Omitted = unchanged; empty removes it.</param>
-/// <param name="BaseModel">The model behind an Azure deployment (gpt-4.1 behind prod-chat). Omitted = unchanged; empty removes it.</param>
+/// <param name="BaseModel">The model behind an Azure deployment (gpt-4.1 behind prod-chat) or an Amazon Bedrock ARN (anthropic.claude-opus-5-5). Omitted = unchanged; empty removes it.</param>
 /// <param name="Residency">Where the deployment processes data when it differs from its provider. Null or omitted = the provider's (like ContextWindow, a PUT replaces it).</param>
 /// <param name="Publisher">The publisher of the model behind a Foundry deployment (Cohere), set by discovery. Omitted = unchanged; empty removes it.</param>
 /// <param name="RequestBaseUrl">A Foundry rerank deployment's request base URL, when the one derived from the publisher is wrong. Omitted = unchanged; empty removes it (the derived one is used).</param>
@@ -134,6 +149,11 @@ public sealed record ModelRequest(
         if (!string.IsNullOrWhiteSpace(RetiresOn) && ParseDate(RetiresOn) is null)
         {
             yield return new ValidationResult("Enter a date as YYYY-MM-DD.", [nameof(RetiresOn)]);
+        }
+
+        if (RequestAuthMode is { } authMode && !ProviderTypes.AuthModes(ProviderType.AzureAIFoundry).Contains(authMode))
+        {
+            yield return new ValidationResult("A Foundry reranker takes the provider's API key.", [nameof(RequestAuthMode)]);
         }
 
         if (string.IsNullOrWhiteSpace(RequestBaseUrl))
@@ -222,7 +242,7 @@ public sealed record PriceDto : PriceRates
 /// <param name="AutoUpdatePrice">The price follows the models.dev list price when the model is listed and its provider allows it.</param>
 /// <param name="PriceMode">List: follows the models.dev price (no prices by hand). Unlisted: not in models.dev, priced by hand until it is. Manual: automatic prices are off for the model, its provider or the gateway.</param>
 /// <param name="PriceListKey">The model's models.dev entry (provider/model); null when it has none.</param>
-/// <param name="BaseModel">The model behind an Azure deployment (gpt-4.1 behind prod-chat); null when upstreamModel is the model.</param>
+/// <param name="BaseModel">The model behind an Azure deployment (gpt-4.1 behind prod-chat) or an Amazon Bedrock ARN; null when upstreamModel is the model.</param>
 /// <param name="ResidencyOverride">Where the model processes data when it differs from its provider; null = the provider's. <c>residency</c> is the one in effect.</param>
 /// <param name="Publisher">The publisher of the model behind a Foundry deployment (Cohere), from discovery.</param>
 /// <param name="RequestBaseUrl">A Foundry reranker's request base URL as set; null = derived from the publisher.</param>
