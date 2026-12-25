@@ -37,7 +37,7 @@ The figures were read on 24 December 2026, and the last slide links to every sou
   detection rules in `source/deck/pii.js`.
 
 The pictures of the console are from version 0.16.0 with made-up data. The new logo and neutral provider names were put in
-for the pictures; the product itself still has its old icon.
+for the pictures; the console itself has the logo from the version after 0.16.0.
 
 ## Changing it
 
