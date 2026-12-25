@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><body>
+<script src="node_modules/paper/dist/paper-core.js"></script><script src="node_modules/clipper-lib/clipper.js"></script><script src="geo.js"></script><script src="geo2.js"></script><script src="geo3.js"></script><script src="marks.js"></script>
+<script>
+G.setup();
+const r3=v=>+v.toFixed(3);
+const pack=(chs,o)=>{const m=G3.mark(chs,o);return {d:G.data(m.paths),nodes:m.paths.reduce((a,p)=>a+p.segments.length,0),polys:m.polys.map(p=>p.filter((_,i)=>i%3===0).map(q=>[r3(q.x),r3(q.y)]))}};
+const river=(chs,o)=>{let R=G3.bool(CL.ClipType.ctUnion,chs.map(([d,w])=>{const p=G3.channel(d,w,o.sig);return area(p)<0?p.reverse():p;}));R=G.offset(G.offset(R,o.inner),-o.inner);return R.map(p=>G3.even(p.map(q=>({x:q.X/SC,y:q.Y/SC})),.15).map(q=>[r3(q.x),r3(q.y)]))};
+const small={...O,round:1.9,inner:2.4};
+window.RESULT={
+ squircle:G.data([G.squircle(64,O.r)])[0],
+ fors:pack(F(),O),kalla:pack(K(),O),
+ forsSmall:pack(F(11.6,10,11.6),small),kallaSmall:pack(K(11.4,10,10.8,10,11.4),small),
+ riverF:river(F(),O),riverK:river(K(),O)
+};
+</script>

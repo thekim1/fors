@@ -1,0 +1,8 @@
+// offset rings of each stone, for a smooth rounded 3D edge
+import fs from 'fs'; import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+const CL = require('clipper-lib'), S = 1e5, M = JSON.parse(fs.readFileSync(import.meta.dirname + '/marks.json'));
+const off = (p, d) => { const c = new CL.ClipperOffset(2, 60), o = new CL.Paths(); c.AddPaths([p.map(([x, y]) => ({ X: Math.round(x * S), Y: Math.round(y * S) }))], CL.JoinType.jtRound, CL.EndType.etClosedPolygon); c.Execute(o, d * S); return o; };
+const even = (pts, st) => { const n0 = pts.length, cum = [0]; for (let i = 0; i < n0; i++) { const a = pts[i], b = pts[(i + 1) % n0]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); } const L = cum[n0], n = Math.max(8, Math.round(L / st)), out = []; let j = 0; for (let i = 0; i < n; i++) { const o = L * i / n; while (cum[j + 1] < o) j++; const a = pts[j], b = pts[(j + 1) % n0], t = (o - cum[j]) / (cum[j + 1] - cum[j] || 1); out.push([+(a[0] + (b[0] - a[0]) * t).toFixed(4), +(a[1] + (b[1] - a[1]) * t).toFixed(4)]); } return out; };
+const D = [0, .04, .14, .3, .52, .8, 1.15, 1.55, 2.0, 2.5, 3.1, 3.8, 4.6, 5.6, 6.8, 8.2];
+const out = {}; for (const k of ['fors', 'kalla']) out[k] = M[k].polys.map(p => D.map(d => ({ d, loops: (d ? off(p, -d).map(q => q.map(v => [v.X / S, v.Y / S])) : [p]).filter(q => q.length > 5).map(q => even(q, .22 + Math.min(.5, d * .1))) })).filter(r => r.loops.length));
+fs.writeFileSync(import.meta.dirname + '/rings.json', JSON.stringify(out)); console.log(out.fors.map(s => s.map(r => r.loops.map(l => l.length).join('+')).join(' ')));

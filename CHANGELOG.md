@@ -9,6 +9,10 @@
   - A policy that forces `"quality": "standard"` is now obeyed also when the application asks for advanced. Such requests were refused.
 
   Costs that are already recorded do not change. No migration. **Rolling update: yes.**
+- **A presentation for organisations that are choosing an LLM gateway**, in `presentation/gateway/`: 18 slides in English and Swedish in one
+  HTML file that works offline, with a short film, moving diagrams and the three themes. It says why a gateway is needed (also when it is
+  not), what Fors does and what it does not do. The same folder has the new Fors logo, a matching one for Källa, the logo sheet and the
+  sources of all of it. Nothing in the product uses the folder. **Rolling update: yes.**
 
 ## 0.17.1 - 2026-12-25
 
