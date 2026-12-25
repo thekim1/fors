@@ -136,7 +136,8 @@ public static class RequestPolicies
     /// only defaults and overrides. Multipart uploads (audio, image edits) are left alone. Returns the characters of
     /// system prompt added, for the token estimate.
     /// </summary>
-    public static int Apply(JsonObject body, GatewayEndpoint endpoint, RequestPolicy? policy)
+    /// <param name="written">Gets the names of the parameters that were set: the client did not ask for them.</param>
+    public static int Apply(JsonObject body, GatewayEndpoint endpoint, RequestPolicy? policy, ISet<string>? written = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (policy is null || policy.IsEmpty)
@@ -162,6 +163,7 @@ public static class RequestPolicies
             if (!RequestPolicy.ProtectedParameters.Contains(name) && body[name] is null)
             {
                 body[name] = JsonNode.Parse(value.GetRawText());
+                written?.Add(name);
             }
         }
 
@@ -170,6 +172,7 @@ public static class RequestPolicies
             if (!RequestPolicy.ProtectedParameters.Contains(name))
             {
                 body[name] = JsonNode.Parse(value.GetRawText());
+                written?.Add(name);
             }
         }
 

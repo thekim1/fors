@@ -30,6 +30,17 @@ public sealed class RequestPolicyTests
         body["user"]!.GetValue<string>().ShouldBe("municipal"); // an override does
     }
 
+    /// <summary>What the client sent itself is not the policy's, unless the policy replaced it.</summary>
+    [Fact]
+    public void Tells_which_parameters_it_set()
+    {
+        var policy = Policy with { Overrides = new Dictionary<string, JsonElement> { ["user"] = Json("\"municipal\""), ["model"] = Json("\"other\"") } };
+        var body = JsonNode.Parse("""{"model":"m","messages":[],"temperature":0.9,"user":"client"}""")!.AsObject();
+        var written = new HashSet<string>(StringComparer.Ordinal);
+        RequestPolicies.Apply(body, GatewayEndpoint.ChatCompletions, policy, written);
+        written.Order(StringComparer.Ordinal).ShouldBe(["reasoning_effort", "user"]);
+    }
+
     [Fact]
     public void Output_cap_is_set_when_the_client_asks_for_none_and_kept_when_it_asks_for_less()
     {

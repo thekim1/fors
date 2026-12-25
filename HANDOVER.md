@@ -51,6 +51,8 @@ model is decided only in `BedrockEndpoint` and `VertexEndpoint` (Domain); `Provi
 - **Not done: a call with a real account.** Everything was built from the providers' documentation and tested against the shapes it shows, AWS's own test vectors and the providers'
   refusals of made-up credentials. Try with an account, per provider: discovery, a chat, a stream, a tool call, an embedding and what Usage says about them. Least certain: an empty tool result
   through Converse, PDFs on the Gemini API, and the exact words of errors that should name a parameter.
+- **A new version of Claude:** see in Anthropic's migration guide what it refuses, and add it to `ClaudeModel` (Domain) and `ClaudeModelTests`. A version it does not know counts as the newest, so
+  what one version refused is not sent to the next.
 - **A new model family** on Bedrock's OpenAI-compatible API needs a line in `BedrockEndpoint`; until then it is called through Converse. The lists of parameters are in
   `ConverseRequestTranslator` and `GoogleChatRequest`: change the table in [Calling the gateway](docs/calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions) with them.
 - Google reads JSON names in camel case too, which would pass by the gateway's limits and permissions, so `GoogleChatRequest` refuses them. Keep that for new endpoints.

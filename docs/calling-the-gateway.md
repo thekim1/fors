@@ -154,29 +154,37 @@ print(message.content[0].text)
 You need it only for what the Messages API has and Chat Completions does not. For plain chat, Claude answers the OpenAI
 SDK too.
 
+Your request goes on as you wrote it. Only what the key's or team's request policy adds is left out, when the model does not take it; `x-fors-ignored` then
+names it.
+
 On Amazon Bedrock and Vertex AI, Claude lacks some of it: pictures and documents by address (send them in the request), the Files API, MCP servers, and tools that
 Anthropic runs, except web search on Vertex AI.
 
 ## Claude models through Chat Completions
 
-The gateway translates `/v1/chat/completions` for Claude models. A parameter is translated, refused with 400 and its name
-(`param` in the error), or ignored because the answer is as good without it. If the alias has a target of another provider,
-that one gets what Claude cannot take, and you see an answer instead of the 400.
+The gateway translates `/v1/chat/completions` to what the Claude model behind the alias takes, which differs between its versions. A parameter that the model does not
+have is left out, and the answer's header `x-fors-ignored` names it. Only what asks for another kind of answer is refused, with 400 and its name (`param` in the
+error). If the alias has a target of another provider, that one gets it, and you see an answer instead of the 400.
 
 | Parameter | For a Claude model |
 |---|---|
 | `messages` | Text, pictures, PDF and text files, tool calls and their results (also with pictures). System and developer messages are put first. `name` and a picture's `detail` are ignored. Audio, video, other files and an OpenAI `file_id` are refused (`unsupported_content`) |
-| `max_completion_tokens`, `max_tokens` | Translated; 4,096 when you send neither |
-| `temperature`, `top_p`, `top_k`, `stop`, `stream` | Translated. Claude's `temperature` ends at 1, and newer models refuse these three sampling parameters |
+| `max_completion_tokens`, `max_tokens` | Translated. Claude's thinking counts too, so leave room for it. When you send neither, the limit is 16,000 tokens (4,096 up to Claude 3.5) |
+| `temperature`, `top_p`, `top_k` | Up to Claude 4.6: translated. A `temperature` above 1 becomes 1, and `top_p` is left out when there is a `temperature`. From Claude 4.7: left out, as these models have no such settings |
+| `stop`, `stream` | Translated |
 | `stream_options` | `include_usage` works as usual |
-| `tools`, `tool_choice` | Functions, with `strict`. Newer models refuse `required` and a named function in `tool_choice`. Other types of tools and `allowed_tools` are refused |
+| `tools`, `tool_choice` | Functions, with `strict`. The newest models cannot be forced to use a tool: for `required` or a named function, the gateway asks the model to use it, which is no guarantee. Other types of tools and `allowed_tools` are refused |
 | `parallel_tool_calls` | `false` gives at most one call in an answer |
-| `response_format` | `json_schema` is translated, and Claude always follows the schema. `json_object` is refused: send a schema |
-| `reasoning_effort` | `low` to `max` set Claude's effort, `minimal` is `low`, and `none` turns thinking off. Models without the setting refuse it, and models that always think refuse `none` |
-| `n`, `frequency_penalty`, `presence_penalty`, `logit_bias`, `logprobs`, `top_logprobs`, `modalities`, `verbosity` | Refused (`unsupported_parameter`), except with the value they have when left out, such as `n: 1` |
-| `metadata`, `prediction`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `seed`, `service_tier`, `store`, `user` | Ignored by the translation |
+| `response_format` | `json_schema` is translated, and Claude always follows the schema. For `json_object`, the gateway asks the model to answer with JSON, which is no guarantee: send a schema when you can |
+| `reasoning_effort` | Sets Claude's effort, at the closest level that the model has; `minimal` is `low`. `none` turns thinking off, or is `low` for a model that always thinks. Left out for models without the setting, such as Haiku 4.5 |
+| `n` above 1, sound in `modalities`, `web_search_options` | Refused (`unsupported_parameter`) |
 | `functions`, `function_call` | Refused: use `tools` |
-| Anything else | Refused (`unsupported_parameter`) |
+| Anything else, such as `frequency_penalty`, `presence_penalty`, `logit_bias`, `logprobs`, `verbosity`, `seed` and `user` | Left out |
+
+*Before 0.17.1*, more was refused, such as penalties and `json_object`, and Claude 4.7 and later refused a `temperature`.
+
+The gateway reads the version from the model's name. A Claude deployment with a name of its own needs its [base model](providers-and-models.md) for this; without
+one it gets every setting it has a place for.
 
 For Claude on Amazon Bedrock and Vertex AI, a picture must be in the request (`data:image/png;base64,…`): those clouds do not fetch addresses.
 
@@ -192,8 +200,8 @@ Claude's thinking is not in the answer, but its tokens are in the usage. Use `/v
 *From 0.17.0*
 
 Google's models have an OpenAI-compatible API, which differs between the Gemini API and Vertex AI. For most chat models on Amazon Bedrock, such as Nova, Llama and
-Mistral, the gateway translates to *Converse*, Bedrock's own API. As for Claude, nothing is dropped silently: what a model has no counterpart for goes to the
-alias's next target, or is refused with the field's name. Bedrock's GPT, Grok, GLM 5.3 and later, Kimi K3 and Amazon Ergo, and the open models on Vertex AI, are not in the table: they get
+Mistral, the gateway translates to *Converse*, Bedrock's own API. As for Claude, a parameter that the model does not have is left out and named in `x-fors-ignored`, and
+what asks for another kind of answer goes to the alias's next target or is refused with its name. Bedrock's GPT, Grok, GLM 5.3 and later, Kimi K3 and Amazon Ergo, and the open models on Vertex AI, are not in the table: they get
 your request as it is.
 
 | Parameter | Google's models | Models through Converse |
@@ -202,24 +210,21 @@ your request as it is.
 | `max_completion_tokens`, `max_tokens`, `temperature`, `top_p`, `stop`, `stream` | Yes | Yes |
 | `stream_options` | `include_usage` works as usual | `include_usage` works as usual |
 | `tools`, `tool_choice` | Functions. Other types of tools and `allowed_tools` are refused | Functions, with `strict`. `none` is refused once tools have been used in the conversation |
-| `parallel_tool_calls: false` | Gemini API only | Refused |
-| `response_format` | Yes | `json_schema`. `json_object` is refused: send a schema |
-| `reasoning_effort` | Yes; the levels differ between models | Yes. `minimal` is `low`, and `none` is refused |
+| `parallel_tool_calls: false` with tools | Gemini API; refused by Vertex AI | Refused |
+| `response_format` | Yes | `json_schema`. For `json_object`, the gateway asks the model to answer with JSON, which is no guarantee |
+| `reasoning_effort` | Yes; the levels differ between models | Yes. `minimal` is `low`, and `none` is left out |
 | `n` | Yes | Refused above 1 |
-| `presence_penalty` | Yes | Refused |
-| `frequency_penalty` | Vertex AI only | Refused |
-| `seed` | Vertex AI; ignored by the Gemini API | Ignored |
-| `modalities` | Yes | Refused |
-| `functions`, `function_call` | Vertex AI only: use `tools` | Refused: use `tools` |
-| `web_search_options` | Vertex AI only, for a key that may use the provider's tools | Refused |
-| `logprobs`, `top_logprobs`, `logit_bias`, `verbosity`, `top_k` | Refused | Refused |
-| `service_tier`, `user` | Gemini API; ignored by Vertex AI | Ignored |
-| `metadata`, `prediction`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `store` | Ignored | Ignored |
-| `extra_body` | Google's own settings, see below | Refused |
-| Anything else | The Gemini API answers for itself; Vertex AI: refused | Refused |
+| `modalities` | Yes | Sound is refused |
+| `functions`, `function_call` | Vertex AI; refused by the Gemini API: use `tools` | Refused: use `tools` |
+| `web_search_options` | Vertex AI, for a key that may use the provider's tools; refused by the Gemini API | Refused |
+| `presence_penalty` | Yes | Left out |
+| `frequency_penalty`, `seed` | Vertex AI; left out for the Gemini API | Left out |
+| `service_tier`, `user` | Gemini API; left out for Vertex AI | Left out |
+| `logprobs`, `top_logprobs`, `logit_bias`, `verbosity`, `top_k`, `metadata`, `prediction`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `store` | Left out | Left out |
+| `extra_body` | Google's own settings, see below | Left out |
+| Anything else | The Gemini API answers for itself; Vertex AI: left out | Left out |
 
-A parameter that has the value it would have when left out, such as `n: 1`, is never refused. Google's models also refuse a name written like `maxTokens`: use the
-names above.
+*Before 0.17.1*, most of what is left out here was refused. Google's models also refuse a name written like `maxTokens`: use the names above.
 
 **Google's own settings** go in the field `extra_body`, which the OpenAI SDK for Python puts in the request like this:
 
@@ -270,6 +275,7 @@ Each entry has a `fors` object with its kind, where it runs, its context window,
 | `x-fors-provider`, `x-fors-model` | Who answered |
 | `x-fors-residency` | Where it ran: `OnPrem`, `Eu` or `External` |
 | `x-fors-fallbacks` | How many providers were tried before the one that answered |
+| `x-fors-ignored` | Parameters that the model does not have and that were left out, such as `frequency_penalty, temperature` (*from 0.17.1*). One that changes nothing, such as `n: 1`, is not named |
 | `x-fors-rule` | The [routing rules](routing-rules.md) that applied |
 | `x-fors-cost-usd` | The cost in USD, on complete answers (for streams, see below) |
 | `x-fors-budget-remaining-usd` | What is left of the tightest budget |

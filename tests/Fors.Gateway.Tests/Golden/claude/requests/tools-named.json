@@ -31,11 +31,15 @@
           {
             "type": "text",
             "text": "Vad blir vädret?"
+          },
+          {
+            "type": "text",
+            "text": "Use the vader tool in your response."
           }
         ]
       }
     ],
-    "max_tokens": 4096,
+    "max_tokens": 16000,
     "tools": [
       {
         "name": "vader",
@@ -45,8 +49,7 @@
       }
     ],
     "tool_choice": {
-      "type": "tool",
-      "name": "vader"
+      "type": "auto"
     }
   }
 }

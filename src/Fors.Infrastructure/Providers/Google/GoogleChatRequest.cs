@@ -2,41 +2,40 @@ using System.Collections.Frozen;
 using System.Text.Json.Nodes;
 using Fors.Domain.Entities;
 using Fors.Domain.Providers;
+using Fors.Domain.Requests;
 
 namespace Fors.Infrastructure.Providers.Google;
 
 /// <summary>
 /// A client's request to one of Google's models as the OpenAI-compatible endpoints take it. The Gemini API refuses the whole request for a
-/// parameter it does not know; Vertex AI ignores the parameter without a word. So every parameter of OpenAI's is passed on, refused by name because the
-/// answer would be another (<see cref="RequestTranslationException"/>), or left out because it does not change the answer. The table is in
-/// docs/calling-the-gateway.md; keep the two in step.
+/// parameter it does not know; Vertex AI ignores the parameter without a word. So every parameter of OpenAI's is passed on, left out because the
+/// endpoint does not have it, or refused by name because the client could not use the answer without it (<see cref="ChatContent.IsEssential"/>). The
+/// table is in docs/calling-the-gateway.md; keep the two in step.
 /// </summary>
 internal static class GoogleChatRequest
 {
-    /// <summary>Parameters for the provider's bookkeeping, routing or speed, which neither endpoint has: the answer is as good without them.</summary>
-    private static readonly FrozenSet<string> Ignored = FrozenSet.Create(StringComparer.Ordinal,
-        "metadata", "prediction", "prompt_cache_key", "prompt_cache_retention", "safety_identifier", "store");
-
     /// <summary>
     /// OpenAI's parameters that the Gemini API answers with "Unknown name". Others are passed on: it checks the names itself, so one that Google
     /// adds works without a new version of the gateway.
     /// </summary>
     private static readonly FrozenSet<string> UnknownToGemini = FrozenSet.Create(StringComparer.Ordinal,
-        "frequency_penalty", "function_call", "functions", "logit_bias", "logprobs", "top_k", "top_logprobs", "verbosity", "web_search_options");
+        "frequency_penalty", "function_call", "functions", "logit_bias", "logprobs", "metadata", "prediction", "prompt_cache_key", "prompt_cache_retention",
+        "safety_identifier", "seed", "store", "top_k", "top_logprobs", "verbosity", "web_search_options");
 
-    /// <summary>What Vertex AI documents for Google's models. It ignores anything else, so anything else is refused here.</summary>
+    /// <summary>What Vertex AI documents for Google's models.</summary>
     private static readonly FrozenSet<string> KnownToVertex = FrozenSet.Create(StringComparer.Ordinal,
         "model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "n", "stop", "stream", "stream_options", "seed",
         "frequency_penalty", "presence_penalty", "tools", "tool_choice", "response_format", "reasoning_effort", "modalities", "functions", "function_call",
         "web_search_options", "extra_body");
 
     /// <summary>The request to the OpenAI-compatible endpoint of the Gemini API, or with <paramref name="vertex"/> of Vertex AI.</summary>
-    public static PooledJsonContent Content(JsonObject chat, ModelDeployment deployment, bool vertex)
+    /// <param name="ignored">Gets the names of the parameters that are left out.</param>
+    public static PooledJsonContent Content(JsonObject chat, ModelDeployment deployment, bool vertex, ISet<string>? ignored)
     {
         CheckNames(chat);
         CheckMessages(chat);
         var platform = vertex ? "Vertex AI" : "The Gemini API";
-        var leaveOut = LeftOut(chat, vertex, platform);
+        var leaveOut = LeftOut(chat, vertex, platform, ignored);
         CheckTools(chat, vertex, platform);
         var replace = new JsonObject();
         if (vertex)
@@ -180,19 +179,24 @@ internal static class GoogleChatRequest
         ["background"] = "\"auto\"", ["moderation"] = "\"auto\"", ["output_compression"] = "100", ["output_format"] = "\"png\"", ["partial_images"] = "0", ["stream"] = "false",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private static HashSet<string> LeftOut(JsonObject chat, bool vertex, string platform)
+    private static HashSet<string> LeftOut(JsonObject chat, bool vertex, string platform, ISet<string>? ignored)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
+        var oneToolCall = vertex && ChatContent.WantsOneToolCall(chat);
         foreach (var (name, value) in chat)
         {
-            if (vertex ? KnownToVertex.Contains(name) : !UnknownToGemini.Contains(name) && !Ignored.Contains(name) && name != "seed")
+            if (vertex ? KnownToVertex.Contains(name) : !UnknownToGemini.Contains(name))
             {
                 continue;
             }
 
-            // A seed asks for the same answer again "as far as possible", which the Gemini API leaves at that; Vertex AI has no service tiers or user.
-            if (value is not null && !Ignored.Contains(name) && !ChatContent.IsDefault(name, value) && !(vertex ? name is "service_tier" or "user" : name == "seed")
-                && !(name == "parallel_tool_calls" && ChatFields.Flag(chat, name, ChatPath.Root) == true))
+            result.Add(name);
+            if (value is null || ChatParameters.IsDefault(name, value) || (name == "parallel_tool_calls" && !oneToolCall))
+            {
+                continue;
+            }
+
+            if (ChatContent.IsEssential(name))
             {
                 throw RequestTranslationException.Parameter(name, name switch
                 {
@@ -202,7 +206,7 @@ internal static class GoogleChatRequest
                 });
             }
 
-            result.Add(name);
+            ignored?.Add(name);
         }
 
         return result;

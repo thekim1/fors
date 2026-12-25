@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -6,6 +7,16 @@ namespace Fors.Infrastructure.Providers;
 /// <summary>What every translation of a Chat Completions conversation reads in the same way.</summary>
 internal static class ChatContent
 {
+    /// <summary>What a model without OpenAI's <c>json_object</c> format is told instead, after the client's own instructions.</summary>
+    public const string JsonObjectInstruction = "Your answer must be one valid JSON object and nothing else: no text before or after it, and no code fence around it.";
+
+    /// <summary>
+    /// Parameters that ask for another kind of answer: several at once, sound, what a search of the web found, calls in the form that came before
+    /// <c>tools</c>, or one call at a time.
+    /// </summary>
+    private static readonly FrozenSet<string> Essential = FrozenSet.Create(StringComparer.Ordinal,
+        "function_call", "functions", "modalities", "n", "parallel_tool_calls", "web_search_options");
+
     /// <summary>
     /// The text of a message that can have only text (system, developer and assistant); null when it has no content. <paramref name="model"/> is
     /// what the refusal of another part calls the model (<c>a Claude model</c>).
@@ -98,18 +109,13 @@ internal static class ChatContent
     public static bool IsText(JsonNode? node, string expected) => node is JsonValue value && value.TryGetValue<string>(out var text) && text == expected;
 
     /// <summary>
-    /// Whether a Chat Completions parameter has the value it has when it is left out, so that a model without it answers the same. Clients
-    /// often write these out.
+    /// Whether a model that does not have the parameter <paramref name="name"/> must not get the request: a client could not use the answer it got
+    /// without it, so another target is tried. Every other parameter that a model lacks is left out, also one that only another server knows: the
+    /// answer is still of the kind that the client expects.
     /// </summary>
-    public static bool IsDefault(string name, JsonNode value) => name switch
-    {
-        "n" => ChatFields.IsNumber(value, 1),
-        "frequency_penalty" or "presence_penalty" or "top_logprobs" => ChatFields.IsNumber(value, 0),
-        "logprobs" => value.GetValueKind() == JsonValueKind.False,
-        "logit_bias" => value is JsonObject { Count: 0 },
-        "functions" => value is JsonArray { Count: 0 },
-        "modalities" => value is JsonArray { Count: 1 } modalities && IsText(modalities[0], "text"),
-        "verbosity" => IsText(value, "medium"),
-        _ => false,
-    };
+    public static bool IsEssential(string name) => Essential.Contains(name);
+
+    /// <summary>Whether the request limits the model to one tool call at a time. Without tools there is nothing to limit.</summary>
+    public static bool WantsOneToolCall(JsonObject chat) =>
+        ChatFields.Flag(chat, "parallel_tool_calls", ChatPath.Root) == false && chat["tools"] is JsonArray { Count: > 0 };
 }

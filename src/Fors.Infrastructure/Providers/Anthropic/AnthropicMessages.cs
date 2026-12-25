@@ -66,6 +66,13 @@ internal static class AnthropicMessages
         result["messages"] = messages;
     }
 
+    /// <summary>Adds the gateway's own <paramref name="text"/> after the client's instructions.</summary>
+    public static void AddInstruction(JsonObject request, string text) =>
+        request["system"] = request["system"] is { } instructions ? $"{instructions.GetValue<string>()}\n\n{text}" : text;
+
+    /// <summary>Adds the gateway's own <paramref name="text"/> last in the conversation, as the user's.</summary>
+    public static void AddUserText(JsonObject request, string text) => Append(request["messages"]!.AsArray(), "user", new JsonArray(TextBlock(text)));
+
     /// <summary>Anthropic expects alternating roles: consecutive messages of the same role become one. An empty message is left out.</summary>
     private static void Append(JsonArray messages, string role, JsonArray blocks)
     {

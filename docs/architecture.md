@@ -65,10 +65,12 @@ logged and the usage record is still written. While the database refuses writes,
 (below), so the queue does not fill; without a journal, or when it is full, a record is dropped (and logged) if the usage
 queue stays full for 10 s.
 Chat Completions to a Claude model is translated by `AnthropicRequestTranslator` (the answer by `AnthropicTranslator`, a stream by
-`AnthropicStreamTranslator`). Unlike a passthrough it drops nothing silently: a parameter or part without a counterpart is refused by
-name, or is in the list of those ignored ([table](calling-the-gateway.md#claude-models-through-chat-completions)). A refused request was never
-sent, so it says nothing about the provider's health, and the next target gets it. Golden files in
-`tests/Fors.Gateway.Tests/Golden/claude` show each translation.
+`AnthropicStreamTranslator`). Claude models take fewer settings with each version and answer the others with a 400, so `ClaudeModel` says what the model behind the
+deployment takes. A setting is translated to what comes closest, or left out and named in the header `x-fors-ignored`, which every adapter fills through
+`ProviderCall.Ignored`. Only what asks for another kind of answer is refused by name (`ChatContent.IsEssential`,
+[table](calling-the-gateway.md#claude-models-through-chat-completions)). A refused request was never sent, so it says nothing about the provider's health, and the next
+target gets it. `/v1/messages` is passed on as the client wrote it, without the parameters of a request policy that Claude does not take
+(`MessagesPolicyParameters`). Golden files in `tests/Fors.Gateway.Tests/Golden/claude` show each translation.
 
 With warm caches the request path makes no Postgres calls and one Redis round trip before the first byte (rate limit and
 budget reservation in one script, pipelined with circuit state; two when a routing rule can apply to the key, since the

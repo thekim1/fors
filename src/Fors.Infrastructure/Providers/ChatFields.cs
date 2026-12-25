@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Fors.Infrastructure.Providers;
@@ -67,7 +66,4 @@ internal static class ChatFields
     /// <summary>An element of an array, which must be an object.</summary>
     public static JsonObject Item(JsonArray array, int index, ChatPath at) =>
         array[index] as JsonObject ?? throw RequestTranslationException.Invalid(at.ToString(), "must be an object.");
-
-    public static bool IsNumber(JsonNode value, double expected) =>
-        value.GetValueKind() == JsonValueKind.Number && value.AsValue().TryGetValue<double>(out var number) && number == expected;
 }
