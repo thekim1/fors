@@ -197,7 +197,8 @@ public sealed class GatewayRequestHandler(
         //     After the PII guard and the rules, which see what the client sent; before the budget estimate it changes.
         if (policy is not null)
         {
-            state.Sent = RequestEstimates.WithPolicyPrompt(state.Sent, info, RequestPolicies.Apply(body, endpoint, policy));
+            state.PolicyParameters = new HashSet<string>(StringComparer.Ordinal);
+            state.Sent = RequestEstimates.WithPolicyPrompt(state.Sent, info, RequestPolicies.Apply(body, endpoint, policy, state.PolicyParameters));
         }
 
         // 8. Budget reservation across key, team and förvaltning, unless it was made in step 4.

@@ -1,0 +1,38 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Svara med JSON."
+      },
+      {
+        "role": "user",
+        "content": "Lista tre kommuner."
+      }
+    ],
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "converse": {
+    "system": [
+      {
+        "text": "Svara med JSON."
+      },
+      {
+        "text": "Your answer must be one valid JSON object and nothing else: no text before or after it, and no code fence around it."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Lista tre kommuner."
+          }
+        ]
+      }
+    ]
+  }
+}

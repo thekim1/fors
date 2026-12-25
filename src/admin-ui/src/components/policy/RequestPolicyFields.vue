@@ -39,7 +39,7 @@ function set(key: keyof PolicyDraft, value: string): void {
       label="Default parameters"
       mono
       placeholder="{&quot;temperature&quot;: 0.2}"
-      hint="JSON. Used when a request leaves the parameter out."
+      hint="JSON. Used when a request leaves the parameter out. Newer Claude models have no temperature and get the request without it."
       :error="errors.defaults"
       @update:model-value="set('defaults', $event)"
     />

@@ -1,4 +1,5 @@
 {
+  "model": "claude-sonnet-4-6",
   "chatCompletions": {
     "model": "fors/chat",
     "messages": [
@@ -48,7 +49,7 @@
     }
   },
   "messages": {
-    "model": "claude-x",
+    "model": "claude-sonnet-4-6",
     "system": "Svara kort.\n\nAnvänd svenska.\nInga listor.",
     "messages": [
       {
@@ -81,11 +82,13 @@
     ],
     "max_tokens": 500,
     "temperature": 0.2,
-    "top_p": 0.9,
     "top_k": 40,
     "stop_sequences": [
       "SLUT"
     ],
     "stream": true
-  }
+  },
+  "ignored": [
+    "top_p"
+  ]
 }

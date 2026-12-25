@@ -34,6 +34,9 @@ internal sealed class FakeProvider : HttpMessageHandler
 
     public List<Sent> Requests { get; } = [];
 
+    /// <summary>The parameters that were left out of what was sent, of all requests.</summary>
+    public SortedSet<string> Ignored { get; } = new(StringComparer.Ordinal);
+
     /// <summary>What was sent to Google to get an access token; not among the <see cref="Requests"/>.</summary>
     public List<Sent> TokenRequests { get; } = [];
 
@@ -81,9 +84,9 @@ internal sealed class FakeProvider : HttpMessageHandler
         var provider = new ProviderAccount { Name = "test", Type = type, BaseUrl = ProviderViews.RequestBaseUrl(type, baseUrl), AuthMode = AuthMode };
         var deployment = new ModelDeployment { Name = "test", UpstreamModel = model, BaseModel = baseModel, Kind = kind };
         var streamed = RequestRewriter.IsStreaming(body);
-        RequestRewriter.Apply(body, endpoint, model, deployment.ParameterProfile, streamed);
+        RequestRewriter.Apply(body, endpoint, model, deployment.ParameterProfile, streamed, Ignored);
         return Adapters.Single(adapter => adapter.CanHandle(type)).SendAsync(
-            new ProviderCall(ProviderViews.Of(provider, deployment), deployment, endpoint, body, streamed, Credential, wantsUsage), TestContext.Current.CancellationToken);
+            new ProviderCall(ProviderViews.Of(provider, deployment), deployment, endpoint, body, streamed, Credential, wantsUsage, Ignored: Ignored), TestContext.Current.CancellationToken);
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

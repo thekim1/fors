@@ -25,10 +25,10 @@ public sealed record ClaudePlatform(string? Version, IReadOnlySet<string> LeftOu
     public static ClaudePlatform VertexAI { get; } =
         new("vertex-2023-10-16", FrozenSet.Create(StringComparer.Ordinal, "model"), FetchesUrls: false, StreamFormat.ServerSentEvents);
 
-    /// <summary>A Messages request as this platform takes it, with the fields of <paramref name="add"/>.</summary>
-    internal PooledJsonContent Content(JsonObject body, JsonObject? add = null)
+    /// <summary>A Messages request as this platform takes it, with the fields of <paramref name="add"/> and without those of <paramref name="leaveOut"/>.</summary>
+    internal PooledJsonContent Content(JsonObject body, JsonObject? add = null, IReadOnlySet<string>? leaveOut = null)
     {
-        if (Version is null && add is null)
+        if (Version is null && add is null && leaveOut is null)
         {
             return new PooledJsonContent(body);
         }
@@ -39,6 +39,6 @@ public sealed record ClaudePlatform(string? Version, IReadOnlySet<string> LeftOu
             add[VersionField] = Version;
         }
 
-        return new PooledJsonContent(body, LeftOut, add);
+        return new PooledJsonContent(body, leaveOut is null ? LeftOut : LeftOut.Union(leaveOut).ToHashSet(StringComparer.Ordinal), add);
     }
 }

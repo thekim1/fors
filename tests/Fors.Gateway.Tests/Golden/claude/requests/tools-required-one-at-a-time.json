@@ -27,11 +27,15 @@
           {
             "type": "text",
             "text": "Vad blir vädret?"
+          },
+          {
+            "type": "text",
+            "text": "Use one of the tools in your response."
           }
         ]
       }
     ],
-    "max_tokens": 4096,
+    "max_tokens": 16000,
     "tools": [
       {
         "name": "vader",
@@ -41,7 +45,7 @@
       }
     ],
     "tool_choice": {
-      "type": "any",
+      "type": "auto",
       "disable_parallel_tool_use": true
     }
   }

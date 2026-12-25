@@ -50,6 +50,7 @@ public sealed partial class ProviderAttempts(
         var retriesLeft = retry.MaxRetries;
         var attempt = 0;
         RewrittenFields? original = null;
+        var ignored = new HashSet<string>(StringComparer.Ordinal); // parameters that the current candidate's model does not have
         for (var i = 0; i < candidates.Count; i++)
         {
             var deployment = candidates[i].ModelDeployment!;
@@ -65,11 +66,16 @@ public sealed partial class ProviderAttempts(
             }
 
             // The rewrite changes a few fields of the body; what the client sent in them is put back for the next candidate. (A clone
-            // of the body would copy a large prompt out of its pooled buffer.) A retry of the last candidate reuses its body: the rewrite for the
-            // same deployment gives the same result.
-            original?.Restore(body);
+            // of the body would copy a large prompt out of its pooled buffer.) A retry of the last candidate reuses its body, and what was left
+            // out of it: the rewrite for the same deployment gives the same result.
+            if (original is not null)
+            {
+                original.Restore(body);
+                ignored.Clear();
+            }
+
             original = i == candidates.Count - 1 ? null : RequestRewriter.Save(body);
-            RequestRewriter.Apply(body, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed);
+            RequestRewriter.Apply(body, state.Endpoint, deployment.UpstreamModel, deployment.ParameterProfile, state.Streamed, ignored);
             if (state.Endpoint == GatewayEndpoint.DocumentConversion && GdmDocumentQuality.IsAdvanced(deployment))
             {
                 // Billed as docling-advanced, so GDM must convert it that way whatever the client sent.
@@ -88,7 +94,7 @@ public sealed partial class ProviderAttempts(
                         options.CurrentValue.PromptCaching,
                         // Only while another provider can take over: a slow answer is better than none.
                         state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero,
-                        options.CurrentValue.StreamIdleTimeout, options.CurrentValue.MaxResponseBodyBytes), ct);
+                        options.CurrentValue.StreamIdleTimeout, options.CurrentValue.MaxResponseBodyBytes, state.PolicyParameters, ignored), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -104,6 +110,11 @@ public sealed partial class ProviderAttempts(
             if (result is not ProviderFailure { Kind: FailureKind.Unsupported }) // not sent: says nothing about the provider
             {
                 lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
+            }
+
+            if (result is not ProviderFailure)
+            {
+                ResponseHeaders.SetIgnored(http, ignored);
             }
 
             switch (result)

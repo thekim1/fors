@@ -11,6 +11,17 @@ Production deployment now uses chiseled-extra images, immutable base digests, fi
 secrets, verified TLS, restricted DB roles/Redis ACL, static SPA serving and segmented Compose.
 See [runbook](runbook.md) for the actual deployment procedure.
 
+## Next release
+
+- **Rolling update: yes** from 0.17.0. No migration and no configuration change.
+- **Chat Completions to Claude models: what 0.17.0 refused mostly works again.** Penalties, `logprobs`, `json_object` and unknown parameters no longer stop a request, and neither
+  does a `temperature` or a forced tool that the model no longer takes. The request policies of keys and teams need no check any more. Refused is only what asks for another kind of
+  answer: `n` above 1, sound, `web_search_options` and `functions` ([table](calling-the-gateway.md#claude-models-through-chat-completions)). The answer's header `x-fors-ignored` names
+  what was left out. The same goes for Google's models and for Amazon Bedrock's through Converse.
+- **An alias with Claude first and another provider after it** sends such requests to Claude again. In 0.17.0 they went to the other provider.
+- **Longer answers from Claude** when the application sets no limit on output tokens: at most 16,000 tokens instead of 4,096, since Claude's thinking counts too. This can cost more. A
+  request policy's *Max output tokens* sets another limit.
+
 ## 0.17.0: Amazon Bedrock, Vertex AI and Gemini, and email notifications
 
 - **Rolling update: yes** from 0.12.2 on, with the notes of the releases in between; from anything older, upgrade to 0.15.1 first. The six migrations only
@@ -36,7 +47,7 @@ See [runbook](runbook.md) for the actual deployment procedure.
   - `response_format` with a schema, and `strict` on a tool, hold Claude to the schema. Claude refuses schemas with features it does
     not support.
   - **Before upgrading,** look for these parameters in the request policies of keys and teams (*Default* and *Forced* parameters): one that Claude
-    lacks makes every request to a Claude model fail.
+    lacks makes every request to a Claude model fail. *From 0.17.1 this check is not needed, and most of the refusals are gone: upgrade straight to it.*
 - **New provider types: Amazon Bedrock, Google Vertex AI and the Gemini API.** No migration. **Add the first one only when every instance runs this release**: a
   gateway of an earlier release cannot read a configuration that has them, and answers every request with an error. For the same reason, delete these
   providers before you go back to an earlier release. Allow the [outgoing addresses](network-and-ports.md#outbound-egress) first.

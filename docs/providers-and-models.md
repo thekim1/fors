@@ -366,14 +366,14 @@ every other deployment to `…/openai/v1`. Health, circuit breaker, usage and a 
 one provider. Clients can call `/v1/chat/completions` or `/v1/messages` for Claude either way: the gateway
 [translates](calling-the-gateway.md#claude-models-through-chat-completions).
 For a Claude deployment added by hand under a name of its own, set its *Base model* (`claude-sonnet-4-5`) in the model
-drawer.
+drawer. The gateway also needs it to know which settings the model takes.
 
 An *Anthropic* provider with the same project endpoint still works and lists only the Claude deployments, so providers
 set up that way before need no change; new setups need only the Foundry provider.
 
 A Foundry provider serves `/v1/responses` for GPT-5/GPT-6 and other models used through it. Reasoning models
-(o-series, GPT-5 and later) are added with the reasoning parameter profile, which sends `max_completion_tokens` and drops
-the sampling parameters they reject.
+(o-series, GPT-5 and later) are added with the reasoning parameter profile, which sends `max_completion_tokens` and leaves out
+the sampling parameters they reject. The answer's header `x-fors-ignored` names them (*from 0.17.1*).
 
 **Tool calls on gpt-5.6 and GPT-6 through Chat Completions.** These models cannot combine reasoning with function tools on
 `/v1/chat/completions` (*"Function tools with reasoning_effort are not supported … use /v1/responses"*), and leaving

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain;
+using Fors.Domain.Requests;
 
 namespace Fors.Infrastructure.Providers.Anthropic;
 
@@ -16,10 +17,19 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(platform);
         var translate = call.Endpoint == GatewayEndpoint.ChatCompletions;
-        JsonObject body;
+        var body = call.Body;
+        IReadOnlySet<string>? leaveOut = null;
         try
         {
-            body = translate ? AnthropicRequestTranslator.Translate(call.Body, call.Deployment.UpstreamModel, call.PromptCaching, platform.FetchesUrls) : call.Body;
+            if (translate)
+            {
+                body = AnthropicRequestTranslator.Translate(body, call.Deployment.UpstreamModel, call.PromptCaching, platform.FetchesUrls, call.Deployment.ModelName, call.Ignored);
+            }
+            else if (MessagesPolicyParameters.NotTaken(body, call.PolicyParameters, call.Deployment.ModelName) is { } notTaken)
+            {
+                leaveOut = notTaken;
+                call.Ignored?.UnionWith(notTaken.Where(name => body[name] is { } value && !ChatParameters.IsDefault(name, value)));
+            }
         }
         catch (RequestTranslationException ex)
         {
@@ -28,7 +38,7 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
 
         // The timeout covers the headers and a complete answer; a stream lives as long as the client is connected.
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(address, platform.Content(body), call, timeout, cancellationToken, platform.Streams);
+        var (response, failure) = await SendRawAsync(address, platform.Content(body, leaveOut: leaveOut), call, timeout, cancellationToken, platform.Streams);
         if (failure is not null)
         {
             return translate ? Translated(failure) : failure;
