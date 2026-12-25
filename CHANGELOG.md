@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A presentation for organisations that are choosing an LLM gateway**, in `presentation/gateway/`: 18 slides in English and Swedish in one
+  HTML file that works offline, with a short film, moving diagrams and the three themes. It says why a gateway is needed (also when it is
+  not), what Fors does and what it does not do. The same folder has the new Fors logo, a matching one for Källa, the logo sheet and the
+  sources of all of it. Nothing in the product uses the folder. **Rolling update: yes.**
+
 ## 0.17.0 - 2026-12-25
 
 **Amazon Bedrock, Google Vertex AI and the Gemini API** are provider types. What needs attention can be **emailed**, to your administrators
@@ -42,10 +47,6 @@ migrations; no required configuration change. **Rolling update: yes** from 0.12.
 - **Reasoning that a provider counts only in `total_tokens` is charged as output**, as Google and some versions of Grok do. It was free in the gateway before.
 - **Newer versions of OpenTelemetry (1.21) and of the test tools** (xUnit, Testcontainers, WireMock, .NET test SDK). None of the old ones had a known
   vulnerability. No migration. **Rolling update: yes.**
-- **A presentation for organisations that are choosing an LLM gateway**, in `presentation/gateway/`: 18 slides in English and Swedish in one
-  HTML file that works offline, with a short film, moving diagrams and the three themes. It says why a gateway is needed (also when it is
-  not), what Fors does and what it does not do. The same folder has the new Fors logo, a matching one for Källa, the logo sheet and the
-  sources of all of it. Nothing in the product uses the folder. **Rolling update: yes.**
 - **Inside: routing rules, the database mapping and report filters are easier to change.** Saving, checking, trying out and importing routing rules have a
   class each, every table's mapping is in a class of its own under `Persistence/Configurations`, and all reports share one filter. Nothing works
   differently. No migration. **Rolling update: yes.**
