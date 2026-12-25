@@ -11,10 +11,10 @@ function withLogo(logoUrl: string | null): void {
 describe('the mark at the top of the console', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('is Fors’s mark in the text colour when the organisation has no logo, and is not read out', () => {
+  it('is Fors’s mark in the colour of the text around it when the organisation has no logo, and is not read out', () => {
     const mark = mount(BrandMark).get('svg')
     expect(mark.attributes()).toMatchObject({ viewBox: '0 0 64 64', fill: 'currentColor', 'aria-hidden': 'true' })
-    expect(mark.classes()).toContain('text-fg')
+    expect(mark.classes().filter(c => c.startsWith('text-'))).toEqual([]) // a colour of its own would stay in high contrast
   })
 
   it('is the organisation’s logo when it has one', () => {
