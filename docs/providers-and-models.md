@@ -39,8 +39,12 @@ its own with other accounts.
   "Statement": [{
     "Effect": "Allow",
     "Action": [
-      "bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:CountTokens",
-      "bedrock:ListFoundationModels", "bedrock:ListInferenceProfiles", "bedrock-mantle:CountTokens"
+      "bedrock:InvokeModel",
+      "bedrock:InvokeModelWithResponseStream",
+      "bedrock:ListFoundationModels",
+      "bedrock:ListInferenceProfiles",
+      "bedrock:CountTokens",
+      "bedrock-mantle:CountTokens"
     ],
     "Resource": "*"
   }]
