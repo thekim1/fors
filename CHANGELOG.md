@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Amazon Bedrock, Google Vertex AI and the Gemini API are provider types.** Choose an AWS region, or a Google project and location, enter a credential,
+  and *Discover models* lists what is offered there, with prices ([Amazon Bedrock](docs/providers-and-models.md#amazon-bedrock),
+  [Google](docs/providers-and-models.md#google-vertex-ai-or-the-gemini-api)).
+  - **Amazon Bedrock:** chat, Claude through `/v1/messages`, the Responses API for the GPT models that have it, and embeddings, with a Bedrock API key or an AWS access key. The AWS
+    European Sovereign Cloud works too.
+  - **Vertex AI:** chat with Gemini, Claude and open models, Claude through `/v1/messages`, and embeddings, with a service account's key.
+  - **Gemini API:** chat, embeddings and image generation, with an API key.
+  - What a model has no counterpart for goes to the alias's next target or is refused by name, as for Claude
+    ([table](docs/calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions)).
+  - A data residency that the region, location or inference profile contradicts cannot be saved, such as *EU* for a `global.` profile.
+  - Tested against the providers' documentation, AWS's published test data and the providers' refusals of made-up credentials, **not yet with a real account**: try a new provider with
+    *Discover models* and a few requests before others use it.
+
+  No migration. **Rolling update: yes**, but add the first such provider only when every instance runs this release ([upgrade guide](docs/upgrade-guide.md)).
+- **A conversation that began with a Gemini model can go on with another one.** Gemini puts a signature in its tool calls, which OpenAI and others refuse; the gateway then
+  sends the request again without it. Google's own tools and stored context (`tools` and `cached_content` in `extra_body.google`) now need the same permissions on the key as
+  other providers' do. No migration. **Rolling update: yes.**
+- **Fix: a key for *Images only* could send other files to Google's models.** They take any file in an `image_url` part, so a PDF or a video passed as an image. A file in the request now
+  counts as what its data says it is ([Attached files](docs/attached-files.md)), and its size, not a picture's fixed 1 600 tokens, is reserved from the budget. No migration. **Rolling update: yes.**
+- **Reasoning that a provider counts only in `total_tokens` is charged as output**, as Google and some versions of Grok do. It was free in the gateway before.
 - **Newer versions of OpenTelemetry (1.21) and of the test tools** (xUnit, Testcontainers, WireMock, .NET test SDK). None of the old ones had a known
   vulnerability. No migration. **Rolling update: yes.**
 - **Inside: routing rules, the database mapping and report filters are easier to change.** Saving, checking, trying out and importing routing rules have a
@@ -243,6 +263,10 @@
   The UI kit is version 2.2.0 (`hint` on a `MenuItem`). **Rolling update: yes.**
 - **The charts of *Provider stability* are easier to read:** a single hour or day with traffic is a clear dot, and choosing a provider in the
   legend brings its line to the front when lines cover each other. **Rolling update: yes.**
+- **Fors has a logo, and the admin console shows it:** a stone cut by a river, where the river forms an F. It replaces the hub icon at the top
+  of the menu, in the phone header and on the sign-in and setup pages, in the text colour of the theme. The browser tab has the same mark
+  instead of the green F and follows the browser's light or dark mode, and a shortcut on a phone's home screen gets an icon. An
+  organisation's own logo (*Settings > Branding*) is shown as before. **Rolling update: yes.**
 - **A presentation for organisations that are choosing an LLM gateway**, in `presentation/gateway/`: 18 slides in English and Swedish in one
   HTML file that works offline, with a short film, moving diagrams and the three themes. It says why a gateway is needed (also when it is
   not), what Fors does and what it does not do. The same folder has the new Fors logo, a matching one for Källa, the logo sheet and the

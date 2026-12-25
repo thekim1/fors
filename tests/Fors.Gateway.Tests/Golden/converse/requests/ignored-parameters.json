@@ -1,0 +1,47 @@
+{
+  "chatCompletions": {
+    "model": "fors/chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hej",
+        "name": "anna"
+      }
+    ],
+    "user": "u",
+    "seed": 7,
+    "store": true,
+    "metadata": {
+      "a": "b"
+    },
+    "service_tier": "flex",
+    "safety_identifier": "s",
+    "prompt_cache_key": "k",
+    "prompt_cache_retention": "24h",
+    "prediction": {
+      "type": "content",
+      "content": "x"
+    },
+    "n": 1,
+    "logprobs": false,
+    "frequency_penalty": 0,
+    "presence_penalty": 0.0,
+    "logit_bias": {},
+    "modalities": [
+      "text"
+    ],
+    "stop": []
+  },
+  "converse": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Hej"
+          }
+        ]
+      }
+    ]
+  }
+}

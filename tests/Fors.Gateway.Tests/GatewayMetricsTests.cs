@@ -28,7 +28,15 @@ public sealed class GatewayMetricsTests
         on.ShouldContain(m => m.Name == "gen_ai.server.time_to_first_token" && m.Value == 0.3);
     }
 
-    private static List<(string Name, double Value, Dictionary<string, object?> Tags)> Measure(bool genAiMetrics)
+    /// <summary>OpenTelemetry's names for the providers.</summary>
+    [Theory]
+    [InlineData(ProviderType.AmazonBedrock, "aws.bedrock")]
+    [InlineData(ProviderType.VertexAI, "gcp.vertex_ai")]
+    [InlineData(ProviderType.Gemini, "gcp.gemini")]
+    public void Providers_have_their_GenAI_names(ProviderType type, string name) =>
+        Measure(genAiMetrics: true, type).Where(m => m.Tags.ContainsKey("gen_ai.provider.name")).Select(m => m.Tags["gen_ai.provider.name"]).Distinct().ShouldBe([name]);
+
+    private static List<(string Name, double Value, Dictionary<string, object?> Tags)> Measure(bool genAiMetrics, ProviderType type = ProviderType.Anthropic)
     {
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         var factory = services.GetRequiredService<IMeterFactory>();
@@ -53,7 +61,7 @@ public sealed class GatewayMetricsTests
             RequestId = "r", Endpoint = GatewayEndpoint.ChatCompletions, RequestedModel = "fors/chat", ProviderName = "claude",
             UpstreamModel = "claude-upstream", InputTokens = 100, OutputTokens = 20, CostUsd = 0.25m, LatencyMs = 1500,
             UpstreamMs = 1200, TimeToFirstTokenMs = 300, ProviderFirstTokenMs = 250, StatusCode = 200, Outcome = RequestOutcome.Success,
-        }, ProviderType.Anthropic);
+        }, type);
         return [.. seen];
     }
 }

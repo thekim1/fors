@@ -107,6 +107,9 @@ public sealed class GatewayMetrics
         ProviderType.Anthropic => "anthropic",
         ProviderType.Ollama or ProviderType.OllamaCloud => "ollama",
         ProviderType.Gdm => "gdm",
+        ProviderType.AmazonBedrock => "aws.bedrock",
+        ProviderType.VertexAI => "gcp.vertex_ai",
+        ProviderType.Gemini => "gcp.gemini",
         _ => "openai_compatible",
     };
 

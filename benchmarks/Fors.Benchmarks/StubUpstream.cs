@@ -15,6 +15,7 @@ public sealed class StubUpstream : HttpMessageHandler
     public byte[] EmbeddingsResponse { get; init; } = Payloads.EmbeddingsResponse();
     public byte[] ChatStream { get; init; } = Payloads.OpenAIStream();
     public byte[] AnthropicStream { get; init; } = Payloads.AnthropicStream();
+    public byte[] ConverseStream { get; init; } = Payloads.ConverseStream();
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -23,6 +24,8 @@ public sealed class StubUpstream : HttpMessageHandler
         var stream = body.AsSpan().IndexOf(StreamMarker) >= 0;
         var (payload, contentType) = path.EndsWith("/embeddings", StringComparison.Ordinal) ? (EmbeddingsResponse, "application/json")
             : path.EndsWith("/messages", StringComparison.Ordinal) && stream ? (AnthropicStream, "text/event-stream")
+            : path.EndsWith("/converse", StringComparison.Ordinal) ? (Payloads.ConverseResponse, "application/json")
+            : path.EndsWith("/converse-stream", StringComparison.Ordinal) ? (ConverseStream, "application/vnd.amazon.eventstream")
             : stream ? (ChatStream, "text/event-stream")
             : (ChatResponse, "application/json");
 

@@ -1,0 +1,40 @@
+{
+  "converse": {
+    "output": {
+      "message": {
+        "role": "assistant",
+        "content": []
+      }
+    },
+    "stopReason": "content_filtered",
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 0,
+      "totalTokens": 10
+    }
+  },
+  "chatCompletions": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "eu.amazon.nova-x",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": null
+        },
+        "finish_reason": "content_filter"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 0,
+      "total_tokens": 10,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+}

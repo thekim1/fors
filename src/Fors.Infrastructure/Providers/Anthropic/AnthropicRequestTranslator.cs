@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Fors.Infrastructure.Providers.Anthropic;
@@ -21,13 +20,14 @@ public static class AnthropicRequestTranslator
     private static readonly FrozenSet<string> Ignored = FrozenSet.Create(StringComparer.Ordinal,
         "metadata", "prediction", "prompt_cache_key", "prompt_cache_retention", "safety_identifier", "seed", "service_tier", "store", "user");
 
-    public static JsonObject Translate(JsonObject chat, string upstreamModel, PromptCacheMode caching = PromptCacheMode.Off)
+    /// <param name="fetchesUrls">Whether the platform fetches a picture from an address (<see cref="ClaudePlatform.FetchesUrls"/>).</param>
+    public static JsonObject Translate(JsonObject chat, string upstreamModel, PromptCacheMode caching = PromptCacheMode.Off, bool fetchesUrls = true)
     {
         ArgumentNullException.ThrowIfNull(chat);
         RefuseUnsupported(chat);
 
         var result = new JsonObject { ["model"] = upstreamModel };
-        AnthropicMessages.Add(result, chat);
+        AnthropicMessages.Add(result, chat, fetchesUrls);
         result["max_tokens"] = (chat["max_completion_tokens"] ?? chat["max_tokens"])?.DeepClone() ?? DefaultMaxTokens;
         foreach (var name in (string[])["temperature", "top_p", "top_k"])
         {
@@ -54,7 +54,7 @@ public static class AnthropicRequestTranslator
     {
         foreach (var (name, value) in chat)
         {
-            if (value is null || Translated.Contains(name) || Ignored.Contains(name) || IsDefault(name, value))
+            if (value is null || Translated.Contains(name) || Ignored.Contains(name) || ChatContent.IsDefault(name, value))
             {
                 continue;
             }
@@ -67,20 +67,6 @@ public static class AnthropicRequestTranslator
             });
         }
     }
-
-    private static bool IsDefault(string name, JsonNode value) => name switch
-    {
-        "n" => ChatFields.IsNumber(value, 1),
-        "frequency_penalty" or "presence_penalty" or "top_logprobs" => ChatFields.IsNumber(value, 0),
-        "logprobs" => value.GetValueKind() == JsonValueKind.False,
-        "logit_bias" => value is JsonObject { Count: 0 },
-        "functions" => value is JsonArray { Count: 0 },
-        "modalities" => value is JsonArray { Count: 1 } modalities && IsText(modalities[0], "text"),
-        "verbosity" => IsText(value, "medium"),
-        _ => false,
-    };
-
-    private static bool IsText(JsonNode? node, string expected) => node is JsonValue value && value.TryGetValue<string>(out var text) && text == expected;
 
     private static void AddStop(JsonObject result, JsonObject chat)
     {
@@ -117,7 +103,7 @@ public static class AnthropicRequestTranslator
         if (ChatFields.Flag(chat, "parallel_tool_calls", ChatPath.Root) == false && tools is { Count: > 0 })
         {
             choice ??= new JsonObject { ["type"] = "auto" };
-            if (!IsText(choice["type"], "none"))
+            if (!ChatContent.IsText(choice["type"], "none"))
             {
                 choice["disable_parallel_tool_use"] = true;
             }

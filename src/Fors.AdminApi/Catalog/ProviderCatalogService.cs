@@ -31,6 +31,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
     {
         var p = new ProviderAccount { Name = input.Name, BaseUrl = input.BaseUrl, CreatedAt = ctx.Now };
         Apply(p, input);
+        EnsureResidency(p);
         ctx.Db.ProviderAccounts.Add(p);
         await ctx.SaveAsync(AuditActions.Create, AuditEntities.Provider, p.Id, null, ProviderAudit.Of(p), InvalidationKind.Config, ct);
         return ProviderDto.Of(p);
@@ -51,6 +52,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         var renamed = !string.Equals(p.Name, input.Name, StringComparison.OrdinalIgnoreCase);
         if (renamed) { await references.RenameProviderAsync(p, input.Name, ct); }
         Apply(p, input);
+        EnsureResidency(p);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Provider, id, before, ProviderAudit.Of(p), renamed ? ModelReferenceService.Affected : [InvalidationKind.Config], ct);
         return ProviderDto.Of(p);
     }, ct);
@@ -110,25 +112,23 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         await ctx.SaveAsync(AuditActions.Delete, AuditEntities.Provider, id, ProviderAudit.Of(p), null, InvalidationKind.Config, ct);
     }, ct);
 
-    public const string CredentialForNewAddressMessage =
-        "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address.";
-
     /// <summary>
     /// Copies the request onto the provider. A <c>null</c> credential keeps the stored one; an empty one removes it. A stored
     /// credential is only kept while the scheme, host and port stay the same, so editing the address cannot send it elsewhere.
+    /// Call <see cref="EnsureResidency"/> once the provider's models are as they will be saved.
     /// </summary>
     public void Apply(ProviderAccount p, ProviderRequest input)
     {
-        if (p.EncryptedCredential is not null && input.Credential is null && !SameOrigin(p.BaseUrl, input.BaseUrl))
+        if (p.EncryptedCredential is not null && input.Credential is null && ProviderCredential.KeepProblem(p, input) is { } problem)
         {
-            throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["credential"] = [CredentialForNewAddressMessage] });
+            throw ProviderCredential.Fault(problem);
         }
 
         p.Name = input.Name; p.DisplayName = input.DisplayName; p.BaseUrl = input.BaseUrl.TrimEnd('/'); p.Type = input.Type; p.AuthMode = input.AuthMode;
         p.Residency = input.Residency; p.TimeoutSeconds = input.TimeoutSeconds; p.IsEnabled = input.IsEnabled;
         if (input.Credential is not null)
         {
-            p.EncryptedCredential = input.Credential.Length == 0 ? null : protector.Protect(input.Credential);
+            p.EncryptedCredential = ProviderCredential.Encrypt(input.AuthMode, input.Credential, protector);
             p.CredentialChangedAt = ctx.Now;
         }
         if (input.AutoUpdatePrices is { } auto) { p.AutoUpdatePrices = auto; }
@@ -139,6 +139,21 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         p.Capabilities = ProviderTypes.Fixed(p.Type)
             ?? (input.Capabilities is { } chosen ? chosen.Aggregate(ProviderCapabilities.None, (a, b) => a | b)
                 : p.Capabilities == ProviderCapabilities.None ? ProviderTypes.CompatibleDefault : p.Capabilities);
+    }
+
+    /// <summary>
+    /// 400 when the provider's data residency, or that of one of its models, contradicts what Amazon or Google say about the
+    /// address or the model (<see cref="ProviderViews.ResidencyProblem(ProviderAccount)"/>). Needs the provider's models.
+    /// </summary>
+    public static void EnsureResidency(ProviderAccount p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        ThrowForResidency(ProviderViews.ResidencyProblem(p) ?? p.Deployments.Select(m => ProviderViews.ResidencyProblem(p, m)).FirstOrDefault(problem => problem is not null));
+    }
+
+    private static void ThrowForResidency(string? problem)
+    {
+        if (problem is not null) { throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["residency"] = [problem] }); }
     }
 
     /// <summary>Same scheme, host and port (the parts that decide who receives the credential); the path may change.</summary>
@@ -227,7 +242,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         modelIds.Count == 0 ? [] : await ctx.Db.RouteAliases.Where(r => r.Targets.Any(t => modelIds.Contains(t.ModelDeploymentId))).Select(r => new InUseItem(r.Id, r.Name)).ToListAsync(ct),
         names.Count == 0 ? [] : await rules.UsingAsync(names, ct));
 
-    /// <summary>Copies the request onto the model of <paramref name="provider"/>; 400 for a request address the provider cannot use.</summary>
+    /// <summary>Copies the request onto the model of <paramref name="provider"/>; 400 for a request address or a data residency the provider cannot have.</summary>
     public void Apply(ModelDeployment m, ModelRequest input, ProviderAccount provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
@@ -257,6 +272,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         {
             m.Features = [.. input.Features.Select(f => f.Trim().ToLowerInvariant()).Where(f => f.Length is > 0 and <= 40).Distinct().Take(20).Order()];
         }
+        ThrowForResidency(ProviderViews.ResidencyProblem(provider, m));
     }
 
     /// <summary>
@@ -389,5 +405,5 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
 
     /// <summary>What the model can be called for: its provider may serve more than the model's kind does.</summary>
     private static ProviderCapabilities Callable(ModelDeployment m) =>
-        FoundryEndpoint.Capabilities(m.ProviderAccount!, m) & GatewayEndpoints.CapabilitiesFor(m.Kind);
+        ProviderViews.Capabilities(m.ProviderAccount!, m) & GatewayEndpoints.CapabilitiesFor(m.Kind);
 }

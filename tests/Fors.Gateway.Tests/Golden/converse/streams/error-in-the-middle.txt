@@ -1,0 +1,18 @@
+event: messageStart
+data: {"role":"assistant"}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":0,"delta":{"text":"Hej"}}
+
+event: error
+data: {"type":"error","error":{"type":"overloaded_error","message":"Try again."}}
+
+=== Chat Completions
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"content":"Hej"},"finish_reason":null}]}
+
+data: {"error":{"message":"Try again.","type":"overloaded_error","code":null}}
+
+data: [DONE]

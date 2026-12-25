@@ -299,6 +299,9 @@ export const PROVIDER_TYPE_LABEL: Record<import('@/api/types').ProviderType, str
   OllamaCloud: 'Ollama Cloud',
   OpenAICompatible: 'OpenAI-compatible',
   Gdm: 'GDM AI',
+  Gemini: 'Gemini API',
+  VertexAI: 'Google Vertex AI',
+  AmazonBedrock: 'Amazon Bedrock',
 }
 
 /**
@@ -314,6 +317,9 @@ export const TYPE_CAPABILITIES: Record<import('@/api/types').ProviderType, impor
   OllamaCloud: ['ChatCompletions', 'Streaming'],
   OpenAICompatible: null,
   Gdm: ['ChatCompletions', 'Streaming', 'Embeddings', 'AudioTranscriptions', 'Images', 'Rerank', 'AudioSpeech', 'DocumentConversion', 'Decision', 'Forecast', 'VllmRealtime'],
+  Gemini: ['ChatCompletions', 'Streaming', 'Embeddings', 'Images'],
+  VertexAI: ['ChatCompletions', 'Streaming', 'Embeddings', 'AnthropicMessages'],
+  AmazonBedrock: ['ChatCompletions', 'Streaming', 'Embeddings', 'Responses', 'AnthropicMessages'],
 }
 
 export const AUTH_MODE_LABEL: Record<import('@/api/types').ProviderAuthMode, string> = {
@@ -321,7 +327,16 @@ export const AUTH_MODE_LABEL: Record<import('@/api/types').ProviderAuthMode, str
   Bearer: 'Bearer token',
   ApiKeyHeader: 'API key header',
   XApiKeyHeader: 'X-API-Key header',
+  AwsAccessKey: 'AWS access key',
+  GoogleServiceAccount: 'Google service account',
 }
+
+/** How a provider of the type can be authenticated, the usual way first (ProviderTypes.AuthModes in the domain; keep the two in step). */
+export const authModesOf = (type: import('@/api/types').ProviderType): readonly import('@/api/types').ProviderAuthMode[] =>
+  type === 'AmazonBedrock' ? ['Bearer', 'AwsAccessKey']
+  : type === 'VertexAI' ? ['GoogleServiceAccount']
+  : type === 'Gemini' ? ['Bearer']
+  : ['None', 'Bearer', 'ApiKeyHeader', 'XApiKeyHeader']
 
 export const PARAMETER_PROFILE_LABEL: Record<import('@/api/types').ParameterProfile, string> = {
   Standard: 'Standard',

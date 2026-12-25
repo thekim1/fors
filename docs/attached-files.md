@@ -9,7 +9,8 @@ break alias routing and fallback.
 Bodies are limited to 16 MB (`Gateway__MaxRequestBodyBytes`, at most 100 MB); larger requests get 413
 `request_too_large`. Base64 adds a third, so this fits about 12 MB of files, enough for photos and PDFs but only short
 video clips. Send longer video as a URL the model server can fetch, or raise the limit. Whether a model accepts a given
-kind of file is up to the provider; Claude models take images, PDFs and plain text but not audio or video.
+kind of file is up to the provider; Claude models take images, PDFs and plain text but not audio or video. Amazon Bedrock takes at most 20 MB in a request and
+Vertex AI 30 MB, whatever the gateway allows.
 
 Budget reservations count each image as 1 600 input tokens instead of by its base64 size (a 4 MB photo used to
 reserve about a million tokens and could hit 402 `budget_exceeded` on a small budget). Documents, audio and video are
@@ -23,6 +24,8 @@ Each key has an **Attached files** setting (Keys > edit key > Access):
 | **Images only** (`ImagesOnly`) | Images are sent on; documents, audio, video and `file_id` references are rejected. |
 | **Text only** (`None`) | Any file is rejected. |
 
+A file in the request counts as what its data says it is, not as what the part is called (*from 0.17.0*): a PDF in an `image_url` part, which Google's models accept, is a document.
+
 A refused request gets 400 `attachment_not_allowed`. The PII policy reads text, not file contents, so use **Text only**
 for keys whose users handle data that must never reach a provider. A chat front-end that extracts a file's text itself
 and sends it as an ordinary message is not stopped by this setting; the PII policy covers that text. Details:
@@ -30,4 +33,5 @@ and sends it as an ordinary message is not stopped by this setting; the PII poli
 
 Chat Completions requests to Claude models carry PDF and plain-text files as Anthropic `document` blocks. Parts Claude cannot
 take (audio, video, other file types, OpenAI `file_id`) go to the alias's next target, or return 400 `unsupported_content`,
-instead of being left out of the prompt.
+instead of being left out of the prompt. *From 0.17.0*, the same goes for Google's models and for those on Amazon Bedrock, which also take Word, Excel and other documents
+([what each takes](calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions)).

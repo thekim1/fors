@@ -146,24 +146,6 @@ public static class FoundryEndpoint
         && provider.Scheme == candidate.Scheme && provider.Port == candidate.Port && string.IsNullOrEmpty(candidate.UserInfo)
         && string.Equals(ServicesHost(provider.Host), ServicesHost(candidate.Host), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// The provider as the gateway calls <paramref name="deployment"/>: a Foundry reranker through <see cref="RerankView"/>
-    /// (the provider itself, which serves no Rerank, when it has no address), Claude on Foundry through
-    /// <see cref="AnthropicView"/>, anything else through the provider; with the deployment's own residency when it has one
-    /// (<see cref="ModelDeployment.Residency"/>). <paramref name="provider"/> is returned itself when nothing differs.
-    /// </summary>
-    public static ProviderAccount Routed(ProviderAccount provider, ModelDeployment deployment)
-    {
-        ArgumentNullException.ThrowIfNull(provider);
-        ArgumentNullException.ThrowIfNull(deployment);
-        var view = IsRerank(provider, deployment) ? RerankView(provider, deployment) ?? provider
-            : IsClaude(provider, deployment) ? AnthropicView(provider)
-            : provider;
-        return deployment.Residency is { } residency && residency != view.Residency
-            ? view.View(view.Type, view.BaseUrl, view.AuthMode, view.Capabilities, residency)
-            : view;
-    }
-
     /// <summary>The project named in a project endpoint, or <c>null</c>.</summary>
     public static string? ProjectName(string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.AbsolutePath.TrimEnd('/') is var path && IsProjectPath(path)

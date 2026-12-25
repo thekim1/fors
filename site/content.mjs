@@ -29,7 +29,7 @@ export const DOCS = [
   ] },
   { group: 'Set up the gateway', items: [
     { slug: 'admin-ui', title: 'Admin UI', source: 'docs/admin-ui.md', lead: 'Find your way around the menu and search, then provider status, the usage dashboard and routing rules.' },
-    { slug: 'providers-and-models', title: 'Providers and models', source: 'docs/providers-and-models.md', lead: 'Discover models from a provider, the same model from several providers, and suggested Azure prices.' },
+    { slug: 'providers-and-models', title: 'Providers and models', source: 'docs/providers-and-models.md', lead: 'What each provider serves, how to set up Amazon Bedrock and Google, where models process data, and their prices.' },
     { slug: 'model-availability', title: 'Model availability', source: 'docs/model-availability.md', lead: 'What happens when a provider retires a model or no longer offers it.' },
     { slug: 'routing-rules', title: 'Routing rules', source: 'docs/routing-rules.md', lead: 'Send requests to the right model based on headers, team, budget use or personal data, with weights and fallbacks.' },
     { slug: 'personal-data', title: 'Personal data (PII)', source: 'docs/personal-data.md', lead: 'Detect personnummer, email addresses, phone numbers and IBANs, then record, redact, block or keep the request on-prem.' },

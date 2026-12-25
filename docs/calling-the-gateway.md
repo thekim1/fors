@@ -95,8 +95,9 @@ error, and your application decides whether to ask again. A proxy in front of th
 
 ## Tools
 
-Function tools work as in the provider's own API, also when the alias points at Claude: the gateway
-[translates them](#claude-models-through-chat-completions).
+Function tools work as in the provider's own API, also when the alias points at Claude or a model on Amazon Bedrock: the gateway
+[translates them](#claude-models-through-chat-completions). Send the assistant's message back as you got it, as below: some models, such as Gemini 3 and later, put
+more in it than the standard fields and want that back.
 
 ```python
 import json
@@ -134,7 +135,7 @@ with `tool_not_allowed` unless an administrator has allowed them.
 
 ## Anthropic SDK
 
-`POST /v1/messages` serves Claude models, on Anthropic or Azure AI Foundry:
+`POST /v1/messages` serves Claude models, on Anthropic, Azure AI Foundry, Amazon Bedrock or Google Vertex AI (the last two *from 0.17.0*):
 
 ```python
 import os
@@ -152,6 +153,9 @@ print(message.content[0].text)
 
 You need it only for what the Messages API has and Chat Completions does not. For plain chat, Claude answers the OpenAI
 SDK too.
+
+On Amazon Bedrock and Vertex AI, Claude lacks some of it: pictures and documents by address (send them in the request), the Files API, MCP servers, and tools that
+Anthropic runs, except web search on Vertex AI.
 
 ## Claude models through Chat Completions
 
@@ -174,12 +178,61 @@ that one gets what Claude cannot take, and you see an answer instead of the 400.
 | `functions`, `function_call` | Refused: use `tools` |
 | Anything else | Refused (`unsupported_parameter`) |
 
+For Claude on Amazon Bedrock and Vertex AI, a picture must be in the request (`data:image/png;base64,…`): those clouds do not fetch addresses.
+
 Claude accepts [fewer JSON Schema features](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules)
 than OpenAI: objects need `additionalProperties: false`, and `minimum`, `maximum` and `oneOf`, for example, are refused. The error
 names what is wrong. For a tool, leaving out `strict` avoids it.
 
 `finish_reason` is `length` when an answer was cut short, also when it stopped following its schema: do not parse it.
 Claude's thinking is not in the answer, but its tokens are in the usage. Use `/v1/messages` to see it.
+
+## Google and Amazon Bedrock models through Chat Completions
+
+*From 0.17.0*
+
+Google's models have an OpenAI-compatible API, which differs between the Gemini API and Vertex AI. For most chat models on Amazon Bedrock, such as Nova, Llama and
+Mistral, the gateway translates to *Converse*, Bedrock's own API. As for Claude, nothing is dropped silently: what a model has no counterpart for goes to the
+alias's next target, or is refused with the field's name. Bedrock's GPT, Grok, GLM 5.3 and later, Kimi K3 and Amazon Ergo, and the open models on Vertex AI, are not in the table: they get
+your request as it is.
+
+| Parameter | Google's models | Models through Converse |
+|---|---|---|
+| `messages` | Text, pictures, sound and files; an OpenAI `file_id` is refused | Text, pictures (PNG, JPEG, GIF, WebP), documents (PDF, Word, Excel, CSV, HTML, Markdown, text), audio, tool calls and their results. Pictures by address, video and `file_id` are refused |
+| `max_completion_tokens`, `max_tokens`, `temperature`, `top_p`, `stop`, `stream` | Yes | Yes |
+| `stream_options` | `include_usage` works as usual | `include_usage` works as usual |
+| `tools`, `tool_choice` | Functions. Other types of tools and `allowed_tools` are refused | Functions, with `strict`. `none` is refused once tools have been used in the conversation |
+| `parallel_tool_calls: false` | Gemini API only | Refused |
+| `response_format` | Yes | `json_schema`. `json_object` is refused: send a schema |
+| `reasoning_effort` | Yes; the levels differ between models | Yes. `minimal` is `low`, and `none` is refused |
+| `n` | Yes | Refused above 1 |
+| `presence_penalty` | Yes | Refused |
+| `frequency_penalty` | Vertex AI only | Refused |
+| `seed` | Vertex AI; ignored by the Gemini API | Ignored |
+| `modalities` | Yes | Refused |
+| `functions`, `function_call` | Vertex AI only: use `tools` | Refused: use `tools` |
+| `web_search_options` | Vertex AI only, for a key that may use the provider's tools | Refused |
+| `logprobs`, `top_logprobs`, `logit_bias`, `verbosity`, `top_k` | Refused | Refused |
+| `service_tier`, `user` | Gemini API; ignored by Vertex AI | Ignored |
+| `metadata`, `prediction`, `prompt_cache_key`, `prompt_cache_retention`, `safety_identifier`, `store` | Ignored | Ignored |
+| `extra_body` | Google's own settings, see below | Refused |
+| Anything else | The Gemini API answers for itself; Vertex AI: refused | Refused |
+
+A parameter that has the value it would have when left out, such as `n: 1`, is never refused. Google's models also refuse a name written like `maxTokens`: use the
+names above.
+
+**Google's own settings** go in the field `extra_body`, which the OpenAI SDK for Python puts in the request like this:
+
+```python
+reply = client.chat.completions.create(
+    model="fors/chat-gemini",
+    messages=[{"role": "user", "content": "Summarise the case in three points."}],
+    extra_body={"extra_body": {"google": {"thinking_config": {"include_thoughts": True}}}},
+)
+```
+
+`google.tools` (Google's search, for example) and `google.cached_content` need the same permissions on the key as other providers' tools and storage.
+A Gemini model's thinking is charged as output, although Google counts it only in `total_tokens`.
 
 ## Embeddings
 
@@ -191,7 +244,12 @@ result = client.embeddings.create(
 vectors = [item.embedding for item in result.data]
 ```
 
-(`client` is the OpenAI client from [Chat](#chat).) Vectors from different models cannot be compared. If you store them, ask the administrator which model is behind the alias and to tell you before it
+(`client` is the OpenAI client from [Chat](#chat).) Models on Amazon Bedrock and Vertex AI (*from 0.17.0*) take `input` as text, not as tokens; LangChain's
+`OpenAIEmbeddings` sends tokens unless it has `check_embedding_ctx_length=False`. A text that is too long for them is refused, not cut. For Cohere's models on
+Bedrock and `gemini-embedding-001` on Vertex AI, say what the texts are for with `extra_body={"input_type": "search_query"}` when you embed a search, and `search_document` for
+what is searched in.
+
+Vectors from different models cannot be compared. If you store them, ask the administrator which model is behind the alias and to tell you before it
 changes.
 
 ## Which models can I use?

@@ -133,6 +133,8 @@ Allow only what the deployment uses. All are TCP.
 | Each configured provider's base URL host | 443 HTTPS, or the port in the base URL | Model requests (streamed SSE) | For every provider an admin adds | Admin UI, *Providers* (base URL, stored in the database) |
 | The same hosts | 443 WSS, or the port in the base URL | Live audio sessions (`/v1/realtime`), opened by the gateway to the provider | Only with realtime models | Same |
 | Azure AI Foundry: `<resource>.services.ai.azure.com` as well as the entered `<resource>.openai.azure.com` or `<resource>.cognitiveservices.azure.com` | 443 | Claude on Foundry (`…/anthropic/v1`) and Foundry rerankers (`…/providers/<publisher>/v2`) go to the resource's `services.ai.azure.com` host, whatever host the admin entered | Foundry providers | `src/Fors.Domain/Providers/FoundryEndpoint.cs` |
+| `oauth2.googleapis.com` | 443 HTTPS | Exchanges the service account's key for an access token, about once an hour | Vertex AI providers (*from 0.17.0*) | Fixed host (`src/Fors.Infrastructure/Providers/Google/GoogleAccessTokens.cs`) |
+| `bedrock-mantle.<region>.api.aws` | 443 HTTPS | Counts tokens (`/v1/messages/count_tokens`) for Claude 4.7 and later on Amazon Bedrock | Amazon Bedrock providers (*from 0.17.0*), only for that endpoint; without it, only token counting fails | `src/Fors.Domain/Providers/BedrockEndpoint.cs` |
 | Content guard model | Its provider's host and port | The guard model is an ordinary provider (usually on-prem) | Only with the content guard | Admin UI ([content guard](content-guard.md)) |
 | Alert webhook ([Teams, Slack or your own](alerts.md)) | The URL's host and port | Alerts about budgets and provider accounts, one POST each, 5 s timeout | Only if set | `FORS_ALERT_WEBHOOK_URL` → `Gateway__AlertWebhookUrl` |
 | OpenTelemetry Collector | The endpoint's port (example 4317, OTLP/gRPC, TLS) | Logs, traces, metrics, security events | Only if set | `FORS_OTEL_ENDPOINT` → `OTEL_EXPORTER_OTLP_ENDPOINT` |
@@ -148,12 +150,16 @@ it whenever a provider is added. Known hosts, as examples from the documentation
 | Foundry Voice Live | `<resource>.services.ai.azure.com` (`/voice-live`) | [live audio](live-audio.md) |
 | OpenAI | `api.openai.com` | [live audio](live-audio.md) |
 | Anthropic | `api.anthropic.com` | `src/Fors.MigrationService/DevSeeder.cs` (development seed) |
+| Amazon Bedrock | `bedrock-runtime.<region>.amazonaws.com`; in the AWS European Sovereign Cloud `bedrock-runtime.<region>.amazonaws.eu` and, for token counting, `bedrock-mantle.<region>.api.amazonwebservices.eu` | [providers and models](providers-and-models.md#amazon-bedrock) |
+| Google Vertex AI | By location: `aiplatform.eu.rep.googleapis.com` (`eu`), `<region>-aiplatform.googleapis.com`, `aiplatform.googleapis.com` (`global`); and `oauth2.googleapis.com` | [providers and models](providers-and-models.md#google-vertex-ai-or-the-gemini-api) |
+| Gemini API | `generativelanguage.googleapis.com` | [providers and models](providers-and-models.md#google-vertex-ai-or-the-gemini-api) |
 | Berget AI | `api.berget.ai` | [providers and models](providers-and-models.md#reranking-optional) |
 | Ollama Cloud | `ollama.com` | `DevSeeder.cs`, [providers and models](providers-and-models.md#list-prices) |
 | On-prem Ollama, vLLM, Speaches, a guard model | Your server's HTTPS address and port | Ports are the server's own: **not set by the gateway; agree with infra** |
 
-Providers authenticate with an API key or bearer token in a header; the gateway does not fetch tokens from Entra ID or
-an instance metadata service for providers (`ProviderAuthMode` in `src/Fors.Domain/ProviderEnums.cs`).
+Providers authenticate with an API key or bearer token in a header, Amazon Bedrock also with a signature made with a stored access key, and Vertex AI with
+tokens for a stored service account key. The gateway does not fetch tokens from Entra ID or an instance metadata service for providers (`ProviderAuthMode` in
+`src/Fors.Domain/ProviderEnums.cs`).
 
 ### Admin API
 
@@ -163,6 +169,7 @@ an instance metadata service for providers (`ProviderAuthMode` in `src/Fors.Doma
 | The provider being tested in setup mode | 443 HTTPS, or the port in the candidate authority | The wizard's test sign-in: the candidate's discovery document, keys and token endpoint (no redirect followed, nothing returned) | While setup mode is open and someone runs a test | Typed in the wizard: allow the provider you intend to use **before** running the wizard |
 | Gateway operations endpoint | 8443 HTTPS, `https://gateway:8443` on the internal `edge` network | Health, version and usage-writer state for *Operations* (signed request) | Always | `Gateway__OperationsUrl` (`FORS_GATEWAY_OPERATIONS_URL`; with PKI certificates the gateway's public URL, so the admin API must reach the proxy) |
 | Each configured provider's host | 443 or the base URL's port | **Discover models** (lists the provider's models with its credential), and the nightly check for models a provider no longer offers ([model availability](model-availability.md)) | When an admin uses discovery, and once a night for every enabled provider with models | Admin UI, *Providers*; `Admin:CheckModelAvailability=false` turns the nightly check off |
+| `bedrock.<region>.amazonaws.com` (in the AWS European Sovereign Cloud `….amazonaws.eu`), `oauth2.googleapis.com` | 443 HTTPS | The same for Amazon Bedrock, whose models are listed at another host than the one that runs them, and the access token for Vertex AI | As above, for such providers (*from 0.17.0*) | As above |
 | Your mail server | 587 (STARTTLS), 465 (TLS) or 25, as set | [Email notifications](email-notifications.md) | Only if set up | Admin UI, *Settings > Email notifications* |
 | `models.dev` | 443 HTTPS | Model list prices, once a day | On by default; empty `Admin:PriceListUrl` turns it off, or point it at an internal copy | `Admin:PriceListUrl` (default `https://models.dev/api.json`) |
 | `prices.azure.com` | 443 HTTPS | Azure Retail Prices API: suggested prices for Foundry deployments during discovery | When discovering Foundry models | Fixed host (`src/Fors.AdminApi/Catalog/Pricing/AzureRetailPrices.cs`); region `Admin:AzurePriceRegion` |
@@ -382,6 +389,8 @@ DENY   any                      -> <gateway host>:8443-8444,9443-9444,10443,1144
 # Outbound from <gateway host> (or the gateway, admin API and Data API pods)
 ALLOW  <gateway host> -> <provider host>:443                TCP  HTTPS/WSS   each configured provider, incl. all three
                                                                              Foundry host names of a resource
+ALLOW  <gateway host> -> oauth2.googleapis.com:443          TCP  HTTPS       access tokens, Vertex AI providers only
+ALLOW  <admin API host> -> bedrock.<region>.amazonaws.com:443 TCP HTTPS      model list, Amazon Bedrock providers only
 ALLOW  <gateway host> -> <on-prem model server>:<port>      TCP  HTTPS/WSS   on-prem providers, guard model
 ALLOW  <gateway host> -> <OIDC authority host>:443          TCP  HTTPS       admin API and Data API back-channel (also the
                                                                              provider tested in the setup wizard)

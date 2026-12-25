@@ -28,6 +28,18 @@ public sealed record ListPrice(
         AudioPerMinute ?? current?.AudioPerMinuteUsd ?? 0,
         PerPage ?? current?.PerPageUsd ?? 0,
         PerMegapixel ?? current?.PerMegapixelUsd ?? 0);
+
+    /// <summary>The token prices times <paramref name="factor"/>, with the six decimals the database keeps.</summary>
+    public ListPrice Times(decimal factor)
+    {
+        return this with
+        {
+            Input = Math.Round(Input * factor, 6), Output = Math.Round(Output * factor, 6), CacheRead = Scaled(CacheRead), CacheWrite = Scaled(CacheWrite),
+            AudioInput = Scaled(AudioInput), AudioOutput = Scaled(AudioOutput),
+        };
+
+        decimal? Scaled(decimal? price) => price is { } p ? Math.Round(p * factor, 6) : null;
+    }
 }
 
 /// <summary>
@@ -65,17 +77,20 @@ public enum PriceMode
 /// <summary>The models.dev list, by models.dev provider id and model id (both compared case-insensitively).</summary>
 public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<string, ListModel>> providers)
 {
+    private const string GeminiId = "google";
+    private const string VertexId = "google-vertex";
+
     public static readonly ModelList Empty = new(new Dictionary<string, IReadOnlyDictionary<string, ListModel>>());
 
     /// <summary>The models.dev providers the gateway's provider types map to (see <see cref="ProviderId"/>); the rest is not kept.</summary>
-    public static readonly string[] Providers = ["anthropic", "azure", "ollama-cloud", "openai", "openrouter", "gdm"];
+    public static readonly string[] Providers = ["amazon-bedrock", "anthropic", "azure", GeminiId, VertexId, "ollama-cloud", "openai", "openrouter", "gdm"];
 
     public int Count => providers.Values.Sum(p => p.Count);
 
     /// <summary>
     /// The models.dev provider a provider's models are looked up in: Anthropic (Claude on Foundry is <c>azure</c>), Azure OpenAI
-    /// and Azure AI Foundry (<c>azure</c>), Ollama Cloud, OpenAI and OpenRouter (by their API host). Local Ollama and other
-    /// servers are not in the list.
+    /// and Azure AI Foundry (<c>azure</c>), Amazon Bedrock, the Gemini API, Vertex AI, Ollama Cloud, OpenAI and OpenRouter (by
+    /// their API host). Local Ollama and other servers are not in the list.
     /// </summary>
     public static string? ProviderId(ProviderAccount provider)
     {
@@ -85,6 +100,9 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
         {
             ProviderType.Anthropic => FoundryEndpoint.IsFoundryHost(provider.BaseUrl) ? "azure" : "anthropic",
             ProviderType.AzureAIFoundry or ProviderType.AzureOpenAI => "azure",
+            ProviderType.AmazonBedrock => "amazon-bedrock",
+            ProviderType.Gemini => GeminiId,
+            ProviderType.VertexAI => VertexId,
             ProviderType.OllamaCloud => "ollama-cloud",
             ProviderType.Ollama when host is "ollama.com" or "www.ollama.com" => "ollama-cloud",
             ProviderType.OpenAI or ProviderType.OpenAICompatible when host == "api.openai.com" => "openai",
@@ -106,7 +124,11 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
         return new ModelList(copy);
     }
 
-    /// <summary>The model; Ollama's <c>:latest</c> and <c>-cloud</c> suffixes are tried without.</summary>
+    /// <summary>
+    /// The model; Ollama's <c>:latest</c> and <c>-cloud</c> suffixes are tried without, and a model on Vertex AI without
+    /// Google as its publisher and as the list's <c>@default</c> version. An Amazon Bedrock model is only found by its whole id,
+    /// since each geography has a price of its own.
+    /// </summary>
     public ListModel? Find(string providerId, string model)
     {
         if (!providers.TryGetValue(providerId, out var models))
@@ -115,7 +137,10 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
         }
 
         model = model.Trim();
-        foreach (var candidate in new[] { model, Without(model, ":latest"), Without(model, "-cloud") })
+        string[] candidates = string.Equals(providerId, VertexId, StringComparison.OrdinalIgnoreCase)
+            ? [model, model.StartsWith("google/", StringComparison.OrdinalIgnoreCase) ? model["google/".Length..] : model, $"{model}@default"]
+            : [model, Without(model, ":latest"), Without(model, "-cloud")];
+        foreach (var candidate in candidates)
         {
             if (models.TryGetValue(candidate, out var found))
             {
@@ -125,14 +150,34 @@ public sealed class ModelList(IReadOnlyDictionary<string, IReadOnlyDictionary<st
         return null;
     }
 
-    public ListModel? Find(ProviderAccount provider, string model) =>
-        ProviderId(provider) is { } id ? Find(id, model) : null;
+    /// <summary>
+    /// The model at what <paramref name="provider"/> charges for it. The list has Vertex AI's prices for the global endpoint,
+    /// and other locations cost more for newer models (<see cref="VertexEndpoint.PriceFactor"/>). For the Gemini API's image
+    /// models it has the price of text only, a fraction of what a picture costs, so they are found without a price.
+    /// </summary>
+    public ListModel? Find(ProviderAccount provider, string model, ModelKind kind = ModelKind.Chat)
+    {
+        var listed = ProviderId(provider) is { } id ? Find(id, model) : null;
+        if (listed?.Price is not { } price)
+        {
+            return listed;
+        }
+
+        if (provider.Type == ProviderType.Gemini && kind == ModelKind.Image)
+        {
+            return listed with { Price = null };
+        }
+
+        return provider.Type == ProviderType.VertexAI && VertexEndpoint.PriceFactor(provider.BaseUrl, model) is var factor and not 1
+            ? listed with { Price = price.Times(factor), Source = $"models.dev {listed.Key}, plus {(factor - 1) * 100:0}% outside the global endpoint" }
+            : listed;
+    }
 
     /// <summary>The model by its own name (<see cref="ModelDeployment.ModelName"/>: the base model of an Azure deployment).</summary>
     public ListModel? Find(ModelDeployment model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return model.ProviderAccount is { } provider ? Find(provider, model.ModelName) : null;
+        return model.ProviderAccount is { } provider ? Find(provider, model.ModelName, model.Kind) : null;
     }
 
     /// <summary>

@@ -1,0 +1,54 @@
+event: messageStart
+data: {"role":"assistant"}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":0,"delta":{"text":"Jag slår upp."}}
+
+event: contentBlockStop
+data: {"contentBlockIndex":0}
+
+event: contentBlockStart
+data: {"contentBlockIndex":1,"start":{"toolUse":{"toolUseId":"t1","name":"sla_upp"}}}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":1,"delta":{"toolUse":{"input":"{\"id\":"}}}
+
+event: contentBlockDelta
+data: {"delta":{"toolUse":{"input":"7}"}},"contentBlockIndex":1}
+
+event: contentBlockStop
+data: {"contentBlockIndex":1}
+
+event: contentBlockStart
+data: {"start":{"toolUse":{"toolUseId":"t2","name":"klockan"}},"contentBlockIndex":2}
+
+event: contentBlockDelta
+data: {"contentBlockIndex":2,"delta":{"toolUse":{"input":"{}"}}}
+
+event: messageStop
+data: {"stopReason":"tool_use"}
+
+event: metadata
+data: {"usage":{"inputTokens":10,"outputTokens":12,"totalTokens":29,"cacheReadInputTokens":5,"cacheWriteInputTokens":2},"metrics":{"latencyMs":9}}
+
+=== Chat Completions
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"content":"Jag sl\u00E5r upp."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"t1","type":"function","function":{"name":"sla_upp","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\u0022id\u0022:"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"7}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"t2","type":"function","function":{"name":"klockan","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"{}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"eu.amazon.nova-x","choices":[],"usage":{"prompt_tokens":17,"completion_tokens":12,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":5}}}
+
+data: [DONE]

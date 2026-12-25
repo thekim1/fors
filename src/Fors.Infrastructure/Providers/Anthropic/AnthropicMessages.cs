@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Fors.Infrastructure.Providers.Anthropic;
@@ -11,7 +10,10 @@ namespace Fors.Infrastructure.Providers.Anthropic;
 /// </summary>
 internal static class AnthropicMessages
 {
-    public static void Add(JsonObject result, JsonObject chat)
+    private const string Model = "a Claude model";
+
+    /// <param name="fetchesUrls">Whether the platform fetches a picture from an address (<see cref="ClaudePlatform.FetchesUrls"/>).</param>
+    public static void Add(JsonObject result, JsonObject chat, bool fetchesUrls = true)
     {
         var input = ChatFields.List(chat, "messages", ChatPath.Root) ?? throw RequestTranslationException.Invalid("messages", "is missing.");
         var system = new List<string>();
@@ -23,14 +25,14 @@ internal static class AnthropicMessages
             switch (ChatFields.RequiredText(message, "role", at))
             {
                 case "system" or "developer":
-                    if (TextOf(message["content"], at) is { Length: > 0 } instructions)
+                    if (ChatContent.TextOf(message["content"], at, Model) is { Length: > 0 } instructions)
                     {
                         system.Add(instructions);
                     }
 
                     break;
                 case "user":
-                    var content = Blocks(message["content"], at);
+                    var content = Blocks(message["content"], at, fetchesUrls);
                     if (content.Count == 0)
                     {
                         throw RequestTranslationException.Invalid(at.Of("content"), "is missing.");
@@ -46,7 +48,7 @@ internal static class AnthropicMessages
                     {
                         ["type"] = "tool_result",
                         ["tool_use_id"] = message["tool_call_id"]?.DeepClone(),
-                        ["content"] = ToolResult(message["content"], at),
+                        ["content"] = ToolResult(message["content"], at, fetchesUrls),
                     }));
                     break;
                 case "function":
@@ -99,7 +101,7 @@ internal static class AnthropicMessages
         }
 
         var blocks = new JsonArray();
-        var text = TextOf(message["content"], at);
+        var text = ChatContent.TextOf(message["content"], at, Model);
         if (string.IsNullOrEmpty(text))
         {
             text = ChatFields.Text(message, "refusal", at); // what the assistant said when it said no
@@ -135,57 +137,25 @@ internal static class AnthropicMessages
             ["type"] = "tool_use",
             ["id"] = call["id"]?.DeepClone(),
             ["name"] = function["name"]?.DeepClone(),
-            ["input"] = Arguments(function["arguments"], at),
+            ["input"] = ChatContent.Arguments(function["arguments"], at),
         };
     }
 
-    /// <summary>The arguments of a call, which Claude takes as an object. None at all (null or an empty string) is an empty object.</summary>
-    private static JsonNode Arguments(JsonNode? arguments, ChatPath at)
-    {
-        switch (arguments)
-        {
-            case null:
-                return new JsonObject();
-            case JsonObject value:
-                return value.DeepClone();
-            case JsonValue value when value.TryGetValue<string>(out var text):
-                if (string.IsNullOrWhiteSpace(text))
-                {
-                    return new JsonObject();
-                }
-
-                try
-                {
-                    if (JsonNode.Parse(text) is JsonObject parsed)
-                    {
-                        return parsed;
-                    }
-                }
-                catch (JsonException)
-                {
-                }
-
-                break;
-        }
-
-        throw RequestTranslationException.Invalid(at.Of("function.arguments"), "must be a JSON object, written as a string.");
-    }
-
     /// <summary>A tool's result: a string when it is only text, blocks when it has pictures or files.</summary>
-    private static JsonNode ToolResult(JsonNode? content, ChatPath at)
+    private static JsonNode ToolResult(JsonNode? content, ChatPath at, bool fetchesUrls)
     {
         if (content is not JsonArray)
         {
-            return TextOf(content, at) ?? string.Empty;
+            return ChatContent.TextOf(content, at, Model) ?? string.Empty;
         }
 
-        var blocks = Blocks(content, at);
+        var blocks = Blocks(content, at, fetchesUrls);
         return blocks.All(b => b!["type"]!.GetValue<string>() == "text")
             ? string.Join("\n", blocks.Select(b => b!["text"]!.GetValue<string>()))
             : blocks;
     }
 
-    private static JsonArray Blocks(JsonNode? content, ChatPath message)
+    private static JsonArray Blocks(JsonNode? content, ChatPath message, bool fetchesUrls)
     {
         var blocks = new JsonArray();
         switch (content)
@@ -199,21 +169,21 @@ internal static class AnthropicMessages
                 for (var i = 0; i < parts.Count; i++)
                 {
                     var at = message with { Child = "content", ChildIndex = i };
-                    blocks.Add(Block(ChatFields.Item(parts, i, at), at));
+                    blocks.Add(Block(ChatFields.Item(parts, i, at), at, fetchesUrls));
                 }
 
                 break;
             default:
-                throw WrongContent(message);
+                throw ChatContent.WrongContent(message);
         }
 
         return blocks;
     }
 
-    private static JsonObject Block(JsonObject part, ChatPath at) => ChatFields.RequiredText(part, "type", at) switch
+    private static JsonObject Block(JsonObject part, ChatPath at, bool fetchesUrls) => ChatFields.RequiredText(part, "type", at) switch
     {
         "text" => TextBlock(ChatFields.RequiredText(part, "text", at)),
-        "image_url" => new JsonObject { ["type"] = "image", ["source"] = ImageSource(part, at) },
+        "image_url" => new JsonObject { ["type"] = "image", ["source"] = ImageSource(part, at, fetchesUrls) },
         "file" => Document(ChatFields.RequiredObject(part, "file", at), at),
         "input_audio" => throw RequestTranslationException.Content(at.Of("type"), "Claude models do not accept audio. Choose a model that supports audio."),
         "video_url" or "input_video" => throw RequestTranslationException.Content(at.Of("type"), "Claude models do not accept video. Choose a model that supports video."),
@@ -222,51 +192,18 @@ internal static class AnthropicMessages
 
     private static JsonObject TextBlock(string text) => new() { ["type"] = "text", ["text"] = text };
 
-    /// <summary>The text of a message that can have only text (system, developer and assistant); null when it has no content.</summary>
-    private static string? TextOf(JsonNode? content, ChatPath message)
-    {
-        switch (content)
-        {
-            case null:
-                return null;
-            case JsonValue value when value.TryGetValue<string>(out var text):
-                return text;
-            case JsonArray parts:
-                var texts = new string[parts.Count];
-                for (var i = 0; i < parts.Count; i++)
-                {
-                    var at = message with { Child = "content", ChildIndex = i };
-                    var part = ChatFields.Item(parts, i, at);
-                    texts[i] = ChatFields.RequiredText(part, "type", at) switch
-                    {
-                        "text" => ChatFields.RequiredText(part, "text", at),
-                        "refusal" => ChatFields.RequiredText(part, "refusal", at),
-                        var other => throw RequestTranslationException.Content(at.Of("type"), $"Content of type '{other}' can be sent to a Claude model only in user and tool messages."),
-                    };
-                }
-
-                return string.Join("\n", texts);
-            default:
-                throw WrongContent(message);
-        }
-    }
-
-    private static RequestTranslationException WrongContent(ChatPath message) =>
-        RequestTranslationException.Invalid(message.Of("content"), "must be a string or an array of parts.");
-
     /// <summary>A picture as base64 (<c>data:image/png;base64,…</c>) or as an address that the provider fetches.</summary>
-    private static JsonObject ImageSource(JsonObject part, ChatPath at)
+    private static JsonObject ImageSource(JsonObject part, ChatPath at, bool fetchesUrls)
     {
-        // Some clients write the address directly in image_url.
-        var url = part["image_url"] is JsonObject image
-            ? ChatFields.RequiredText(image, "url", at with { Inner = "image_url" })
-            : ChatFields.RequiredText(part, "image_url", at);
-        if (!url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        var url = ChatContent.ImageUrl(part, at);
+        if (!ChatContent.IsDataUrl(url))
         {
-            return new JsonObject { ["type"] = "url", ["url"] = url };
+            return fetchesUrls
+                ? new JsonObject { ["type"] = "url", ["url"] = url }
+                : throw RequestTranslationException.Content(at.Of("image_url.url"), "Claude models on Amazon Bedrock and Vertex AI cannot fetch pictures. Send the picture in the request, as data:image/…;base64,….");
         }
 
-        return DataUrl(url) is var (mediaType, data) && mediaType.Length > 0
+        return ChatContent.DataUrl(url) is var (mediaType, data) && mediaType.Length > 0
             ? new JsonObject { ["type"] = "base64", ["media_type"] = mediaType, ["data"] = data }
             : throw RequestTranslationException.Invalid(at.Of("image_url.url"), "must be an address or data:image/…;base64,….");
     }
@@ -287,8 +224,8 @@ internal static class AnthropicMessages
         }
 
         // Some clients send bare base64 and let the file name carry the type.
-        var (mediaType, data) = fileData.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-            ? DataUrl(fileData) ?? throw NotBase64(at)
+        var (mediaType, data) = ChatContent.IsDataUrl(fileData)
+            ? ChatContent.DataUrl(fileData) ?? throw ChatContent.NotBase64(at)
             : (Path.GetExtension(filename)?.ToLowerInvariant() switch
             {
                 ".pdf" => "application/pdf",
@@ -309,7 +246,7 @@ internal static class AnthropicMessages
             }
             catch (FormatException)
             {
-                throw NotBase64(at);
+                throw ChatContent.NotBase64(at);
             }
         }
         else
@@ -325,20 +262,5 @@ internal static class AnthropicMessages
         }
 
         return block;
-    }
-
-    private static RequestTranslationException NotBase64(ChatPath file) =>
-        RequestTranslationException.Invalid(file.Of("file_data"), "must be base64, alone or as data:…;base64,….");
-
-    /// <summary>The media type and data of <c>data:&lt;media type&gt;;base64,&lt;data&gt;</c>; null for anything else.</summary>
-    private static (string MediaType, string Data)? DataUrl(string url)
-    {
-        var comma = url.IndexOf(',', StringComparison.Ordinal);
-        if (comma < 0 || !url.AsSpan(0, comma).EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return (url[5..comma].Split(';')[0].ToLowerInvariant(), url[(comma + 1)..]);
     }
 }

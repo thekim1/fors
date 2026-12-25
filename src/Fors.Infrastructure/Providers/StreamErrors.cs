@@ -41,6 +41,11 @@ internal static class StreamErrors
         {
             using var document = JsonDocument.Parse(data);
             var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+            {
+                root = root[0]; // Google: [{"error":{…}}]
+            }
+
             if (root.ValueKind != JsonValueKind.Object || Error(root) is not { } error)
             {
                 return null;

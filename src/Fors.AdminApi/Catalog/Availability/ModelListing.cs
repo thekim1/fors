@@ -41,6 +41,9 @@ public sealed partial class ModelListing
     /// <summary>The ids, models and names the list holds, without an Ollama <c>:latest</c> tag.</summary>
     public IReadOnlyCollection<string> Ids => _entries.Keys;
 
+    /// <summary>Models the provider serves without listing them (an Amazon Bedrock ARN): they count as listed, without a date.</summary>
+    public Func<string, bool>? MayBeUnlisted { get; init; }
+
     /// <summary>Complete and not empty: only such a listing may flag a model as unlisted.</summary>
     public bool IsConclusive => Complete && _entries.Count > 0;
 
@@ -66,7 +69,7 @@ public sealed partial class ModelListing
         {
             return false;
         }
-        if (_entries.TryGetValue(upstream, out retiresOn))
+        if (_entries.TryGetValue(upstream, out retiresOn) || MayBeUnlisted?.Invoke(upstream) == true)
         {
             return true;
         }

@@ -15,6 +15,9 @@ public sealed class ProviderFeaturePolicyTests
     [InlineData(GatewayEndpoint.AnthropicMessages, """{"tools":[{"type":"bash_20250124","name":"bash"},{"type":"text_editor_20250728","name":"e"},{"type":"computer_20250124","name":"c"},{"type":"memory_20250818","name":"m"}]}""")]
     [InlineData(GatewayEndpoint.ChatCompletions, """{"web_search_options":null,"tools":[]}""")]
     [InlineData(GatewayEndpoint.AnthropicMessages, """{"mcp_servers":[]}""")]
+    [InlineData(GatewayEndpoint.ChatCompletions, """{"extra_body":{"google":{"tools":[],"thinking_config":{"thinking_budget":0}}}}""")]
+    [InlineData(GatewayEndpoint.ChatCompletions, """{"extra_body":"text"}""")]
+    [InlineData(GatewayEndpoint.ImageGenerations, """{"prompt":"En fors"}""")]
     public void Tools_the_client_runs_are_accepted(GatewayEndpoint endpoint, string json) =>
         ProviderFeaturePolicy.Apply(Body(json), endpoint, allowTools: false, allowStorage: true).ShouldBeNull();
 
@@ -30,6 +33,8 @@ public sealed class ProviderFeaturePolicyTests
     [InlineData(GatewayEndpoint.AnthropicMessages, """{"tools":[{"type":"code_execution_20250825","name":"c"}]}""", "code_execution_20250825")]
     [InlineData(GatewayEndpoint.AnthropicMessages, """{"mcp_servers":[{"type":"url","url":"https://mcp.example"}]}""", "mcp_servers")]
     [InlineData(GatewayEndpoint.AnthropicMessages, """{"container":"container_1"}""", "container")]
+    [InlineData(GatewayEndpoint.ChatCompletions, """{"extra_body":{"google":{"tools":[{"google_search":{}}]}}}""", "extra_body.google.tools")]
+    [InlineData(GatewayEndpoint.ImageGenerations, """{"prompt":"En fors","tools":[{"google_search":{}}]}""", "tools")]
     public void Tools_the_provider_runs_are_refused_unless_allowed(GatewayEndpoint endpoint, string json, string feature)
     {
         ProviderFeaturePolicy.Apply(Body(json), endpoint, allowTools: false, allowStorage: true)
@@ -43,6 +48,8 @@ public sealed class ProviderFeaturePolicyTests
     [InlineData(GatewayEndpoint.Responses, """{"background":true}""", "background")]
     [InlineData(GatewayEndpoint.Responses, """{"conversation":"conv_1"}""", "conversation")]
     [InlineData(GatewayEndpoint.Responses, """{"conversation":{"id":"conv_1"}}""", "conversation")]
+    [InlineData(GatewayEndpoint.ChatCompletions, """{"extra_body":{"google":{"cached_content":"cachedContents/1"}}}""", "extra_body.google.cached_content")]
+    [InlineData(GatewayEndpoint.ChatCompletions, """{"extra_body":{"google":{"cachedContent":"cachedContents/1"}}}""", "extra_body.google.cachedContent")]
     public void Keeping_the_conversation_at_the_provider_is_refused_unless_allowed(GatewayEndpoint endpoint, string json, string feature)
     {
         ProviderFeaturePolicy.Apply(Body(json), endpoint, allowTools: true, allowStorage: false)

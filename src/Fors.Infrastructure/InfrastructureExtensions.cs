@@ -10,7 +10,9 @@ using StackExchange.Redis;
 using Fors.Domain.Keys;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Providers.Amazon;
 using Fors.Infrastructure.Providers.Anthropic;
+using Fors.Infrastructure.Providers.Google;
 using Fors.Infrastructure.Providers.OpenAI;
 using Fors.Infrastructure.Security;
 using Fors.Infrastructure.Stores;
@@ -147,6 +149,8 @@ public static class InfrastructureExtensions
             Time = sp.GetRequiredService<TimeProvider>(),
         });
         services.AddSingleton<IProviderAdapter, AnthropicAdapter>();
+        services.AddSingleton<IProviderAdapter, BedrockAdapter>();
+        services.AddSingleton<IProviderAdapter, GoogleAdapter>();
         services.AddSingleton<IProviderAdapter, OpenAICompatibleAdapter>();
         services.TryAddSingleton<IRealtimeConnector, RealtimeConnector>();
         return services;

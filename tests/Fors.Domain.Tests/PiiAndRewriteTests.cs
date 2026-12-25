@@ -282,6 +282,22 @@ public class PiiJsonScannerTests
     }
 
     [Fact]
+    public void A_thought_signature_is_skipped_only_when_it_can_be_one()
+    {
+        var signature = new string('A', 300) + "1212121212" + new string('B', 300);
+        PiiJsonScanner.Scan(Conversation(signature), redact: true).HasPii.ShouldBeFalse();
+        PiiJsonScanner.Text(Conversation(signature), 10_000).ShouldNotContain(signature);
+
+        PiiJsonScanner.Scan(Conversation("191212121212"), redact: false).Counts[PiiCategory.Personnummer].ShouldBe(1);
+        PiiJsonScanner.Scan(Conversation("data: 19121212-1212"), redact: false).Counts[PiiCategory.Personnummer].ShouldBe(1);
+        PiiJsonScanner.Scan(Conversation(new string('A', 300) + " 19121212-1212"), redact: false).Counts[PiiCategory.Personnummer].ShouldBe(1);
+
+        static JsonNode Conversation(string signature) => JsonNode.Parse($$$$"""
+            {"messages":[{"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{}"},"extra_content":{"google":{"thought_signature":"{{{{signature}}}}"}}}]}]}
+            """)!;
+    }
+
+    [Fact]
     public void Images_and_videos_are_skipped_only_when_they_hold_media()
     {
         var base64 = new string('A', 300) + "1212121212" + new string('B', 300);

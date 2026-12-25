@@ -9,14 +9,23 @@ namespace Fors.Infrastructure.Providers.OpenAI;
 
 /// <summary>
 /// OpenAI-compatible providers: OpenAI, Azure OpenAI (v1 API), Azure AI Foundry, Ollama (/v1), Ollama Cloud,
-/// vLLM and other compatible servers. Bodies pass through unchanged apart from the rewrites already applied.
+/// vLLM and other compatible servers. Bodies pass through unchanged apart from the rewrites already applied. Also the base of the
+/// adapters for platforms that serve some models through this API (Amazon Bedrock, Vertex AI, the Gemini API).
 /// </summary>
-public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderAdapterBase(http)
+public class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderAdapterBase(http)
 {
     /// <summary>Deployments the provider told to use the Responses API for tool calls (<see cref="ResponsesBridge.IsHint"/>).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _bridged = new();
 
-    public override bool CanHandle(ProviderType type) => type is not ProviderType.Anthropic;
+    public override bool CanHandle(ProviderType type) =>
+        type is not (ProviderType.Anthropic or ProviderType.AmazonBedrock or ProviderType.VertexAI or ProviderType.Gemini);
+
+    /// <summary>Where an endpoint is called: the base URL and OpenAI's own path. Overridden for a platform that serves this API at another address.</summary>
+    protected virtual Uri Address(ProviderCall call, GatewayEndpoint endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(endpoint));
+    }
 
     public override async Task<ProviderResult> SendAsync(ProviderCall call, CancellationToken cancellationToken)
     {
@@ -55,7 +64,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
 
         // The timeout covers the headers and a complete answer; a stream lives as long as the client is connected.
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint)), call.Body, call, timeout, cancellationToken);
+        var (response, failure) = await SendRawAsync(Address(call, call.Endpoint), call.Body, call, timeout, cancellationToken);
         if (failure is not null)
         {
             // A deployment whose name did not tell us it needs the bridge: the provider says so. Remembered until restart.
@@ -63,6 +72,14 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
             {
                 _bridged.TryAdd(call.Deployment.Id, 0);
                 return await SendThroughResponsesAsync(call, cancellationToken);
+            }
+
+            // A conversation that began with one of Google's models has its signatures in the tool calls, which mean nothing to another model and which
+            // OpenAI refuses. Without them the request is as good, so it is sent again.
+            if (chat && ToolCallSignatures.IsRefusal(failure))
+            {
+                using var changes = new TemporaryChanges();
+                return ToolCallSignatures.Remove(call.Body, changes) ? await SendAsync(call, cancellationToken) : failure;
             }
 
             return failure;
@@ -77,8 +94,11 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         }
 
         var acc = new UsageAccumulator();
-        return await OpenStreamAsync(response!, acc, evt => TransformChunk(evt, acc, call.ClientRequestedStreamUsage), call, timeout, cancellationToken);
+        return await OpenStreamAsync(response!, acc, evt => Transform(evt, acc, call.ClientRequestedStreamUsage), call, timeout, cancellationToken);
     }
+
+    /// <summary>What the client gets for an event of a chat stream (see <see cref="TransformChunk"/>). Overridden for a provider whose events need more.</summary>
+    protected virtual IEnumerable<SseEvent>? Transform(SseEvent evt, UsageAccumulator usage, bool clientWantsUsage) => TransformChunk(evt, usage, clientWantsUsage);
 
     /// <summary>
     /// A Chat Completions request sent as a Responses API request (see <see cref="ResponsesBridge"/>); the answer or
@@ -97,7 +117,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
         }
 
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(GatewayEndpoint.Responses)), body, call, timeout, cancellationToken);
+        var (response, failure) = await SendRawAsync(Address(call, GatewayEndpoint.Responses), body, call, timeout, cancellationToken);
         if (failure is not null)
         {
             return failure;
@@ -135,7 +155,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
     private async Task<ProviderResult> SendAudioAsync(ProviderCall call, CancellationToken cancellationToken)
     {
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint)), Form(call.Body, call.Upload!), call, timeout, cancellationToken);
+        var (response, failure) = await SendRawAsync(Address(call, call.Endpoint), Form(call.Body, call.Upload!), call, timeout, cancellationToken);
         if (failure is not null)
         {
             return failure;
@@ -172,7 +192,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClient http) : ProviderA
     private async Task<ProviderResult> SendCompleteAsync(ProviderCall call, Func<HttpResponseMessage, byte[], int, JsonObject, ProviderResult> read, CancellationToken cancellationToken)
     {
         using var timeout = CreateTimeout(call, cancellationToken);
-        var uri = ProviderTransport.BuildUri(call.Provider.BaseUrl, ProviderTransport.UpstreamPath(call.Endpoint));
+        var uri = Address(call, call.Endpoint);
         var (response, failure) = call.Upload is { } upload
             ? await SendRawAsync(uri, Form(call.Body, upload), call, timeout, cancellationToken)
             : await SendRawAsync(uri, call.Body, call, timeout, cancellationToken);

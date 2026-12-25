@@ -13,7 +13,7 @@ behaviour changes.
 ## Terms
 
 - **Listing**: the provider's model list, as *Discover models* reads it (`/models`, Ollama's `/api/tags`, the Foundry
-  project's deployments).
+  project's deployments, Bedrock's foundation models and inference profiles).
 - **Unlisted model**: a model of the provider that the last conclusive listing did not contain. Its
   `UpstreamMissingSince` is set.
 - **Working target**: a model that is enabled, not unlisted (or unlisted and acknowledged), of a provider that is
@@ -31,11 +31,13 @@ the model removes the wasted call, because the gateway skips disabled models (`R
 
 A listing is **conclusive** only when all of these hold:
 
-1. The provider type can be listed. Azure OpenAI cannot (as for *Discover models*); its models are never flagged.
+1. The provider type has a list that says what can be called. Azure OpenAI has none (as for *Discover models*), and Vertex AI
+   lists what Google and Anthropic have, not what the project may call; their models are never flagged.
 2. The call succeeded: a 2xx answer, parsed as a model list, within the 20 second timeout.
 3. The list holds at least one model. An empty list is taken as a provider fault, not as every model being removed.
-4. The list is complete: a Foundry project with more pages than discovery follows, or an Anthropic list that says it has
-   more (`has_more`), is not conclusive.
+4. The list is complete: one with more pages than discovery follows (20 for Foundry, Bedrock and the Gemini API), or an
+   Anthropic list that says it has more (`has_more`), is not conclusive. Bedrock has three lists (foundation models, AWS's
+   inference profiles and your own), and all of them must have been read.
 
 Anything else is a **failed check**: no model changes state, and the provider's `ModelsCheckError` holds the reason (the
 same message *Discover models* shows). A conclusive listing sets `ModelsCheckedAt` and clears `ModelsCheckError`.
@@ -52,6 +54,8 @@ these allowances, so that the names admins type do not cause false alarms:
 - For Foundry the entry is the deployment name; a deployment is unlisted when it is deleted, even if the model behind it
   still exists in the resource.
 - GDM's `docling-advanced` has upstream model `docling`, so it follows `docling`.
+- For Amazon Bedrock the entry is the model id or the inference profile (`eu.anthropic.claude-…`). A model that is called by an ARN
+  always counts as listed: Bedrock's lists do not have imported models and provisioned throughput.
 
 ## State changes
 
@@ -84,7 +88,8 @@ time:
 | Anthropic | `retires_at` in the listing, the day in UTC |
 | OpenAI, and any other provider whose listing has it | `shutdown_date` in the listing |
 | GDM AI | `retiresAt` in its public catalogue (`Admin:GdmCatalogUrl`) |
-| Azure OpenAI, Azure AI Foundry, Ollama | nothing published there: an admin sets the date |
+| Amazon Bedrock | `modelLifecycle.endOfLifeTime` of the foundation model, also for its inference profiles, the day in UTC |
+| Azure OpenAI, Azure AI Foundry, Ollama, the Gemini API, Vertex AI | nothing published there: an admin sets the date |
 
 On a conclusive listing, a **listed** model gets the date of its entry, and loses it when the entry has none (any more).
 An alias has the date of its own entry or, when only dated snapshots are listed, of the newest one. The date stays as it

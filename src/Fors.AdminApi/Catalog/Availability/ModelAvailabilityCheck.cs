@@ -55,7 +55,7 @@ public sealed partial class ModelAvailabilityCheck(
             .Where(p => p.IsEnabled && p.Deployments.Any()).OrderBy(p => p.Name).ToListAsync(ct);
         var http = clients.CreateClient(ModelDiscovery.HttpClientName);
         int checkedCount = 0, failed = 0, unlisted = 0;
-        foreach (var provider in providers.Where(p => ModelDiscovery.CanList(p.Type)))
+        foreach (var provider in providers.Where(p => ModelDiscovery.TellsAvailability(p.Type)))
         {
             ModelListing? listing = null;
             string? error = null;
