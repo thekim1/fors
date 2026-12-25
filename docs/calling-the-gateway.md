@@ -198,7 +198,7 @@ your request as it is.
 
 | Parameter | Google's models | Models through Converse |
 |---|---|---|
-| `messages` | Text, pictures and files; an OpenAI `file_id` is refused | Text, pictures (PNG, JPEG, GIF, WebP), documents (PDF, Word, Excel, CSV, HTML, Markdown, text), audio, tool calls and their results. Pictures by address, video and `file_id` are refused |
+| `messages` | Text, pictures, sound and files; an OpenAI `file_id` is refused | Text, pictures (PNG, JPEG, GIF, WebP), documents (PDF, Word, Excel, CSV, HTML, Markdown, text), audio, tool calls and their results. Pictures by address, video and `file_id` are refused |
 | `max_completion_tokens`, `max_tokens`, `temperature`, `top_p`, `stop`, `stream` | Yes | Yes |
 | `stream_options` | `include_usage` works as usual | `include_usage` works as usual |
 | `tools`, `tool_choice` | Functions. Other types of tools and `allowed_tools` are refused | Functions, with `strict`. `none` is refused once tools have been used in the conversation |

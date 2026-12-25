@@ -24,6 +24,8 @@ Each key has an **Attached files** setting (Keys > edit key > Access):
 | **Images only** (`ImagesOnly`) | Images are sent on; documents, audio, video and `file_id` references are rejected. |
 | **Text only** (`None`) | Any file is rejected. |
 
+A file in the request counts as what its data says it is, not as what the part is called (*from 0.17.0*): a PDF in an `image_url` part, which Google's models accept, is a document.
+
 A refused request gets 400 `attachment_not_allowed`. The PII policy reads text, not file contents, so use **Text only**
 for keys whose users handle data that must never reach a provider. A chat front-end that extracts a file's text itself
 and sends it as an ordinary message is not stopped by this setting; the PII policy covers that text. Details:

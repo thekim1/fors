@@ -831,7 +831,8 @@ The key's `attachmentPolicy` is checked right after the body is parsed, before r
 | Audio | `input_audio` | — | — |
 | Video | `video_url` | `input_video` | — |
 
-Parts nested inside other content (for example an Anthropic `tool_result`) are found too. `ImagesOnly` refuses
+Parts nested inside other content (for example an Anthropic `tool_result`) are found too, and so are Google's files in a tool's result (`extra_content.google.parts`).
+Data in an image part counts by its media type: `data:application/pdf;…` is a document. `ImagesOnly` refuses
 documents, audio and video; `None` refuses all four. A refused request gets 400 `attachment_not_allowed` and is recorded
 with outcome `Rejected`. The PII policy scans text only, never file contents, so a key that must not send personal
 data to a provider should use `None`. It cannot stop a client that extracts a file's text itself and sends it as an

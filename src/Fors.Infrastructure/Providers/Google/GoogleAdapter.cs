@@ -76,6 +76,7 @@ public sealed class GoogleAdapter(ProviderHttpClient http, TimeProvider time) : 
                 // Open models on Vertex AI have the parameters of the server they run on.
                 case GatewayEndpoint.ChatCompletions when vertex && !VertexEndpoint.PublisherModel(call.Deployment.UpstreamModel).StartsWith("google/", StringComparison.OrdinalIgnoreCase):
                     GoogleChatRequest.CheckNames(body);
+                    GoogleChatRequest.CheckMessages(body);
                     return base.Content(call, body);
                 case GatewayEndpoint.ChatCompletions:
                     return GoogleChatRequest.Content(body, call.Deployment, vertex);

@@ -19,6 +19,8 @@
 - **A conversation that began with a Gemini model can go on with another one.** Gemini puts a signature in its tool calls, which OpenAI and others refuse; the gateway then
   sends the request again without it. Google's own tools and stored context (`tools` and `cached_content` in `extra_body.google`) now need the same permissions on the key as
   other providers' do. No migration. **Rolling update: yes.**
+- **Fix: a key for *Images only* could send other files to Google's models.** They take any file in an `image_url` part, so a PDF or a video passed as an image. A file in the request now
+  counts as what its data says it is ([Attached files](docs/attached-files.md)), and its size, not a picture's fixed 1 600 tokens, is reserved from the budget. No migration. **Rolling update: yes.**
 - **Reasoning that a provider counts only in `total_tokens` is charged as output**, as Google and some versions of Grok do. It was free in the gateway before.
 - **Newer versions of OpenTelemetry (1.21) and of the test tools** (xUnit, Testcontainers, WireMock, .NET test SDK). None of the old ones had a known
   vulnerability. No migration. **Rolling update: yes.**

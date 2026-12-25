@@ -34,6 +34,7 @@ internal static class GoogleChatRequest
     public static PooledJsonContent Content(JsonObject chat, ModelDeployment deployment, bool vertex)
     {
         CheckNames(chat);
+        CheckMessages(chat);
         var platform = vertex ? "Vertex AI" : "The Gemini API";
         var leaveOut = LeftOut(chat, vertex, platform);
         CheckTools(chat, vertex, platform);
@@ -107,14 +108,69 @@ internal static class GoogleChatRequest
     public static void CheckNames(JsonObject body)
     {
         ArgumentNullException.ThrowIfNull(body);
-        foreach (var (name, _) in body)
+        CheckNames(body, ChatPath.Root);
+    }
+
+    private static void CheckNames(JsonObject owner, ChatPath at)
+    {
+        foreach (var (name, _) in owner)
         {
             if (name.Any(char.IsAsciiLetterUpper))
             {
-                throw RequestTranslationException.Parameter(name, $"The parameter '{name}' is not known. OpenAI's parameters are written in lower case, with underscores between the words.");
+                throw RequestTranslationException.Parameter(at.Of(name), $"The parameter '{name}' is not known. OpenAI's parameters are written in lower case, with underscores between the words.");
             }
         }
     }
+
+    /// <summary>
+    /// What a key may attach goes by the type of each part of a message, while Google may go by the field that is there. So a file must be of the type
+    /// its part says, and no name may be in another spelling.
+    /// </summary>
+    public static void CheckMessages(JsonObject chat)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
+        if (chat["messages"] is not JsonArray messages)
+        {
+            return;
+        }
+
+        for (var i = 0; i < messages.Count; i++)
+        {
+            if (messages[i] is not JsonObject message)
+            {
+                continue;
+            }
+
+            CheckNames(message, new ChatPath("messages", i));
+            if (message["content"] is not JsonArray parts)
+            {
+                continue;
+            }
+
+            for (var j = 0; j < parts.Count; j++)
+            {
+                if (parts[j] is JsonObject part)
+                {
+                    CheckPart(part, new ChatPath("messages", i, "content", j));
+                }
+            }
+        }
+    }
+
+    private static void CheckPart(JsonObject part, ChatPath at)
+    {
+        CheckNames(part, at);
+        foreach (var field in FileFields)
+        {
+            if (part[field] is not null && !ChatContent.IsText(part["type"], field))
+            {
+                throw RequestTranslationException.Invalid(at.Of(field), $"can only be in a part of the type '{field}'.");
+            }
+        }
+    }
+
+    /// <summary>The fields of a message part that hold a file, each named as the part's type.</summary>
+    private static readonly string[] FileFields = ["image_url", "input_audio", "video_url", "file"];
 
     private static readonly FrozenSet<string> EmbeddingsLeftOut = FrozenSet.Create(StringComparer.Ordinal, "input_type", "user");
 
@@ -159,10 +215,19 @@ internal static class GoogleChatRequest
             for (var i = 0; i < tools.Count; i++)
             {
                 var at = new ChatPath("tools", i);
-                if (ChatFields.Text(ChatFields.Item(tools, i, at), "type", at) is { } type && type != "function")
+                var tool = ChatFields.Item(tools, i, at);
+                if (ChatFields.Text(tool, "type", at) is { } type && type != "function")
                 {
                     throw RequestTranslationException.Parameter(at.Of("type"), $"{platform} takes only tools of type 'function' in 'tools'."
                         + (vertex ? " Google's own tools go in 'extra_body.google.tools'." : string.Empty));
+                }
+
+                foreach (var (name, value) in tool)
+                {
+                    if (name is not ("type" or "function") && value is not null)
+                    {
+                        throw RequestTranslationException.Parameter(at.Of(name), $"{platform} does not support '{name}' in a tool. Leave it out, or use another model.");
+                    }
                 }
             }
         }

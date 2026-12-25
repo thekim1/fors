@@ -170,6 +170,36 @@ public sealed class GoogleAdapterTests
         provider.Requests.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// What a key may attach goes by the type of a part, and what a tool may do by the tool's type. Google documents a file in a part of the type
+    /// <c>image_url</c> only, but nothing says that it leaves one alone that stands beside a text.
+    /// </summary>
+    [Theory]
+    [InlineData("messages", """[{"role":"user","content":[{"type":"text","text":"Hej","image_url":{"url":"data:application/pdf;base64,JVBERi0="}}]}]""", "messages[0].content[0].image_url")]
+    [InlineData("messages", """[{"role":"user","content":[{"type":"text","text":"Hej"},{"input_audio":{"data":"AAAA","format":"wav"}}]}]""", "messages[0].content[1].input_audio")]
+    [InlineData("messages", """[{"role":"user","content":[{"type":"text","text":"Hej","imageUrl":{"url":"data:application/pdf;base64,JVBERi0="}}]}]""", "messages[0].content[0].imageUrl")]
+    [InlineData("messages", """[{"role":"tool","tool_call_id":"c","content":"{}","extraContent":{"google":{"parts":[{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0="}}]}}}]""", "messages[0].extraContent")]
+    [InlineData("tools", """[{"type":"function","function":{"name":"f"},"googleSearch":{}}]""", "tools[0].googleSearch")]
+    public async Task A_file_or_a_tool_cannot_hide_behind_another_type(string parameter, string value, string param)
+    {
+        foreach (var (type, address, model) in new[]
+        {
+            (ProviderType.Gemini, GeminiApi, "gemini-4-flash"), (ProviderType.VertexAI, Vertex, "gemini-4-flash"), (ProviderType.VertexAI, Vertex, "openai/gpt-oss-120b-maas"),
+        })
+        {
+            if (parameter == "tools" && model.StartsWith("openai/", StringComparison.Ordinal))
+            {
+                continue; // an open model has its server's own parameters
+            }
+
+            using var provider = new FakeProvider();
+            var failure = (await provider.SendAsync(type, address, model, GatewayEndpoint.ChatCompletions, With(parameter, value))).Failure();
+            failure.StatusCode.ShouldBe(400);
+            JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+            provider.Requests.ShouldBeEmpty();
+        }
+    }
+
     /// <summary>What an SDK writes out although the caller did not set it, and what does not change the answer.</summary>
     [Theory]
     [InlineData("logprobs", "false")]
