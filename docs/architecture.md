@@ -69,8 +69,8 @@ Chat Completions to a Claude model is translated by `AnthropicRequestTranslator`
 deployment takes. A setting is translated to what comes closest, or left out and named in the header `x-fors-ignored`, which every adapter fills through
 `ProviderCall.Ignored`. Only what asks for another kind of answer is refused by name (`ChatContent.IsEssential`,
 [table](calling-the-gateway.md#claude-models-through-chat-completions)). A refused request was never sent, so it says nothing about the provider's health, and the next
-target gets it. `/v1/messages` is passed on as the client wrote it, without the parameters of a request policy that Claude does not take
-(`MessagesPolicyParameters`). Golden files in `tests/Fors.Gateway.Tests/Golden/claude` show each translation.
+target gets it. `/v1/messages` and `/v1/responses` are passed on as the client wrote them, without the parameters of a request policy that the model does not take
+(`MessagesPolicyParameters`, `ResponsesPolicyParameters`). A policy adds a parameter only to the endpoints that have it, where they have it (`EndpointSettings`). Golden files in `tests/Fors.Gateway.Tests/Golden/claude` show each translation.
 
 With warm caches the request path makes no Postgres calls and one Redis round trip before the first byte (rate limit and
 budget reservation in one script, pipelined with circuit state; two when a routing rule can apply to the key, since the

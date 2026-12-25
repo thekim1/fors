@@ -134,6 +134,16 @@ public sealed class GoogleAdapterTests
     [InlineData(ProviderType.Gemini, "top_k", "3")]
     [InlineData(ProviderType.Gemini, "seed", "7")]
     [InlineData(ProviderType.Gemini, "metadata", """{"a":"b"}""")]
+    [InlineData(ProviderType.Gemini, "moderation", """{"model":"m"}""")]
+    [InlineData(ProviderType.Gemini, "prompt_cache_options", """{"a":"b"}""")]
+    [InlineData(ProviderType.Gemini, "chat_template_kwargs", """{"enable_thinking":false}""")]
+    [InlineData(ProviderType.Gemini, "min_p", "0.1")]
+    [InlineData(ProviderType.Gemini, "repetition_penalty", "1.1")]
+    [InlineData(ProviderType.Gemini, "thinking", """{"type":"adaptive"}""")]
+    [InlineData(ProviderType.Gemini, "output_config", """{"effort":"low"}""")]
+    [InlineData(ProviderType.Gemini, "reasoning", """{"effort":"low"}""")]
+    [InlineData(ProviderType.Gemini, "stop_sequences", """["X"]""")]
+    [InlineData(ProviderType.Gemini, "text", """{"verbosity":"low"}""")]
     [InlineData(ProviderType.VertexAI, "logprobs", "true")]
     [InlineData(ProviderType.VertexAI, "top_logprobs", "3")]
     [InlineData(ProviderType.VertexAI, "logit_bias", """{"1734":-100}""")]
@@ -360,6 +370,24 @@ public sealed class GoogleAdapterTests
         await images.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash-image", GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","n":1,"size":"1024x1024","background":"auto","output_format":"png","moderation":"auto"}""", ModelKind.Image);
         images.Request.Path.ShouldBe("/v1beta/openai/images/generations");
         images.Request.Text.ShouldBe("""{"model":"gemini-4-flash-image","prompt":"En fors","n":1,"size":"1024x1024"}""");
+    }
+
+    /// <summary>Google refuses a whole request for a name it does not know. The client cannot help what an administrator's request policy added.</summary>
+    [Fact]
+    public async Task The_Gemini_API_embeds_and_draws_without_what_a_policy_added_and_it_does_not_know()
+    {
+        using var embeddings = new FakeProvider { PolicyParameters = new HashSet<string> { "truncation", "dimensions", "user" } }
+            .Answers("""{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.5]}],"model":"gemini-embedding-2","usage":{"prompt_tokens":3,"total_tokens":3}}""");
+        await embeddings.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Hej"],"truncation":true,"dimensions":256,"user":"u"}""", ModelKind.Embedding);
+        embeddings.Request.Text.ShouldBe("""{"model":"gemini-embedding-2","input":["Hej"],"dimensions":256}""");
+        embeddings.Ignored.ShouldBe(["truncation"]);
+
+        using var images = new FakeProvider { PolicyParameters = new HashSet<string> { "background", "moderation", "output_format", "quality", "safety_identifier" } }
+            .Answers("""{"created":1,"data":[{"b64_json":"YWJj"}]}""");
+        await images.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash-image", GatewayEndpoint.ImageGenerations,
+            """{"model":"alias","prompt":"En fors","background":"transparent","moderation":"auto","output_format":"webp","quality":"low","safety_identifier":"s"}""", ModelKind.Image);
+        images.Request.Text.ShouldBe("""{"model":"gemini-4-flash-image","prompt":"En fors","quality":"low"}""");
+        images.Ignored.ShouldBe(["background", "output_format", "safety_identifier"]); // moderation has the value it has when it is left out
     }
 
     [Theory]

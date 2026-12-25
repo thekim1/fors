@@ -12,6 +12,9 @@ public static class RequestRewriter
 {
     private static readonly string[] ReasoningUnsupported = ["temperature", "top_p", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs", "logit_bias"];
 
+    /// <summary>Whether OpenAI's reasoning models refuse a request that sets the parameter.</summary>
+    public static bool IsRefusedByReasoningModels(string name) => ReasoningUnsupported.Contains(name);
+
     /// <summary>
     /// Every field an attempt may change: those of <see cref="Apply"/>, and the document quality the gateway sets for GDM.
     /// </summary>

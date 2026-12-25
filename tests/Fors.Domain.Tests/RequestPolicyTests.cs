@@ -8,6 +8,8 @@ public sealed class RequestPolicyTests
 {
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
+    private static Dictionary<string, JsonElement> Parameters(string json) => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;
+
     private static readonly RequestPolicy Policy = new()
     {
         MaxOutputTokens = 500,
@@ -82,9 +84,134 @@ public sealed class RequestPolicyTests
 
         var embedding = JsonNode.Parse("""{"model":"m","input":"Hej"}""")!.AsObject();
         RequestPolicies.Apply(embedding, GatewayEndpoint.Embeddings, Policy).ShouldBe(0);
-        embedding["user"]!.GetValue<string>().ShouldBe("municipal");
-        embedding["max_tokens"].ShouldBeNull();
-        embedding["instructions"].ShouldBeNull();
+        embedding.ToJsonString().ShouldBe("""{"model":"m","input":"Hej","user":"municipal"}""");
+    }
+
+    /// <summary>OpenAI, Amazon and Google refuse an embeddings request with a temperature, and so a policy that is meant for chat stopped them all.</summary>
+    [Theory]
+    [InlineData(GatewayEndpoint.Embeddings, "something_new user")]
+    [InlineData(GatewayEndpoint.ImageGenerations, "n safety_identifier something_new user")]
+    [InlineData(GatewayEndpoint.AudioSpeech, "something_new")]
+    [InlineData(GatewayEndpoint.Rerank, "something_new")]
+    [InlineData(GatewayEndpoint.DocumentConversion, "something_new")]
+    [InlineData(GatewayEndpoint.SystemOne, "something_new")]
+    [InlineData(GatewayEndpoint.Forecast, "something_new")]
+    [InlineData(GatewayEndpoint.AudioTranscriptions, "")]
+    [InlineData(GatewayEndpoint.ImageEdits, "")]
+    public void Settings_for_text_go_only_to_requests_that_write_text(GatewayEndpoint endpoint, string expected)
+    {
+        // Everything that OpenAI's Chat Completions has and a policy may set, what other servers and APIs have for text, and a name nobody knows.
+        const string Settings = """
+            {"audio":{},"frequency_penalty":0.5,"function_call":"auto","functions":[],"logit_bias":{},"logprobs":true,"metadata":{},"modalities":["text"],"moderation":{},"n":1,
+             "parallel_tool_calls":false,"prediction":{},"presence_penalty":0.5,"prompt_cache_key":"k","prompt_cache_options":{},"prompt_cache_retention":"24h","reasoning_effort":"low",
+             "response_format":{"type":"json_object"},"safety_identifier":"s","seed":1,"service_tier":"flex","stop":"X","temperature":0.2,"top_logprobs":2,"top_p":0.9,"user":"u","verbosity":"low",
+             "chat_template_kwargs":{},"extra_body":{},"min_p":0.1,"repetition_penalty":1.1,"top_k":40,"thinking":{},"output_config":{},"output_format":{},"speed":"fast","stop_sequences":["X"],
+             "reasoning":{},"text":{},"something_new":1}
+            """;
+        Written(endpoint, Settings).ShouldBe(expected);
+        Written(GatewayEndpoint.ChatCompletions, Settings).Split(' ').Length.ShouldBe(Parameters(Settings).Count);
+    }
+
+    /// <summary>And the other way round: a policy that makes pictures cheaper, or vectors shorter, stopped every chat request to OpenAI.</summary>
+    [Theory]
+    [InlineData(GatewayEndpoint.ChatCompletions, "something_new")]
+    [InlineData(GatewayEndpoint.Responses, "something_new")]
+    [InlineData(GatewayEndpoint.AnthropicMessages, "something_new")]
+    [InlineData(GatewayEndpoint.Embeddings, "dimensions encoding_format input_type something_new")]
+    [InlineData(GatewayEndpoint.ImageGenerations, "moderation output_compression output_format partial_images quality response_format size something_new style")]
+    [InlineData(GatewayEndpoint.AudioSpeech, "output_format response_format something_new speed stream_format voice")]
+    [InlineData(GatewayEndpoint.DocumentConversion, "quality something_new")]
+    [InlineData(GatewayEndpoint.Rerank, "something_new")]
+    public void Settings_for_something_else_do_not_go_to_chat(GatewayEndpoint endpoint, string expected) => Written(endpoint, """
+        {"dimensions":256,"encoding_format":"float","input_type":"search_query","moderation":"low","output_compression":80,"output_format":"webp","partial_images":1,"quality":"low",
+         "response_format":"b64_json","size":"1024x1024","style":"natural","speed":1.5,"stream_format":"audio","voice":"anna","something_new":1}
+        """).ShouldBe(expected);
+
+    /// <summary>A forced null takes a parameter away, whichever of its meanings the client had in mind.</summary>
+    [Theory]
+    [InlineData(GatewayEndpoint.ChatCompletions, "moderation output_format response_format speed")]
+    [InlineData(GatewayEndpoint.ImageGenerations, "moderation output_format response_format speed")]
+    public void Null_reaches_every_request_that_may_have_the_name(GatewayEndpoint endpoint, string expected) =>
+        Written(endpoint, """{"moderation":null,"output_format":null,"response_format":null,"speed":null}""").ShouldBe(expected);
+
+    /// <summary>The names of what a policy with these settings adds to a request, the same whether they are defaults or forced.</summary>
+    private static string Written(GatewayEndpoint endpoint, string settings)
+    {
+        var results = new[] { new RequestPolicy { Defaults = Parameters(settings) }, new RequestPolicy { Overrides = Parameters(settings) } }.Select(policy =>
+        {
+            var body = new JsonObject { ["model"] = "m" };
+            var written = new HashSet<string>();
+            RequestPolicies.Apply(body, endpoint, policy, written);
+            var names = string.Join(' ', body.Select(p => p.Key).Where(name => name != "model").Order(StringComparer.Ordinal));
+            string.Join(' ', written.Order(StringComparer.Ordinal)).ShouldBe(names);
+            return names;
+        }).ToList();
+        results[1].ShouldBe(results[0]);
+        return results[0];
+    }
+
+    /// <summary>The same setting has another name and place in the Responses API, and OpenAI refuses Chat Completions' name there.</summary>
+    [Theory]
+    [InlineData("{}", """{"reasoning":{"effort":"low"},"text":{"verbosity":"low","format":{"type":"json_object"}}}""", """{"reasoning":{"effort":"low"},"text":{"verbosity":"low","format":{"type":"json_object"}}}""")]
+    [InlineData("""{"reasoning":{"effort":"high","summary":"auto"},"text":{"verbosity":"high"}}""",
+        """{"reasoning":{"effort":"high","summary":"auto"},"text":{"verbosity":"high","format":{"type":"json_object"}}}""",
+        """{"reasoning":{"effort":"low","summary":"auto"},"text":{"verbosity":"low","format":{"type":"json_object"}}}""")]
+    [InlineData("""{"reasoning":{"summary":"auto"},"text":null}""",
+        """{"reasoning":{"summary":"auto","effort":"low"},"text":{"verbosity":"low","format":{"type":"json_object"}}}""",
+        """{"reasoning":{"summary":"auto","effort":"low"},"text":{"verbosity":"low","format":{"type":"json_object"}}}""")]
+    // Of the wrong type: the provider tells the client, unless the policy decides anyway.
+    [InlineData("""{"reasoning":"high","text":5}""", """{"reasoning":"high","text":5}""", """{"reasoning":{"effort":"low"},"text":{"verbosity":"low","format":{"type":"json_object"}}}""")]
+    public void Responses_gets_a_setting_where_it_has_it(string request, string withDefaults, string withOverrides)
+    {
+        var settings = Parameters("""{"reasoning_effort":"low","verbosity":"low","response_format":{"type":"json_object"}}""");
+        foreach (var (policy, expected) in new[] { (new RequestPolicy { Defaults = settings }, withDefaults), (new RequestPolicy { Overrides = settings }, withOverrides) })
+        {
+            var body = JsonNode.Parse(request)!.AsObject();
+            var written = new HashSet<string>();
+            RequestPolicies.Apply(body, GatewayEndpoint.Responses, policy, written);
+            body.ToJsonString().ShouldBe(expected);
+            written.ShouldBeEmpty(); // nothing under a name that the model may not have
+        }
+    }
+
+    [Fact]
+    public void Null_takes_a_setting_out_of_a_Responses_request()
+    {
+        var policy = new RequestPolicy { Overrides = Parameters("""{"reasoning_effort":null,"response_format":null}""") };
+        var body = JsonNode.Parse("""{"reasoning":{"effort":"high","summary":"auto"},"text":{"format":{"type":"json_object"}}}""")!.AsObject();
+        RequestPolicies.Apply(body, GatewayEndpoint.Responses, policy);
+        body.ToJsonString().ShouldBe("""{"reasoning":{"summary":"auto"},"text":{}}""");
+
+        var empty = new JsonObject();
+        RequestPolicies.Apply(empty, GatewayEndpoint.Responses, policy);
+        empty.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_schema_is_written_as_the_Responses_API_has_it()
+    {
+        var body = new JsonObject();
+        RequestPolicies.Apply(body, GatewayEndpoint.Responses, new RequestPolicy
+        {
+            Overrides = Parameters("""{"response_format":{"type":"json_schema","json_schema":{"name":"svar","strict":true,"schema":{"type":"object"}}}}"""),
+        });
+        body.ToJsonString().ShouldBe("""{"text":{"format":{"type":"json_schema","name":"svar","strict":true,"schema":{"type":"object"}}}}""");
+    }
+
+    /// <summary>The level depends on the model, so the adapter translates it; here is decided whether the policy or the client does.</summary>
+    [Theory]
+    [InlineData("{}", """{"reasoning_effort":"low"}""", """{"reasoning_effort":"low"}""")]
+    [InlineData("""{"output_config":{"effort":"max"}}""", """{"output_config":{"effort":"max"}}""", """{"output_config":{"effort":"max"},"reasoning_effort":"low"}""")]
+    [InlineData("""{"output_config":{"format":{}}}""", """{"output_config":{"format":{}},"reasoning_effort":"low"}""", """{"output_config":{"format":{}},"reasoning_effort":"low"}""")]
+    public void A_default_effort_gives_way_to_the_one_in_a_Messages_request(string request, string withDefaults, string withOverrides)
+    {
+        var settings = Parameters("""{"reasoning_effort":"low"}""");
+        foreach (var (policy, expected) in new[] { (new RequestPolicy { Defaults = settings }, withDefaults), (new RequestPolicy { Overrides = settings }, withOverrides) })
+        {
+            var body = JsonNode.Parse(request)!.AsObject();
+            RequestPolicies.Apply(body, GatewayEndpoint.AnthropicMessages, policy);
+            body.ToJsonString().ShouldBe(expected);
+        }
     }
 
     [Fact]

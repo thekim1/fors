@@ -19,8 +19,9 @@ internal static class GoogleChatRequest
     /// adds works without a new version of the gateway.
     /// </summary>
     private static readonly FrozenSet<string> UnknownToGemini = FrozenSet.Create(StringComparer.Ordinal,
-        "frequency_penalty", "function_call", "functions", "logit_bias", "logprobs", "metadata", "prediction", "prompt_cache_key", "prompt_cache_retention",
-        "safety_identifier", "seed", "store", "top_k", "top_logprobs", "verbosity", "web_search_options");
+        "frequency_penalty", "function_call", "functions", "logit_bias", "logprobs", "metadata", "moderation", "prediction", "prompt_cache_key", "prompt_cache_options",
+        "prompt_cache_retention", "safety_identifier", "seed", "store", "top_logprobs", "verbosity", "web_search_options",
+        "chat_template_kwargs", "min_p", "output_config", "reasoning", "repetition_penalty", "stop_sequences", "text", "thinking", "top_k"); // other APIs' and servers'
 
     /// <summary>What Vertex AI documents for Google's models.</summary>
     private static readonly FrozenSet<string> KnownToVertex = FrozenSet.Create(StringComparer.Ordinal,
@@ -66,7 +67,9 @@ internal static class GoogleChatRequest
     }
 
     /// <summary>An embeddings request to the Gemini API, which refuses the fields that say who asks and what the texts are for.</summary>
-    public static PooledJsonContent Embeddings(JsonObject body)
+    /// <param name="fromPolicy">The names of the parameters that a request policy added.</param>
+    /// <param name="ignored">Gets those of them that are left out.</param>
+    public static PooledJsonContent Embeddings(JsonObject body, IReadOnlySet<string>? fromPolicy = null, ISet<string>? ignored = null)
     {
         CheckNames(body);
         if (body["input_type"] is not null)
@@ -74,22 +77,24 @@ internal static class GoogleChatRequest
             throw RequestTranslationException.Parameter("input_type", "The Gemini API does not support 'input_type' in embeddings. Leave it out, or use another model.");
         }
 
-        return new PooledJsonContent(body, EmbeddingsLeftOut, []);
+        var leaveOut = FromPolicy(body, KnownForEmbeddings, fromPolicy, ignored);
+        leaveOut.UnionWith(EmbeddingsLeftOut);
+        return new PooledJsonContent(body, leaveOut, []);
     }
 
     /// <summary>An image request to the Gemini API, which refuses some of OpenAI's parameters even with the value they have when left out.</summary>
-    public static PooledJsonContent Images(JsonObject body)
+    public static PooledJsonContent Images(JsonObject body, IReadOnlySet<string>? fromPolicy = null, ISet<string>? ignored = null)
     {
         CheckNames(body);
-        var leaveOut = new HashSet<string>(StringComparer.Ordinal);
+        var leaveOut = FromPolicy(body, KnownForImages, fromPolicy, ignored);
         foreach (var (name, value) in body)
         {
-            if (!ImageDefaults.TryGetValue(name, out var usual))
+            if (leaveOut.Contains(name) || !ImageDefaults.ContainsKey(name))
             {
                 continue;
             }
 
-            if (value is not null && value.ToJsonString() != usual)
+            if (value is not null && !IsImageDefault(name, value))
             {
                 throw RequestTranslationException.Parameter(name, $"The Gemini API does not support '{name}' for images. Leave it out, or use another model.");
             }
@@ -99,6 +104,31 @@ internal static class GoogleChatRequest
 
         return new PooledJsonContent(body, leaveOut, []);
     }
+
+    /// <summary>
+    /// What a request policy added that the API does not know, and would refuse the request for: the client did not ask for it and could not help the refusal.
+    /// </summary>
+    private static HashSet<string> FromPolicy(JsonObject body, FrozenSet<string> known, IReadOnlySet<string>? fromPolicy, ISet<string>? ignored)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in fromPolicy ?? FrozenSet<string>.Empty)
+        {
+            if (known.Contains(name))
+            {
+                continue;
+            }
+
+            result.Add(name);
+            if (body[name] is { } value && !IsImageDefault(name, value))
+            {
+                ignored?.Add(name);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool IsImageDefault(string name, JsonNode value) => ImageDefaults.TryGetValue(name, out var usual) && value.ToJsonString() == usual;
 
     /// <summary>
     /// Google reads a parameter in camel case as well (<c>maxTokens</c>), which the gateway does not: its limits, budgets and permissions go by the
@@ -172,6 +202,12 @@ internal static class GoogleChatRequest
     private static readonly string[] FileFields = ["image_url", "input_audio", "video_url", "file"];
 
     private static readonly FrozenSet<string> EmbeddingsLeftOut = FrozenSet.Create(StringComparer.Ordinal, "input_type", "user");
+
+    /// <summary>All that the Gemini API knows of an embeddings request, besides what is left out without a word.</summary>
+    private static readonly FrozenSet<string> KnownForEmbeddings = FrozenSet.Create(StringComparer.Ordinal, "model", "input", "dimensions", "encoding_format", "input_type", "user");
+
+    /// <summary>All that the Gemini API knows of an image request.</summary>
+    private static readonly FrozenSet<string> KnownForImages = FrozenSet.Create(StringComparer.Ordinal, "model", "prompt", "n", "size", "quality", "style", "response_format", "user");
 
     /// <summary>OpenAI's image parameters that the Gemini API answers with "Unknown name", with the value each has when it is left out.</summary>
     private static readonly FrozenDictionary<string, string> ImageDefaults = new Dictionary<string, string>(StringComparer.Ordinal)

@@ -13,9 +13,9 @@ internal static class MessagesPolicyParameters
 {
     /// <summary>Parameters that the Messages API does not have: OpenAI's, and the usual ones of the servers that run open models.</summary>
     private static readonly FrozenSet<string> OnlyInChatCompletions = FrozenSet.Create(StringComparer.Ordinal,
-        "audio", "frequency_penalty", "function_call", "functions", "logit_bias", "logprobs", "modalities", "n", "parallel_tool_calls", "prediction", "presence_penalty",
-        "prompt_cache_key", "prompt_cache_retention", "reasoning_effort", "response_format", "safety_identifier", "seed", "stop", "top_logprobs", "user", "verbosity",
-        "chat_template_kwargs", "min_p", "repetition_penalty");
+        "audio", "frequency_penalty", "function_call", "functions", "logit_bias", "logprobs", "modalities", "moderation", "n", "parallel_tool_calls", "prediction", "presence_penalty",
+        "prompt_cache_key", "prompt_cache_options", "prompt_cache_retention", "reasoning_effort", "response_format", "safety_identifier", "seed", "stop", "top_logprobs", "user", "verbosity",
+        "chat_template_kwargs", "extra_body", "min_p", "repetition_penalty");
 
     /// <summary>Those of <paramref name="written"/>, the names that the policy set in <paramref name="body"/>, that the model does not take. Null when it takes them all.</summary>
     public static IReadOnlySet<string>? NotTaken(JsonObject body, IReadOnlySet<string>? written, string modelName)
@@ -48,6 +48,26 @@ internal static class MessagesPolicyParameters
         }
 
         return result.Count > 0 ? result : null;
+    }
+
+    /// <summary>
+    /// The policy's <c>reasoning_effort</c> as the Messages API has it: the client's <c>output_config</c> with the closest effort that the model has. Null when the
+    /// policy sets none, or the model has no such setting.
+    /// </summary>
+    public static JsonObject? Effort(JsonObject body, IReadOnlySet<string>? written, string modelName)
+    {
+        if (written?.Contains("reasoning_effort") != true || body["reasoning_effort"] is not JsonValue value || !value.TryGetValue<string>(out var asked)
+            || ClaudeModel.Of(modelName).Effort(asked) is not { } effort)
+        {
+            return null;
+        }
+
+        // Claude 5 takes the two highest levels only while it thinks, which the client may have turned off.
+        var thinking = (body["thinking"] as JsonObject)?["type"];
+        var off = ChatContent.IsText(thinking, "disabled") || ChatContent.IsText(thinking, "between_tools");
+        var config = (body["output_config"] as JsonObject)?.DeepClone().AsObject() ?? [];
+        config["effort"] = off && effort is "xhigh" or "max" ? "high" : effort;
+        return new JsonObject { ["output_config"] = config };
     }
 
     /// <summary>OpenAI's temperatures go up to 2. Claude's go up to 1, which is also what it has without one.</summary>

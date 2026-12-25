@@ -190,7 +190,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
         ArgumentNullException.ThrowIfNull(call);
         try
         {
-            var request = EmbeddingsRequest.Read(call.Body);
+            var request = EmbeddingsRequest.Read(call.Body, call.PolicyParameters, call.Ignored);
             var answer = new EmbeddingsAnswer(request, call.Deployment.UpstreamModel);
             using var timeout = CreateTimeout(call, cancellationToken);
             return await SendAllAsync(batches(request), ParallelEmbeddings, async (batch, ending) =>

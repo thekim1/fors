@@ -19,6 +19,7 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
         var translate = call.Endpoint == GatewayEndpoint.ChatCompletions;
         var body = call.Body;
         IReadOnlySet<string>? leaveOut = null;
+        JsonObject? add = null;
         try
         {
             if (translate)
@@ -28,7 +29,9 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
             else if (MessagesPolicyParameters.NotTaken(body, call.PolicyParameters, call.Deployment.ModelName) is { } notTaken)
             {
                 leaveOut = notTaken;
-                call.Ignored?.UnionWith(notTaken.Where(name => body[name] is { } value && !ChatParameters.IsDefault(name, value)));
+                add = MessagesPolicyParameters.Effort(body, notTaken, call.Deployment.ModelName);
+                call.Ignored?.UnionWith(notTaken.Where(name =>
+                    body[name] is { } value && !ChatParameters.IsDefault(name, value) && !(name == "reasoning_effort" && add is not null)));
             }
         }
         catch (RequestTranslationException ex)
@@ -38,7 +41,7 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
 
         // The timeout covers the headers and a complete answer; a stream lives as long as the client is connected.
         using var timeout = CreateTimeout(call, cancellationToken);
-        var (response, failure) = await SendRawAsync(address, platform.Content(body, leaveOut: leaveOut), call, timeout, cancellationToken, platform.Streams);
+        var (response, failure) = await SendRawAsync(address, platform.Content(body, add, leaveOut), call, timeout, cancellationToken, platform.Streams);
         if (failure is not null)
         {
             return translate ? Translated(failure) : failure;

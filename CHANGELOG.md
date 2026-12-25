@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.17.1 - 2026-12-25
+
+Patch release: **a setting that a model does not have no longer stops the request.** It is translated or left out, whether the application sent it or a
+request policy added it, and a policy's `temperature` no longer stops embeddings. Claude's answers are no longer cut short when the application sets no
+limit. No migration and no configuration change. **Rolling update: yes** from 0.17.0; from an older release, as for 0.17.0
+([upgrade guide](docs/upgrade-guide.md#0171-settings-that-a-model-does-not-have)).
+
 - **A setting that a Claude model does not have no longer stops the request.** It is translated to what comes closest, or left out, and the answer's new header
   `x-fors-ignored` names what was left out. This goes for applications, and for the request policies of keys and teams, where one such parameter made every request to Claude fail. The
   gateway now knows what each version of Claude takes ([table](docs/calling-the-gateway.md#claude-models-through-chat-completions)):
@@ -14,6 +21,16 @@
 
   The same rule holds for Google's models and for Amazon Bedrock's through Converse. `/v1/messages` still goes on as the application wrote it, but without the parameters of a request policy
   that Claude does not take. The header also names what the gateway already left out for OpenAI's reasoning models. No migration. **Rolling update: yes.**
+- **Fix: the request policy of a key or team no longer stops embeddings, pictures or speech.** Its parameters were added to every request, while OpenAI, Amazon Bedrock and Google take no
+  `temperature` for embeddings, the setting that the form suggests. A parameter now goes only to the kinds of request that have it: `temperature` to chat and not to embeddings,
+  `dimensions` to embeddings and not to chat. A name that the gateway does not know still goes to every request ([details](docs/admin-api.md#organisation)).
+  - On `/v1/responses`, a policy's `reasoning_effort`, `verbosity` and `response_format` are put where that API has them, such as `reasoning.effort`. OpenAI refused every such request of a key
+    with a forced `reasoning_effort`. What OpenAI has only in Chat Completions, such as `seed`, `stop` and penalties, is left out, and so is a `temperature` for its reasoning models.
+  - On `/v1/messages`, a policy's `reasoning_effort` sets Claude's effort.
+  - Embeddings on Amazon Bedrock and Google, and pictures with the Gemini API, go on without what a policy adds and they do not know.
+  - `x-fors-ignored` names what was left out because of the model. What the application itself sends to these endpoints goes on as before.
+
+  No migration. **Rolling update: yes.**
 - **Claude's answers are no longer cut short at 4,096 tokens** when a Chat Completions request sets no limit. The Messages API requires one, and Claude 5 counts its thinking towards it. The
   limit is now 16,000 tokens for Claude 3.7 and later. Long answers can cost more; a request policy can set another limit. No migration. **Rolling update: yes.**
 
