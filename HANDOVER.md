@@ -171,6 +171,8 @@ differences from `ProviderModels` (the OpenAI way); `ModelDiscovery` holds what 
     `PriceRates`, `ModelPrice` and `CostCalculator`; tests fail while a copy lacks it. The Data API's `/prices` projection is written out: add it there too.
   - Every cost, budget, spend counter and reservation is in USD; there is no other currency (SEK was removed in 0.8.1; its last columns and
     the `ExchangeRates` table were dropped by `DropSekLeftovers`).
+  - A budget's counter also holds what running requests have reserved, so it is never less than what was spent, but often more. Whoever says that a threshold was
+    reached adds up the usage records (`BudgetAlerts`), in the background.
   - Web hosts use the ServiceDefaults helpers (`AddForsWebDefaults`/`UseForsWebDefaults`, `UseForsSecurityHeaders`, `ExitIfHealthProbeAsync`); CSV cells go through `CsvCell` (Domain).
   - Options are validated on start (DataAnnotations/`IValidatableObject`) through `AddValidatedOptions<T>(section)` (ServiceDefaults); add a range or `[Required]` with each new setting.
 - **Analyzers:** warnings are errors (`AnalysisLevel latest-recommended`, some CA rules in `NoWarn`). Use `[LoggerMessage]` logging.
