@@ -250,8 +250,8 @@ result = client.embeddings.create(
 vectors = [item.embedding for item in result.data]
 ```
 
-(`client` is the OpenAI client from [Chat](#chat).) Models on Amazon Bedrock and Vertex AI (*from 0.17.0*) take `input` as text, not as tokens; LangChain's
-`OpenAIEmbeddings` sends tokens unless it has `check_embedding_ctx_length=False`. A text that is too long for them is refused, not cut. For Cohere's models on
+(`client` is the OpenAI client from [Chat](#chat).) Google's models and those on Amazon Bedrock (*from 0.17.0*) take `input` as text, not as tokens; LangChain's
+`OpenAIEmbeddings` sends tokens unless it has `check_embedding_ctx_length=False`. A text that is too long is refused on Amazon Bedrock and Vertex AI, not cut; the Gemini API may cut it. For Cohere's models on
 Bedrock and `gemini-embedding-001` on Vertex AI, say what the texts are for with `extra_body={"input_type": "search_query"}` when you embed a search, and `search_document` for
 what is searched in.
 

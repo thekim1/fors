@@ -10,6 +10,15 @@
 
   Costs that are already recorded do not change. No migration. **Rolling update: yes.**
 
+- **Fix: embeddings through the Gemini API are charged.** Google's OpenAI-compatible endpoint does not say how many tokens embeddings cost, so Fors recorded no tokens and a cost of 0, and
+  budgets did not count them. The gateway now calls Google's own endpoint, which gives the same vectors and the tokens. `gemini-embedding-001` reports none there either: its tokens are estimated from
+  the texts.
+  - The answer has `usage`, and an `index` on every vector. Google left it out of the first one.
+  - A request may have more than 100 texts: the gateway divides them into several calls.
+  - Embeddings from any other provider that reports no tokens are charged by the size of the request instead of nothing, as reranking is.
+
+  Costs that are already recorded do not change. No migration. **Rolling update: yes.**
+
 ## 0.17.1 - 2026-12-25
 
 Patch release: **a setting that a model does not have no longer stops the request.** It is translated or left out, whether the application sent it or a

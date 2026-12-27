@@ -190,7 +190,6 @@ public sealed class GoogleAdapterTests
     [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "maxTokens")]
     [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "streamOptions")]
     [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "extraBody")]
-    [InlineData(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, "encodingFormat")]
     [InlineData(ProviderType.Gemini, GeminiApi, "gemini-4-flash-image", GatewayEndpoint.ImageGenerations, "generationConfig")]
     [InlineData(ProviderType.VertexAI, Vertex, "gemini-4-flash", GatewayEndpoint.ChatCompletions, "maxTokens")]
     [InlineData(ProviderType.VertexAI, Vertex, "openai/gpt-oss-120b-maas", GatewayEndpoint.ChatCompletions, "maxTokens")]
@@ -361,10 +360,10 @@ public sealed class GoogleAdapterTests
     [Fact]
     public async Task The_Gemini_API_embeds_and_draws_without_the_fields_it_refuses()
     {
-        using var embeddings = new FakeProvider().Answers("""{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.5]}],"model":"gemini-embedding-2","usage":{"prompt_tokens":3,"total_tokens":3}}""");
-        await embeddings.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Hej"],"user":"u","dimensions":256,"encoding_format":"base64"}""", ModelKind.Embedding);
-        embeddings.Request.Path.ShouldBe("/v1beta/openai/embeddings");
-        embeddings.Request.Text.ShouldBe("""{"model":"gemini-embedding-2","input":["Hej"],"dimensions":256,"encoding_format":"base64"}""");
+        using var embeddings = new FakeProvider().Answers("""{"embeddings":[{"values":[0.5]}],"usageMetadata":{"promptTokenCount":3}}""");
+        var result = await embeddings.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Hej"],"user":"u","dimensions":256,"encoding_format":"base64"}""", ModelKind.Embedding);
+        embeddings.Request.Text.ShouldBe("""{"requests":[{"model":"models/gemini-embedding-2","content":{"parts":[{"text":"Hej"}]},"outputDimensionality":256}]}""");
+        result.Json()["data"]![0]!["embedding"]!.GetValue<string>().ShouldBe("AAAAPw==");
 
         using var images = new FakeProvider().Answers("""{"created":1,"data":[{"b64_json":"YWJj"}]}""");
         await images.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-4-flash-image", GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","n":1,"size":"1024x1024","background":"auto","output_format":"png","moderation":"auto"}""", ModelKind.Image);
@@ -377,9 +376,9 @@ public sealed class GoogleAdapterTests
     public async Task The_Gemini_API_embeds_and_draws_without_what_a_policy_added_and_it_does_not_know()
     {
         using var embeddings = new FakeProvider { PolicyParameters = new HashSet<string> { "truncation", "dimensions", "user" } }
-            .Answers("""{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.5]}],"model":"gemini-embedding-2","usage":{"prompt_tokens":3,"total_tokens":3}}""");
+            .Answers("""{"embeddings":[{"values":[0.5]}],"usageMetadata":{"promptTokenCount":3}}""");
         await embeddings.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Hej"],"truncation":true,"dimensions":256,"user":"u"}""", ModelKind.Embedding);
-        embeddings.Request.Text.ShouldBe("""{"model":"gemini-embedding-2","input":["Hej"],"dimensions":256}""");
+        embeddings.Request.Text.ShouldBe("""{"requests":[{"model":"models/gemini-embedding-2","content":{"parts":[{"text":"Hej"}]},"outputDimensionality":256}]}""");
         embeddings.Ignored.ShouldBe(["truncation"]);
 
         using var images = new FakeProvider { PolicyParameters = new HashSet<string> { "background", "moderation", "output_format", "quality", "safety_identifier" } }
@@ -394,6 +393,7 @@ public sealed class GoogleAdapterTests
     [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","background":"transparent"}""", "background")]
     [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","output_format":"webp"}""", "output_format")]
     [InlineData(GatewayEndpoint.Embeddings, """{"model":"alias","input":"Hej","input_type":"search_query"}""", "input_type")]
+    [InlineData(GatewayEndpoint.Embeddings, """{"model":"alias","input":"Hej","encodingFormat":"base64"}""", "encodingFormat")]
     public async Task The_Gemini_API_is_not_asked_for_what_it_cannot_do(GatewayEndpoint endpoint, string body, string param)
     {
         using var provider = new FakeProvider();
@@ -401,6 +401,72 @@ public sealed class GoogleAdapterTests
         failure.StatusCode.ShouldBe(400);
         failure.AnotherMayAccept.ShouldBeTrue();
         JsonNode.Parse(failure.Body!)!["error"]!["param"]!.GetValue<string>().ShouldBe(param);
+    }
+
+    /// <summary>The answer is Google's, with fewer numbers. The key goes in Google's header: these addresses refuse it as a Bearer token.</summary>
+    [Fact]
+    public async Task The_Gemini_API_embeds_in_its_own_format_which_says_what_it_cost()
+    {
+        using var provider = new FakeProvider().Answers("""{"embeddings":[{"values":[-0.08224059,0.03838891]},{"values":[-0.06578441,0.0077211866]}],"usageMetadata":{"promptTokenCount":4,"promptTokenDetails":[{"modality":"TEXT","tokenCount":4}]}}""");
+        var result = await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Hello world","Hej världen"]}""", ModelKind.Embedding);
+
+        provider.Request.Address.AbsoluteUri.ShouldBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents");
+        provider.Request.Headers["x-goog-api-key"].ShouldBe("test-key");
+        provider.Request.Headers.ShouldNotContainKey("Authorization");
+        result.Json()["data"]!.AsArray().Select(d => d!["index"]!.GetValue<int>()).ShouldBe([0, 1]);
+        result.Json()["data"]!.AsArray().Select(d => d!["embedding"]![0]!.GetValue<double>()).ShouldBe([-0.08224059, -0.06578441]);
+        result.Json()["usage"]!.ToJsonString().ShouldBe("""{"prompt_tokens":4,"total_tokens":4}""");
+        result.ShouldBeOfType<ProviderJsonResult>().Usage.ShouldBe(new TokenUsage(4, 0, 0));
+    }
+
+    [Fact]
+    public async Task The_Gemini_API_gets_a_hundred_texts_in_a_call()
+    {
+        using var provider = new FakeProvider
+        {
+            Answer = request => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(new JsonObject
+                {
+                    ["embeddings"] = new JsonArray([.. request.Json["requests"]!.AsArray().Select(r =>
+                        new JsonObject { ["values"] = new JsonArray(int.Parse(r!["content"]!["parts"]![0]!["text"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)) })]),
+                    ["usageMetadata"] = new JsonObject { ["promptTokenCount"] = request.Json["requests"]!.AsArray().Count },
+                }.ToJsonString()),
+            },
+        };
+        var numbers = Enumerable.Range(0, 250).ToArray();
+        var body = new JsonObject { ["model"] = "alias", ["input"] = new JsonArray([.. numbers.Select(n => JsonValue.Create($"{n}"))]) };
+        var result = await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, body.ToJsonString(), ModelKind.Embedding);
+
+        provider.Requests.Select(r => r.Json["requests"]!.AsArray().Count).Order().ShouldBe([50, 100, 100]);
+        result.Json()["data"]!.AsArray().Select(d => d!["embedding"]![0]!.GetValue<int>()).ShouldBe(numbers);
+        result.ShouldBeOfType<ProviderJsonResult>().Usage.InputTokens.ShouldBe(250);
+    }
+
+    [Fact]
+    public async Task Gemini_embeddings_without_a_token_count_are_estimated_from_the_texts()
+    {
+        using var provider = new FakeProvider().Answers("""{"embeddings":[{"values":[0.5]},{"values":[0.25]}]}""");
+        var result = await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-001", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Tolv tecken.","Åtta tkn"]}""", ModelKind.Embedding);
+        result.ShouldBeOfType<ProviderJsonResult>().Usage.InputTokens.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task Fewer_vectors_than_texts_from_the_Gemini_API_are_a_failure()
+    {
+        using var provider = new FakeProvider().Answers("""{"embeddings":[{"values":[0.5]}],"usageMetadata":{"promptTokenCount":4}}""");
+        (await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":["Ett","Två"]}""", ModelKind.Embedding))
+            .Failure().ShouldBe(ProviderFailure.InvalidJson);
+    }
+
+    [Fact]
+    public async Task A_proxy_with_paths_of_its_own_gets_Gemini_embeddings_in_OpenAIs_format()
+    {
+        using var provider = new FakeProvider().Answers("""{"object":"list","data":[{"object":"embedding","embedding":[0.5]}],"model":"gemini-embedding-2"}""");
+        await provider.SendAsync(ProviderType.Gemini, "https://proxy.example.se/gemini", "gemini-embedding-2", GatewayEndpoint.Embeddings, """{"model":"alias","input":"Hej","user":"u"}""", ModelKind.Embedding);
+        provider.Request.Path.ShouldBe("/gemini/embeddings");
+        provider.Request.Headers["Authorization"].ShouldBe("Bearer test-key");
+        provider.Request.Text.ShouldBe("""{"model":"gemini-embedding-2","input":"Hej"}""");
     }
 
     [Fact]

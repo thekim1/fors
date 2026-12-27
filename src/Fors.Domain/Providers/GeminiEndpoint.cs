@@ -6,6 +6,10 @@ namespace Fors.Domain.Providers;
 public static class GeminiEndpoint
 {
     private const string Host = "generativelanguage.googleapis.com";
+    private const string CompatiblePath = "/openai";
+    private const string EmbeddingsMethod = ":batchEmbedContents";
+
+    public const string ApiKeyHeader = "x-goog-api-key";
 
     /// <summary>The OpenAI-compatible endpoint of the Gemini API.</summary>
     public const string DefaultBaseUrl = $"https://{Host}/v1beta/openai";
@@ -30,8 +34,26 @@ public static class GeminiEndpoint
     public static string ModelsUrl(string baseUrl)
     {
         var address = RequestBaseUrl(baseUrl);
-        const string compatible = "/openai";
-        return $"{(address.EndsWith(compatible, StringComparison.OrdinalIgnoreCase) ? address[..^compatible.Length] : address)}/models?pageSize=1000";
+        return $"{(address.EndsWith(CompatiblePath, StringComparison.OrdinalIgnoreCase) ? address[..^CompatiblePath.Length] : address)}/models?pageSize=1000";
+    }
+
+    /// <summary>
+    /// Where Google embeds in its own format; null for an address that is not the OpenAI path of the API (a proxy with paths of its own),
+    /// next to which there may be nothing else.
+    /// </summary>
+    public static string? EmbeddingsUrl(string baseUrl, string model)
+    {
+        var address = RequestBaseUrl(baseUrl);
+        return address.EndsWith(CompatiblePath, StringComparison.OrdinalIgnoreCase)
+            ? $"{address[..^CompatiblePath.Length]}/models/{Uri.EscapeDataString(model)}{EmbeddingsMethod}"
+            : null;
+    }
+
+    /// <summary>Whether <paramref name="address"/> is one of Google's own, which take the API key in <see cref="ApiKeyHeader"/> and not as a Bearer token.</summary>
+    public static bool TakesApiKeyHeader(Uri address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return address.AbsolutePath.EndsWith(EmbeddingsMethod, StringComparison.Ordinal);
     }
 
     /// <summary>
