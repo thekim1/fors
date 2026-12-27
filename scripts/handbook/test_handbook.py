@@ -42,6 +42,14 @@ class SplitLinks(unittest.TestCase):
             self.assertEqual(split_links(text), [], text)
 
 
+class Tables(unittest.TestCase):
+    def test_every_column_of_a_table_has_a_heading(self) -> None:
+        for text, faults in (("| | CPU |\n|---|---|\n| A | 1 |", 1), ("| Part | |\n| --- | :---: |", 1), ("| Part | CPU |\n|---|---|\n| | 1 |", 0)):
+            report = C.Report()
+            C.check_table_headings("docs/page.md", text.split("\n"), report)
+            self.assertEqual(len(report.errors), faults, text)
+
+
 def template(text: str) -> S._Template:
     parser = S._Template("Test.vue")
     parser.read_template(text)

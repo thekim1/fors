@@ -552,7 +552,7 @@ Do each change in one go: between removing a value and saving it in the wizard, 
 
 ### Restoring a database
 
-- **Empty `UME_SETUP_REOPEN` first** (Kubernetes: `Setup__Reopen`). A backup taken before its last re-open, restored
+- **Empty `UME_SETUP_REOPEN` first** (`FORS_SETUP_REOPEN` from 0.12.0; Kubernetes: `Setup__Reopen`). A backup taken before its last re-open, restored
   while the variable still holds that newer value, opens setup once more.
 - A declared deployment needs nothing else: a backup from before this release, or from before setup counted as completed,
   is completed again at the first start.

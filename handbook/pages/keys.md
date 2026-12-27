@@ -339,10 +339,10 @@ exist, or you may not see it." Ask a gateway admin.
 
 ### Buttons are greyed out
 
-*Rotate*, *Edit* and *Revoke…* are greyed out when the key's status does not allow them, and a line under the buttons says why.
-A revoked key cannot be changed. An expired key can be edited, but not rotated or revoked. A key assigned to an integration
-has no secret and is not rotated. In the form, *Save key* is greyed out when the key is an integration's credential key and
-you are not a gateway admin.
+*Rotate*, *Edit* and *Revoke…* are greyed out when the key's status does not allow them, and a line under the buttons says
+why. A revoked key cannot be changed. An expired key can be edited, but not rotated or revoked. A key assigned to an
+integration has no secret and is not rotated. A key that has been rotated already cannot be rotated again: rotate the new one.
+In the form, *Save key* is greyed out when the key is an integration's credential key and you are not a gateway admin.
 
 ## Related
 

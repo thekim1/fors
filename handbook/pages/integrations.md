@@ -204,7 +204,8 @@ One question to a chatbot is often several requests, so set *Requests per minute
 
 ### Move an integration to another team
 
-To move an integration to another team, choose *Edit* on its row, choose the new *Owner team* and then *Save integration*.
+A gateway admin moves an integration to another team, for example when someone else takes over the system. Choose *Edit* on its
+row, choose the new *Owner team* and then *Save integration*.
 
 - Every credential key that is not revoked moves with it, and its next request is charged to the new team.
 - Usage so far stays with the previous team and department, and so does what they have spent of their budgets.
@@ -250,7 +251,8 @@ When every chatbot of an integration has stopped, look at the integration and at
 
 ### One chatbot has stopped
 
-When one chatbot of an integration has stopped and the others work, look at its assigned key on [Keys](/keys):
+When one chatbot of an integration has stopped and the others work, find out the error code. It is in the answer that the system
+got, so look in its log. Then open the chatbot's assigned key on [Keys](/keys):
 
 | Code | What to do |
 |---|---|

@@ -28,7 +28,7 @@ its own with other accounts.
 
 **Credential.** An IAM user with nothing but the permissions below, in one of two forms:
 
-| Authentication | Enter | |
+| Authentication | Enter | When to use it |
 |---|---|---|
 | *AWS access key* | `ACCESS_KEY_ID:SECRET_ACCESS_KEY`, and `:SESSION_TOKEN` after it for temporary credentials | For production: every request is signed (Signature Version 4), and the secret never leaves the gateway |
 | *Bearer token* | An Amazon Bedrock API key | Quick to try. AWS recommends long-term keys for exploration only, and a short-term key stops working within 12 hours |
@@ -101,7 +101,7 @@ have no such condition.
 
 Google sells the same Gemini models in two services:
 
-| | Vertex AI | Gemini API |
+| Property | Vertex AI | Gemini API |
 |---|---|---|
 | Made for | organisations, with a Google Cloud agreement | developers |
 | Processed in | the location you choose, also only in the EU | any country Google chooses: always *External* |

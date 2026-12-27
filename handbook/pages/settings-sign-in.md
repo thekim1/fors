@@ -138,9 +138,11 @@ written.
 ### Renew the client secret
 
 To renew the client secret before it expires, create a new one at the identity provider and keep the old one for now. Then
-enter the new one where the old one is set: in setup mode, or in the deployment if the mark is *Set by the deployment*. In
-setup mode you can also enter when the new secret expires. Sign out and in again to check that it works, and then remove the
-old secret at the provider.
+enter the new one where the old one is set. In setup mode, follow
+[Change the sign-in in setup mode](#change-the-sign-in-in-setup-mode), where you can also enter when the new secret expires.
+If the values are marked *Set by the deployment*, the secret is the file `Oidc__ClientSecret` (in Portainer the variable `FORS_OIDC_CLIENT_SECRET`), and the
+admin API is restarted with the new one. Sign out and in again to check that it works, and then remove the old secret at the
+provider.
 
 ## When something looks wrong
 

@@ -471,7 +471,7 @@ does not deploy/expose a public Aspire dashboard.
 
 What the gateway does by itself, and what you do. A request it cannot serve gets 503 `service_unavailable` with `Retry-After: 5`.
 
-| | Postgres is away | Redis is away |
+| What | Postgres is away | Redis is away |
 |---|---|---|
 | Keys the gateway has in memory | Work for up to 60 minutes after they were last read from the database (`Gateway__KeyStaleMinutes`, 0-1440), as long as Redis is connected | Refused at once: without the counters no rate limit or budget can be checked |
 | Other keys | 503 after at most 5 seconds | Refused at once |
@@ -565,6 +565,23 @@ How long data is kept is set by a gateway admin under *Settings > Data retention
   `VACUUM (FULL) "UsageRecords"` in a maintenance window only if the disk must shrink.
 
 ## Backup and restore
+
+To be able to restore Fors, also on another server, keep these, the first apart from the others:
+
+| Keep | Where it is | Without it |
+|---|---|---|
+| A dump of the database | made by `deploy/Backup-Database.ps1` | Everything is lost: keys, budgets, routes, settings and usage |
+| The key pepper | `deploy/secrets/.pepper` | No key in the database works |
+| The Data Protection certificate, with its password if you gave it one | `deploy/certs/data-protection.pfx` | The providers' credentials, the keys' stored secrets and a client secret from the setup wizard cannot be read |
+| The settings of the deployment | `deploy/.env`, or the variables in Portainer | You enter them again |
+| Files of your own | certificates from your PKI, the client secret at the identity provider, integration manifests | You get or write them again |
+
+On a new server, put the pepper and the certificate in place before you run `deploy/init-deployment.sh`. It keeps files that
+exist and makes the rest: passwords, and an internal CA with its certificates. Clients that trusted the old internal CA must
+be given the new one, unless you also kept `ca.pem` and `ca.key`. On Portainer the two files are in the volumes `fors-secrets` and
+`fors-certs` ([how to copy them](#portainer-and-other-hosts-without-shell-access)).
+
+### Back up and restore the database
 
 Back up Postgres with `deploy\Backup-Database.ps1` using the exact running Compose
 project and a protected destination. It executes `pg_dump` inside the DB container,

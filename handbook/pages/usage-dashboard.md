@@ -124,7 +124,8 @@ Live audio, and requests that never reached a provider, are left out.
 
 The card *Gateway overhead* on the *Dashboard* tab under *Usage* shows the part of the time that was the gateway's own: the
 latency minus the time spent waiting for providers. Failed attempts at a provider count as the provider's time. It is
-normally a small part of *Latency*.
+normally a small part of *Latency*: a few milliseconds in the tests that Fors is
+measured with, while a model takes from tenths of a second up.
 
 ### Time to first token
 

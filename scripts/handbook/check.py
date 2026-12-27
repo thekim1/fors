@@ -4,7 +4,7 @@
 Errors (exit 1): a page file's `route` that is not a page of the admin console, lacks the tab or section it is about, or
 names another policy than the router asks for; a marked label (single-asterisk italics) that no text of the admin
 console has; a relative link that does not resolve, or leaves what Help shows; a link to a page of the console (`/keys`)
-that does not exist; a link whose text spans a line break; an image in the docs/ pages Help shows that Help does not have;
+that does not exist; a link whose text spans a line break; a table column without a heading; an image in the docs/ pages Help shows that Help does not have;
 a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with "above",
 "below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its folder does
 not hold; a page file without its fixed sections; a stale generated reference file; a test question (questions.jsonl) whose page or
@@ -60,6 +60,7 @@ LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?
 SPLIT_LINK = re.compile(r"(?<!\\)!?\[([^\[\]\0]*\n[^\[\]\0]*)\]\([^)\s]+(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+TABLE_RULE = re.compile(r"\s*\|(?:\s*:?-+:?\s*\|)+\s*")
 STRIP = " \t:(,·—–-"
 
 
@@ -207,6 +208,7 @@ def check_file(path: Path, report: Report, ctx: dict, release: bool) -> None:
             check_route(rel, inner, meta, report, ctx)
 
     check_split_links(rel, lines[start:], start + 1, report)
+    check_table_headings(rel, lines, report)
     h1, last_level, fence = 0, 1, False
     sections = []  # [heading, line, level, words, first text line]
     todo = []
@@ -322,6 +324,14 @@ def check_link(rel: str, no: int, href: str, readme: bool, report: Report, ctx: 
         report.error(rel, no, f"link {href}: no heading #{frag} in {target}")
 
 
+def check_table_headings(rel: str, lines: list[str], report: Report) -> None:
+    """Read alone, as the assistant's search gives it, a row says what it is about only if every column has a heading."""
+    for no, (line, below) in enumerate(zip(lines, lines[1:]), 1):
+        cells = line.strip().removeprefix("|").removesuffix("|").split("|")
+        if line.lstrip().startswith("|") and TABLE_RULE.fullmatch(below) and not all(c.strip() for c in cells):
+            report.error(rel, no, "table with a column without a heading")
+
+
 def check_images(rel: str, lines: list[str], report: Report, ctx: dict) -> None:
     for no, line in enumerate(lines, 1):
         for m in re.finditer(r"!\[[^\]]*\]\(([^)\s:]+)\)", re.sub(r"`[^`]*`", "", line)):
@@ -381,6 +391,7 @@ def main(argv: list[str]) -> int:
             check_file(path, report, ctx, release)
         for rel in sorted(s for s in ctx["bundle"] if s.startswith("docs/") and s.endswith(".md")):
             check_images(rel, S.read(rel).split("\n"), report, ctx)
+            check_table_headings(rel, S.read(rel).split("\n"), report)
         questions = check_questions(S.read(QUESTIONS), report, ctx)
         for stale in G.stale():
             report.error(stale.split(" ")[0], 1, "stale generated file: run python3 -I scripts/handbook/generate.py")

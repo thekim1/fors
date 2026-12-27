@@ -258,11 +258,14 @@ notes which of your models the provider still lists.
 4. Choose *Close*.
 
 The test is made from the admin API, and not from the gateway. If the two run on different networks, a working test does not
-prove that the gateway reaches the provider.
+prove that the gateway reaches the provider. To see that too, add one model, call it with a key of your own, and look at the
+request under [Usage](/usage?tab=requests). Until the model is in a route, only those who know its name call it, but keys with
+*Allow all models* may.
 
-### Replace a credential
+### Replace a provider's API key or other credential
 
-To replace the credential of a provider, make a new one with the provider first and let the old one work until you are done.
+To replace the credential of a provider, which is usually an API key, make a new one with the provider first and let the old one
+work until you are done.
 
 1. Open the provider in the table.
 2. Paste the new key in *Credential*.
@@ -308,7 +311,7 @@ prefers other providers for a few minutes at a time. A route with another model 
 
 1. See with the provider whether the key has expired, been revoked or belongs to another project.
 2. Check that *Authentication* is the way the provider wants the key.
-3. [Replace the credential](#replace-a-credential).
+3. [Replace the credential](#replace-a-providers-api-key-or-other-credential).
 
 A short-term key for Amazon Bedrock stops working within 12 hours. Use a long-term key or an AWS access key.
 

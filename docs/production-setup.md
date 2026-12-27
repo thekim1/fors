@@ -50,7 +50,7 @@ For a quiet installation, up to about 50 messages per second with room for burst
 content guard on ([performance](performance.md#a-small-host-benchmarkscomparesizingrunsh)): the gateway carried
 100 streamed messages/s in 0.5 vCPU and 225 MB without adding latency.
 
-| | CPU | Memory | Disk |
+| Part | CPU | Memory | Disk |
 |---|---|---|---|
 | Gateway | 0.5 vCPU, up to 1 | 256 MB, up to 512 MB | – |
 | Admin API and UI | 0.25 vCPU | 256 MB, up to 512 MB | – |

@@ -239,7 +239,7 @@ rotation with the integration and role. The integration must be active to add a 
 - `GET /api/keys?teamId=&departmentId=&status=&integrationId=` → `VirtualKey[]` (the keys the user manages: own departments, or own teams for a team admin)
 - `GET /api/keys/{id}` → `VirtualKey`
 - `POST /api/keys` `{ teamId, name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, integrationId?, integrationRole?, integrationScopes? }`
-  → 201 `{ key: VirtualKey, secret: "fors-sk-…" | null }` — **secret is shown once, never retrievable again** (null for an assigned key)
+  → 201 `{ key: VirtualKey, secret: "fors-sk-…" | null }` — **the only answer with the secret, apart from `reveal`** (null for an assigned key)
 - `PUT /api/keys/{id}` `{ name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, isEnabled, integrationScopes? }` → `VirtualKey`
 - `POST /api/keys/{id}/rotate` `{ mode?: KeyRotationMode, expiresAt?, neverExpires? }` → `{ key: VirtualKey, secret, previousKey: VirtualKey }`.
   The new key expires when the old one does, unless `expiresAt` (later than now, 400 otherwise) or `neverExpires: true` is

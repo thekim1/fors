@@ -44,7 +44,7 @@ out when the menu is narrow and in the header on a phone.
 is called *Replace logo…* when there is a logo already.
 
 The file must be PNG, JPEG, WebP or SVG and at most 256 KB. It is shown at 36 × 36 pixels, so a small, square image without
-fine text works best. An SVG file may not contain scripts, event handlers or embedded HTML.
+fine text works best. An SVG file may not contain scripts, `javascript:` links, event handlers or embedded HTML.
 
 ### Remove logo
 

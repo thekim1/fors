@@ -125,7 +125,8 @@ see [Email notifications](../../docs/email-notifications.md).
 
 To find out why requests have failed in the last 24 hours, start on the *Overview* page:
 
-1. Choose *Show them* in the tile *Error rate, 24 h*. *Usage* opens with the failed requests of the last 24 hours.
+1. Choose *Show them* in the tile *Error rate, 24 h*. *Usage* opens with the failed requests of the last 24 hours. For an
+   earlier day, change the dates there.
 2. Look at the outcome of the requests, and whether they share a key, a model or a provider.
 3. Open a request to see its error code, and look the code up in [Error codes](../../docs/errors.md).
 

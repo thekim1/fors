@@ -175,6 +175,9 @@ To stop one team from using all the capacity of an on-prem server, give each tea
 4. Choose a short *Period*, such as *Hourly* or *Daily*, so that a team that has used its share does not wait long.
 5. Choose *Create budget*.
 
+A quota counts over the whole period. To stop one application from filling the server at a given moment, set
+[*Requests at once*](keys.md#limits) on its key. That limit is for each key, and a team has none of its own.
+
 ### Take care of an alert
 
 When an alert is open on the *Budgets & alerts* page, first find out why:
@@ -228,10 +231,12 @@ If a budget passed a level without an alert on the *Budgets & alerts* page, chec
 - The level has already raised an alert in this period, and someone has acknowledged it. The limit may have been raised
   after that.
 - The level is 100, and requests were refused just before it. Add a lower level, such as 90.
+- The level is not among the *Alert levels (%)* of the budget.
 - The budget is inactive.
 
-If the alert is here but no email or message came, a gateway admin can look at the settings for [email](/settings/email) and
-[alerts](/settings/alerts).
+If the alert is here but no email came, check that emails are turned on for the department, as
+[Get emails about a department](organisation.md#get-emails-about-a-department) says. A gateway admin can also look at the
+settings for [email](/settings/email), and for [alerts](/settings/alerts) to Teams or Slack.
 
 ### The amount used looks too low
 
