@@ -23,8 +23,9 @@ and the source of Fors at `e038e13`. Nothing here has been tested.
 | Other coding tools that speak the OpenAI API | Fors | As above |
 
 The split is by **client**, not by model: an application that uses Claude stays in Fors with its budgets, residency
-rules and PII rules. The apps gateway cannot carry a subscription (“[a gateway sign-in takes the place of a Claude for Teams
-or Enterprise login](https://code.claude.com/docs/en/claude-apps-gateway)”), so seat usage never passes through either gateway.
+rules and PII rules. The apps gateway cannot carry a subscription
+(“[a gateway sign-in takes the place of a Claude for Teams or Enterprise login](https://code.claude.com/docs/en/claude-apps-gateway)”),
+so seat usage never passes through either gateway.
 
 ```mermaid
 flowchart LR
