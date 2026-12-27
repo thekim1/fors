@@ -76,7 +76,7 @@ public sealed class RoutingRuleTester(AdminContext ctx, RoutingRuleValidator val
                 ?? throw NotFound.Key();
             keyName = key.Name;
             teamId ??= key.TeamId;
-            departmentId ??= key.Team?.DepartmentId;
+            departmentId ??= teamId == key.TeamId ? key.Team?.DepartmentId : null; // another team than the key's has its own
             lineage = KeyRotation.Ancestors(kid, await ctx.Db.KeyRotationMapAsync(ct));
         }
 

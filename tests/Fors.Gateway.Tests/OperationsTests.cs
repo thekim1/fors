@@ -62,7 +62,7 @@ public sealed class OperationsTests(GatewayFixture fixture)
         using var response = await fixture.Client.SendAsync(request, TestContext.Current.CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var status = await response.Content.ReadFromJsonAsync<GatewayOperationsStatus>(TestContext.Current.CancellationToken);
-        status.ShouldNotBeNull().Version.ShouldBe(typeof(Program).Assembly.GetName().Version!.ToString());
+        status.ShouldNotBeNull().Version.ShouldBe(typeof(Program).Assembly.GetName().Version!.ToString(3));
         status.Status.ShouldBe("Healthy");
         status.Alerts.ShouldBe(new AlertWebhookStatus(false, "Json"));
         status.UsageWriter.Capacity.ShouldBe(10_000);

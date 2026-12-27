@@ -34,7 +34,7 @@ public sealed class OperationsService(
         ];
         return new OpsHealthDto(
             checkedAt, components,
-            new VersionsDto(typeof(OperationsService).Assembly.GetName().Version?.ToString(), gateway?.Version, schema),
+            new VersionsDto(typeof(OperationsService).Assembly.GetName().Version?.ToString(3), gateway?.Version, schema),
             gateway?.UsageWriter,
             [.. providers.Select(p =>
             {
