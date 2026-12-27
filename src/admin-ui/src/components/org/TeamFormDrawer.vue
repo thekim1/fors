@@ -140,7 +140,7 @@ async function submit(): Promise<void> {
 
 function go(name: 'keys' | 'budgets'): void {
   emit('update:open', false)
-  void router.push({ name })
+  void router.push(name === 'keys' && created.value ? { name, query: { newFor: created.value.id } } : { name })
 }
 </script>
 

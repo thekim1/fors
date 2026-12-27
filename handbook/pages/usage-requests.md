@@ -224,12 +224,6 @@ back to requests that the data retention has removed. Their sums are kept per mo
 period starts in the middle of it, and by *Day* it is one row that cannot be clicked. Its requests can no longer be listed or
 looked up. A gateway admin sets the time under [Data retention](/settings/retention).
 
-### The days do not match the chart
-
-The rows for *Day* on the *Requests and costs* tab under *Usage* follow UTC, but the charts on the *Dashboard* tab follow
-Swedish time. A request made just after midnight in Sweden is therefore in the row of the day before. For the exact sum of a
-Swedish day, choose that day as the period and read the totals.
-
 ## Related
 
 - [Usage, Dashboard tab](usage-dashboard.md)

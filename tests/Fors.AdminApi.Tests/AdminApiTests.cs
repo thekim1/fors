@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Reports;
 using Fors.Domain;
+using Fors.Domain.Budgets;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Auditing;
 using Fors.Infrastructure.Persistence;
@@ -647,6 +648,35 @@ public sealed class AdminApiTests(AdminFixture fixture)
             scope = "Team", scopeId = org.Team, limitUsd = 20, period = "Monthly", alertThresholds = new[] { 100 }, isActive = true,
         }, TestContext.Current.CancellationToken);
         (await AdminFixture.ReadAsync(sameKeepsWorking))["limitUsd"]!.GetValue<decimal>().ShouldBe(20);
+    }
+
+    [Fact]
+    public async Task A_budget_that_is_turned_on_again_or_made_anew_is_counted_from_the_usage_records()
+    {
+        using var client = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(client);
+        var ledger = fixture.Services.GetRequiredService<ISpendLedger>();
+        var ct = TestContext.Current.CancellationToken;
+        var window = BudgetPeriods.GetWindow(BudgetPeriod.Monthly, DateTimeOffset.UtcNow);
+        var counter = SpendCounter.KeyFor(new Budget { Scope = BudgetScope.Team, ScopeId = org.Team, Period = BudgetPeriod.Monthly }, window.Start);
+        object Body(bool active, decimal limit = 10) => new { scope = "Team", scopeId = org.Team, limitUsd = limit, period = "Monthly", alertThresholds = new[] { 100 }, isActive = active };
+        async Task<long?> AfterAsync(Func<Task<HttpResponseMessage>> change)
+        {
+            await ledger.ForgetAsync([counter], ct);
+            await ledger.InitializeAsync(counter, 7, TimeSpan.FromHours(1), ct);
+            using var response = await change();
+            response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync(ct));
+            return (await ledger.GetAsync([counter], ct))[0];
+        }
+
+        (await AfterAsync(() => client.PostAsJsonAsync("/api/budgets", Body(true), ct))).ShouldBeNull();
+        using var list = await client.GetAsync($"/api/budgets?scope=Team&scopeId={org.Team}", ct);
+        var url = "/api/budgets/" + (await AdminFixture.ReadAsync(list))[0]!["id"]!.GetValue<Guid>();
+        (await AfterAsync(() => client.PutAsJsonAsync(url, Body(true, 20), ct))).ShouldBe(7); // in use all the time: nothing is lost
+        (await AfterAsync(() => client.PutAsJsonAsync(url, Body(false), ct))).ShouldBe(7);
+        (await AfterAsync(() => client.PutAsJsonAsync(url, Body(true), ct))).ShouldBeNull();
+        (await AfterAsync(() => client.DeleteAsync(url, ct))).ShouldBe(7);
+        (await AfterAsync(() => client.PostAsJsonAsync("/api/budgets", Body(true), ct))).ShouldBeNull();
     }
 
     [Fact]

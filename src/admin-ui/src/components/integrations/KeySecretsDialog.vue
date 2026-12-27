@@ -6,7 +6,7 @@ import CheckField from '@/components/ui/CheckField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 
-/** Several new keys' secrets at once, shown only this time (like SecretDialog for one key). */
+/** Several new keys' secrets at once, like SecretDialog for one key. */
 const props = defineProps<{ open: boolean; secrets: { name: string; secret: string }[] }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'done'): void }>()
 
@@ -41,7 +41,7 @@ function onOpenChange(value: boolean): void {
   <UiDialog
     :open="open"
     title="Copy the secrets now"
-    description="This is the only time they're shown. Each is what one of the integration's services signs in with. If you lose one, rotate that key."
+    description="Each is what one of the integration's services signs in with. If you lose one, a gateway admin can show it again under Keys."
     icon="key"
     tone="accent"
     wide

@@ -48,6 +48,9 @@ const detailOpen = computed({
     if (!open) openId.value = null
   },
 })
+/** Set by *Create key* on a new team: opens the form with the team chosen. */
+const newFor = useQueryItem('newFor')
+const newTeam = ref<string | null>(null)
 const formOpen = ref(false)
 const editing = ref<VirtualKey | null>(null)
 const copying = ref<VirtualKey | null>(null)
@@ -159,6 +162,7 @@ async function openFromAddress(id: string | null): Promise<void> {
 }
 
 function openCreate(): void {
+  newTeam.value = null
   editing.value = null
   copying.value = null
   formOpen.value = true
@@ -221,8 +225,18 @@ async function revoke(): Promise<void> {
   ui.notify(`${key.name} revoked`)
 }
 
+function createFromAddress(): void {
+  if (!newFor.value) return
+  const team = newFor.value
+  newFor.value = null
+  openCreate()
+  newTeam.value = team
+}
+
 watch(openId, openFromAddress)
+watch(newFor, createFromAddress)
 onMounted(() => {
+  createFromAddress()
   if (openId.value) void openFromAddress(openId.value)
   else void keys.load()
 })
@@ -287,7 +301,7 @@ onBeforeUnmount(() => {
   </AsyncState>
 
   <KeyDetailDrawer v-model:open="detailOpen" :key-data="selected" @rotate="rotateOpen = true" @edit="openEdit" @duplicate="openDuplicate" @revoke="revokeOpen = true" />
-  <KeyFormDrawer v-model:open="formOpen" :existing="editing" :copy-of="copying" @created="onCreated" @saved="onSaved" />
+  <KeyFormDrawer v-model:open="formOpen" :existing="editing" :copy-of="copying" :team-id="newTeam" @created="onCreated" @saved="onSaved" />
   <RotateKeyDialog v-model:open="rotateOpen" :key-data="selected" @rotated="onRotated" />
   <ConfirmDialog
     v-model:open="revokeOpen"

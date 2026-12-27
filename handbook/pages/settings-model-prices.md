@@ -116,10 +116,10 @@ this order:
 "Switched off: prices change only when you add them" means that the daily check is off for the whole installation, and there
 is no *Check now*. Those who run Fors turn it on with `Admin__AutoUpdatePrices`, and `Admin__PriceListUrl` must not be empty.
 
-### All figures are 0 after a check
+### Another instance has the figures
 
-If a check says that 0 models follow the list although some do, another instance of the admin API was probably doing the same
-check. Choose *Check now* again, or look at a model's *Price history*.
+"by another instance of the admin API, which has the figures" means that the check was done, but not by the part of Fors that
+answered you. The prices are updated. Look at a model's *Price history* to see what changed.
 
 ## Related
 

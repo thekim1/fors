@@ -74,9 +74,10 @@ The *Status* of a model on the *Models* tab can hold several notes at once.
 
 | Status | Meaning |
 |---|---|
-| *Enabled* | The model can get requests, unless its provider is drained. |
+| *Enabled* | The model can get requests. |
 | *Disabled* | *Enabled* is off for the model. It gets no requests. |
 | *Provider disabled* | *Enabled* is off for its provider. It gets no requests. |
+| *Provider drained* | Its provider is drained. It gets no new requests until someone chooses *Resume traffic*. |
 | "Not offered since" and a date | The provider no longer lists the model. It may still get requests. |
 | *Not listed, kept* | The same, but someone has chosen to keep it. |
 | "Retires" and a date | The provider or an administrator has set a retirement date. |
@@ -284,7 +285,7 @@ Use it when a provider retires a model.
 1. Add the new model and send it a test request.
 2. Open the old model in the table, and choose *Replace model…* in the ⋯ menu at the bottom of the form.
 3. Choose the new model. *Will change* lists the routes and routing rules that change. A model that is disabled or no longer
-   offered cannot be chosen. One whose provider is disabled or drained is refused.
+   offered cannot be chosen, nor one whose provider is disabled or drained.
 4. If some keys may use the old model but not the new one, decide whether to tick the box that lets them. If you do not,
    their requests to the new model are refused.
 5. Choose *Replace model*.

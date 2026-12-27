@@ -64,15 +64,21 @@ public sealed class ReportService(AdminContext ctx, AuditNames auditNames)
             rows.Sum(r => r.InputTokens), rows.Sum(r => r.OutputTokens), rows.Sum(r => r.Errors), rows, retained.TotalsUntil is null ? null : retained.RecordsFrom);
     }
 
-    /// <summary>By day from records; a month that only has totals is one row labelled yyyy-MM.</summary>
+    /// <summary>By day (Europe/Stockholm) from records, oldest first; a month that only has totals is one row labelled yyyy-MM.</summary>
     private async Task<List<UsageSummaryRow>> SummaryByDayAsync(RetainedRange retained, DateTimeOffset end, UsageFilter filter, CancellationToken ct)
     {
         var query = filter.Apply(ctx.Usage()).Where(u => u.Timestamp >= retained.RecordsFrom && u.Timestamp < end);
-#pragma warning disable CA1305 // translated to SQL (a text cast in the database), no .NET culture is involved
-        var rows = await query.GroupBy(u => u.Timestamp.Date.ToString()).Select(g => new UsageSummaryRow(g.Key, g.Key,
-#pragma warning restore CA1305
-            g.LongCount(), g.Sum(u => u.InputTokens), g.Sum(u => u.OutputTokens),
-            g.Sum(u => u.CostUsd), g.LongCount(u => u.Outcome != RequestOutcome.Success), g.Sum(u => (long)u.FallbackCount))).ToListAsync(ct);
+        var zone = BudgetPeriods.Stockholm.Id;
+        var days = await query.GroupBy(u => TimeZoneInfo.ConvertTimeBySystemTimeZoneId(u.Timestamp.UtcDateTime, zone).Date).Select(g => new
+        {
+            g.Key, Requests = g.LongCount(), Input = g.Sum(u => u.InputTokens), Output = g.Sum(u => u.OutputTokens),
+            Cost = g.Sum(u => u.CostUsd), Errors = g.LongCount(u => u.Outcome != RequestOutcome.Success), Fallbacks = g.Sum(u => (long)u.FallbackCount),
+        }).ToListAsync(ct);
+        List<UsageSummaryRow> rows = [.. days.OrderBy(d => d.Key).Select(d =>
+        {
+            var label = d.Key.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return new UsageSummaryRow(label, label, d.Requests, d.Input, d.Output, d.Cost, d.Errors, d.Fallbacks);
+        })];
         if (retained.TotalsUntil is { } until)
         {
             var totals = filter.Apply(ctx.UsageTotals()).Where(t => t.MonthStart >= retained.FirstMonth && t.MonthStart < until);
@@ -102,9 +108,10 @@ public sealed class ReportService(AdminContext ctx, AuditNames auditNames)
             UsageGrouping.Provider => names.GroupBy(u => new { Key = u.Fact.ProviderName ?? UsageQueries.NoProvider, Label = u.Fact.ProviderName ?? UsageQueries.NoProvider }),
             _ => throw new ArgumentOutOfRangeException(nameof(grouping), grouping, "Unknown grouping."),
         };
-        return await groups.Select(g => new UsageSummaryRow(g.Key.Key, g.Key.Label,
+        var rows = await groups.Select(g => new UsageSummaryRow(g.Key.Key, g.Key.Label,
             g.Sum(u => u.Fact.Requests), g.Sum(u => u.Fact.InputTokens), g.Sum(u => u.Fact.OutputTokens),
             g.Sum(u => u.Fact.CostUsd), g.Sum(u => u.Fact.Errors), g.Sum(u => u.Fact.Fallbacks))).ToListAsync(ct);
+        return [.. rows.OrderByDescending(r => r.CostUsd).ThenByDescending(r => r.Requests).ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>Cost per cost centre, department, team and key as UTF-8 CSV with a BOM (semicolon-separated, Swedish decimals); audited.</summary>
@@ -116,7 +123,7 @@ public sealed class ReportService(AdminContext ctx, AuditNames auditNames)
             .Select(g => new { g.Key.CostCenterCode, g.Key.DepartmentName, g.Key.TeamName, g.Key.KeyName,
                 Requests = g.Sum(u => u.Fact.Requests), Tokens = g.Sum(u => u.Fact.InputTokens + u.Fact.OutputTokens), Cost = g.Sum(u => u.Fact.CostUsd) }).ToListAsync(ct);
         var csv = new StringBuilder("ansvarskod;förvaltning;team;nyckel;requests;tokens;kostnad USD\r\n");
-        foreach (var r in rows)
+        foreach (var r in rows.OrderBy(r => r.CostCenterCode, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.TeamName, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.KeyName, StringComparer.OrdinalIgnoreCase))
         {
             csv.AppendJoin(CsvDelimiter, [Csv(r.CostCenterCode), Csv(r.DepartmentName), Csv(r.TeamName), Csv(r.KeyName),
                 r.Requests.ToString(CultureInfo.InvariantCulture), r.Tokens.ToString(CultureInfo.InvariantCulture), Csv(r.Cost.ToString(CultureInfo.GetCultureInfo("sv-SE")))]).Append("\r\n");

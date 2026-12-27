@@ -72,7 +72,8 @@ requests the system makes on its own behalf are charged to it. Requests made for
 team instead. The table shows the team and its department.
 
 You can change the owner team later. The credential keys then move to the new team, and the assigned keys stay where they
-are. The new team must be active and in an active department. Otherwise the change is refused with "Choose an active team in
+are. The owner team of a new integration, and the team you move one to, must be active and in an active department. Otherwise
+it is refused with "Choose an active team in
 an active department: the gateway refuses the keys of an inactive one."
 
 A team that owns an integration cannot be deleted.
@@ -264,11 +265,10 @@ Other codes, such as `budget_exceeded` and `model_not_allowed`, mean the same as
 ### The integration cannot be deleted
 
 The message "The integration has keys that are not revoked and cannot be deleted. Deactivate it instead, or revoke its keys
-first." means that at least one key still counts. Search for the integration on [Keys](/keys) and revoke what is left. A key
+first." means that at least one key still works or can work again. Search for the integration on [Keys](/keys) and revoke what is left. A key
 that has expired must first get a later date, because an expired key cannot be revoked.
 
-A key that was rotated with a grace period also counts, even when the period has ended and the list shows it as *Revoked*. It
-can then no longer be revoked. Turn off *Integration is active* instead of deleting the integration.
+A key that was rotated with a grace period counts until the period has ended. Wait until then, or revoke the key.
 
 ### The manifest is refused
 

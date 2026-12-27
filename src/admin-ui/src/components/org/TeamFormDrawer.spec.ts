@@ -6,8 +6,9 @@ import TeamFormDrawer from './TeamFormDrawer.vue'
 
 const createTeam = vi.fn()
 const createBudget = vi.fn()
+const push = vi.fn()
 vi.mock('@/api', () => ({ api: { teams: { create: (...a: unknown[]) => createTeam(...a) }, budgets: { create: (...a: unknown[]) => createBudget(...a) } } }))
-vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRouter: () => ({ push }) }))
 
 describe('TeamFormDrawer', () => {
   it('takes a budget as amounts are written in Sweden: a space between thousands and a decimal comma', async () => {
@@ -29,5 +30,8 @@ describe('TeamFormDrawer', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(createBudget).toHaveBeenCalledWith(expect.objectContaining({ scope: 'Team', scopeId: 't1', limitUsd: 10000.5 }))
+
+    await wrapper.findAll('button').find((b) => b.text().includes('Create key'))!.trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: 'keys', query: { newFor: 't1' } })
   })
 })

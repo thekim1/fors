@@ -246,7 +246,7 @@ To move a rule to other keys, teams or departments, or to give a rule without an
 1. Open the rule. Choose *Assign a new owner*, or *Change owners* in the menu beside *Edit*. For a global rule the choice is
    *Change scope*.
 2. Choose the scope under *Applies to*, and tick the owners.
-3. Turn off *Enable the rule* if the rule should stay off. It is on from the start, also for a rule that was off.
+3. Look at *Enable the rule*. It is on for a rule without an owner; for others it is as the rule was.
 4. Choose *Assign*.
 
 The condition and the models are kept. If you changed the scope, check the rule's place under *Order* afterwards.
@@ -286,9 +286,8 @@ activated."
 - *Enable* is greyed out and the text is "Can’t enable a rule without an owner. Change its owner first." Choose
   *Assign a new owner*.
 
-In the dialog *Change owners*, the only message may be "Check the highlighted fields." although nothing is highlighted. Often
-a model in the rule does not exist. Turn off *Enable the rule*, choose *Assign*, and then turn the rule on from the list,
-where the reason is shown.
+The dialog *Change owners* shows the same reasons when *Enable the rule* is on. To change the owners first and correct the rule
+later, turn off *Enable the rule* and choose *Assign*.
 
 ### Requests a rule matches fail
 

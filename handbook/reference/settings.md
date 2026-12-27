@@ -72,7 +72,7 @@ The section *Missing costs* is under *Models* on the *Settings* page, at `/setti
 
 ## Model availability
 
-The section *Model availability* is under *Models* on the *Settings* page, at `/settings/model-availability`. The nightly check for models a provider no longer offers.
+The section *Model availability* is under *Models* on the *Settings* page, at `/settings/model-availability`. The daily check for models a provider no longer offers.
 
 ## Email notifications
 
@@ -100,7 +100,7 @@ The section *Alerts* is under *Monitoring* on the *Settings* page, at `/settings
 
 ## Branding
 
-The section *Branding* is under *This console* on the *Settings* page, at `/settings/branding`. The logo and organisation name at the top of the menu and on the sign-in page. Others see a change within 30 seconds.
+The section *Branding* is under *This console* on the *Settings* page, at `/settings/branding`. The logo and organisation name at the top of the menu and on the sign-in page. Others see a change when they next open or reload the console.
 
 Its fields:
 

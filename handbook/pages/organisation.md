@@ -199,8 +199,8 @@ A department admin adds teams to their own departments, and a gateway admin to a
 3. Enter a *Team code* if the team should manage its own keys.
 4. Enter a *Monthly budget (USD)* if the team should have a spending limit.
 5. Choose *Create team*.
-6. Choose *Create key* to go to the *Keys* page, and choose *New key* there. The team needs a key before it can send
-   requests. Choose *Done* to stay.
+6. Choose *Create key*. The *Keys* page opens with the form for a new key, and the team is chosen. The team needs a key
+   before it can send requests. Choose *Done* to stay.
 
 If the message is "The team exists, but its budget was not saved", choose *Set budget* and add the budget there.
 

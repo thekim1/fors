@@ -220,6 +220,10 @@ public sealed class VirtualKey : IVersioned
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown key status."),
     };
 
+    /// <summary>As a query condition: the key can still work, or be made to. False once it is revoked or its grace period after a rotation has ended.</summary>
+    public static Expression<Func<VirtualKey, bool>> NotRetired(DateTimeOffset now) =>
+        k => k.RevokedAt == null && (k.GraceUntil == null || k.GraceUntil > now);
+
     public bool IsUsable(DateTimeOffset now) => GetStatus(now) is KeyStatus.Active or KeyStatus.InGracePeriod;
 
     // Case-insensitive index of AllowedModels and parsed AllowedIpRanges, built once by IndexAllowLists for keys held in a read-only cache.

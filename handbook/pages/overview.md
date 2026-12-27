@@ -84,8 +84,7 @@ are. It is a dash when no answers were streamed. Only gateway admins see the fig
 see the day and the amount, or choose *View as table* to read them all. The line under the chart gives the total, the highest
 day and the latest day.
 
-The days in this chart follow UTC. What is spent in the first hour or two after midnight, Swedish time, is therefore on the day
-before.
+The days in this chart follow Swedish time.
 
 ### Providers
 

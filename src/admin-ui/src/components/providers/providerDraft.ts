@@ -38,6 +38,8 @@ export const PROVIDER_FIELDS = {
   timeoutSeconds: 'prov-timeout',
 } as const
 
+export const NAME_RULE = 'Use only lower case letters, digits and hyphens, and start with a letter or a digit.'
+
 /** Only an OpenAI-compatible server has endpoints to choose; other types serve what their API offers. */
 export const choosesEndpoints = (type: ProviderType): boolean => TYPE_CAPABILITIES[type] === null
 
@@ -134,7 +136,7 @@ export function providerErrors(draft: ProviderDraft, existing: Provider | null) 
   const address = parseUrl(draft.baseUrl)
   const place = placeErrors(draft)
   return {
-    name: isBlank(draft.name) && 'Give the provider a name.',
+    name: isBlank(draft.name) ? 'Give the provider a name.' : !/^[a-z0-9][a-z0-9-]*$/.test(draft.name.trim()) && NAME_RULE,
     ...place,
     baseUrl: !Object.values(place).some(Boolean) && addressError(draft.baseUrl),
     credential:
@@ -143,6 +145,7 @@ export function providerErrors(draft: ProviderDraft, existing: Provider | null) 
         ? "Enter the credential again when you change the provider's address. The stored credential is never sent to a new address."
         : draft.authMode !== existing.authMode && (hasOwnForm(draft.authMode) || hasOwnForm(existing.authMode)) &&
           'Enter the credential again: the stored one is of another kind.'),
+    capabilities: choosesEndpoints(draft.type) && draft.capabilities.length === 0 && 'Choose at least one endpoint the server offers.',
     timeoutSeconds: timeoutError(draft.timeoutSeconds),
   } satisfies Partial<Record<keyof typeof PROVIDER_FIELDS, string | false>>
 }

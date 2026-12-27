@@ -106,10 +106,10 @@ you turn it on, also if the provider lists it again.
 checked only when you use *Discover models* on a provider. Those who run Fors turn the check on with
 `Admin__CheckModelAvailability`.
 
-### All figures are 0 after a check
+### Another instance has the figures
 
-If a check says that 0 providers were listed, another instance of the admin API was probably doing the same check. Look at
-the time for each provider instead, which all instances share.
+"by another instance of the admin API, which has the figures" means that the check was done, but not by the part of Fors that
+answered you. Look at the time for each provider instead, which all instances share.
 
 ## Related
 

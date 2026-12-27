@@ -90,7 +90,7 @@ through.
 ### Port
 
 *Port*, under *Mail server* in *Email notifications*, is 587 from the start. It follows *Encryption* when you change that,
-unless you have entered a port of your own.
+unless you have entered a port of your own. "Enter a port from 1 to 65535." means that it is not a number, or is too high.
 
 ### Encryption
 

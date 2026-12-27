@@ -95,18 +95,19 @@ public sealed class DataApiTests(DataApiFixture fixture)
         var department = Guid.NewGuid();
         var pii = DataApiFixture.Usage(department, configure: u => { u.PiiActionApplied = PiiPolicy.Redact; u.PiiCategories = "Email:1"; });
         var refused = DataApiFixture.Usage(department, configure: u => { u.ErrorCode = "model_not_allowed"; u.Outcome = RequestOutcome.Rejected; u.StatusCode = 403; });
+        var tool = DataApiFixture.Usage(department, configure: u => { u.ErrorCode = "tool_not_allowed"; u.Outcome = RequestOutcome.Rejected; u.StatusCode = 403; });
         var ordinary = DataApiFixture.Usage(department);
-        await fixture.DbAsync(db => { db.UsageRecords.AddRange(pii, refused, ordinary); return db.SaveChangesAsync(Ct); });
+        await fixture.DbAsync(db => { db.UsageRecords.AddRange(pii, refused, tool, ordinary); return db.SaveChangesAsync(Ct); });
 
         using var detail = await ReadAsync(fixture.Client("usage.detail"), $"/v1/usage/records?after={start}");
         var detailItems = detail.RootElement.GetProperty("items").EnumerateArray().ToList();
-        detailItems.Count.ShouldBe(3);
+        detailItems.Count.ShouldBe(4);
         detailItems.ShouldAllBe(i => i.GetProperty("piiCategories").ValueKind == JsonValueKind.Null);
         detailItems[0].GetProperty("piiAction").GetString().ShouldBe("Redact");
 
         using var security = await ReadAsync(fixture.Client("security.read"), $"/v1/security/requests?after={start}");
         var securityItems = security.RootElement.GetProperty("items").EnumerateArray().ToList();
-        securityItems.Select(i => i.GetProperty("id").GetInt64()).ShouldBe([pii.Id, refused.Id]);
+        securityItems.Select(i => i.GetProperty("id").GetInt64()).ShouldBe([pii.Id, refused.Id, tool.Id]);
         securityItems[0].GetProperty("piiCategories").GetString().ShouldBe("Email:1");
     }
 

@@ -35,11 +35,12 @@ public sealed record ModelEnabledRequest(bool Enabled) : AdminRequest;
 public sealed record ProviderModelCheckDto(Guid Id, string Name, DateTimeOffset? CheckedAt, string? Error);
 
 /// <summary>
-/// The nightly availability check. <c>LastRunAt</c>, <c>Checked</c>, <c>Failed</c>, <c>NewlyUnlisted</c>, <c>Disabled</c>
+/// The daily availability check. <c>LastRunAt</c>, <c>Checked</c>, <c>Failed</c>, <c>NewlyUnlisted</c>, <c>Disabled</c>
 /// and <c>Error</c> describe this admin API instance's last run; <c>Providers</c> come from the database.
 /// </summary>
 /// <param name="Enabled">Admin:CheckModelAvailability.</param>
 /// <param name="Checked">Providers whose list was read completely at the last run.</param>
+/// <param name="RanElsewhere">Another admin API instance did the last run, so this one has no figures of it.</param>
 public sealed record ModelAvailabilityStatusDto(
     bool Enabled, DateTimeOffset? LastRunAt, int Checked, int Failed, int NewlyUnlisted, int Disabled, string? Error,
-    DateTimeOffset? NextRunAt, bool Running, ProviderModelCheckDto[] Providers);
+    DateTimeOffset? NextRunAt, bool Running, ProviderModelCheckDto[] Providers, bool RanElsewhere = false);

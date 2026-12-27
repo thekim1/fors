@@ -201,7 +201,7 @@ async function remove(): Promise<void> {
     </template>
     <form id="provider-form" class="flex flex-col gap-5" novalidate @submit.prevent="submit()">
       <FormError :message="formError" :changed="changed" :load="loadNew" />
-      <TextField id="prov-name" v-model="draft.name" label="Name" mono :error="errors.name" hint="Shown in routes and reports." />
+      <TextField id="prov-name" v-model="draft.name" label="Name" mono :error="errors.name" hint="Shown in routes and reports. Lower case letters, digits and hyphens." />
       <InlineError v-if="renamed" tone="warn" title="Clients may need a change" :message="renameNote" data-test="rename-note" />
       <TextField id="prov-display" v-model="draft.displayName" label="Display name" hint="Optional." :error="errors.displayName" />
       <SelectField id="prov-type" v-model="type" label="Type" :options="typeOptions" :error="errors.type" />
@@ -250,7 +250,10 @@ async function remove(): Promise<void> {
         legend="Endpoints this server offers"
         hint="Depends on the software behind it (vLLM, LiteLLM, a speech server). Which models get which requests follows from each model’s kind."
       >
-        <div id="prov-capabilities" class="flex flex-wrap gap-2">
+        <div
+          id="prov-capabilities" class="flex flex-wrap gap-2" role="group" tabindex="-1" aria-label="Endpoints this server offers"
+          :aria-describedby="errors.capabilities ? 'prov-capabilities-error' : undefined"
+        >
           <ToggleChip
             v-for="c in PROVIDER_CAPABILITIES"
             :key="c"
@@ -259,6 +262,7 @@ async function remove(): Promise<void> {
             @update:model-value="toggleCapability(c, $event)"
           />
         </div>
+        <div v-if="errors.capabilities" id="prov-capabilities-error"><InlineError :message="errors.capabilities" /></div>
       </FieldGroup>
       <TextField id="prov-timeout" v-model="draft.timeoutSeconds" short label="Timeout (seconds)" type="number" min="1" max="900" inputmode="numeric" :error="errors.timeoutSeconds" />
       <CheckField v-model="draft.isEnabled" label="Enabled" description="Turn off to stop routing to this provider." />
@@ -277,7 +281,7 @@ async function remove(): Promise<void> {
         v-if="tellsWhatIsGone"
         v-model="draft.disableUnlistedModels"
         label="Disable models the provider no longer offers"
-        description="The nightly check disables a model the provider stopped listing, unless a route or routing rule would be left without a working target. Off, the model is only flagged and you decide. Whether models may be switched off without a person deciding is your organisation's choice."
+        description="The daily check disables a model the provider stopped listing, unless a route or routing rule would be left without a working target. Off, the model is only flagged and you decide. Whether models may be switched off without a person deciding is your organisation's choice."
       />
     </form>
 

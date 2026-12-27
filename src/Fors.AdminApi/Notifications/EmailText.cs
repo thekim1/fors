@@ -101,7 +101,7 @@ public static class EmailText
             "The provider does not accept the stored credential. Requests use other providers where a route has one, and fail otherwise. Save a new credential.",
         AttentionKind.OutOfCredit =>
             "The account has no credit left or has reached its spending limit. Requests use other providers where a route has one, and fail otherwise. Add credit, then close the circuit.",
-        AttentionKind.CircuitOpen => "Requests are not sent to this provider until the circuit closes.",
+        AttentionKind.CircuitOpen => "Requests try this provider only after all others, until the circuit closes.",
         AttentionKind.ModelsUnlisted => $"The provider no longer offers {Names(item.Models)}." +
             (item.Failing is { Count: > 0 } failing ? $" No working target left: {Names(failing)}." : " Routes use their other targets."),
         AttentionKind.RouteFails => "None of its targets works, so every request to the route fails.",

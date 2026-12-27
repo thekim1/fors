@@ -90,7 +90,7 @@ The line under the status gives the reason. Providers with a problem come first.
 | *Disabled* | The provider is turned off and gets no requests. |
 
 Only failures that the provider is responsible for count, also when another provider then answered. A burst of failures stops
-affecting the status an hour later. The table does not say whether a provider is drained.
+affecting the status an hour later. A provider that is drained also has the mark *Drained*.
 
 ### Circuit
 

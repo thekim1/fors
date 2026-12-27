@@ -23,6 +23,12 @@ export function problemMessage(error: unknown): string {
   }
 }
 
+/** Every message by field, for a form without those fields; else what went wrong. */
+export function allProblems(error: unknown): string {
+  const fields = isApiError(error) ? Object.values(error.fieldErrors).flat() : []
+  return fields.length ? fields.join(' ') : problemMessage(error)
+}
+
 /** Maps ProblemDetails `errors` (any casing) onto form field names. First message per field. */
 export function mapFieldErrors(error: unknown, fields: readonly string[]): Record<string, string> {
   const result: Record<string, string> = {}

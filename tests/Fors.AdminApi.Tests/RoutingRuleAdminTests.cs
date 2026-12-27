@@ -359,6 +359,14 @@ public sealed class RoutingRuleAdminTests(AdminFixture fixture)
 
         using var response = await client.PostAsJsonAsync("/api/routing-rules/test", new { model = "any", keyId }, Ct);
         (await AdminFixture.ReadAsync(response))["primaryModel"]!.GetValue<string>().ShouldBe(model.Name);
+
+        // With another team chosen, the department is that team's, not the key's.
+        var other = await fixture.OrganisationAsync(client);
+        var departmentRule = Id(await CreateAsync(client, Body("Other department", [model.Name], scope: "Department", scopeId: other.Department)));
+        using var second = await client.PostAsJsonAsync("/api/keys", new { teamId = org.Team, name = "Second key", allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off" }, Ct);
+        var secondId = (await AdminFixture.ReadAsync(second, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        using var moved = await client.PostAsJsonAsync("/api/routing-rules/test", new { model = "any", keyId = secondId, teamId = other.Team }, Ct);
+        (await AdminFixture.ReadAsync(moved))["evaluation"]!.AsArray().ShouldContain(e => e!["ruleId"]!.GetValue<string>() == departmentRule);
     }
 
     [Fact]

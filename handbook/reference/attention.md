@@ -37,7 +37,7 @@ Its button is *Open Health & operations*.
 
 The *Needs attention* item *Circuit open* means: a provider's circuit is open for another reason.
 
-It reads “Requests are not sent to this provider until the circuit closes.”
+It reads “Requests try this provider only after all others, until the circuit closes.”
 
 Its button is *Open Health & operations*.
 

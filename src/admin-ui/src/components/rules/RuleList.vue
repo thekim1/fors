@@ -59,7 +59,7 @@ function needsAttention(rule: RoutingRule): boolean {
               <span v-if="rule.description" class="line-clamp-2 break-words text-small text-fg-2">{{ rule.description }}</span>
               <span class="break-words text-caption text-fg-3">{{ summary(rule) }}</span>
             </span>
-            <span v-if="needsAttention(rule)" class="mt-0.5 flex-none text-warn" role="img" :aria-label="rule.isOrphaned ? 'Has no owner' : 'Is invalid'"><AppIcon name="warning" filled /></span>
+            <span v-if="needsAttention(rule)" class="mt-0.5 flex-none text-warn" role="img" :aria-label="rule.isOrphaned ? 'Has no owner' : 'Needs attention'"><AppIcon name="warning" filled /></span>
           </button>
           <span class="flex-none pt-2.5">
             <UiSwitch

@@ -11,7 +11,7 @@ namespace Fors.DataApi.Feeds;
 public static class DataEndpoints
 {
     /// <summary>Error codes of policy refusals that the security feed includes (see gateway.request.refused).</summary>
-    private static readonly string[] RefusalCodes = ["attachment_not_allowed", "model_not_allowed"];
+    private static readonly string[] RefusalCodes = ["attachment_not_allowed", "model_not_allowed", "tool_not_allowed", "storage_not_allowed"];
 
     /// <summary>How many usage records one page of the security feed reads, whether they belong in it or not.</summary>
     private const int SecurityRequestsRead = 50_000;

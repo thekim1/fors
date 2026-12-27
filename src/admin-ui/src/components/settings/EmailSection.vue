@@ -9,6 +9,7 @@ import { splitAddresses } from '@/utils/emailAddresses'
 import { formatDateTime } from '@/utils/format'
 import { EMAIL_FAILURE_TEXT, EMAIL_SECURITY_LABEL, NOTIFICATION_TOPIC_LABEL } from '@/utils/labels'
 import { changedMessage, changedProblem, problemMessage } from '@/utils/problem'
+import { parseInteger } from '@/utils/validation'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import FormError from '@/components/shared/FormError.vue'
@@ -133,7 +134,18 @@ async function refuse(error: unknown): Promise<string | null> {
   return first ? null : problemMessage(error)
 }
 
+/** The API takes a number: anything else would not reach it as what was typed. */
+async function portIsValid(): Promise<boolean> {
+  const value = parseInteger(port.value)
+  if (value !== null && value >= 1 && value <= 65535) return true
+  errors.value = { port: 'Enter a port from 1 to 65535.' }
+  await nextTick()
+  document.getElementById('email-port')?.focus()
+  return false
+}
+
 async function save(): Promise<void> {
+  if (!(await portIsValid())) return
   saving.value = true
   formError.value = null
   try {
@@ -148,6 +160,7 @@ async function save(): Promise<void> {
 }
 
 async function test(): Promise<void> {
+  if (!(await portIsValid())) return
   testing.value = true
   testError.value = null
   result.value = null

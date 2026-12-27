@@ -20,7 +20,7 @@ const { status, loading, loadError, load, runNow, runError, starting } = useBack
   <AsyncState :loading="loading" :error="loadError" :empty="!status" @retry="load">
     <div v-if="status" class="flex flex-col items-start gap-3 text-fg-2">
       <p class="m-0">
-        Providers retire models. Once a night the admin API reads every provider's model list, as <em>Discover models</em> does, and flags the
+        Providers retire models. Once a day the admin API reads every provider's model list, as <em>Discover models</em> does, and flags the
         models a provider no longer lists. They are shown on the Overview and under Providers &amp; models, with the routes and routing rules
         they affect. Nothing is deleted; a model is disabled only for providers with <em>Disable models the provider no longer offers</em> on,
         and only while its routes keep another working target. A list that cannot be read, or is empty, flags nothing.
@@ -28,6 +28,9 @@ const { status, loading, loadError, load, runNow, runError, starting } = useBack
       <template v-if="status.enabled">
         <p class="m-0">
           <template v-if="status.running">Checking now…</template>
+          <template v-else-if="status.lastRunAt && status.ranElsewhere">
+            Last checked {{ formatDateTime(status.lastRunAt) }} by another instance of the admin API, which has the figures.
+          </template>
           <template v-else-if="status.lastRunAt">
             Last checked {{ formatDateTime(status.lastRunAt) }}:
             <template v-if="status.error"><span class="text-danger">{{ status.error }}</span> No model changed.</template>

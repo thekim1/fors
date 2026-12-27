@@ -343,16 +343,15 @@ another kind of credential.
 
 ### The name is refused
 
-A name that is refused when you save a provider usually has a character that is not allowed. Use only lower case letters,
-digits and hyphens: `azure-sweden`, not `Azure Sweden`.
+"Use only lower case letters, digits and hyphens, and start with a letter or a digit." means that the name of the provider has
+a character that is not allowed. Write `azure-sweden`, not `Azure Sweden`.
 
 "The change conflicts with existing data." means that another provider already has the name.
 
-### I click Save and nothing happens
+### An endpoint must be chosen
 
-If *Save changes* or *Create provider* does nothing for an *OpenAI-compatible* provider, look at
-*Endpoints this server offers*. At least one endpoint must be chosen, and the form does not say so. Choose what the server
-supports and save again.
+"Choose at least one endpoint the server offers." appears under *Endpoints this server offers* when you save an
+*OpenAI-compatible* provider without any. Choose what the server supports and save again.
 
 ### The provider is enabled but gets no requests
 

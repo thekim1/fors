@@ -113,7 +113,8 @@ elsewhere. Requests that can only go to other places are not affected.
 or *Yearly*. *Monthly* is the choice for a new budget. Periods follow the calendar in Swedish time: a week starts on Monday,
 a month on the first. What is left over is not moved to the next period.
 
-A budget made in the middle of a period counts what the owner has used since the period started.
+A budget made or turned on in the middle of a period counts what the owner has used since the period started, also while the
+budget was off.
 
 An owner can have one cost budget per period, for example one per day and one per month. It can have one token quota per
 period and choice in *Counts requests to*.

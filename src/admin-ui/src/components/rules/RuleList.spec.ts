@@ -36,7 +36,7 @@ describe('RuleList', () => {
     expect(text).toContain('Off')
     expect(text).toContain('Needs an owner')
     expect(text).toContain('Ignored: invalid')
-    expect(wrapper.findAll('[role="img"]').map((i) => i.attributes('aria-label'))).toEqual(['Has no owner', 'Is invalid'])
+    expect(wrapper.findAll('[role="img"]').map((i) => i.attributes('aria-label'))).toEqual(['Has no owner', 'Needs attention'])
   })
 
   it('marks the selected rule and emits the id when one is chosen', async () => {

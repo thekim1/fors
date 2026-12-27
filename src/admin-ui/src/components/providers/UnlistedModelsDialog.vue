@@ -10,7 +10,7 @@ import UiDialog from '../ui/UiDialog.vue'
 import UnlistedModelsList from './UnlistedModelsList.vue'
 
 /**
- * Review of the models providers no longer list, as the last Discover models or nightly check recorded them; it does not
+ * Review of the models providers no longer list, as the last Discover models or the daily check recorded them; it does not
  * call the providers. With a provider id, only that provider's models.
  */
 const props = defineProps<{ open: boolean; providerId?: string | null }>()

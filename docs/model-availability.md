@@ -4,7 +4,7 @@
 
 Providers retire models: OpenAI and Anthropic deprecate snapshots, GDM swaps its catalogue, a Foundry deployment is
 deleted, an Ollama model is removed from the host. Fors notices this by comparing the provider's model list with the
-models added for it, when an admin runs *Discover models* and once a night, and tells the admin console what it affects.
+models added for it, when an admin runs *Discover models* and once a day, and tells the admin console what it affects.
 It never deletes anything, and it changes routing only when the provider's admin turned that on.
 
 This page is the definition of the feature: code, tests and the other docs follow it. Change this page first when the
@@ -71,7 +71,7 @@ On a conclusive listing, for every model of the provider:
 One conclusive listing is enough to flag a model; failed checks never flag anything. A model that comes back is
 unflagged by itself, but a model that was disabled stays disabled: the admin turns it on again.
 
-The audit entries are written by the admin who ran *Discover models*, or by `system:model-check` for the nightly check,
+The audit entries are written by the admin who ran *Discover models*, or by `system:model-check` for the daily check,
 with the entity type `Model`.
 
 ## Retirement dates
@@ -79,7 +79,7 @@ with the entity type `Model`.
 Some providers publish the day a model goes away before they stop listing it. A model has two dates, both a day without a
 time:
 
-- `UpstreamRetiresOn`, the **provider's**: read by *Discover models* and the nightly check, and only by them.
+- `UpstreamRetiresOn`, the **provider's**: read by *Discover models* and the daily check, and only by them.
 - `RetiresOnOverride`, an **admin's**: set in the model's drawer. It wins, and no check changes it. Removing it brings
   the provider's back. The configuration document carries only this one.
 
@@ -118,9 +118,9 @@ Severity:
 
 | Severity | When | Shown |
 |---|---|---|
-| `Critical` | not acknowledged, and an enabled route or routing rule that uses it has no working target | Overview *Needs attention*, Catalog badge, Discover |
-| `Warning` | not acknowledged, enabled, and used by an enabled route or rule, named by a key, or used in the last 7 days | Overview *Needs attention*, Catalog badge, Discover |
-| `Notice` | everything else: disabled and unused, unused, or acknowledged | Catalog badge, Discover |
+| `Critical` | not acknowledged, and an enabled route or routing rule that uses it has no working target | Overview *Needs attention*, Providers & models badge, Discover |
+| `Warning` | not acknowledged, enabled, and used by an enabled route or rule, named by a key, or used in the last 7 days | Overview *Needs attention*, Providers & models badge, Discover |
+| `Notice` | everything else: disabled and unused, unused, or acknowledged | Providers & models badge, Discover |
 
 ## What an admin can do
 
@@ -138,12 +138,12 @@ All of these are on the model in *Discover models* (section *No longer offered*)
 Each provider has the setting **Disable models the provider no longer offers** (`disableUnlistedModels`), off by
 default: whether a model may be switched off without a person deciding is the adopting organisation's policy.
 
-When it is on, the **nightly check** (not *Discover models*, where the admin decides) disables an unlisted model when
+When it is on, the **daily check** (not *Discover models*, where the admin decides) disables an unlisted model when
 all of these hold: it is enabled, not acknowledged, and every enabled route and routing rule that uses it still has a
 working target without it. It never takes the last working target out of a route or rule. The change is audited as a
 model `update` by `system:model-check`, and the gateways reload.
 
-## The nightly check
+## The daily check
 
 `ModelAvailabilityCheck` in the admin API, on by default (`Admin:CheckModelAvailability`):
 

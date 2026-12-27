@@ -146,7 +146,7 @@ the cause does; there is nothing to tick off, except budget alerts, which are ac
 |---|---|---|
 | *Credential rejected* | a provider that does not accept the stored credential | save a new one on the provider |
 | *Out of credit* | a provider whose account has no credit left or has reached its spending limit | add credit, then *Close circuit* on *Health & operations* |
-| *Circuit open* | a provider requests are not sent to | *Health & operations* |
+| *Circuit open* | a provider that requests try only after all others | *Health & operations* |
 | *Model no longer offered* | a provider's models that are used but not in its list, and what fails because of them | [Review](#models-a-provider-no-longer-offers) |
 | *Route fails*, *Routing rule fails* | every target is disabled, drained or no longer offered | the route or rule |
 | *Budget alert* | a threshold that was passed; red while the budget is used up | acknowledge it, or raise the limit |
@@ -203,7 +203,7 @@ summary, request list and request lookup are on the **Requests and costs** tab (
 *From 0.16.0*, one filter bar stands above both tabs, kept in the address: a period (the last 24 hours up to now, 7 days (the default), 30 or 90
 days, this month or custom dates, all but the first in whole days with today included; the dashboard shows up to two days per hour, otherwise per day in Swedish time),
 department, team, model, key and provider (gateway-admin). **Every filter in the bar changes
-every figure under it, and *Export CSV* too.** The dashboard can also be filtered by outcome and endpoint. On *Requests and
+every figure under it, and *Export CSV* too.** The dashboard can also be filtered by outcome and endpoint, which *Export CSV* does not follow. On *Requests and
 costs* the outcome is chosen at the request list, because it changes only that list: the totals above it (requests, cost,
 tokens and errors) always count every request. Department admins and viewers see only their own departments.
 
@@ -239,7 +239,7 @@ succeed, or pick one outcome (provider error, over budget, rate limited, PII blo
 under each outcome. In the summary table each **Errors** count is a link that lists that row's failed requests (its
 department, team, key, model, provider or day); *Show failed requests* on the *Errors* tile lists all of them. The provider
 filter also has *No provider (refused)*, for requests the gateway refused before calling one. On **Overview**, the error count and error rate of
-the last 24 hours link to the failed requests of yesterday and today. The address keeps the filters, so other pages
+the last 24 hours link to the failed requests of the last 24 hours. The address keeps the filters, so other pages
 link to the list with them: `/usage?tab=requests&outcome=errors&period=custom&from=yyyy-mm-dd&to=yyyy-mm-dd` (also
 `departmentId`, `teamId`, `keyId`, `model`, `provider`, and `group` for the summary's grouping).
 
@@ -277,7 +277,7 @@ header and on the sign-in page:
   HTML are refused; the logo is shown in an `img` element and served with a sandboxing Content-Security-Policy, so it
   cannot run code either way. *Remove logo* brings the built-in icon back.
 
-Everyone who opens the console sees the change: the admin who saved it at once, others within 30 seconds (each admin API
+Everyone who opens the console sees the change: the admin who saved it at once, others when they next open or reload the console, at most 30 seconds later (each admin API
 instance holds the branding that long). Changes are audited (`Settings`, with the logo's type, size and SHA-256, not the
 image). The branding is stored in the database (table `Branding`), so it survives updates and is included in backups; it
 is not part of the configuration export. The data comes from `GET /bff/branding` ([docs/admin-api.md](admin-api.md), settings).
@@ -358,7 +358,7 @@ now; make your change again and save. This applies to every form for something t
 - **Providers & models > Models** shows *Retires 27 Dec 2026* on a model with a retirement date, as a warning from 60 days
   before while it is enabled, and *Retirement date passed …* afterwards. **Status: Retiring** lists only these models
   (`/providers?tab=models&status=retiring`). *Discover models* shows the date before you add a model.
-- The dates of Anthropic, OpenAI and GDM models are read every night. **Retirement date** in the model's drawer sets your
+- The dates of Anthropic, OpenAI, GDM and Amazon Bedrock models are read once a day. **Retirement date** in the model's drawer sets your
   own, for example for a Foundry deployment; it wins over the provider's until you empty the field.
 - Nothing is disabled on the date. Use *Replace model…* before it. The rules are in
   [Model availability](model-availability.md#retirement-dates).
@@ -367,7 +367,7 @@ now; make your change again and save. This applies to every form for something t
 
 *From 0.16.0*
 
-When *Discover models* or the nightly check finds that a provider no longer lists a model added for it, the model is
+When *Discover models* or the daily check finds that a provider no longer lists a model added for it, the model is
 flagged, never deleted. The rules are in [Model availability](model-availability.md).
 
 - **Discover models** shows such models under **No longer offered**, each with the routes, routing rules and keys that
@@ -380,7 +380,7 @@ flagged, never deleted. The rules are in [Model availability](model-availability
 - **Overview** has them under [*Needs attention*](#needs-attention), one card per provider.
 - **Settings > Model availability** (gateway-admin) shows when each provider was last checked, or why its list could
   not be read, and **Check now** runs the check at once.
-- The provider drawer has **Disable models the provider no longer offers** (off by default): the nightly check then
+- The provider drawer has **Disable models the provider no longer offers** (off by default): the daily check then
   disables them itself, except the last working model of a route or rule.
 
 ## Layout rules

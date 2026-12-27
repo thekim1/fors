@@ -167,7 +167,7 @@ const rankLabel = (p: ProviderRank) => (p.exists ? p.name : `${p.name} (deleted)
         </DataTable>
         <p class="text-small text-fg-3">
           Availability is the share of requests that did not fail at the provider. A request that failed at one provider and was answered by another
-          counts at both: as an error at the first and a success at the second. The fallback rate is how often the provider answered after another one failed.
+          counts at both: as an error at the first and a success at the second. The fallback rate is how often the provider answered after an earlier attempt failed, at another provider or at the same one.
           <em>Why</em> counts every failed attempt, also rate limits that another provider absorbed (not errors), but not streams that broke off. Attempts saved by a fallback are recorded from version 0.16.0.
         </p>
       </section>

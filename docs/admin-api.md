@@ -22,7 +22,7 @@ Data API keys, and each form under *Settings* (`network`, `retention`, `personal
   `{ code: "changed_meanwhile", version, changedBy?, changedAt? }`: read the item again and make the change to that. `version` is the current one.
   `changedBy` and `changedAt` come from the audit log, so only gateway admins get them, and only when the log says who it was.
 - Without `version`, a `PUT` replaces what is there, as before. Two saves at the very same instant are the exception: one of them gets the 409.
-- Draining a provider, and what the nightly jobs observe about a provider or model, does not raise the version: no form holds those values. Switching a
+- Draining a provider, and what the daily jobs observe about a provider or model, does not raise the version: no form holds those values. Switching a
   routing rule on or off does, since its form has the switch.
 - Changing what a name stands for (providers, models, routes, and the routing rules that name them) happens one at a time. Of two simultaneous
   requests to create the same name, one succeeds and the other gets the usual error.
@@ -74,7 +74,7 @@ Data API keys, and each form under *Settings* (`network`, `retention`, `personal
   needs outbound HTTPS to `models.dev`, or point it at a copy of the file). Once a day they are added to the price history of
   models that follow the list, and empty model details are filled (`Admin:AutoUpdatePrices`, default `true`). An empty
   `Admin:PriceListUrl` turns the list off. See *List prices* in [providers and models](providers-and-models.md#list-prices).
-- Once a night the admin API reads every enabled provider's model list and flags the models it no longer holds
+- Once a day the admin API reads every enabled provider's model list and flags the models it no longer holds
   (`Admin:CheckModelAvailability`, default `true`; [model availability](model-availability.md)).
 - GDM's model types, context windows and SEK list prices come from its public catalogue (`Admin:GdmCatalogUrl`, default
   `https://ai.gdm.se/api/model-status`, no key; the admin API needs outbound HTTPS to that host). `Admin:GdmSekPerUsd` sets the rate used
@@ -202,7 +202,7 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
     ([what each model takes](calling-the-gateway.md#claude-models-through-chat-completions)), on OpenAI's `/v1/responses`, in embeddings on Amazon Bedrock and Google, and in
     pictures with the Gemini API. `quality: advanced` is left out for GDM's plain `docling`, since GDM bills it as
     [another model](providers-and-models.md#gdm-ai) (*from 0.17.2*).
-- `DELETE /api/teams/{id}` → 204 (409 if it has keys)
+- `DELETE /api/teams/{id}` → 204 (409 if it has keys, owns an integration, or owns routing rules and `rules` is not given; [routing rules](#routing-rules))
 
 ## Virtual keys
 `VirtualKey = { id, teamId, teamName, departmentId, departmentName, name, description, prefix, status: KeyStatus,
@@ -317,7 +317,7 @@ Keys for the read-only Data API ([data-access.md](data-access.md#data-api-keys))
   (`autoUpdatePrices`: the provider's models follow the models.dev list price unless a model opts out; `priceList`: the
   models.dev provider its models are looked up in, null when it has none; `gdm`, or `gdm-riksbank` for a GDM provider
   with `riksbankExchangeRate`, which converts GDM's SEK list prices at Riksbanken's latest rate; `disableUnlistedModels`
-  (request: optional, omitted = unchanged, a new provider off): the nightly check disables models the provider no longer
+  (request: optional, omitted = unchanged, a new provider off): the daily check disables models the provider no longer
   lists while their routes keep a working target; `modelsCheckedAt`, `modelsCheckError` and `unlistedCount`: the last
   complete model listing, the last failed one, and the unacknowledged models it no longer lists, see
   [model availability](model-availability.md))
@@ -484,16 +484,16 @@ and invalidate the gateway catalogue.
   build: `developmentBuild`, never `updateAvailable`). `latest` is the newest published GitHub release (drafts and pre-releases
   excluded), checked at most every 6 hours (after a failure, again within 30 minutes; `checkFailed` then keeps any earlier result);
   null when the check is off or no release exists. `url` is always a `github.com` link. Browsers never call GitHub.
-- `GET /api/settings/model-prices` *(gateway-admin)* → `{ enabled, priceListUrl, lastRunAt, followed, updated, enriched, error, nextRunAt, running, gdmCatalogUrl, gdmCatalogLoadedAt, gdmCatalogError, gdmSekPerUsd, riksbankRateUrl, riksbankSekPerUsd, riksbankRateDate, riksbankRateError }`:
+- `GET /api/settings/model-prices` *(gateway-admin)* → `{ enabled, priceListUrl, lastRunAt, followed, updated, enriched, error, nextRunAt, running, gdmCatalogUrl, gdmCatalogLoadedAt, gdmCatalogError, gdmSekPerUsd, riksbankRateUrl, riksbankSekPerUsd, riksbankRateDate, riksbankRateError, ranElsewhere }`:
   the daily models.dev update. `enabled` is false when `Admin:AutoUpdatePrices` is off or `Admin:PriceListUrl` empty. `followed`
   is the number of models in price mode `List` at the last run, `updated` the prices added (including missing Azure prices), `enriched` the models whose empty
   description, capabilities or context window were filled; these, `lastRunAt` and `error` are those of the admin API instance
-  that answered. `POST /api/settings/model-prices/run` → 202 with the state: downloads the list now and updates in the
+  that answered. When another instance did the last run, `ranElsewhere` is true and the figures are 0. `POST /api/settings/model-prices/run` → 202 with the state: downloads the list now and updates in the
   background (409 when a run is going or updates are off). Each added price is audited as `price`, each filled model as
   `update`, by `system:price-list`.
-- `GET /api/settings/model-availability` *(gateway-admin)* → `{ enabled, lastRunAt, checked, failed, newlyUnlisted, disabled, error, nextRunAt, running, providers: { id, name, checkedAt|null, error|null }[] }`:
-  the nightly check of [model availability](model-availability.md). `enabled` is `Admin:CheckModelAvailability`; the run
-  figures are those of the admin API instance that answered, `providers` (each provider's last complete listing and last
+- `GET /api/settings/model-availability` *(gateway-admin)* → `{ enabled, lastRunAt, checked, failed, newlyUnlisted, disabled, error, nextRunAt, running, providers: { id, name, checkedAt|null, error|null }[], ranElsewhere }`:
+  the daily check of [model availability](model-availability.md). `enabled` is `Admin:CheckModelAvailability`; the run
+  figures are those of the admin API instance that answered (0, with `ranElsewhere` true, when another one did it), `providers` (each provider's last complete listing and last
   failure) come from the database. `POST /api/settings/model-availability/run` → 202 with the state, checking in the
   background (409 when a run is going or the check is off). Changes are audited by `system:model-check`.
 - `GET /bff/branding` *(anonymous: the sign-in page shows it)* → `{ organisationName, logoUrl, updatedAt }`;
@@ -551,6 +551,7 @@ and invalidate the gateway catalogue.
 ## Usage (metadata only – never prompt/response content)
 - `GET /api/usage/summary?from=&to=&groupBy=department|team|key|model|provider|day&departmentId=&teamId=&keyId=&model=&provider=`
   → `{ from, to, totalCostUsd, totalRequests, totalInputTokens, totalOutputTokens, totalErrors, rows: [{ key, label, requests, inputTokens, outputTokens, costUsd, errors, fallbacks }] }`
+  - Rows come with the highest cost first; days (Europe/Stockholm, `yyyy-MM-dd`) with the oldest first.
   - Filters as in `/api/usage/requests`: `model` is the requested model, `provider` the provider account name or `-` for requests no provider
     handled. They limit the monthly totals of older months too.
 - `GET /api/usage/metrics?from=&to=&bucket=auto|hour|day&departmentId=&teamId=&keyId=&model=&provider=&outcome=&errors=&endpoint=` (any role, own departments)
@@ -637,7 +638,7 @@ installation has them. Read once, when the admin API starts.
   - `errorRate24h`: share of the last 24 h's requests that did not succeed (client errors and cancellations included). `providerErrorRate24h`: only *provider errors*, i.e. outcome `ProviderError` with status ≥ 500 and an error code other than `internal_error` (upstream 5xx, timeouts, broken streams), and failed attempts another attempt followed, except rate limits (`RateLimited`).
   - `status`: `"Healthy"|"Degraded"|"Unhealthy"|"CircuitOpen"|"NoRecentTraffic"|"Disabled"`, computed on every call: `Disabled` if the provider is disabled, else `CircuitOpen` if its circuit is open, else from the last hour (`recentRequests`, `recentProviderErrors`): no requests → `NoRecentTraffic`; fewer than 10 → `Healthy` (too few to judge); otherwise provider error rate ≥ 50 % → `Unhealthy`, ≥ 5 % → `Degraded`, else `Healthy`. `statusReason` is an English sentence for the UI, e.g. `"4 of 40 requests failed at the provider in the last hour (10 %)."`.
 - `GET /api/ops/providers/stats?from=&to=&bucket=hour|day` → `{ from, to, bucket: "Hour"|"Day", timeZone, providers: [{ providerId, name, exists, requests, providerErrors, availability, fallbackRate, p50FirstTokenMs, p95FirstTokenMs, causes: [{ cause, count }] }], buckets: [{ providerId, start, requests, providerErrors, errorRate, fallbacks, p50FirstTokenMs, p95FirstTokenMs }] }`
-  - `bucket` (case-insensitive) defaults to `hour`; `to` defaults to now and `from` to 24 hours (hour) or 30 days (day) before `to`. `from` is moved back to the start of its bucket and returned. Hour buckets are UTC hours (Stockholm's offset is whole hours, so they are also local hours) and allow at most 7 days; day buckets are Europe/Stockholm days and allow at most 90. Otherwise 400 (`"Timvis indelning tillåter högst 7 dygn. Välj day för längre perioder."`, `"Välj ett tidsintervall på högst 90 dygn."`, `"Tidsintervallets slut måste ligga efter dess början."`, `"Indelningen måste vara hour eller day."`).
+  - `bucket` (case-insensitive) defaults to `hour`; `to` defaults to now and `from` to 24 hours (hour) or 30 days (day) before `to`. `from` is moved back to the start of its bucket and returned. Hour buckets are UTC hours (Stockholm's offset is whole hours, so they are also local hours) and allow at most 7 days; day buckets are Europe/Stockholm days and allow at most 90. Otherwise 400 (`"Hourly buckets allow at most 7 days. Choose day for longer periods."`, `"Choose a time range of at most 90 days."`, `"The end of the time range must be after its start."`, `"The bucket must be hour or day."`).
   - `causes`: every failed attempt at the provider by cause (`CredentialRejected`, `OutOfCredit`, `AccessDenied`, `ModelNotFound`, `RateLimited`, `Timeout`, `ConnectionFailed`, `ServerError`, `InvalidAnswer`, `Misconfigured`), most frequent first. Recorded from 0.16.0; streams that broke off are in `providerErrors` only.
   - `buckets` holds only buckets with traffic (no row means no requests). `providers` is the whole period, most stable first: `availability` (1 − provider error rate) descending, then `p95FirstTokenMs` ascending, then requests. A provider deleted since has `exists: false` and the name recorded with its requests. Provider errors are counted as for `/api/ops/health`; the percentiles are of `providerFirstTokenMs` (streamed answers only: from sending the request to the provider that answered until its first event, so neither the answer's length nor failed fallback attempts count; `null` when the provider streamed nothing); `fallbacks`/`fallbackRate` count requests this provider answered after an earlier candidate failed.
 - Gateway status/version/queue are fetched live over `Gateway:OperationsUrl` (HTTPS; defaults to
@@ -649,7 +650,7 @@ installation has them. Read once, when the admin API starts.
   Unsigned/stale/invalid requests are 401. The pepper/signature are never returned to the browser.
   Usage write failures retain the in-flight batch for retry and report Degraded until recovery;
   queue persistence across process/host loss is not guaranteed.
-- `POST /api/ops/providers/{id}/circuit` `{ state: "Open" | "Closed" }` → 204 (force open = take out of rotation for 15 min)
+- `POST /api/ops/providers/{id}/circuit` `{ state: "Open" | "Closed" }` → 204 (force open = for 15 min, or until it is closed, the provider is tried only after all others)
 - `POST /api/ops/cache/invalidate-keys` → 204 (audited as `invalidate` on `Keys`; the cache invalidations that
   ordinary changes publish are not audited separately)
 - `GET /api/ops/config/export` → JSON document (providers without credentials, models, prices, routes, global routing rules)
@@ -660,8 +661,8 @@ installation has them. Read once, when the admin API starts.
   targets: [{ modelName, priority, weight }] }], routingRules?: [{ name, description?, isEnabled, priority, condition?, chain,
   targets: [{ model, weight }], fallbacks?: string[] }] }`. Only **global** routing rules are transferred (key/team/department ids differ between
   environments), and not untouched templates (every installation has them); names are matched whatever their case; rules are matched by name, created or updated, never deleted by import, and each is validated like one saved through the API (an invalid rule fails the whole import).
-  Documents without `routingRules` (older exports) still import. Changing the kind of a model that a route uses → 409
-  "Modelltypen kan inte ändras när modellen används i en rutt." (same as `PUT /api/models/{id}`).
+  Documents without `routingRules` (older exports) still import. Changing the kind of a model that a route uses → 409,
+  which names the routes (same as `PUT /api/models/{id}`).
   References use stable names; database IDs in model configuration are ignored on import. A model's name is unique per
   provider, so several providers' models may share one; a provider, route, rule or model of one provider given twice → 400.
   Import is transactional, rejects plaintext credentials, preserves existing encrypted credentials when

@@ -64,7 +64,7 @@ function reviewImport(): void {
 async function runImport(): Promise<void> {
   if (!parsed.value) return
   const result = await ops.importConfig(parsed.value)
-  ui.notify(`Import finished: ${result.created} created, ${result.updated} updated, ${result.skipped} skipped.`)
+  ui.notify(`Import finished: ${result.created} created, ${result.updated} updated.`)
   emit('update:open', false)
   await ops.loadHealth()
 }

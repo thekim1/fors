@@ -31,6 +31,7 @@ const columns: Column[] = [
     <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
     <template #cell-status="{ row }">
       <UiBadge :tone="PROVIDER_STATUS[row.status].tone">{{ PROVIDER_STATUS[row.status].label }}</UiBadge>
+      <UiBadge v-if="row.isDrained" class="ml-1.5" tone="neutral" label="Drained" />
       <p class="mt-1 max-w-72 text-small text-fg-3">{{ row.statusReason }}</p>
     </template>
     <template #cell-requests="{ row }">{{ formatNumber(row.requests24h) }}</template>
