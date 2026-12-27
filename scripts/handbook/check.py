@@ -7,7 +7,8 @@ console has; a relative link that does not resolve, or leaves what Help shows; a
 that does not exist; a link whose text spans a line break; an image in the docs/ pages Help shows that Help does not have;
 a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with "above",
 "below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its folder does
-not hold; a page file without its fixed sections; a stale generated reference file. Warnings: a section above 350 words.
+not hold; a page file without its fixed sections; a stale generated reference file; a test question (questions.jsonl) whose page or
+section Help does not have. Warnings: a section above 350 words.
 
 Usage:
   python3 -I scripts/handbook/check.py                  what CI and scripts/Test-BeforePush.ps1 run
@@ -17,6 +18,7 @@ Usage:
 """
 
 import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
@@ -41,6 +43,9 @@ HANDBOOK = G.HANDBOOK
 
 # Whether every page, tab and Settings section must have a page file (the pages without one: G.ROUTES_WITHOUT_PAGE).
 EVERY_ROUTE_HAS_A_PAGE = True
+QUESTIONS = "scripts/handbook/questions.jsonl"
+QUESTION_FIELDS = {"id", "lang", "question", "page", "section", "kind", "baseline"}
+QUESTION_KINDS = {"how-to", "what-is", "why", "troubleshoot", "who-can", "operator"}
 KINDS = {"pages": "page", "reference": "reference", "tasks": "task", "concepts": "concept",
          "troubleshooting": "troubleshooting"}
 FIELDS = {"title", "kind", "route", "policy", "topics", "also", "since", "generated", "sources"}
@@ -324,6 +329,41 @@ def check_images(rel: str, lines: list[str], report: Report, ctx: dict) -> None:
                 report.error(rel, no, f"image {m.group(1)}: Help does not have it (the items of {G.ADMIN_API_PROJECT})")
 
 
+def headings(rel: str, cache: dict) -> set[str]:
+    """The headings a question can name: level 2 and deeper, as written."""
+    if rel not in cache:
+        text = re.sub(r"^ *```.*?^ *```", "", S.read(rel), flags=re.S | re.M)
+        cache[rel] = {m.group(2) for m in map(HEADING.match, text.split("\n")) if m and len(m.group(1)) > 1}
+    return cache[rel]
+
+
+def check_questions(text: str, report: Report, ctx: dict) -> int:
+    """The test questions, one JSON object a line in the format of Källa's evaluation set; returns how many there are."""
+    ids, cache = set(), {}
+    for no, line in enumerate(text.splitlines(), 1):
+        try:
+            q = json.loads(line)
+        except json.JSONDecodeError as e:
+            report.error(QUESTIONS, no, f"not JSON ({e})")
+            continue
+        if not isinstance(q, dict) or q.keys() - {"also"} != QUESTION_FIELDS:
+            report.error(QUESTIONS, no, f"needs the fields {', '.join(sorted(QUESTION_FIELDS))}, and may have also")
+            continue
+        if not re.fullmatch(r"hb-\d{3}", str(q["id"])) or q["id"] in ids:
+            report.error(QUESTIONS, no, f"id {q['id']}: must be hb- and three digits, and used once")
+        ids.add(q["id"])
+        if q["lang"] not in ("sv", "en") or q["kind"] not in QUESTION_KINDS or not isinstance(q["baseline"], bool):
+            report.error(QUESTIONS, no, f"{q['id']}: lang is sv or en, kind one of {', '.join(sorted(QUESTION_KINDS))}, baseline true or false")
+        for answer in [q, *q.get("also", [])]:
+            page, section = answer["page"], answer["section"]
+            rel = re.sub(r"^operations/", "docs/", page) if page.startswith("operations/") else f"handbook/{page}"
+            if rel not in ctx["bundle"]:
+                report.error(QUESTIONS, no, f"{q['id']}: Help has no page {page}")
+            elif section not in headings(rel, cache):
+                report.error(QUESTIONS, no, f"{q['id']}: {page} has no heading “{section}”")
+    return len(ids)
+
+
 def main(argv: list[str]) -> int:
     release = "--release" in argv
     every_route = EVERY_ROUTE_HAS_A_PAGE or "--every-route" in argv
@@ -341,6 +381,7 @@ def main(argv: list[str]) -> int:
             check_file(path, report, ctx, release)
         for rel in sorted(s for s in ctx["bundle"] if s.startswith("docs/") and s.endswith(".md")):
             check_images(rel, S.read(rel).split("\n"), report, ctx)
+        questions = check_questions(S.read(QUESTIONS), report, ctx)
         for stale in G.stale():
             report.error(stale.split(" ")[0], 1, "stale generated file: run python3 -I scripts/handbook/generate.py")
     except S.SourceError as e:
@@ -355,6 +396,7 @@ def main(argv: list[str]) -> int:
         print(line)
     print(f"{len(ctx['pages'])} pages, tabs and Settings sections, {len(ctx['covered'])} with a page file")
     note = f", {ctx['todos']} TODO in page files (fail with --release)" if ctx["todos"] and not release else ""
+    print(f"{questions} test questions")
     print(f"{len(files)} files: {len(report.errors)} errors, {len(report.warnings)} warnings{note}")
     return 1 if report.errors else 0
 

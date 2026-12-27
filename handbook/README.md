@@ -109,3 +109,22 @@ python3 -I scripts/handbook/check.py
 
 The top of `scripts/handbook/check.py` lists what fails. `--release` also fails on a `TODO` in a page file, and
 `--every-route` on a page of the console without a page file.
+
+## What are the test questions for?
+
+`scripts/handbook/questions.jsonl` has questions that people ask, in Swedish and English, each with the section that answers it.
+They measure whether the assistant finds the right section, in the format of Källa's own set. One question is one line, edited
+by hand:
+
+| Field | Value |
+|---|---|
+| `id` | `hb-` and three digits. A question keeps its id, and the id of a removed one is not used again |
+| `lang` | `sv` or `en` |
+| `question` | the question as a person would ask it, not in the words of the section |
+| `page`, `section` | the section that answers it: Help's path of the file, such as `pages/keys.md` or `operations/runbook.md`, and the heading as written |
+| `also` | other sections that answer it as well, each with `page` and `section`; left out when there are none |
+| `kind` | `how-to`, `what-is`, `why`, `troubleshoot`, `who-can` or `operator` |
+| `baseline` | `true` for the questions of a first measurement that later ones are compared with; they keep their wording. None yet |
+
+The check fails when a question names a section that Help does not have, so a renamed heading needs its questions changed too.
+Do not copy a question's words into a page or its `also` line to make it found: then the set no longer measures anything.

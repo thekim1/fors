@@ -5,6 +5,7 @@ library only:
 """
 
 import importlib.util
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -98,6 +99,22 @@ class Links(unittest.TestCase):
             self.assertEqual(self.errors(href), [], href)
         for href in ("../../docs/errors.md#nothing", "../../docs/adr.md", "../../../secret", "/usage?tab=none", "missing.md"):
             self.assertEqual(len(self.errors(href)), 1, href)
+
+
+class Questions(unittest.TestCase):
+    def errors(self, *questions: dict) -> list[str]:
+        report = C.Report()
+        C.check_questions("\n".join(map(json.dumps, questions)), report, {"bundle": {"docs/errors.md", "handbook/pages/keys.md"}})
+        return report.errors
+
+    def test_a_question_names_a_section_help_has(self) -> None:
+        good = {"id": "hb-001", "lang": "sv", "question": "Vad betyder key_expired?", "page": "operations/errors.md", "section": "Key",
+                "also": [{"page": "pages/keys.md", "section": "Why does a key stop working?"}], "kind": "what-is", "baseline": False}
+        self.assertEqual(self.errors(good), [])
+        for wrong in ({"section": "Keyring"}, {"page": "operations/adr.md"}, {"also": [{"page": "pages/keys.md", "section": "Nothing"}]},
+                      {"lang": "no"}, {"kind": "other"}, {"id": "q1"}, {"extra": 1}):
+            self.assertEqual(len(self.errors({**good, **wrong})), 1, wrong)
+        self.assertEqual(len(self.errors(good, good)), 1)
 
 
 if __name__ == "__main__":
