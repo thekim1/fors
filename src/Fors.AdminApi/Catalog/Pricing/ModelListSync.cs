@@ -21,11 +21,12 @@ namespace Fors.AdminApi.Catalog.Pricing;
 /// <param name="GdmCatalogUrl">GDM's public catalogue, when configured; prices need gdmSekPerUsd.</param>
 /// <param name="RiksbankRateUrl">Riksbanken's SEK/USD rate for GDM providers that use it; null when Admin:RiksbankRateUrl is empty.</param>
 /// <param name="RiksbankRateDate">The banking day of the rate, yyyy-mm-dd.</param>
+/// <param name="RanElsewhere">Another admin API instance did the last run, so this one has no figures of it.</param>
 public sealed record ModelListSyncDto(
     bool Enabled, string? PriceListUrl, DateTimeOffset? LastRunAt, int Followed, int Updated, int Enriched, string? Error,
     DateTimeOffset? NextRunAt, bool Running,
     string? GdmCatalogUrl = null, DateTimeOffset? GdmCatalogLoadedAt = null, string? GdmCatalogError = null, decimal? GdmSekPerUsd = null,
-    string? RiksbankRateUrl = null, decimal? RiksbankSekPerUsd = null, DateOnly? RiksbankRateDate = null, string? RiksbankRateError = null);
+    string? RiksbankRateUrl = null, decimal? RiksbankSekPerUsd = null, DateOnly? RiksbankRateDate = null, string? RiksbankRateError = null, bool RanElsewhere = false);
 
 /// <summary>The figures of one run of <see cref="ModelListSync"/>.</summary>
 public readonly record struct ModelListRun(int Followed, int Updated, int Enriched);
@@ -52,7 +53,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
         Enabled, list.Enabled ? list.Url : null, LastRunAt, LastResult.Followed, LastResult.Updated, LastResult.Enriched, LastError,
         NextRunAt, IsRunning,
         gdm.Enabled ? gdm.Url : null, gdm.LoadedAt, gdm.LastError, gdm.SekPerUsd,
-        riksbank.Enabled ? riksbank.Url : null, riksbank.Current?.SekPerUsd, riksbank.Current?.Date, riksbank.LastError);
+        riksbank.Enabled ? riksbank.Url : null, riksbank.Current?.SekPerUsd, riksbank.Current?.Date, riksbank.LastError, LastRunElsewhere);
 
     /// <summary>One run with a freshly downloaded list.</summary>
     protected override async Task RunAsync(IServiceProvider services, CancellationToken ct)
@@ -66,7 +67,12 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
             return;
         }
 
-        var result = await InOneInstanceAsync(ctx, LockKey, () => ApplyAsync(ctx, models, ct), ct);
+        if (await InOneInstanceAsync(ctx, LockKey, () => ApplyAsync(ctx, models, ct), ct) is not { } result)
+        {
+            FinishElsewhere();
+            return;
+        }
+
         if (result.Updated + result.Enriched > 0)
         {
             await ctx.PublishAsync([InvalidationKind.Config], ct);

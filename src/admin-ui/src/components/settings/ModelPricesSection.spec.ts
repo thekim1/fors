@@ -28,6 +28,7 @@ const status = (overrides: Partial<ModelPriceSync> = {}): ModelPriceSync => ({
   riksbankSekPerUsd: null,
   riksbankRateDate: null,
   riksbankRateError: null,
+  ranElsewhere: false,
   ...overrides,
 })
 
@@ -64,6 +65,12 @@ describe('ModelPricesSection', () => {
     expect(wrapper.text()).toContain('12 models follow the list, 2 prices updated')
     expect(wrapper.text()).toContain('1 models given details')
     expect(wrapper.text()).toContain('Next check')
+  })
+
+  it('has no figures of a check another instance did', async () => {
+    const wrapper = await mountCard(status({ ranElsewhere: true, followed: 0, updated: 0, enriched: 0 }))
+    expect(wrapper.text()).toContain('by another instance of the admin API')
+    expect(wrapper.text()).not.toContain('0 models')
   })
 
   it('shows a failed check', async () => {
