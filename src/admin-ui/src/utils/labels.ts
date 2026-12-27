@@ -555,6 +555,32 @@ export function featureLabel(feature: string): string {
   return feature.charAt(0).toUpperCase() + feature.slice(1)
 }
 
+/** Help and its search. `words` find Help itself in Ctrl K. */
+export const HELP = {
+  title: 'Help',
+  description: 'What each page of the console is for, and how to run Fors',
+  words: ['handbook', 'documentation', 'manual', 'guide', 'hjälp', 'handbok', 'dokumentation'],
+  groups: {
+    pages: 'Pages of the console',
+    tasks: 'Tasks',
+    concepts: 'Concepts',
+    troubleshooting: 'Troubleshooting',
+    reference: 'Reference',
+    operations: 'Install, run and connect',
+  },
+  sections: 'On this page',
+  showSections: (count: number) => `Show ${count} sections`,
+  hideSections: 'Hide sections',
+  searchLabel: 'Search Help',
+  search: 'Search',
+  results: 'Search results',
+  found: (count: number) => (count === 1 ? '1 section found' : `${count} sections found`),
+  noResults: 'Nothing in Help matches. Try other words, in English or Swedish.',
+  unavailable: 'This installation has no help pages.',
+  unknownPage: 'There is no help page at this address. These are the pages there are:',
+  version: (version: string) => `Help for Fors ${version}`,
+} as const
+
 // Shared with Källa's admin UI (docs/admin-ui.md, *Shared with Källa*): the components below read these groups, so they
 // copy between the two repositories unchanged. Keep the names and keys the same in both.
 

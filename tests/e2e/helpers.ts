@@ -199,7 +199,7 @@ export async function openUserMenu(page: Page): Promise<Locator> {
  */
 export const pages = ['/', '/usage', '/usage?tab=requests', '/operations', '/operations/stability', '/pii-incidents', '/keys',
   '/organisation', '/integrations', '/data-access', '/catalog', '/routes', '/routing-rules', '/providers', '/providers?tab=models',
-  '/budgets', '/audit', '/settings', '/forbidden', '/no-such-page']
+  '/budgets', '/audit', '/settings', '/help', '/help/pages/keys', '/forbidden', '/no-such-page']
 
 /**
  * The list-and-detail pages (layout audit Q1 A) and their lists' names: where a page stacks (below 1 024 px), a chosen

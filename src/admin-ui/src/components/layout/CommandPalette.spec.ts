@@ -40,6 +40,22 @@ describe('CommandPalette', () => {
     vi.spyOn(api.routes, 'list').mockResolvedValue([{ id: 'r1', name: 'fors/chat', description: null, isEnabled: true } as Route])
     vi.spyOn(api.routingRules, 'list').mockResolvedValue([{ id: 'x1', name: 'Long prompts', isEnabled: false } as RoutingRule])
     vi.spyOn(api.catalog, 'get').mockResolvedValue({ routes: [{ name: 'fors/chat', description: 'Everyday chat' }], models: [] } as unknown as Catalog)
+    vi.spyOn(api.handbook, 'index').mockResolvedValue({
+      version: '0.18.0',
+      files: [{ path: 'pages/keys.md', source: 'handbook/pages/keys.md', title: 'Keys', also: ['nyckel', 'rotera'], sha256: '' }],
+    })
+  })
+
+  it('finds Help and its pages, also by their Swedish words', async () => {
+    const { wrapper, router, type, options } = await open('team-admin')
+    await type('handbok')
+    expect(options()).toEqual(['Help'])
+    await type('rotera')
+    expect(options()).toEqual(['Keys'])
+    expect(wrapper.text()).toContain('Pages of the console')
+    await wrapper.get('[role=option]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/help/pages/keys')
   })
 
   it('finds a key by name, prefix or team, and opens it in the list of keys', async () => {

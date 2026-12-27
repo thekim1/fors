@@ -51,7 +51,7 @@ public sealed partial record HandbookPage(string Markdown, string? Title, IReadO
             }
             else
             {
-                text.Append(fence is null ? Plain(line) : line).Append(' ');
+                text.Append(fence is null ? LineMarks().Replace(line, " ") : line).Append(' ');
             }
         }
 
@@ -62,7 +62,7 @@ public sealed partial record HandbookPage(string Markdown, string? Title, IReadO
         {
             if (heading is not null)
             {
-                sections.Add(new HandbookSection(heading, anchor, Spaces().Replace(text.ToString(), " ").Trim()));
+                sections.Add(new HandbookSection(heading, anchor, Plain(Spaces().Replace(text.ToString(), " "))));
             }
 
             text.Clear();
@@ -82,8 +82,8 @@ public sealed partial record HandbookPage(string Markdown, string? Title, IReadO
         return count == 0 ? slug : $"{slug}-{count}";
     }
 
-    private static string Plain(string line) =>
-        TableRule().IsMatch(line) ? "" : Marks().Replace(LinkText().Replace(line, "$1"), m => m.Groups[1].Value).Replace('|', ' ').Trim();
+    private static string Plain(string text) =>
+        Marks().Replace(LinkText().Replace(AnchorTag().Replace(text, ""), "$1"), m => m.Groups[1].Value).Trim();
 
     [GeneratedRegex(@"^(#{1,6})\s+(.*?)\s*#*\s*$")]
     private static partial Regex Heading();
@@ -97,11 +97,15 @@ public sealed partial record HandbookPage(string Markdown, string? Title, IReadO
     [GeneratedRegex("<[^>]+>")]
     private static partial Regex Tag();
 
-    [GeneratedRegex(@"^[\s|:-]+$")]
-    private static partial Regex TableRule();
+    [GeneratedRegex("</?a\\b[^>]*>")]
+    private static partial Regex AnchorTag();
 
-    /// <summary>Emphasis, code marks, and the marks of a list or a quote. An underscore only at a word's edge: names have them inside.</summary>
-    [GeneratedRegex(@"\\([!-/:-@\[-`{-~])|[*`]|(?<!\w)_|_(?!\w)|^\s*(?:>|[-+]|\d+\.)\s+")]
+    /// <summary>What a line has for its place in a table, a list or a quote.</summary>
+    [GeneratedRegex(@"^[\s|:-]+$|^\s*(?:>|[-+*]|\d+\.)\s+|(?<!\\)\|")]
+    private static partial Regex LineMarks();
+
+    /// <summary>Emphasis and code marks. An underscore only at a word's edge: names have them inside.</summary>
+    [GeneratedRegex(@"\\([!-/:-@\[-`{-~])|[*`]|(?<!\w)_|_(?!\w)")]
     private static partial Regex Marks();
 
     [GeneratedRegex(@"\s+")]

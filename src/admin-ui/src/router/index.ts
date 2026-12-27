@@ -41,6 +41,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/budgets', name: 'budgets', component: () => import('@/views/BudgetsView.vue'), meta: { title: 'Budgets & alerts', roles: ADMIN_ROLES } },
   { path: '/audit', name: 'audit', component: () => import('@/views/AuditView.vue'), meta: { title: 'Audit log', roles: GATEWAY_ADMIN } },
   { path: '/settings/:section?', name: 'settings', component: () => import('@/views/SettingsView.vue'), props: true, meta: { title: 'Settings', roles: GATEWAY_ADMIN } },
+  { path: '/help/:page(.*)*', name: 'help', component: () => import('@/views/HelpView.vue'), meta: { title: 'Help' } },
   // Setup mode (docs/admin-ui.md, "Setup wizard"): before sign-in, outside the shell. `?test=done` is where the test sign-in's window ends.
   { path: '/setup', name: 'setup', component: () => import('@/views/SetupView.vue'), meta: { title: 'Set up sign-in', public: true } },
   { path: '/forbidden', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: 'No access' } },

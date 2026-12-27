@@ -64,22 +64,49 @@ public class HandbookTests(AdminFixture fixture)
     }
 
     [Theory]
-    [InlineData("nyckeln fungerar inte", "pages/keys.md")]
-    [InlineData("rotera nyckel", "pages/keys.md")]
-    [InlineData("rotate a key", "pages/keys.md")]
-    [InlineData("vilka roller finns det", "reference/roles.md")]
-    [InlineData("circuit open", "reference/attention.md")]
-    [InlineData("no_eligible_provider", "pages/keys.md")]
-    public async Task The_search_finds_a_page_in_either_language(string query, string expected)
+    [InlineData("rotera nyckeln")]
+    [InlineData("rotate a key")]
+    public async Task Every_role_searches_it_in_either_language(string query)
     {
         using var client = await fixture.ClientAsync("team-admin");
         using var response = await client.PostAsJsonAsync("/api/handbook/search", new { q = query }, Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var hits = (await response.Content.ReadFromJsonAsync<List<HandbookSearchHit>>(AdminFixture.JsonOptions, Ct))!;
 
-        hits[0].Path.ShouldBe(expected, string.Join('\n', hits));
+        hits.ShouldContain(h => h.Path == "pages/keys.md", string.Join('\n', hits));
         hits.Count.ShouldBeLessThanOrEqualTo(HandbookSearch.MaxHits);
         hits.ShouldAllBe(h => h.Excerpt.Length > 0 && h.Excerpt.Length < 200);
+    }
+
+    [Theory]
+    [InlineData("nycklarna", "pages/keys.md", null)]
+    [InlineData("how do I rotate the key?", "pages/keys.md", "replace-a-key")]
+    [InlineData("key_revoked", "pages/keys.md", "replace-a-key")]
+    [InlineData("budget", "pages/budgets.md", null)]
+    [InlineData("postgres", "operations/runbook.md", "backup")]
+    [InlineData("the", "pages/budgets.md", null)]
+    public void The_search_puts_the_section_about_the_words_first(string query, string path, string? anchor)
+    {
+        var root = Directory.CreateTempSubdirectory("handbook").FullName;
+        try
+        {
+            Write("pages/keys.md", "---\nalso: [nyckel, nycklar]\n---\n# Keys\n\nThe keys of applications.\n\n## Replace a key\n\nRotate it. The old one then gets `key_revoked`.\n\n## Related\n\nA budget limits a key.\n");
+            Write("pages/budgets.md", "# Budgets\n\nThe limits in dollars.\n\n## Who sees it\n\nAdmins.\n");
+            Write("operations/runbook.md", "# Runbook\n\nTo run it.\n\n## Backup\n\nBack up Postgres. A key file is not in the backup, and a budget is.\n");
+            var hit = new HandbookSearch(new HandbookBundle(root, NullLogger<HandbookBundle>.Instance)).Search(query)[0];
+            (hit.Path, hit.Anchor).ShouldBe((path, anchor));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        void Write(string file, string text)
+        {
+            var target = Path.Combine(root, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, text);
+        }
     }
 
     [Theory]

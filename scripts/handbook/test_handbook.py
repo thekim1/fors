@@ -1,4 +1,4 @@
-"""Tests for the rules of check.py that read Markdown as Help does, and for the readers of the console's texts. Standard
+"""Tests for the rules of check.py, and for the readers of the console's texts. Standard
 library only:
 
     python3 -I scripts/handbook/test_handbook.py
@@ -28,17 +28,12 @@ def split_links(text: str, first: int = 1) -> list[str]:
 class SplitLinks(unittest.TestCase):
     def test_a_link_text_across_a_line_break_fails_at_its_first_line(self) -> None:
         self.assertEqual(split_links("Intro.\n\nSee [secrets and\ncertificates](s.md) for the keys."), [
-            "docs/page.md:3: error: link [secrets and certificates]: its text spans a line break, so Help shows it as raw text; "
-            "put the text on one line"])
+            "docs/page.md:3: error: link [secrets and certificates]: its text spans a line break; put the text on one line"])
         self.assertTrue(split_links("[a\nb](c.md)", first=10)[0].startswith("docs/page.md:10:"))
 
     def test_every_split_link_and_image_is_named(self) -> None:
         self.assertEqual(len(split_links("[a\nb](c.md) and [d\ne](f.md)")), 2)
         self.assertEqual(len(split_links('![a\npicture](p.png "title")')), 1)
-
-    def test_a_list_item_joins_its_lines_so_its_link_renders(self) -> None:
-        self.assertEqual(split_links("Intro.\n- an item [a\n  b](c.md)"), [])
-        self.assertEqual(len(split_links("Text [a\nb](c.md)\n- item")), 1)
 
     def test_text_that_is_no_split_link_passes(self) -> None:
         for text in ("[a](b.md)\nand [b](c.md#d).", "[a\n\nb](c.md)", "```\n[a\nb](c.md)\n```", "~~~\n[a\nb](c.md)\n~~~", "`[a`\n`b](c.md)`",

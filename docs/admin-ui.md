@@ -16,7 +16,12 @@ The side menu groups pages by the job you came to do. You only see the pages you
 that are not in the page name: *retention* opens **Settings › Data retention**, *circuit* opens **Health & operations**,
 *department* opens **Organisation**. It also finds what you have by name: keys (also by prefix, team or integration), teams and
 departments, providers, models, routes and routing rules, six of each kind at a time. You find only what your role may open;
-viewers and team admins find models in the **Catalogue**. Use the arrow keys and Enter, or click. Esc or Ctrl K again closes it.
+viewers and team admins find models in the **Catalogue**. Help's pages are found too, by title and by
+Swedish words. Use the arrow keys and Enter, or click. Esc or Ctrl K again closes it.
+
+**Help** (at the top of every page, also in the menu under your name) opens the help page about the page, tab or Settings
+section you are on. `/help` lists all of them, with the pages of `docs/` for those who use or run Fors, and has a search. The
+admin API has the files, so Help works when the gateway does not. How to write them: [handbook/README.md](../handbook/README.md).
 
 **Team admins** (role `team-admin`) see **Keys** and **Catalogue** and start on Keys. They create, edit, rotate and revoke
 the keys of their own teams, with every key setting a department admin has; the team picker in *Add key* lists only those

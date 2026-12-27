@@ -54,7 +54,7 @@ not marked: the check does not look them up.
 9. A page file ends with Related. Links are relative Markdown links that resolve in this repository, to another handbook
    file (`../reference/roles.md#what-is-a-role`) or to a `docs/` page (`../../docs/runbook.md`). The target must be a file
    that Help has. A link to a page of the console itself is its address, `/usage?tab=requests` or `/settings/retention`. A
-   link's text stays on one line: Help shows a link that spans two lines as raw text.
+   link's text stays on one line, so that the check finds its target.
 
 ## What goes in the front matter?
 

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import type { Role } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { isTheme, useUiStore, type Theme } from '@/stores/ui'
-import { ROLE } from '@/utils/labels'
+import { HELP_ROUTE } from '@/utils/help'
+import { HELP, ROLE } from '@/utils/labels'
 import { initials } from '@/utils/format'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import MenuButton, { type MenuItem } from '@/components/ui/MenuButton.vue'
@@ -11,7 +13,7 @@ import AccessDialog from './AccessDialog.vue'
 
 /**
  * The user card at the bottom of the side menu (and of the phone's menu) as a menu button (thekim1/fors#127): the
- * theme, *Your access* and *Sign out*, everything that is about the person in one place. On a phone the menu is a
+ * theme, *Your access*, *Help* and *Sign out* in one place. On a phone the menu is a
  * bottom sheet (MenuButton).
  */
 const props = withDefaults(defineProps<{ signingOut?: boolean; place?: 'sidebar' | 'sheet' }>(), { signingOut: false, place: 'sidebar' })
@@ -19,6 +21,7 @@ const emit = defineEmits<{ (e: 'sign-out'): void }>()
 
 const auth = useAuthStore()
 const ui = useUiStore()
+const router = useRouter()
 const accessOpen = ref(false)
 
 const THEME_LABELS: Record<Theme, string> = { light: 'Light', dark: 'Dark', lumen: 'Lumen' }
@@ -32,12 +35,14 @@ const role = computed(() => {
 const items = computed<MenuItem[]>(() => [
   ...(Object.keys(THEME_LABELS) as Theme[]).map((t) => ({ key: t, label: THEME_LABELS[t], group: 'Theme', checked: ui.theme === t })),
   { key: 'access', label: 'Your access', icon: 'badge' },
+  { key: 'help', label: HELP.title, icon: 'help' },
   { key: 'sign-out', label: 'Sign out', icon: 'logout', disabled: props.signingOut },
 ])
 
 function onSelect(key: string): void {
   if (isTheme(key)) ui.setTheme(key)
   else if (key === 'access') accessOpen.value = true
+  else if (key === 'help') void router.push({ name: HELP_ROUTE })
   else if (key === 'sign-out') emit('sign-out')
 }
 </script>

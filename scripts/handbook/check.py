@@ -4,11 +4,10 @@
 Errors (exit 1): a page file's `route` that is not a page of the admin console, lacks the tab or section it is about, or
 names another policy than the router asks for; a marked label (single-asterisk italics) that no text of the admin
 console has; a relative link that does not resolve, or leaves what Help shows; a link to a page of the console (`/keys`)
-that does not exist; a link whose text spans a line break, here
-and in the docs/ pages Help shows; an image in those pages that Help does not have; a section above 600 words; more than
-one `#` heading, or a heading level skipped; a section that starts with "above", "below" or "this page"; front matter that
-is missing, malformed, lacks a required field or has a `kind` its folder does not hold; a page file without its fixed
-sections; a stale generated reference file. Warnings: a section above 350 words.
+that does not exist; a link whose text spans a line break; an image in the docs/ pages Help shows that Help does not have;
+a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with "above",
+"below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its folder does
+not hold; a page file without its fixed sections; a stale generated reference file. Warnings: a section above 350 words.
 
 Usage:
   python3 -I scripts/handbook/check.py                  what CI and scripts/Test-BeforePush.ps1 run
@@ -52,11 +51,9 @@ WORDS_ERROR, WORDS_WARNING = 600, 350
 TOPIC = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LABEL = re.compile(r"(?<![*\w\\])\*(?![*\s])(.+?)(?<![*\s\\])\*(?![*\w])")
 LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
-# A link or image whose text holds a line break: Help's renderer reads a link within one line only.
-SPLIT_LINK = re.compile(r"(?<!\\)!?\[([^\[\]]*\n[^\[\]]*)\]\([^)\s]+(?:\s+\"[^\"]*\")?\)")
-# Help's renderer's fence and list item (src/admin-ui/src/components/ui/markdown.ts: FENCE, LIST_ITEM).
+# A link or image whose text holds a line break. No text spans a \0: check_split_links puts one for code and blank lines.
+SPLIT_LINK = re.compile(r"(?<!\\)!?\[([^\[\]\0]*\n[^\[\]\0]*)\]\([^)\s]+(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
-LIST_ITEM = re.compile(r"^( *)([-*+]|\d{1,9}[.)])\s+(.*)$")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 STRIP = " \t:(,·—–-"
 
@@ -130,39 +127,20 @@ def strip_inline(line: str) -> str:
 
 
 def check_split_links(rel: str, lines: list[str], first: int, report: Report) -> None:
-    """Refuses a link whose text spans a line break, which Help shows as raw text. `lines` start at line `first`; a
-    blank line or a code fence (``` or ~~~, as Help's renderer reads them) ends the text a link can span, and code spans
-    and fenced code are left out. From a list item to the end of its block Help joins the lines into the item's text
-    (`markdown.ts`, `parseBlocks`), so a link that starts there renders and is not refused."""
+    """Refuses a link whose text spans a line break: the links are found line by line, so its target would not be checked.
+    `lines` start at line `first`; code is left out."""
     fence: str | None = None
-    block: list[tuple[int, str]] = []
-
-    def flush() -> None:
-        text = "\n".join(line for _, line in block)
-        listed = next((k for k, (_, line) in enumerate(block) if LIST_ITEM.match(line)), len(block))
-        for m in SPLIT_LINK.finditer(text):
-            index = text.count("\n", 0, m.start())
-            if index >= listed:
-                continue
-            no = block[index][0]
-            label = " ".join(m.group(1).split())
-            report.error(rel, no, f"link [{label}]: its text spans a line break, so Help shows it as raw text; put the "
-                         "text on one line")
-        block.clear()
-
-    for no, line in enumerate(lines, first):
+    text = ""
+    for line in lines:
         opener = FENCE.match(line)
-        if fence is None and opener:
-            fence = opener.group(1)
-            flush()
-        elif fence is not None:
-            if line.strip().startswith(fence):
-                fence = None
-        elif not line.strip():
-            flush()
+        if opener and fence in (None, opener.group(1)):
+            fence = opener.group(1) if fence is None else None
+            text += "\0\n"
         else:
-            block.append((no, re.sub(r"`[^`]*`", "", line)))
-    flush()
+            text += ("\0" if fence or not line.strip() else re.sub(r"`[^`]*`", "", line)) + "\n"
+    for m in SPLIT_LINK.finditer(text):
+        report.error(rel, first + text.count("\n", 0, m.start()),
+                     f"link [{' '.join(m.group(1).split())}]: its text spans a line break; put the text on one line")
 
 
 def anchors(rel: str, cache: dict) -> set[str]:
@@ -356,14 +334,13 @@ def main(argv: list[str]) -> int:
     try:
         specs = G.page_specs()
         ctx = {"labels": labels(), "policies": {*G.policy_roles(), G.SIGNED_IN}, "pages": {s.route: s for s in specs},
-               "addresses": {s.address for s in specs} | {r.address for r in G.router_routes(G.Ts())}, "bundle": G.bundle_sources(), "anchors": {}, "covered": set(), "todos": 0}
+               "addresses": {s.address for s in specs} | {r.address for r in G.router_routes(G.Ts())},
+               "bundle": G.bundle_sources(), "anchors": {}, "covered": set(), "todos": 0}
         files = sorted(HANDBOOK.rglob("*.md"))
         for path in files:
             check_file(path, report, ctx, release)
         for rel in sorted(s for s in ctx["bundle"] if s.startswith("docs/") and s.endswith(".md")):
-            lines = S.read(rel).split("\n")
-            check_split_links(rel, lines, 1, report)
-            check_images(rel, lines, report, ctx)
+            check_images(rel, S.read(rel).split("\n"), report, ctx)
         for stale in G.stale():
             report.error(stale.split(" ")[0], 1, "stale generated file: run python3 -I scripts/handbook/generate.py")
     except S.SourceError as e:

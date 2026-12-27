@@ -7,6 +7,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useBudgetsStore } from '@/stores/budgets'
 import { useOpsStore } from '@/stores/ops'
 import { useBrandingStore } from '@/stores/branding'
+import { HELP_ROUTE, helpLocation, helpPagePath } from '@/utils/help'
+import { HELP } from '@/utils/labels'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ToastRegion from '@/components/ui/ToastRegion.vue'
 import CommandPalette from './CommandPalette.vue'
@@ -23,6 +25,12 @@ const route = useRoute()
 const searchLabel = useSearchLabel()
 const paletteOpen = ref(false)
 const menuOpen = ref(false)
+
+/** Help about the page that is open; Help's contents where there is none. */
+const help = computed(() => {
+  const page = helpPagePath(route)
+  return page ? helpLocation(page) : { name: HELP_ROUTE }
+})
 
 const visible = (item: NavItem) => auth.canOpen(item)
 const groups = computed(() =>
@@ -154,6 +162,15 @@ async function signOut(): Promise<void> {
           <kbd class="hidden rounded-chip px-1.5 text-caption md:inline" aria-hidden="true">Ctrl K</kbd>
           <span class="sr-only md:hidden">{{ searchLabel }}</span>
         </button>
+        <RouterLink
+          v-if="route.name !== HELP_ROUTE"
+          :to="help"
+          class="flex h-ctl items-center gap-2 rounded-control px-3 text-small text-fg-2 hover:bg-hover hover:text-fg max-md:w-ctl max-md:justify-center max-md:px-0 md:order-last"
+          data-test="page-help"
+        >
+          <AppIcon name="help" />
+          <span class="max-md:sr-only">{{ HELP.title }}</span>
+        </RouterLink>
         <div class="ml-auto hidden items-center gap-3 md:flex">
           <span
             class="inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[13px] px-2.5 text-caption font-medium"

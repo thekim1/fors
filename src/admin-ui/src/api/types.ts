@@ -8,7 +8,7 @@ import type * as Api from './generated'
 export type {
   AttachmentPolicy, AttentionItem, AttentionKind, AttentionSeverity, BudgetPeriod, BudgetScope, BudgetUnit,
   CircuitRequest, CircuitState, ConditionError, ConfigImportResult, ContentGuardPolicy, DataResidency,
-  DepartmentEmailRequest, DiscoveredModel, DrainRequest, EmailFailure, EmailSecurity, EmailSettingsRequest, EmailTestRequest, ImpactKey, ImpactUse, IntegrationRequest, IntegrationRole, IsoDateTime,
+  DepartmentEmailRequest, DiscoveredModel, DrainRequest, EmailFailure, EmailSecurity, EmailSettingsRequest, EmailTestRequest, HandbookFile, HandbookIndex, HandbookSearchHit, ImpactKey, ImpactUse, IntegrationRequest, IntegrationRole, IsoDateTime,
   KeyRotationMode, KeyStatus, ModelKind, NotificationTopic, ParameterProfile, PiiCategory, PiiFilterMode, PiiPolicy, PiiSettingsRequest, PiiTestRequest, PriceMode, PriceRates,
   ProviderAuthMode, ProviderFailureCause, ProviderStatus, ProviderType, ReplaceModelRequest, ReplacedKey,
   RequestOutcome, RequestPolicy, RoutingRuleReorderRequest, RoutingScope, RuleProblem, StatsBucket, TargetProblem,

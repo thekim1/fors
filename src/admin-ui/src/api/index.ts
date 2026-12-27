@@ -33,6 +33,8 @@ import type {
   EmailSettingsRequest,
   EmailTest,
   EmailTestRequest,
+  HandbookIndex,
+  HandbookSearchHit,
   Impact,
   Integration,
   IntegrationImportResult,
@@ -232,6 +234,12 @@ export const api = {
   },
   /** Everything that needs a decision, most severe first. */
   attention: { list: () => http.get<AttentionItem[]>('/api/attention') },
+  /** The handbook Help shows. */
+  handbook: {
+    index: () => http.get<HandbookIndex>('/api/handbook'),
+    page: (path: string) => http.get<string>(`/api/handbook/files/${path.split('/').map(id).join('/')}`),
+    search: (q: string) => http.post<HandbookSearchHit[]>('/api/handbook/search', { q }),
+  },
   alerts: {
     list: (acknowledged?: boolean) => http.get<BudgetAlert[]>('/api/alerts', { acknowledged }),
     acknowledge: (alertId: string) => http.post<void>(`/api/alerts/${id(alertId)}/acknowledge`),
