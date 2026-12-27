@@ -145,6 +145,44 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task A_key_whose_grace_period_has_ended_neither_keeps_an_integration_nor_counts()
+    {
+        using var admin = await fixture.ClientAsync();
+        var platform = await fixture.OrganisationAsync(admin);
+        var integration = await CreateIntegrationAsync(admin, platform.Team);
+        using var create = await admin.PostAsJsonAsync("/api/keys", Key(platform.Team, integration, role: "Credential"), Ct);
+        var old = (await AdminFixture.ReadAsync(create, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        using var rotate = await admin.PostAsJsonAsync($"/api/keys/{old}/rotate", new { mode = "Grace24Hours" }, Ct);
+        var replacement = (await AdminFixture.ReadAsync(rotate))["key"]!["id"]!.GetValue<Guid>();
+        (await admin.PostAsync($"/api/keys/{replacement}/revoke", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.DeleteAsync($"/api/integrations/{integration}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict); // the old key still works
+
+        using (var scope = fixture.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == old)
+                .ExecuteUpdateAsync(s => s.SetProperty(k => k.GraceUntil, DateTimeOffset.UtcNow.AddMinutes(-1)), Ct);
+        }
+
+        using (var get = await admin.GetAsync($"/api/integrations/{integration}", Ct))
+        {
+            (await AdminFixture.ReadAsync(get))["credentialKeys"]!.GetValue<int>().ShouldBe(0);
+        }
+
+        (await admin.DeleteAsync($"/api/integrations/{integration}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task A_new_integration_needs_an_active_owner_team()
+    {
+        using var admin = await fixture.ClientAsync();
+        var idle = await fixture.OrganisationAsync(admin);
+        (await admin.PutAsJsonAsync($"/api/teams/{idle.Team}", new { departmentId = idle.Department, name = "Idle team", isActive = false }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var refused = await admin.PostAsJsonAsync("/api/integrations", new { name = "New " + Guid.NewGuid(), ownerTeamId = idle.Team }, Ct);
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain("ownerTeamId");
+    }
+
+    [Fact]
     public async Task Moving_an_integration_moves_its_credential_keys_that_are_not_revoked_and_audits_each()
     {
         using var admin = await fixture.ClientAsync();
