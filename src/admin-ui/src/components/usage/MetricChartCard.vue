@@ -53,7 +53,7 @@ const views: SegmentOption<'bar' | 'line' | 'table'>[] = [
     <ul v-if="series.length > 1" class="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-small text-fg-2" :aria-label="`${title} legend`">
       <li v-for="s in series" :key="s.id" class="inline-flex min-w-0 items-center gap-1.5">
         <span class="inline-block size-2 shrink-0 rounded-full" :style="{ background: s.color }" aria-hidden="true" />
-        <button v-if="s.filter" type="button" class="min-h-6 max-w-48 truncate hover:text-fg hover:underline max-md:min-h-11" data-test="legend-filter" @click="emit('filter', s.filter.key, s.filter.value)">
+        <button v-if="s.filter" type="button" class="relative min-h-6 max-w-48 truncate hover:text-fg hover:underline max-md:min-h-11" data-test="legend-filter" @click="emit('filter', s.filter.key, s.filter.value)">
           {{ s.name }}<span class="sr-only">: show only this</span>
         </button>
         <span v-else class="max-w-48 truncate">{{ s.name }}</span>
