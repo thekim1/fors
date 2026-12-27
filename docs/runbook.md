@@ -95,8 +95,9 @@ claims **in the ID token** (step-by-step setup per provider and what each role m
 
 | Claim | Meaning |
 |---|---|
-| `roles` | `gateway-admin`, `department-admin` and/or `viewer` |
+| `roles` | `gateway-admin`, `department-admin`, `team-admin` and/or `viewer` |
 | `departmentCodes` | Department codes a `department-admin`/`viewer` may see (strings or a JSON array) |
+| `teamCodes` | Team codes whose keys a `team-admin` may manage (strings or a JSON array) |
 | `name`, `email` | Display |
 
 If the provider cannot emit those names or values, remap them instead of changing the provider
@@ -508,7 +509,7 @@ If both are away, every model request is refused. When the Redis connection brea
 | 429 "already has N requests in progress" | The key's *Requests at once* limit (`maxConcurrentRequests`); raise it, or have the client queue. A slot that is never released (a crashed instance) expires after 15 minutes |
 | 400 `context_length_exceeded` | The prompt is larger than the context window of every model it could go to (the model's *Context window*); route long prompts to a larger model, or correct a wrong context window |
 | Requests take a little longer when a provider blips | The last candidate is retried once after a connection error or 502/503/504 (log "retrying provider … in … ms"); `Gateway__Retry__MaxRetries=0` turns it off |
-| Log "Failed to write … usage records" and then "Wrote … journaled usage records" | Postgres refused writes for a while; the batches waited in the usage journal (Redis) and were written when it was back. *Health & operations* shows `journaledBatches` meanwhile. Nothing to do unless it stays above 0 |
+| Log "Failed to write … usage records" and then "Wrote … journaled usage records" | Postgres refused writes for a while; the batches waited in the usage journal (Redis) and were written when it was back. `GET /api/ops/health` shows them as `usageWriter.journaledBatches` meanwhile. Nothing to do unless it stays above 0 |
 | Log "Usage journal is full" | A long database outage filled the journal (`Gateway__UsageJournal__MaxRecords`, default 1 000 000). The writer now holds batches in memory; requests start to wait and, after 10 s, records are dropped. Restore Postgres; raise the cap only if Redis has the memory (about 1 KB per record) |
 | Admin sign-in answers 500, log "Request failed (RedisServerException)" right after "Admin … signed in" | The Redis ACL lacks `setex psetex` (admin sessions are written with a time to live): redeploy with the updated `deploy/redis/users.acl.example` |
 | Log "Usage journal unavailable (… NOPERM …)" | The Redis ACL lacks `zrangebyscore` (needed to take over a stopped instance's batches): redeploy with the updated `deploy/redis/users.acl.example` |
@@ -542,7 +543,7 @@ How long data is kept is set by a gateway admin under *Settings > Data retention
 
 | Data | Setting (default) | Removed | Kept |
 |---|---|---|---|
-| Usage records, refused-key records, failed attempts at providers, budget alerts of periods that ended over a year ago | Usage data, 365 days (90–3 650) | Whole Europe/Stockholm months older than the setting | Monthly totals per key, team, department, model, provider and endpoint (`UsageMonthlyTotals`) |
+| Usage records, refused-key records, failed attempts at providers, budget alerts of periods that started over 13 months ago | Usage data, 365 days (90–3 650) | Whole Europe/Stockholm months older than the setting | Monthly totals per key, team, department, model, provider and endpoint (`UsageMonthlyTotals`) |
 | Admin audit log | Audit log, 365 days (90–3 650), or for ever | Entries older than the setting | Nothing |
 
 - **Set both from your records-retention decision (gallringsbeslut) before going live.** Removal cannot be undone
