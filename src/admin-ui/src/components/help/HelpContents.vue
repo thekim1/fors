@@ -7,14 +7,15 @@ import { helpContents, helpLocation } from '@/utils/help'
 import { HELP } from '@/utils/labels'
 
 const props = defineProps<{ files: readonly HandbookFile[] }>()
-const groups = computed(() => helpContents(props.files))
+/** A long list takes the whole width, in two columns. */
+const groups = computed(() => helpContents(props.files).map((g) => ({ ...g, long: g.files.length > 15 })))
 </script>
 
 <template>
   <div class="grid items-start gap-6 lg:grid-cols-2" data-test="help-contents">
-    <UiCard v-for="g in groups" :key="g.group" :title="HELP.groups[g.group]">
-      <ul class="grid gap-0.5">
-        <li v-for="f in g.files" :key="f.path">
+    <UiCard v-for="g in groups" :key="g.group" :title="HELP.groups[g.group]" :class="{ 'lg:col-span-2': g.long }">
+      <ul :class="{ 'gap-6 lg:columns-2': g.long }">
+        <li v-for="f in g.files" :key="f.path" class="break-inside-avoid pb-0.5">
           <RouterLink :to="helpLocation(f.path)" class="inline-flex min-h-6 items-center underline-offset-2 hover:underline max-md:min-h-11">{{ f.title }}</RouterLink>
         </li>
       </ul>

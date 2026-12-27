@@ -82,10 +82,21 @@ public class HandbookTests(AdminFixture fixture)
     [InlineData("nycklarna", "pages/keys.md", null)]
     [InlineData("how do I rotate the key?", "pages/keys.md", "replace-a-key")]
     [InlineData("key_revoked", "pages/keys.md", "replace-a-key")]
+    [InlineData("revoked", "pages/keys.md", "replace-a-key")]
     [InlineData("budget", "pages/budgets.md", null)]
     [InlineData("postgres", "operations/runbook.md", "backup")]
     [InlineData("the", "pages/budgets.md", null)]
     public void The_search_puts_the_section_about_the_words_first(string query, string path, string? anchor)
+    {
+        var hit = SearchThreePages(query)[0];
+        (hit.Path, hit.Anchor).ShouldBe((path, anchor));
+    }
+
+    [Fact]
+    public void The_search_leaves_out_what_shares_little_with_the_words() =>
+        SearchThreePages("back up the postgres file to dollars").ShouldHaveSingleItem().Anchor.ShouldBe("backup");
+
+    private static IReadOnlyList<HandbookSearchHit> SearchThreePages(string query)
     {
         var root = Directory.CreateTempSubdirectory("handbook").FullName;
         try
@@ -93,8 +104,7 @@ public class HandbookTests(AdminFixture fixture)
             Write("pages/keys.md", "---\nalso: [nyckel, nycklar]\n---\n# Keys\n\nThe keys of applications.\n\n## Replace a key\n\nRotate it. The old one then gets `key_revoked`.\n\n## Related\n\nA budget limits a key.\n");
             Write("pages/budgets.md", "# Budgets\n\nThe limits in dollars.\n\n## Who sees it\n\nAdmins.\n");
             Write("operations/runbook.md", "# Runbook\n\nTo run it.\n\n## Backup\n\nBack up Postgres. A key file is not in the backup, and a budget is.\n");
-            var hit = new HandbookSearch(new HandbookBundle(root, NullLogger<HandbookBundle>.Instance)).Search(query)[0];
-            (hit.Path, hit.Anchor).ShouldBe((path, anchor));
+            return new HandbookSearch(new HandbookBundle(root, NullLogger<HandbookBundle>.Instance)).Search(query);
         }
         finally
         {

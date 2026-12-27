@@ -13,6 +13,9 @@ public sealed partial class HandbookSearch
     public const int MaxHits = 10;
     private const int MaxHitsPerPage = 3;
     private const int ExcerptLength = 180;
+
+    /// <summary>The least part of the best section's score that a section needs to be shown.</summary>
+    private const double WeakestShare = 0.25;
     private const double TitleWeight = 5, AlsoWeight = 5, HeadingWeight = 4, OtherEndingWeight = 0.7;
 
     /// <summary>The handbook's own pages come before a docs/ page that matches as well: they are written for the question.</summary>
@@ -58,13 +61,13 @@ public sealed partial class HandbookSearch
             }
         }
 
+        // A section with every word comes before one with a rare word only.
+        var ranked = scores.Select(s => (Entry: _entries[s.Key], Score: s.Value.Score * Math.Pow((double)s.Value.Matched / words.Count, 2)))
+            .OrderByDescending(s => s.Score).ThenBy(s => s.Entry.Order).ToList();
         var perPage = new Dictionary<string, int>(StringComparer.Ordinal);
         return
         [
-            .. scores
-                // A section with every word comes before one with a rare word only.
-                .Select(s => (Entry: _entries[s.Key], Score: s.Value.Score * Math.Pow((double)s.Value.Matched / words.Count, 2)))
-                .OrderByDescending(s => s.Score).ThenBy(s => s.Entry.Order)
+            .. ranked.TakeWhile(s => s.Score >= ranked[0].Score * WeakestShare)
                 .Where(s => (perPage[s.Entry.File.Path] = perPage.GetValueOrDefault(s.Entry.File.Path) + 1) <= MaxHitsPerPage)
                 .Take(MaxHits)
                 .Select(s => new HandbookSearchHit(s.Entry.File.Path, s.Entry.File.Title!, s.Entry.Section.Heading, s.Entry.Section.Anchor, Excerpt(s.Entry.Section.Text, words))),
@@ -79,7 +82,7 @@ public sealed partial class HandbookSearch
         }
 
         var weights = new Dictionary<string, double>(StringComparer.Ordinal);
-        var text = Words(section.Text).ToList();
+        var text = WordsAndParts(section.Text).ToList();
         Count(text, 1);
         if (section.Anchor is null)
         {
@@ -88,7 +91,7 @@ public sealed partial class HandbookSearch
         }
         else
         {
-            Count(Words(section.Heading), HeadingWeight);
+            Count(WordsAndParts(section.Heading), HeadingWeight);
         }
 
         var order = _entries.Count;
@@ -152,6 +155,10 @@ public sealed partial class HandbookSearch
     }
 
     private static IEnumerable<string> Words(string text) => Word().Matches(text).Select(m => m.Value.ToLowerInvariant());
+
+    /// <summary>The words, and the parts of a name with underscores: "budget exceeded" finds <c>budget_exceeded</c>.</summary>
+    private static IEnumerable<string> WordsAndParts(string text) =>
+        Words(text).SelectMany(w => w.Contains('_', StringComparison.Ordinal) ? w.Split('_').Prepend(w) : [w]);
 
     [GeneratedRegex(@"[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)*")]
     private static partial Regex Word();
