@@ -11,6 +11,16 @@ export const ROUTES_WITHOUT_HELP: readonly string[] = ['forbidden', 'not-found',
 /** The pages with tabs, the one that opens first at the front: each tab has a help page. */
 export const HELP_TABS: Record<string, readonly string[]> = { usage: ['dashboard', 'requests'], providers: ['providers', 'models'] }
 
+/** Where Help is: a page ('' for the contents) and a section of it. */
+export interface HelpPlace {
+  path: string
+  anchor?: string
+  /** Labels of the field someone asks about, the nearest first: a section with such a heading comes before `anchor`. */
+  labels?: string[]
+  /** Someone went there, so the focus goes there too. */
+  focus?: boolean
+}
+
 /** The handbook page about a page of the console, its tab or its Settings section; null for one without. */
 export function helpPagePath(route: Pick<RouteLocationNormalizedLoaded, 'name' | 'query' | 'params'>): string | null {
   const name = typeof route.name === 'string' ? route.name : ''

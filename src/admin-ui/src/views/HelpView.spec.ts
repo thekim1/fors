@@ -48,14 +48,14 @@ describe('HelpView', () => {
     expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['Keys'])
     expect(links(wrapper, '[data-test=help-sections]')).toEqual({ 'What it is for': '/help/pages/keys#what-it-is-for', Related: '/help/pages/keys#related' })
     expect(wrapper.get('#what-it-is-for').element.tagName).toBe('H2')
-    expect(links(wrapper, 'article')).toEqual({ 'the runbook': '/help/operations/runbook#alerting', Usage: '/usage?tab=requests', Settings: '/settings/retention', Fors: 'https://example.org' })
+    expect(links(wrapper, 'article')).toEqual({ 'the runbook': '/help/operations/runbook#alerting', Usage: '/usage?tab=requests', Settings: '/settings/retention', 'Fors (opens in a new tab)': 'https://example.org' })
     expect(wrapper.get('article').text()).toContain('<script>alert(1)</script>')
     expect(document.title).toBe('Keys · Help · Fors')
   })
 
   it('links only to pages of the console that the user may open', async () => {
     const { wrapper } = await open('/help/pages/keys', 'team-admin')
-    expect(Object.keys(links(wrapper, 'article'))).toEqual(['the runbook', 'Fors'])
+    expect(Object.keys(links(wrapper, 'article'))).toEqual(['the runbook', 'Fors (opens in a new tab)'])
     expect(wrapper.get('article').text()).toContain('Usage, Settings and nothing')
   })
 
@@ -70,7 +70,7 @@ describe('HelpView', () => {
 
   it('says when there is no such page, or no handbook, and shows what there is', async () => {
     const { wrapper } = await open('/help/pages/nothing')
-    expect(wrapper.get('[data-test=help-unknown]').text()).toContain('There is no help page at this address')
+    expect(wrapper.get('[data-test=help-unknown]').text()).toContain('There is no help page here yet')
     expect(wrapper.find('[data-test=help-contents]').exists()).toBe(true)
     wrapper.unmount()
     vi.spyOn(api.handbook, 'index').mockResolvedValue({ version: '0.18.0', files: [] })
@@ -84,12 +84,12 @@ describe('HelpView', () => {
     ]
     const search = vi.spyOn(api.handbook, 'search').mockResolvedValueOnce(hits).mockResolvedValue([])
     const { wrapper, router } = await open('/help')
-    await wrapper.get('#help-q').setValue('  rotera nyckel ')
+    await wrapper.get('input[type=search]').setValue('  rotera nyckel ')
     expect(search).not.toHaveBeenCalled()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(search).toHaveBeenCalledExactlyOnceWith('rotera nyckel')
-    expect(links(wrapper, '[aria-labelledby=help-results]')).toEqual({ 'Keys: Replace a key': '/help/pages/keys#replace-a-key', Keys: '/help/pages/keys' })
+    expect(links(wrapper, '[data-test=help-results]')).toEqual({ 'Keys: Replace a key': '/help/pages/keys#replace-a-key', Keys: '/help/pages/keys' })
     expect(wrapper.get('[role=status]').text()).toBe('2 sections found')
     expect(router.currentRoute.value.fullPath).toBe('/help')
     await button(wrapper, 'Search').trigger('submit')
@@ -97,6 +97,6 @@ describe('HelpView', () => {
     expect(wrapper.text()).toContain('Nothing in Help matches.')
     await router.push('/help/pages/keys')
     await flushPromises()
-    expect(wrapper.find('#help-results').exists()).toBe(false)
+    expect(wrapper.find('[data-test=help-results]').exists()).toBe(false)
   })
 })

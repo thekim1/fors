@@ -54,7 +54,7 @@ function onSelect(key: string): void {
     align="start"
     :button-class="
       place === 'sidebar'
-        ? 'flex w-full items-center gap-2.5 rounded-[12px] bg-surface p-2 text-left shadow-1 hover:bg-surface-2 max-lg:justify-center max-lg:px-1'
+        ? 'flex w-full items-center gap-2.5 rounded-[12px] bg-surface p-2 text-left shadow-1 hover:bg-surface-2 @max-[160px]/side:justify-center @max-[160px]/side:px-1'
         : 'flex w-full items-center gap-3 rounded-[12px] bg-surface p-2.5 text-left shadow-1 hover:bg-surface-2'
     "
     class="w-full"
@@ -66,11 +66,11 @@ function onSelect(key: string): void {
       :class="place === 'sidebar' ? 'size-8' : 'size-9'"
       aria-hidden="true"
     >{{ initials(name || '?') }}</span>
-    <span class="min-w-0 flex-1" :class="place === 'sidebar' ? 'leading-4 max-lg:sr-only' : 'leading-5'">
+    <span class="min-w-0 flex-1" :class="place === 'sidebar' ? 'leading-4 @max-[160px]/side:sr-only' : 'leading-5'">
       <span class="block truncate font-medium text-fg" :class="place === 'sidebar' ? 'text-[13px]' : 'text-body'" lang="sv">{{ name }}</span>
       <span class="block truncate text-caption text-fg-3">{{ role }}<span class="sr-only">, account menu</span></span>
     </span>
-    <AppIcon name="unfold_more" class="shrink-0 text-fg-3" :class="{ 'max-lg:hidden': place === 'sidebar' }" />
+    <AppIcon name="unfold_more" class="shrink-0 text-fg-3" :class="{ '@max-[160px]/side:hidden': place === 'sidebar' }" />
   </MenuButton>
   <AccessDialog v-model:open="accessOpen" />
 </template>

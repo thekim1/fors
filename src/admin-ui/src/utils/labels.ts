@@ -577,7 +577,10 @@ export const HELP = {
   found: (count: number) => (count === 1 ? '1 section found' : `${count} sections found`),
   noResults: 'Nothing in Help matches. Try other words, in English or Swedish.',
   unavailable: 'This installation has no help pages.',
-  unknownPage: 'There is no help page at this address. These are the pages there are:',
+  unknownPage: 'There is no help page here yet. These are the pages there are:',
+  back: 'Back',
+  contents: 'All help pages',
+  openAsPage: 'Open as page',
   version: (version: string) => `Help for Fors ${version}`,
 } as const
 
@@ -589,8 +592,11 @@ export const COMMON = {
   cancel: 'Cancel',
   clearFilters: 'Clear filters',
   close: 'Close',
+  closeHelp: 'Close help',
   empty: 'Nothing to show yet.',
+  help: 'Help',
   loading: 'Loading',
+  newTab: '(opens in a new tab)',
   next: 'Next',
   previous: 'Previous',
   retry: 'Try again',

@@ -19,8 +19,12 @@ departments, providers, models, routes and routing rules, six of each kind at a 
 viewers and team admins find models in the **Catalogue**. Help's pages are found too, by title and by
 Swedish words. Use the arrow keys and Enter, or click. Esc or Ctrl K again closes it.
 
-**Help** (at the top of every page, also in the menu under your name) opens the help page about the page, tab or Settings
-section you are on. `/help` lists all of them, with the pages of `docs/` for those who use or run Fors, and has a search. The
+**Help** (at the top of every page) opens a panel with the help about the page, tab or Settings section you are on. It
+follows you to the next page, and search and links stay in it. From 1 280 px it stands beside the page, and the side menu
+shows only its icons until the window is 1 640 px wide. Below 1 280 px it is a drawer that closes when another page opens,
+and on a phone it fills the screen. *Open as page* leads to the page's own address: `/help` (also in the menu under your
+name) lists all of them, `/help/pages/keys` is one. A drawer has a *Help* of its own (`UiDrawer`'s `help` slot with
+`FormHelp`), which opens at the field you were in and keeps what you have filled in. So far the drawers for keys have it. The
 admin API has the files, so Help works when the gateway does not. How to write them: [handbook/README.md](../handbook/README.md).
 
 **Team admins** (role `team-admin`) see **Keys** and **Catalogue** and start on Keys. They create, edit, rotate and revoke

@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { h, type FunctionalComponent, type VNode, type VNodeChild } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
+import { COMMON } from '@/utils/labels'
 import { parseInline, type DocumentBlock, type Inline } from './markdown'
 
 /**
  * Markdown (`parseDocument`) as text to read, rendered as VNodes, never as HTML. The page says where a link leads
  * (`resolveLink`: a place in the application, a web address, or null for the label only) and which images it has
- * (`resolveImage`: the address, or null for the image's text). Headings carry their anchors as ids.
+ * (`resolveImage`: the address, or null for the image's text). Headings carry their anchors as ids, after `idPrefix` where
+ * the page can have the same ids; `headingShift` puts them that many levels further down in the page's outline. A web address opens
+ * in a new tab, so that nobody loses what they have open.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   blocks: DocumentBlock[]
   resolveLink: (href: string) => { to: RouteLocationRaw } | { href: string } | null
   resolveImage: (src: string) => string | null
-}>()
+  idPrefix?: string
+  headingShift?: number
+}>(), { idPrefix: '', headingShift: 0 })
 
 const LINK = 'underline underline-offset-2'
 
@@ -26,7 +31,7 @@ function link(label: string, href: string, image: boolean): VNodeChild {
   if (!target) return text
   return 'to' in target
     ? h(RouterLink, { to: target.to, class: LINK }, () => text)
-    : h('a', { href: target.href, rel: 'noopener noreferrer', class: LINK }, text)
+    : h('a', { href: target.href, target: '_blank', rel: 'noopener noreferrer', class: LINK }, [text, h('span', { class: 'sr-only' }, ` ${COMMON.newTab}`)])
 }
 
 function inline(nodes: Inline[]): VNodeChild[] {
@@ -37,7 +42,7 @@ function inline(nodes: Inline[]): VNodeChild[] {
       case 'strong': return h('strong', { class: 'font-semibold' }, inline(n.c))
       case 'em': return h('em', inline(n.c))
       case 'link': return link(n.label, n.href, n.image)
-      case 'anchor': return h('span', { id: n.id })
+      case 'anchor': return h('span', { id: props.idPrefix + n.id })
     }
   })
 }
@@ -52,8 +57,8 @@ function block(b: DocumentBlock): VNode {
   switch (b.t) {
     case 'heading': {
       const level = Math.min(Math.max(b.level, 2), 6)
-      // The margin keeps a heading that is jumped to clear of the top bar.
-      return h(`h${level}`, { id: b.id, class: ['scroll-mt-20 first:mt-0', HEADING_CLASS[level]] }, inline(b.c))
+      // The margin keeps a heading that is jumped to clear of the top bar; a panel has none and sets its own.
+      return h(`h${Math.min(level + props.headingShift, 6)}`, { id: props.idPrefix + b.id, class: ['scroll-mt-(--heading-offset,80px) first:mt-0', HEADING_CLASS[level]] }, inline(b.c))
     }
     case 'paragraph':
       return h('p', { class: 'my-3 first:mt-0 last:mb-0' }, inline(b.c))

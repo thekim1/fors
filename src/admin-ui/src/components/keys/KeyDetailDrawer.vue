@@ -15,6 +15,7 @@ import MenuButton from '@/components/ui/MenuButton.vue'
 import ResidencyLabel from '@/components/shared/ResidencyLabel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
+import FormHelp from '@/components/help/FormHelp.vue'
 
 const props = defineProps<{ open: boolean; keyData: VirtualKey | null }>()
 const emit = defineEmits<{
@@ -182,6 +183,7 @@ const reason = computed(() => {
         <DetailRow label="Enabled">{{ keyData.isEnabled ? 'Yes' : 'No' }}</DetailRow>
       </DetailSection>
     </template>
+    <template #help="{ labels }"><FormHelp path="pages/keys.md" anchor="what-you-can-do-here" :labels="labels" /></template>
     <template #footer>
       <UiButton icon="autorenew" :disabled="inactive || assigned" @click="emit('rotate')">Rotate</UiButton>
       <UiButton icon="edit" :disabled="keyData?.status === 'Revoked'" @click="emit('edit')">Edit</UiButton>
