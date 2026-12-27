@@ -20,6 +20,9 @@ public static class AdminPolicies
     /// <summary>Listing teams: every role that reads or manages keys.</summary>
     public const string ListTeams = "list-teams";
 
+    /// <summary>Every role: documentation, not data.</summary>
+    public const string AnyRole = "any-role";
+
     /// <summary>The per-user fixed-window rate limit on <c>/api</c> (<see cref="AdminOptions.RequestsPerMinute"/>).</summary>
     public const string PerUserRateLimit = "per-user";
 

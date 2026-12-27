@@ -92,7 +92,7 @@ Roles (OIDC `roles` claim):
 | `gateway-admin` | everything |
 | `department-admin` | manage teams, keys and budgets in own förvaltning(ar) (`departmentCodes` claim = ansvarskod), read usage for them |
 | `viewer` | read-only: catalogue, own department usage |
-| `team-admin` | `/api/keys` for the teams whose team code is in the `teamCodes` claim (create, update, rotate, revoke; not reveal), `GET /api/teams` for those teams, the catalogue; everything else 403. See [identity-and-roles.md](identity-and-roles.md#team-scope) |
+| `team-admin` | `/api/keys` for the teams whose team code is in the `teamCodes` claim (create, update, rotate, revoke; not reveal), `GET /api/teams` for those teams, the catalogue, the handbook; everything else 403. See [identity-and-roles.md](identity-and-roles.md#team-scope) |
 
 ## Setup mode (`/bff/setup`)
 
@@ -618,6 +618,18 @@ and invalidate the gateway catalogue.
 | `RuleMissesModel` | enabled rule that also names models that do not exist | Warning | `models` |
 | `RuleNeedsOwner` | rule without an existing owner | Warning when enabled, else Notice | |
 | `ModelsUnpriced` | provider | Notice | `models`: enabled, without a price |
+
+## Handbook (every role)
+Help in the admin console: the pages of `handbook/` and the pages of `docs/` for those who use or run Fors, as this
+installation has them. Read once, when the admin API starts.
+
+- `GET /api/handbook` → `{ version, files: { path, source, title, also, sha256 }[] }`. `path` is the file's address below,
+  `source` its path in the repository, which links between pages are relative to, `title` a page's title (null for an image),
+  `also` other words it is found by. Without a handbook, `files` is empty.
+- `GET /api/handbook/files/{path}` → a page (`text/markdown`) or an image (`image/png`). 404 for everything `files` does not list.
+- `POST /api/handbook/search` `{ q }` (1–200 characters) → `{ path, title, section, anchor, excerpt }[]`, at most 10 sections, the
+  best first. `anchor` is the section's part of the page's address, null for the page's beginning. A POST, so that what
+  people look for is in no address or access log.
 
 ## Operations (gateway-admin)
 - `GET /api/ops/health` → `{ checkedAt, components: [{ name, status: "Healthy"|"Degraded"|"Unhealthy", description }], versions: { adminApi, gateway: string|null, schema }, usageWriter: { queueDepth, capacity, inFlightRecords, lastWriteAt: string|null, consecutiveFailures, journaledBatches }|null, providers: [{ id, name, type, residency, isEnabled, isDrained, circuitState, requests24h, errorRate24h, providerErrorRate24h, fallbackRate24h, p50FirstTokenMs, p95FirstTokenMs, status, statusReason, recentRequests, recentProviderErrors }] }` (providers sorted by name; `p50FirstTokenMs`/`p95FirstTokenMs` are the provider's time to first token on streamed answers over 24 h, see `/api/ops/providers/stats`; `null` when it streamed none)

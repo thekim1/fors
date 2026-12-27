@@ -8,6 +8,7 @@ using Fors.AdminApi.Catalog.Gdm;
 using Fors.AdminApi.Catalog.Pricing;
 using Fors.AdminApi.Common;
 using Fors.AdminApi.DataAccess;
+using Fors.AdminApi.Handbook;
 using Fors.AdminApi.Integrations;
 using Fors.AdminApi.Keys;
 using Fors.AdminApi.Notifications;
@@ -86,6 +87,8 @@ public static class AdminServices
         services.AddScoped<OperationsService>();
         services.AddScoped<AttentionService>();
         services.AddScoped<ProviderStabilityService>();
+        services.AddSingleton<HandbookBundle>();
+        services.AddSingleton<HandbookSearch>();
         services.AddScoped<ConfigTransferService>();
         services.AddSingleton<GatewayOperationsClient>();
         services.AddHttpClient(GatewayOperationsClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

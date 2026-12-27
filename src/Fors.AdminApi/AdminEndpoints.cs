@@ -3,6 +3,7 @@ using Fors.AdminApi.Budgets;
 using Fors.AdminApi.Catalog;
 using Fors.AdminApi.Common;
 using Fors.AdminApi.DataAccess;
+using Fors.AdminApi.Handbook;
 using Fors.AdminApi.Integrations;
 using Fors.AdminApi.Keys;
 using Fors.AdminApi.Operations;
@@ -35,5 +36,6 @@ public static class AdminEndpoints
         api.MapOperations();
         api.MapAttention();
         api.MapDataAccess();
+        api.MapHandbook();
     }
 }
