@@ -14,6 +14,7 @@ import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, NO_PRICE, PARAMETER_
 import { sharedNameProblem } from '@/utils/problem'
 import { retirement } from '@/utils/retirement'
 import { toggled } from '@/utils/toggled'
+import FormHelp from '@/components/help/FormHelp.vue'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
@@ -288,6 +289,7 @@ async function remove(): Promise<void> {
 
     <ModelPrices v-if="model" :model="model" />
 
+    <template #help="{ labels }"><FormHelp path="pages/providers-models.md" :anchor="model ? 'what-is-on-it' : 'add-a-model-by-hand'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="model-form" :loading="busy">{{ model ? 'Save changes' : 'Create model' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>

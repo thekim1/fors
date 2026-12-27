@@ -24,8 +24,8 @@ follows you to the next page, and search and links stay in it. From 1 280 px it 
 shows only its icons until the window is 1 640 px wide. Below 1 280 px it is a drawer that closes when another page opens,
 and on a phone it fills the screen. *Open as page* leads to the page's own address: `/help` (also in the menu under your
 name) lists all of them, `/help/pages/keys` is one. A drawer has a *Help* of its own (`UiDrawer`'s `help` slot with
-`FormHelp`), which opens at the field you were in and keeps what you have filled in. So far the drawers for keys have it. The
-admin API has the files, so Help works when the gateway does not. How to write them: [handbook/README.md](../handbook/README.md).
+`FormHelp`), which opens at the field you were in and keeps what you have filled in. The admin API has
+the files, so Help works when the gateway does not. How to write them: [handbook/README.md](../handbook/README.md).
 
 **Team admins** (role `team-admin`) see **Keys** and **Catalogue** and start on Keys. They create, edit, rotate and revoke
 the keys of their own teams, with every key setting a department admin has; the team picker in *Add key* lists only those

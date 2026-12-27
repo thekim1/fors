@@ -11,6 +11,7 @@ import { useUiStore } from '@/stores/ui'
 import { ROUTING_SCOPE_HINT, ROUTING_SCOPE_LABEL, ROUTING_SCOPE_PLURAL } from '@/utils/labels'
 import { targetShares } from '@/utils/routingRules'
 import { isBlank, parseInteger } from '@/utils/validation'
+import FormHelp from '@/components/help/FormHelp.vue'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import FormField from '../ui/FormField.vue'
@@ -306,6 +307,7 @@ async function submit(): Promise<void> {
 
       <CheckField v-model="chain" label="Chain" description="After this rule, send the new model name through the rules again. Use it to rename a model before routing it." />
     </form>
+    <template #help="{ labels }"><FormHelp path="pages/routing-rules.md" :anchor="rule ? 'what-is-on-it' : 'create-a-rule'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="rule-form" :loading="busy">{{ rule ? 'Save changes' : 'Create rule' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>

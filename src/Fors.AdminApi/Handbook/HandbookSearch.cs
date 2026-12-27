@@ -5,7 +5,7 @@ namespace Fors.AdminApi.Handbook;
 /// <summary>
 /// Help's search: the handbook's sections ranked by the words they share with the query (BM25, where a word in a title, a
 /// heading or a page's search words counts for more than one in the text). A word also matches its other endings, so
-/// <c>nyckeln</c> finds <c>nyckel</c>. The words asked for are not kept or logged.
+/// <c>nyckeln</c> finds <c>nyckel</c>, and words that stand together in a heading or a search phrase count for more. The words asked for are not kept or logged.
 /// </summary>
 public sealed partial class HandbookSearch
 {
@@ -21,10 +21,13 @@ public sealed partial class HandbookSearch
     /// <summary>The handbook's own pages come before a docs/ page that matches as well: they are written for the question.</summary>
     private const double HandbookPageWeight = 1.5;
 
+    /// <summary>For a section with every word in its heading and title, or in one of its page's search phrases.</summary>
+    private const double PhraseWeight = 2;
+
     private static readonly HashSet<string> Ignored = new(StringComparer.Ordinal)
     {
-        "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it", "my", "of", "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
-        "att", "av", "den", "det", "du", "en", "ett", "för", "har", "hur", "i", "jag", "kan", "man", "med", "min", "mitt", "när", "och", "om", "på", "som", "till", "vad", "var", "varför", "är",
+        "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it", "my", "not", "of", "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
+        "att", "av", "den", "det", "du", "en", "ett", "för", "har", "hur", "i", "inte", "jag", "kan", "man", "med", "min", "mitt", "när", "och", "om", "på", "som", "till", "vad", "var", "varför", "är",
     };
 
     private readonly List<Entry> _entries = [];
@@ -62,7 +65,7 @@ public sealed partial class HandbookSearch
         }
 
         // A section with every word comes before one with a rare word only.
-        var ranked = scores.Select(s => (Entry: _entries[s.Key], Score: s.Value.Score * Math.Pow((double)s.Value.Matched / words.Count, 2)))
+        var ranked = scores.Select(s => (Entry: _entries[s.Key], Score: s.Value.Score * Math.Pow((double)s.Value.Matched / words.Count, 2) * (IsPhrase(_entries[s.Key], words) || IsPhrase(_entries[s.Key], all) ? PhraseWeight : 1)))
             .OrderByDescending(s => s.Score).ThenBy(s => s.Entry.Order).ToList();
         var perPage = new Dictionary<string, int>(StringComparer.Ordinal);
         return
@@ -92,10 +95,12 @@ public sealed partial class HandbookSearch
         else
         {
             Count(WordsAndParts(section.Heading), HeadingWeight);
+            Count(Words(file.Title), 1);
         }
 
+        IEnumerable<string> phrases = section.Anchor is null ? [file.Title, .. file.Also] : [$"{file.Title} {section.Heading}"];
         var order = _entries.Count;
-        _entries.Add(new Entry(order, file, section, text.Count));
+        _entries.Add(new Entry(order, file, section, text.Count, [.. phrases.Select(p => WordsAndParts(p).ToArray())]));
         foreach (var (word, weight) in weights)
         {
             (_words.TryGetValue(word, out var postings) ? postings : _words[word] = []).Add(new Posting(order, weight));
@@ -132,6 +137,9 @@ public sealed partial class HandbookSearch
         });
     }
 
+    private static bool IsPhrase(Entry entry, List<string> words) =>
+        words.Count > 1 && entry.Phrases.Exists(phrase => words.TrueForAll(w => Array.Exists(phrase, p => p == w || IsOtherEnding(p, w))));
+
     /// <summary>One word is the other with an ending: <c>key</c> and <c>keys</c>, <c>nyckel</c> and <c>nyckeln</c>.</summary>
     private static bool IsOtherEnding(string a, string b)
     {
@@ -163,7 +171,7 @@ public sealed partial class HandbookSearch
     [GeneratedRegex(@"[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)*")]
     private static partial Regex Word();
 
-    private sealed record Entry(int Order, HandbookFile File, HandbookSection Section, int Length);
+    private sealed record Entry(int Order, HandbookFile File, HandbookSection Section, int Length, List<string[]> Phrases);
 
     private readonly record struct Posting(int Entry, double Weight);
 }

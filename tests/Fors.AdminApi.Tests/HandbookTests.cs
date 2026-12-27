@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Fors.AdminApi.Handbook;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Fors.AdminApi.Tests;
@@ -90,6 +91,19 @@ public class HandbookTests(AdminFixture fixture)
     {
         var hit = SearchThreePages(query)[0];
         (hit.Path, hit.Anchor).ShouldBe((path, anchor));
+    }
+
+    [Theory]
+    [InlineData("kan inte logga in", "pages/settings-sign-in.md", null)]
+    [InlineData("budgeten är slut", "pages/budgets.md", null)]
+    [InlineData("modellen syns inte", "pages/catalog.md", null)]
+    [InlineData("lägga till team", "pages/organisation.md", null)]
+    [InlineData("byta logotyp", "pages/settings-branding.md", null)]
+    [InlineData("routing rule does not apply", "pages/routing-rules.md", "a-rule-does-not-apply")]
+    public void A_problem_in_the_words_of_the_handbook_is_found_first(string query, string path, string? anchor)
+    {
+        var hits = fixture.Services.GetRequiredService<HandbookSearch>().Search(query);
+        (hits[0].Path, hits[0].Anchor).ShouldBe((path, anchor), string.Join('\n', hits));
     }
 
     [Fact]

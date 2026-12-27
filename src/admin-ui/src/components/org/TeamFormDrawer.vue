@@ -12,6 +12,7 @@ import { formatUsdCost } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import { parseDecimal } from '@/utils/validation'
 import { emptyPolicyDraft, fromPolicyDraft, toPolicyDraft, type PolicyErrors } from '../policy/policyDraft'
+import FormHelp from '@/components/help/FormHelp.vue'
 import RequestPolicyFields from '../policy/RequestPolicyFields.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import CheckField from '../ui/CheckField.vue'
@@ -196,6 +197,7 @@ function go(name: 'keys' | 'budgets'): void {
       </InlineError>
       <p class="text-fg-2">The team needs a key before it can send requests.</p>
     </div>
+    <template #help="{ labels }"><FormHelp path="pages/organisation.md" :anchor="team ? 'change-a-team' : 'add-a-team'" :labels="labels" /></template>
     <template #footer="{ close }">
       <template v-if="step === 'form'">
         <UiButton variant="primary" type="submit" form="team-form" :loading="busy">{{ team ? 'Save changes' : 'Create team' }}</UiButton>

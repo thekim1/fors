@@ -14,6 +14,7 @@ import { AUTH_MODE_LABEL, CAPABILITY_LABEL, MENU, PROVIDER_TYPE_LABEL, RESIDENCY
 import { formatDateTime } from '@/utils/format'
 import { problemMessage } from '@/utils/problem'
 import { toggled } from '@/utils/toggled'
+import FormHelp from '@/components/help/FormHelp.vue'
 import CheckField from '../ui/CheckField.vue'
 import FormError from '../shared/FormError.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
@@ -308,6 +309,7 @@ async function remove(): Promise<void> {
       </div>
     </section>
 
+    <template #help="{ labels }"><FormHelp path="pages/providers-providers.md" :anchor="provider ? 'what-is-on-it' : 'add-a-provider'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="provider-form" :loading="busy">{{ provider ? 'Save changes' : 'Create provider' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>

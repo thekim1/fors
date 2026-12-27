@@ -70,6 +70,19 @@ describe('the handbook in Help', () => {
     expect(stripFrontMatter('# X\n\n---\n\ny\n---')).toBe('# X\n\n---\n\ny\n---')
   })
 
+  it('has every section that Help in a drawer opens at', () => {
+    const source = resolve(repository, 'src/admin-ui/src')
+    const drawers = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue'))
+      .map((f) => ({ f, tag: /<FormHelp [^>]*>/.exec(readFileSync(resolve(source, f), 'utf8'))?.[0] })).filter((d) => d.tag)
+    expect(drawers.length).toBeGreaterThan(0)
+    for (const { f, tag } of drawers) {
+      const page = parseDocument(readFileSync(resolve(repository, 'handbook', / path="([^"]+)"/.exec(tag!)![1]!), 'utf8'))
+      const ids = page.flatMap((b) => (b.t === 'heading' ? [b.id] : []))
+      const anchors = / :?anchor="([^"]+)"/.exec(tag!)![1]!
+      expect(ids, f).toEqual(expect.arrayContaining(anchors.includes("'") ? [...anchors.matchAll(/'([^']+)'/g)].map((m) => m[1]) : [anchors]))
+    }
+  })
+
   it('has no page with Markdown that Help would show as raw marks', () => {
     const folders = ['handbook/pages', 'handbook/reference', 'docs']
     const pages = folders.flatMap((f) => readdirSync(resolve(repository, f)).filter((n) => n.endsWith('.md')).map((n) => `${f}/${n}`))

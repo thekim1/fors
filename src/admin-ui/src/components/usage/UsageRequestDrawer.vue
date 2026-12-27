@@ -2,6 +2,7 @@
 import type { UsageRequest } from '@/api/types'
 import { formatDateTime, formatMs, formatNumber, formatUsdCost } from '@/utils/format'
 import { OUTCOME_LABEL } from '@/utils/labels'
+import FormHelp from '@/components/help/FormHelp.vue'
 import DetailRow from '../ui/DetailRow.vue'
 import DetailSection from '../ui/DetailSection.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -61,5 +62,6 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
         <DetailRow v-if="request.providerFirstTokenMs != null" label="Provider first token">{{ formatMs(request.providerFirstTokenMs) }}</DetailRow>
       </DetailSection>
     </template>
+    <template #help="{ labels }"><FormHelp path="pages/usage-requests.md" anchor="request-details" :labels="labels" /></template>
   </UiDrawer>
 </template>

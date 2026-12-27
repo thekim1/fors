@@ -40,7 +40,7 @@ ROOT = S.ROOT
 HANDBOOK = G.HANDBOOK
 
 # Whether every page, tab and Settings section must have a page file (the pages without one: G.ROUTES_WITHOUT_PAGE).
-EVERY_ROUTE_HAS_A_PAGE = False
+EVERY_ROUTE_HAS_A_PAGE = True
 KINDS = {"pages": "page", "reference": "reference", "tasks": "task", "concepts": "concept",
          "troubleshooting": "troubleshooting"}
 FIELDS = {"title", "kind", "route", "policy", "topics", "also", "since", "generated", "sources"}

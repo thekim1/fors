@@ -9,6 +9,7 @@ import { DATA_PERMISSION } from '@/utils/labels'
 import { dateInputToIso, expiryError, isBlank, isoToDateInput } from '@/utils/validation'
 import { todayIso } from '@/utils/format'
 import { toggled } from '@/utils/toggled'
+import FormHelp from '@/components/help/FormHelp.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
 import FormError from '@/components/shared/FormError.vue'
@@ -138,6 +139,7 @@ async function submit(): Promise<void> {
         />
       </FieldGroup>
     </form>
+    <template #help="{ labels }"><FormHelp path="pages/data-access.md" :anchor="isEdit ? 'change-what-a-key-may-read' : 'give-a-system-access-to-data'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="data-key-form" :loading="busy">{{ isEdit ? 'Save key' : 'Create key' }}</UiButton>
       <UiButton :disabled="busy" @click="close">Cancel</UiButton>
