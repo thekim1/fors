@@ -351,6 +351,8 @@ public sealed class AccountingTests(GatewayFixture fixture)
         public Task InitializeAsync(string key, long valueMicroSek, TimeSpan timeToLive, CancellationToken cancellationToken) =>
             _inner.InitializeAsync(key, valueMicroSek, timeToLive, cancellationToken);
 
+        public Task ForgetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken) => _inner.ForgetAsync(keys, cancellationToken);
+
         public Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken) =>
             _inner.ReserveAsync(counters, amounts, missingAsZero, cancellationToken);
 
