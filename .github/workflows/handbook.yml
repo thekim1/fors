@@ -1,0 +1,38 @@
+name: Handbook
+# Checks handbook/ and the docs/ pages Help shows when a pull request changes them: verify.yml leaves out changes to Markdown
+# only. The admin UI's spec reads every page as Help does, so a page with Markdown that Help cannot show fails here.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'handbook/**'
+      - 'docs/**'
+      - 'scripts/handbook/**'
+      - '.github/workflows/handbook.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # A draft run is skipped, but would still cancel the run of the same pull request made ready in the same second.
+  group: handbook-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  cancel-in-progress: true
+jobs:
+  check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the handbook
+        run: |
+          python3 -I scripts/handbook/check.py
+          python3 -I scripts/handbook/test_handbook.py
+      - uses: ./.github/actions/toolchain
+        with:
+          dotnet: 'false'
+          npm-lock-files: src/admin-ui/package-lock.json
+      - name: Read every page as Help does
+        working-directory: src/admin-ui
+        run: |
+          npm ci
+          npx vitest run src/utils/help.spec.ts

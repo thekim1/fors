@@ -191,6 +191,7 @@ already verified on its merge with `main`; a merge followed by a tag therefore r
 | *Deploy end to end* (about 7 min) | ready pull requests that change `deploy/`, ServiceDefaults or the migrations; release tags; or by hand | drafts |
 | *Browser tests* (about 7 min) | ready pull requests that change the admin UI, the admin API or `tests/e2e`; Mondays; release tags; or by hand | drafts |
 | *Website* (1 min) | pull requests and pushes to `main` that change the site, `docs/`, the CHANGELOG, the design tokens or the logo (on `main` it builds and publishes in one job) | drafts |
+| *Handbook* (1 min) | ready pull requests that change `handbook/`, `docs/` or `scripts/handbook/` | drafts |
 | *Release* | `v*.*.*` tags: runs *Verify*, *Browser tests* and *Deploy end to end* on the tag, then builds and publishes | |
 | *Flake hunt* | Mondays, or by hand (also scans the base image for new CVEs) | |
 

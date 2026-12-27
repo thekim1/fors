@@ -3,7 +3,7 @@ name: Verify
 # - a pull request is verified on its merge with main, but not while it is a draft;
 # - a release tag is verified again before anything is published (release.yml calls this workflow);
 # - pushes to main are not built: a pull request was verified on the merge with main, and the next tag verifies main.
-# Documentation-only changes are not built (the website workflow builds docs/). A branch without a pull request, or main,
+# Documentation-only changes are not built (the website workflow builds docs/, the handbook workflow checks handbook/). A branch without a pull request, or main,
 # can be verified from the Actions tab (workflow_dispatch).
 on:
   pull_request:
@@ -36,6 +36,11 @@ jobs:
         run: |
           sh deploy/build-portainer-stack.sh
           git diff --exit-code -- deploy/compose.portainer.yaml || { echo "Run deploy/build-portainer-stack.sh and commit compose.portainer.yaml"; exit 1; }
+      - name: Handbook follows its rules and the admin UI
+        # A renamed button or a new route fails here until the handbook follows (handbook/README.md).
+        run: |
+          python3 -I scripts/handbook/check.py
+          python3 -I scripts/handbook/test_handbook.py
       - name: Release bundle builds and holds the guides it names
         run: |
           # The same script as release.yml, with placeholder images: it fails when a bundled file names a docs/ guide
