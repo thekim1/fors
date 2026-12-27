@@ -114,6 +114,18 @@ describe('EmailSection', () => {
     expect(wrapper.text()).toContain('The mail server took the test email')
   })
 
+  it('asks for a port number before it saves or sends a test', async () => {
+    const wrapper = await mountSection()
+    for (const wrong of ['smtp', '0', '70000']) {
+      await wrapper.get('#email-port').setValue(wrong)
+      await wrapper.get('[data-test=save-bar-save]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Enter a port from 1 to 65535.')
+    }
+    expect(updateEmail).not.toHaveBeenCalled()
+    expect(document.activeElement?.id).toBe('email-port')
+  })
+
   it('says why the last email was not delivered, and removes a list', async () => {
     const wrapper = await mountSection(settings({ lastFailure: 'TlsFailed', lastFailureAt: '2026-12-24T08:00:00Z' }))
     expect(wrapper.text()).toContain('No secure connection could be made')

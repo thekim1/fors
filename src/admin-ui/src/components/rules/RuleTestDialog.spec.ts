@@ -101,7 +101,11 @@ describe('RuleTestDialog', () => {
     await wrapper.find('#test-model').setValue('x')
     await wrapper.find('#test-budget').setValue('150')
     await wrapper.find('form').trigger('submit')
+    await flushPromises()
     expect(wrapper.text()).toContain('Budget used must be a number from 0 to 100.')
+    expect(wrapper.get('#test-budget').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('#test-model').attributes('aria-invalid')).not.toBe('true')
+    expect(wrapper.findAll('details').at(-1)!.attributes('open')).toBeDefined()
     expect(test).not.toHaveBeenCalled()
   })
 

@@ -129,7 +129,7 @@ async function save(): Promise<void> {
       <details class="w-full text-small text-fg-2">
         <summary class="cursor-pointer py-1 text-accent-ink">What is kept and what is removed</summary>
         <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5">
-          <li><strong>Removed:</strong> each request’s details (time, key, model, tokens, cost, status, PII categories found), refused-key records, and budget alerts of periods that ended over a year ago.</li>
+          <li><strong>Removed:</strong> each request’s details (time, key, model, tokens, cost, status, PII categories found), refused-key records, and budget alerts of periods that started over 13 months ago.</li>
           <li><strong>Kept as monthly totals:</strong> requests, errors, fallbacks, tokens, audio seconds and cost per month, key, team, department, model, provider and endpoint. Budgets and the usage summary, CSV export and Data API monthly figures use them, so yearly budgets stay exact.</li>
           <li>For removed months, the <em>Usage</em> request list and <em>PII incidents</em> are empty, grouping by day shows one row per month, and the Data API daily figures and feeds no longer have those rows. Systems that read the Data API feeds must keep up within the retention period.</li>
           <li>The audit log may be covered by your archiving rules (for example a records management plan). Check before shortening it; it can also be kept for ever.</li>

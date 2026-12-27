@@ -4,6 +4,7 @@ import { api } from '@/api'
 import type { ModelKind, ReplaceModelResult } from '@/api/types'
 import { useLatest } from '@/composables/useLatest'
 import { useModelsStore } from '@/stores/models'
+import { useProvidersStore } from '@/stores/providers'
 import { KIND_LABEL, plural } from '@/utils/labels'
 import { mapFieldErrors, problemMessage } from '@/utils/problem'
 import CheckField from '../ui/CheckField.vue'
@@ -30,13 +31,15 @@ const done = ref<ReplaceModelResult | null>(null)
 const { data: preview, error: previewError, loading, load: loadPreview, clear: clearPreview } =
   useLatest((id: string) => api.models.replace(props.model.id, { replacementId: id, dryRun: true }))
 
-/** Models of the same kind the gateway can use: enabled and offered by their provider. The server checks the provider too. */
-const candidates = computed(() =>
-  models.items
-    .filter((x) => x.id !== props.model.id && x.kind === props.model.kind && x.isEnabled && (!x.unlistedSince || x.unlistedAcknowledged))
+const providers = useProvidersStore()
+/** Models of the same kind the gateway can use: enabled, offered by their provider, and the provider neither disabled nor drained. */
+const candidates = computed(() => {
+  const off = new Set(providers.items.filter((p) => !p.isEnabled || p.isDrained).map((p) => p.id))
+  return models.items
+    .filter((x) => !off.has(x.providerId) && x.id !== props.model.id && x.kind === props.model.kind && x.isEnabled && (!x.unlistedSince || x.unlistedAcknowledged))
     .map((x) => ({ value: x.id, label: `${x.publicName} (${x.providerName})` }))
-    .sort((a, b) => a.label.localeCompare(b.label)),
-)
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
 const newName = computed(() => models.items.find((x) => x.id === replacementId.value)?.publicName ?? 'the new model')
 const shown = computed(() => done.value ?? preview.value)
 const uses = computed(() => [
@@ -55,6 +58,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
+    if (!providers.loaded) void providers.load()
     replacementId.value = ''
     updateKeys.value = false
     failed.value = null

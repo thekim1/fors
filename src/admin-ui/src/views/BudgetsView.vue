@@ -14,7 +14,7 @@ import { MENU, PERIOD_LABEL, RESIDENCY, SCOPE_LABEL } from '@/utils/labels'
 import { alertSpentOf, budgetKind, budgetSpentOf, isTokenQuota } from '@/utils/budgets'
 import { problemMessage } from '@/utils/problem'
 import { formatDate, formatPercent, quietZero } from '@/utils/format'
-import { parseDecimal } from '@/utils/validation'
+import { parseDecimal, parseInteger } from '@/utils/validation'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
@@ -174,7 +174,7 @@ async function openForm(budget: Budget | null): Promise<void> {
 function parseThresholds(): number[] | null {
   const parts = form.thresholds.split(/[\s,;]+/).filter(Boolean)
   if (parts.length === 0) return null
-  const values = parts.map((p) => parseDecimal(p))
+  const values = parts.map((p) => parseInteger(p))
   return values.every((v): v is number => v !== null && Number.isFinite(v) && v > 0 && v <= 100) ? values : null
 }
 
@@ -190,7 +190,7 @@ async function save(): Promise<void> {
     limitUsd: form.unit === 'Tokens'
       ? (limit === null || !Number.isInteger(limit) || limit <= 0) && 'Enter a whole number of tokens above 0, for example 50000000.'
       : (limit === null || Number.isNaN(limit) || limit <= 0) && 'Enter a limit in USD above 0, for example 500.',
-    alertThresholds: !thresholds && 'Enter alert levels as percentages from 1 to 100, separated by commas, for example 50, 80, 100.',
+    alertThresholds: !thresholds && 'Enter alert levels as whole percentages from 1 to 100, separated by commas, for example 50, 80, 100.',
   })
   if (!ok || limit === null || !thresholds) {
     focusInvalid()
@@ -334,7 +334,7 @@ async function remove(): Promise<void> {
   <ConfirmDialog
     v-model:open="deleteOpen"
     title="Delete this budget?"
-    consequence="Spend is no longer limited and its open alerts stop. Recorded usage is kept."
+    consequence="Spend is no longer limited and no new alerts open. Alerts that are already open stay until someone acknowledges them, and recorded usage is kept."
     confirm-label="Delete budget"
     danger
     :action="remove"

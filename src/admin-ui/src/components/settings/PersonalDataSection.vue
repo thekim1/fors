@@ -138,7 +138,7 @@ onMounted(load)
   <AsyncState :loading="loading" :error="loadError" :empty="!settings" @retry="load">
     <div v-if="settings" class="flex flex-col gap-3 text-fg-2">
       <p class="m-0">
-        These apply to every key with a PII policy other than Off. The key’s policy decides what happens to a match: record it, redact it,
+        These apply to every key with a PII policy other than Off, and to every request when a routing rule asks about personal data. The key’s policy decides what happens to a match: record it, redact it,
         block the request or keep it on-prem.
       </p>
       <p class="m-0">
@@ -214,6 +214,6 @@ onMounted(load)
         </div>
       </div>
     </section>
-    <p v-if="settings?.updatedAt" class="mb-0 mt-4 text-small text-fg-3">Settings last changed {{ formatDateTime(settings.updatedAt) }}. Changes are in the audit log.</p>
+    <p v-if="settings?.updatedAt" class="mb-0 mt-4 text-small text-fg-3">The gateway’s settings last changed {{ formatDateTime(settings.updatedAt) }}. Changes are in the audit log.</p>
   </AsyncState>
 </template>

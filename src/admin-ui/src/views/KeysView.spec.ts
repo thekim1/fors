@@ -55,6 +55,15 @@ describe('KeysView filters (layout rule 2)', () => {
   })
 })
 
+describe('KeysView for a new team', () => {
+  it('opens the form with the team chosen, once', async () => {
+    const { wrapper, router } = await mountView('/keys?newFor=t9')
+    const form = wrapper.findComponent({ name: 'KeyFormDrawer' })
+    expect(form.props()).toMatchObject({ open: true, teamId: 't9', existing: null })
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+})
+
 describe('KeysView team filter', () => {
   const T1 = '00000000-0000-4000-8000-0000000000b1'
   const T2 = '00000000-0000-4000-8000-0000000000b2'

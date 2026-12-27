@@ -6,8 +6,7 @@ import { useModelOptions } from '@/composables/useModelOptions'
 import { useKeysStore } from '@/stores/keys'
 import { useTeamsStore } from '@/stores/teams'
 import { ENDPOINT_OPTIONS, ROUTING_SCOPE_LABEL } from '@/utils/labels'
-import { problemMessage } from '@/utils/problem'
-import { isApiError } from '@/api/client'
+import { allProblems } from '@/utils/problem'
 import { isBlank, parseDecimal } from '@/utils/validation'
 import AppIcon from '../ui/AppIcon.vue'
 import FormField from '../ui/FormField.vue'
@@ -17,6 +16,8 @@ import TextField from '../ui/TextField.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
+
+type Field = 'model' | 'budget' | 'tokens' | 'prompt'
 
 interface Pair {
   uid: number
@@ -49,7 +50,8 @@ const promptTokens = ref('')
 const pii = ref('')
 const busy = ref(false)
 const error = ref<unknown>(null)
-const fieldError = ref<string | null>(null)
+const errors = ref<Partial<Record<Field, string>>>({})
+const usageOpen = ref(false)
 const result = ref<RoutingRuleTestResult | null>(null)
 const resultHeading = ref<HTMLElement | null>(null)
 let nextUid = 1
@@ -59,11 +61,6 @@ const description = computed(() =>
     ? `The rule as it is in the form, together with the saved rules. Nothing is saved.${props.draft.isEnabled ? '' : ' The rule is switched off; it is tested as if it were on.'} Only the values you fill in are known to the rules.`
     : 'See which routing rule would apply to a request like this, and why. Only the values you fill in are known to the rules.',
 )
-/** A draft the server would not save is refused with what is wrong, by field. */
-const errorText = computed(() => {
-  const fields = isApiError(error.value) ? Object.values(error.value.fieldErrors).flat() : []
-  return fields.length ? fields.join(' ') : problemMessage(error.value)
-})
 const modelNames = computed(() => models.options.value.map((o) => o.name))
 const keyOptions = computed(() => [{ value: '', label: 'No key' }, ...keys.items.map((k) => ({ value: k.id, label: `${k.name} · ${k.prefix}` }))])
 const teamOptions = computed(() => [{ value: '', label: 'No team' }, ...teams.items.map((t) => ({ value: t.id, label: `${t.name} · ${t.departmentName}` }))])
@@ -86,11 +83,11 @@ function typed(value: string): string | number | boolean {
   return number !== null && !Number.isNaN(number) ? number : value
 }
 
-function optionalNumber(text: string, label: string, max?: number): number | undefined | null {
+function optionalNumber(field: Field, text: string, label: string, max?: number): number | undefined | null {
   if (isBlank(text)) return undefined
   const value = parseDecimal(text)
   if (value === null || Number.isNaN(value) || value < 0 || (max !== undefined && value > max)) {
-    fieldError.value = `${label} must be a number${max !== undefined ? ` from 0 to ${max}` : ', 0 or higher'}.`
+    errors.value[field] = `${label} must be a number${max !== undefined ? ` from 0 to ${max}` : ', 0 or higher'}.`
     return null
   }
   return value
@@ -99,16 +96,21 @@ function optionalNumber(text: string, label: string, max?: number): number | und
 async function run(): Promise<void> {
   if (busy.value) return
   error.value = null
-  fieldError.value = null
+  errors.value = {}
   if (isBlank(model.value)) {
-    fieldError.value = 'Enter the model name the client would ask for.'
+    errors.value.model = 'Enter the model name the client would ask for.'
     document.getElementById('test-model')?.focus()
     return
   }
-  const budget = optionalNumber(budgetUsed.value, 'Budget used', 100)
-  const tokens = optionalNumber(tokensUsed.value, 'Tokens used', 100)
-  const prompt = optionalNumber(promptTokens.value, 'Prompt tokens')
-  if (budget === null || tokens === null || prompt === null) return
+  const budget = optionalNumber('budget', budgetUsed.value, 'Budget used', 100)
+  const tokens = optionalNumber('tokens', tokensUsed.value, 'Token limit used', 100)
+  const prompt = optionalNumber('prompt', promptTokens.value, 'Prompt tokens')
+  if (budget === null || tokens === null || prompt === null) {
+    usageOpen.value = true
+    await nextTick()
+    document.getElementById(`test-${(['budget', 'tokens', 'prompt'] as const).find((f) => errors.value[f])}`)?.focus()
+    return
+  }
 
   const body: RoutingRuleTestRequest = { model: model.value.trim(), endpoint: endpoint.value }
   const headerPairs = headers.value.filter((p) => !isBlank(p.name))
@@ -151,7 +153,7 @@ watch(
     if (!open) return
     result.value = null
     error.value = null
-    fieldError.value = null
+    errors.value = {}
     void loadChoices()
   },
   { immediate: true },
@@ -167,7 +169,7 @@ const OUTCOME = {
 <template>
   <UiDialog wide :open="open" :title="draft ? 'Test this rule' : 'Test a request'" :description="description" icon="play_arrow" @update:open="emit('update:open', $event)">
     <form class="flex flex-col gap-5" novalidate @submit.prevent="run">
-      <FormField id="test-model" v-slot="{ id: fieldId }" label="Model the client asks for" :error="fieldError">
+      <FormField id="test-model" v-slot="{ id: fieldId }" label="Model the client asks for" :error="errors.model">
         <input :id="fieldId" v-model="model" list="test-model-names" class="field-input font-mono" autocomplete="off" spellcheck="false" />
         <datalist id="test-model-names"><option v-for="n in modelNames" :key="n" :value="n" /></datalist>
       </FormField>
@@ -201,17 +203,17 @@ const OUTCOME = {
         </div>
       </details>
 
-      <details class="rounded-control bg-surface-2 px-3 py-2">
+      <details class="rounded-control bg-surface-2 px-3 py-2" :open="usageOpen" @toggle="usageOpen = ($event.target as HTMLDetailsElement).open">
         <summary class="cursor-pointer font-medium">Usage values</summary>
         <div class="mt-3 grid grid-cols-2 gap-3 max-md:grid-cols-1">
-          <TextField id="test-budget" v-model="budgetUsed" label="Budget used (%)" inputmode="decimal" hint="Leave empty if unknown." />
-          <TextField id="test-tokens" v-model="tokensUsed" label="Token limit used (%)" inputmode="decimal" />
-          <TextField id="test-prompt" v-model="promptTokens" label="Prompt tokens" inputmode="numeric" />
+          <TextField id="test-budget" v-model="budgetUsed" label="Budget used (%)" inputmode="decimal" hint="Leave empty if unknown." :error="errors.budget" />
+          <TextField id="test-tokens" v-model="tokensUsed" label="Token limit used (%)" inputmode="decimal" :error="errors.tokens" />
+          <TextField id="test-prompt" v-model="promptTokens" label="Prompt tokens" inputmode="numeric" :error="errors.prompt" />
           <SelectField id="test-pii" v-model="pii" label="Personal data" :options="piiOptions" />
         </div>
       </details>
 
-      <InlineError v-if="error" :message="errorText" />
+      <InlineError v-if="error" :message="allProblems(error)" />
       <div><UiButton variant="primary" type="submit" icon="play_arrow" :loading="busy">Run test</UiButton></div>
     </form>
 

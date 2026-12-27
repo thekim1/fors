@@ -164,6 +164,17 @@ describe('ProviderFormDrawer endpoints', () => {
     expect(update.mock.lastCall?.[1]).not.toHaveProperty('capabilities')
   })
 
+  it('says that an OpenAI-compatible server needs an endpoint, and what a name may hold', async () => {
+    const wrapper = mountForm({ ...saved, type: 'OpenAICompatible', capabilities: [] } as unknown as Provider)
+    await wrapper.find('#prov-name').setValue('My provider')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#prov-capabilities-error').text()).toContain('Choose at least one endpoint')
+    expect(wrapper.get('#prov-capabilities').attributes('aria-describedby')).toBe('prov-capabilities-error')
+    expect(wrapper.text()).toContain('start with a letter or a digit')
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('lets an OpenAI-compatible server choose its endpoints', async () => {
     const wrapper = mountForm({ ...saved, type: 'OpenAICompatible', capabilities: ['ChatCompletions', 'Streaming'] } as Provider)
     expect(wrapper.find('#prov-capabilities').exists()).toBe(true)

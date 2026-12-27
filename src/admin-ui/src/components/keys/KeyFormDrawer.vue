@@ -33,6 +33,8 @@ const props = defineProps<{
   existing?: VirtualKey | null
   /** A new key that starts with this key's settings; never its secret. */
   copyOf?: VirtualKey | null
+  /** The team a new key starts with. */
+  teamId?: string | null
 }>()
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
@@ -98,6 +100,7 @@ function fill(key: VirtualKey | null): void {
   clear()
   policyErrors.value = {}
   draft.value = toKeyDraft(key ?? props.copyOf, !key)
+  if (!key && !props.copyOf && props.teamId) draft.value.teamId = props.teamId
   void nextTick(markSaved)
 }
 

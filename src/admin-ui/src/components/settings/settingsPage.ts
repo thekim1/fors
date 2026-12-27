@@ -58,7 +58,7 @@ export const SETTINGS_GROUPS = [
       {
         id: 'model-availability',
         label: 'Model availability',
-        description: 'The nightly check for models a provider no longer offers.',
+        description: 'The daily check for models a provider no longer offers.',
         keywords: ['removed', 'retired', 'deprecated', 'discover', 'unlisted'],
       },
     ],
@@ -88,7 +88,7 @@ export const SETTINGS_GROUPS = [
       {
         id: 'branding',
         label: 'Branding',
-        description: 'The logo and organisation name at the top of the menu and on the sign-in page. Others see a change within 30 seconds.',
+        description: 'The logo and organisation name at the top of the menu and on the sign-in page. Others see a change when they next open or reload the console.',
         keywords: ['logo', 'organisation', 'name', 'municipality'],
       },
       {

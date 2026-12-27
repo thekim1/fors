@@ -40,7 +40,7 @@ const VIEWS: Record<AttentionKind, (item: AttentionItem) => Omit<AttentionView, 
     action: 'Open Health & operations', to: { name: 'ops' },
   }),
   CircuitOpen: () => ({
-    label: 'Circuit open', icon: 'bolt', body: 'Requests are not sent to this provider until the circuit closes.', action: 'Open Health & operations', to: { name: 'ops' },
+    label: 'Circuit open', icon: 'bolt', body: 'Requests try this provider only after all others, until the circuit closes.', action: 'Open Health & operations', to: { name: 'ops' },
   }),
   ModelsUnlisted: (item) => {
     const names = item.models ?? []

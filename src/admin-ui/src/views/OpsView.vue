@@ -163,7 +163,7 @@ onMounted(() => {
   <ConfirmDialog
     v-model:open="circuitOpen"
     :title="isOpening ? `Open circuit for ${circuitTarget?.name ?? ''}?` : `Close circuit for ${circuitTarget?.name ?? ''}?`"
-    :consequence="isOpening ? 'The gateway stops sending requests to this provider and uses fallbacks until the circuit is closed.' : 'The gateway resumes sending requests to this provider.'"
+    :consequence="isOpening ? 'For 15 minutes, or until you close the circuit, the gateway tries this provider only after all others. It is still used when nothing else can answer; drain the provider to stop all requests to it.' : 'The gateway uses this provider in its usual order again.'"
     :confirm-label="isOpening ? 'Open circuit' : 'Close circuit'"
     :danger="isOpening"
     :action="toggleCircuit"
