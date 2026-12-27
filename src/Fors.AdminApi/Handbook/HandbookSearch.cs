@@ -26,8 +26,15 @@ public sealed partial class HandbookSearch
 
     private static readonly HashSet<string> Ignored = new(StringComparer.Ordinal)
     {
-        "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it", "my", "not", "of", "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
-        "att", "av", "den", "det", "du", "en", "ett", "för", "har", "hur", "i", "inte", "jag", "kan", "man", "med", "min", "mitt", "när", "och", "om", "på", "som", "till", "vad", "var", "varför", "är",
+        "a", "about", "after", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "did", "do", "does", "for", "from", "get", "gets",
+        "got", "had", "has", "have", "how", "i", "if", "in", "into", "is", "it", "its", "just", "me", "my", "no", "not", "of", "on", "or", "our", "should",
+        "so", "than", "that", "the", "their", "them", "then", "there", "these", "they", "this", "those", "to", "us", "was", "we", "were", "what", "when",
+        "where", "which", "who", "whose", "why", "will", "with", "would", "you", "your",
+        "alla", "allt", "att", "av", "bara", "blir", "blivit", "de", "dem", "den", "denna", "deras", "dess", "det", "detta", "dig", "din", "ditt", "du",
+        "där", "efter", "eller", "en", "er", "ert", "ett", "från", "får", "för", "gå", "går", "gör", "göra", "ha", "hade", "han", "har", "hon", "hos", "hur",
+        "här", "i", "in", "inte", "ja", "jag", "kan", "man", "med", "men", "mig", "min", "mina", "mitt", "mot", "nej", "ni", "nu", "när", "någon", "något",
+        "några", "och", "om", "oss", "på", "sedan", "sig", "sin", "sina", "sitt", "ska", "skulle", "som", "så", "till", "ut", "utan", "vad", "var", "vara",
+        "varför", "varit", "vi", "vid", "vilka", "vilken", "vilket", "vill", "vår", "våra", "vårt", "är", "även",
     };
 
     private readonly List<Entry> _entries = [];
