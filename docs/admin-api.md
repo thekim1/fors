@@ -673,6 +673,8 @@ and invalidate the gateway catalogue.
 ## Gateway (data plane) – for the developer portal snippets
 - Base URL: `{gatewayBaseUrl}/v1`. Auth: `Authorization: Bearer fors-sk-…` (also `x-api-key` / `api-key`).
 - `POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`, `POST /v1/responses`, `POST /v1/messages` (Anthropic format).
+  An answer from `/v1/embeddings` without token counts is charged by the request-size estimate, whichever provider it comes from, as for
+  reranking below.
 - `GET /v1/fors/context`: what the key is and may use, for integrations; see [integrations](integrations.md#discovery-data-plane).
 - `POST /v1/rerank` (optional, Cohere-compatible): `{ model, query, documents: (string | { text })[], top_n?, return_documents? }` →
   the provider's answer unchanged (`results[]` with `index` and `relevance_score`). Only models of kind `Rerank` on
