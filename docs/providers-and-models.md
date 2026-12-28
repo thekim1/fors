@@ -147,6 +147,8 @@ Google or its agents have facilities. That is why the residency is always *Exter
 A provider of the type *OpenAI-compatible* that already points at `generativelanguage.googleapis.com` can be changed to *Gemini API* and keeps its key, provided the
 residency is *External*. It then gets prices, tool calls that work with Gemini 3 and later, and errors that name what Google does not support.
 
+Embeddings are charged by the tokens that Google reports. `gemini-embedding-001` reports none, so its tokens are estimated from the length of the texts.
+
 Enter the price of the image models (`gemini-…-image`) by hand, per picture: models.dev has only what their text costs, a fraction of it.
 
 **Tool calls.** Gemini 3 and later put a signature in each tool call (`extra_content.google.thought_signature`) and want it back with the result. Clients that send

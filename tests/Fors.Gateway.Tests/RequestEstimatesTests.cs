@@ -91,6 +91,7 @@ public class RequestEstimatesTests
         var document = new TokenUsage(30, 0, 0, Pages: 12);
 
         RequestEstimates.OrUnreported(default, GatewayEndpoints.Info(GatewayEndpoint.Rerank), sent).ShouldBe(sent);
+        RequestEstimates.OrUnreported(default, GatewayEndpoints.Info(GatewayEndpoint.Embeddings), sent).ShouldBe(sent);
         RequestEstimates.OrUnreported(reported, GatewayEndpoints.Info(GatewayEndpoint.Rerank), sent).ShouldBe(reported);
         RequestEstimates.OrUnreported(default, GatewayEndpoints.Info(GatewayEndpoint.DocumentConversion), document).ShouldBe(new TokenUsage(0, 0, 0, Pages: 12));
         RequestEstimates.OrUnreported(default, GatewayEndpoints.Info(GatewayEndpoint.ChatCompletions), sent).ShouldBe(default);

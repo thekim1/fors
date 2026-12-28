@@ -74,13 +74,16 @@ internal static class GoogleChatRequest
         CheckNames(body);
         if (body["input_type"] is not null)
         {
-            throw RequestTranslationException.Parameter("input_type", "The Gemini API does not support 'input_type' in embeddings. Leave it out, or use another model.");
+            throw InputTypeNotSupported();
         }
 
         var leaveOut = FromPolicy(body, KnownForEmbeddings, fromPolicy, ignored);
         leaveOut.UnionWith(EmbeddingsLeftOut);
         return new PooledJsonContent(body, leaveOut, []);
     }
+
+    internal static RequestTranslationException InputTypeNotSupported() =>
+        RequestTranslationException.Parameter("input_type", "The Gemini API does not support 'input_type' in embeddings. Leave it out, or use another model.");
 
     /// <summary>An image request to the Gemini API, which refuses some of OpenAI's parameters even with the value they have when left out.</summary>
     public static PooledJsonContent Images(JsonObject body, IReadOnlySet<string>? fromPolicy = null, ISet<string>? ignored = null)

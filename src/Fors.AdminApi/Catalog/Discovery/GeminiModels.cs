@@ -22,7 +22,7 @@ internal sealed partial class GeminiModels(ProviderAccount provider) : ProviderM
 
     public override ValueTask AuthenticateAsync(HttpRequestMessage request, string? credential, GoogleAccessTokens googleTokens, CancellationToken ct)
     {
-        request.Headers.TryAddWithoutValidation("x-goog-api-key", credential);
+        request.Headers.TryAddWithoutValidation(GeminiEndpoint.ApiKeyHeader, credential);
         return ValueTask.CompletedTask;
     }
 
