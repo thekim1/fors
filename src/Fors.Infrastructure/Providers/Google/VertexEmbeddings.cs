@@ -84,7 +84,7 @@ internal static class VertexEmbeddings
 
     private static JsonObject EmbedContent(string text, int? dimensions)
     {
-        var body = new JsonObject { ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = text }) } };
+        var body = new JsonObject { ["content"] = Content(text) };
         if (dimensions is { } length)
         {
             body["embedContentConfig"] = new JsonObject { ["outputDimensionality"] = length };
@@ -92,6 +92,9 @@ internal static class VertexEmbeddings
 
         return body;
     }
+
+    /// <summary>A text as Google's own endpoints take it.</summary>
+    internal static JsonObject Content(string text) => new() { ["parts"] = new JsonArray(new JsonObject { ["text"] = text }) };
 
     /// <summary>See <see cref="EmbeddingsReader"/>.</summary>
     public static void Read(HttpResponseMessage response, JsonElement root, EmbeddingsBatch batch, EmbeddingsRequest request, EmbeddingsAnswer answer)
@@ -105,7 +108,7 @@ internal static class VertexEmbeddings
             }
 
             answer.Set(batch.Start, Vector(embedding));
-            answer.AddTokens(root.TryGetProperty("usageMetadata", out var usage) ? Number(usage, "promptTokenCount") : null, Texts());
+            answer.AddTokens(PromptTokens(root), Texts());
             return;
         }
 
@@ -132,7 +135,10 @@ internal static class VertexEmbeddings
         IEnumerable<string> Texts() => request.Texts.Skip(batch.Start).Take(batch.Count);
     }
 
-    private static JsonElement Vector(JsonElement embedding) =>
+    /// <summary>The tokens of the whole call, or null when the answer does not say.</summary>
+    internal static long? PromptTokens(JsonElement root) => root.TryGetProperty("usageMetadata", out var usage) ? Number(usage, "promptTokenCount") : null;
+
+    internal static JsonElement Vector(JsonElement embedding) =>
         embedding.ValueKind == JsonValueKind.Object && embedding.TryGetProperty("values", out var values) ? values : throw new JsonException("The answer has no vector.");
 
     /// <summary>A count, which Google writes with or without decimals.</summary>

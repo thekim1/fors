@@ -96,7 +96,7 @@ internal static class RequestEstimates
     /// <summary>
     /// The usage a complete answer reported. When it reported none and the endpoint says so
     /// (<see cref="GatewayEndpointInfo.EstimatesUnreportedUsage"/>), what was sent is charged instead of nothing: the size of a
-    /// rerank request billed per search, or the page estimate of a document conversion.
+    /// rerank or embeddings request, or the page estimate of a document conversion.
     /// </summary>
     public static TokenUsage OrUnreported(TokenUsage reported, GatewayEndpointInfo info, TokenUsage sent) =>
         !info.EstimatesUnreportedUsage || reported != default ? reported

@@ -7,7 +7,7 @@ using Fors.Domain.Usage;
 namespace Fors.Infrastructure.Providers;
 
 /// <summary>
-/// An embeddings request in OpenAI's format, read for a provider that has another one (Amazon Bedrock, Vertex AI). A parameter that would be lost
+/// An embeddings request in OpenAI's format, read for a provider that has another one (Amazon Bedrock, Vertex AI, the Gemini API). A parameter that would be lost
 /// is refused by name, unless a request policy added it: the client could not help that.
 /// </summary>
 /// <param name="Texts">What is to be embedded: one text or several.</param>

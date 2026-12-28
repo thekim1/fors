@@ -9,7 +9,8 @@ using Fors.Infrastructure.Providers.OpenAI;
 namespace Fors.Infrastructure.Providers.Google;
 
 /// <summary>
-/// Google's two platforms. The Gemini API is called through its OpenAI-compatible endpoint. On Vertex AI the model decides
+/// Google's two platforms. The Gemini API is called through its OpenAI-compatible endpoint, and for embeddings in Google's own format
+/// (<see cref="GeminiEmbeddings"/>). On Vertex AI the model decides
 /// (<see cref="VertexEndpoint"/>): Gemini and open models through the OpenAI-compatible endpoint, Claude in Anthropic's own format, and
 /// embeddings in Google's.
 /// </summary>
@@ -24,6 +25,11 @@ public sealed class GoogleAdapter(ProviderHttpClient http, TimeProvider time) : 
         ArgumentNullException.ThrowIfNull(call);
         if (call.Provider.Type == ProviderType.Gemini)
         {
+            if (call.Endpoint == GatewayEndpoint.Embeddings && GeminiEndpoint.EmbeddingsUrl(call.Provider.BaseUrl, Id(call)) is { } address)
+            {
+                return EmbedAsync(call, new Uri(address), request => GeminiEmbeddings.Batches(request, Id(call)), GeminiEmbeddings.Read, cancellationToken);
+            }
+
             return call.Endpoint is GatewayEndpoint.ChatCompletions or GatewayEndpoint.Embeddings or GatewayEndpoint.ImageGenerations
                 ? _openAI.SendAsync(call, cancellationToken)
                 : NotSupported;

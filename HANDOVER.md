@@ -48,7 +48,9 @@ Provider types `AmazonBedrock`, `VertexAI` and `Gemini` (ADR 023; [Providers and
 model is decided only in `BedrockEndpoint` and `VertexEndpoint` (Domain); `ProviderViews` gives each deployment what follows from it. The adapters are in
 `src/Fors.Infrastructure/Providers/{Amazon,Google}`, and `ProviderAuth.ApplyAsync` signs or fetches tokens for the gateway and for discovery.
 
-- **Not done: a call with a real account.** Everything was built from the providers' documentation and tested against the shapes it shows, AWS's own test vectors and the providers'
+- **The Gemini API was tried with a real key (2026-12-27):** chat, streams, tool calls (with and without the thought signature) and their costs, and embeddings. Embeddings go to Google's own
+  `:batchEmbedContents`, since the OpenAI-compatible endpoint reports no tokens. It cuts a text that is too long unless `autoTruncate` is false; the gateway does not send that yet.
+- **Not done: a call with a real account on Amazon Bedrock and Vertex AI,** and images and PDFs on the Gemini API. Everything was built from the providers' documentation and tested against the shapes it shows, AWS's own test vectors and the providers'
   refusals of made-up credentials. Try with an account, per provider: discovery, a chat, a stream, a tool call, an embedding and what Usage says about them. Least certain: an empty tool result
   through Converse, PDFs on the Gemini API, and the exact words of errors that should name a parameter.
 - **A new version of Claude:** see in Anthropic's migration guide what it refuses, and add it to `ClaudeModel` (Domain) and `ClaudeModelTests`. A version it does not know counts as the newest, so

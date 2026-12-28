@@ -16,6 +16,9 @@ See [runbook](runbook.md) for the actual deployment procedure.
 - **Rolling update: yes** from 0.17.1. No migration and no configuration change.
 - **Only with GDM's document conversion: a request policy with `"quality": "advanced"` no longer gives advanced conversions on plain `docling`.** GDM bills them as `docling-advanced`, while
   Fors charged the standard price. Let the key use the model `docling-advanced`, which has its own price. Costs that are already recorded do not change.
+- **Embeddings that were recorded as free now cost something:** those through the Gemini API, and those from another provider that reports no tokens. They count towards budgets from this release on, and
+  towards a key's tokens per minute: a key with a low limit that embeds many texts, as when a search index is built, can now get 429 `rate_limited`. Raise its limit first if it needs more. If the
+  provider's address is a proxy that ends with `/openai`, it must also let through `…/models/<model>:batchEmbedContents` next to that path, with the header `x-goog-api-key`.
 
 ## 0.17.1: settings that a model does not have
 

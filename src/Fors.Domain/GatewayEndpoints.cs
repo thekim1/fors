@@ -107,8 +107,8 @@ public sealed record GatewayEndpointInfo(
 
     /// <summary>
     /// An answer without token counts is charged by the request-size estimate instead of nothing: rerankers that bill per
-    /// search (Cohere's <c>meta.billed_units.search_units</c>, as on Azure AI Foundry) report no tokens. A document
-    /// conversion without a page count is charged by the page estimate (<c>Gateway:DocumentPageEstimate</c>).
+    /// search (Cohere's <c>meta.billed_units.search_units</c>, as on Azure AI Foundry) report no tokens, and
+    /// neither do some OpenAI-compatible servers for embeddings. A document conversion without a page count is charged by the page estimate (<c>Gateway:DocumentPageEstimate</c>).
     /// </summary>
     public bool EstimatesUnreportedUsage { get; init; }
 
@@ -142,7 +142,7 @@ public static class GatewayEndpoints
         new(GatewayEndpoint.ChatCompletions, "chat_completions", "/v1/chat/completions", "chat/completions", ProviderCapabilities.ChatCompletions, ModelKind.Chat)
             { SupportsStreaming = true, HasOutputTokens = true },
         new(GatewayEndpoint.Embeddings, "embeddings", "/v1/embeddings", "embeddings", ProviderCapabilities.Embeddings, ModelKind.Embedding)
-            { Context = ContextCheck.LongestInput },
+            { Context = ContextCheck.LongestInput, EstimatesUnreportedUsage = true },
         new(GatewayEndpoint.Responses, "responses", "/v1/responses", "responses", ProviderCapabilities.Responses, ModelKind.Chat)
             { SupportsStreaming = true, HasOutputTokens = true },
         new(GatewayEndpoint.AnthropicMessages, "anthropic_messages", "/v1/messages", "messages", ProviderCapabilities.AnthropicMessages, ModelKind.Chat)

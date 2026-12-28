@@ -52,6 +52,12 @@ public static class ProviderAuth
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(provider);
+        if (provider.Type == ProviderType.Gemini && !string.IsNullOrEmpty(credential) && request.RequestUri is { } address && GeminiEndpoint.TakesApiKeyHeader(address))
+        {
+            request.Headers.TryAddWithoutValidation(GeminiEndpoint.ApiKeyHeader, credential);
+            return;
+        }
+
         if (provider.AuthMode == ProviderAuthMode.Bearer && !string.IsNullOrEmpty(credential))
         {
             // The typed header: no "Bearer " string to build and parse again.
