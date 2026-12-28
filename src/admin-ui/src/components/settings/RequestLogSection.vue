@@ -100,7 +100,7 @@ onMounted(load)
         <UiButton variant="primary" @click="confirmOpen = true">Log every request…</UiButton>
       </template>
     </div>
-    <p v-if="settings?.updatedAt" class="mb-0 mt-3 text-small text-fg-3">Last changed {{ formatDateTime(settings.updatedAt) }}. Changes are in the audit log.</p>
+    <p v-if="settings?.updatedAt" class="mb-0 mt-3 text-small text-fg-3">The gateway’s settings last changed {{ formatDateTime(settings.updatedAt) }}. Changes are in the audit log.</p>
   </AsyncState>
 
   <ConfirmDialog v-model:open="confirmOpen" title="Log every request?" :consequence="consequence" confirm-label="Turn on" :action="turnOn" />

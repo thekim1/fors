@@ -135,7 +135,7 @@ onMounted(load)
         />
       </div>
       <InlineError v-if="formError" :message="formError" />
-      <SaveBar :changes="changes" :saving="savingName" consequence="Shows at once for you and within 30 seconds for others" @save="saveName" @discard="discard" />
+      <SaveBar :changes="changes" :saving="savingName" consequence="Shows at once for you, and for others when they next open or reload the console" @save="saveName" @discard="discard" />
     </form>
 
     <div class="mt-6 flex flex-col gap-3">

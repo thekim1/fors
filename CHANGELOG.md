@@ -9,6 +9,23 @@
   - A policy that forces `"quality": "standard"` is now obeyed also when the application asks for advanced. Such requests were refused.
 
   Costs that are already recorded do not change. No migration. **Rolling update: yes.**
+- **Fix: a budget that is turned on again counts what was spent while it was off.** The gateways count spend in Redis, and nothing was added while the budget was off or deleted. A budget that was
+  turned on again, or made anew for the same owner and period, went on from the old count and let more through than its limit. It is now counted again from the usage records.
+  Budgets that were turned on again before the update are right from their next period, or once you turn them off and on. No migration. **Rolling update: yes.**
+- **Fixes in the admin console.** No migration. **Rolling update: yes.**
+  - *Integrations*: an integration can be deleted, and counts its keys right, when the grace period of a rotated key has ended. A new integration needs an active owner team.
+  - *Usage*: days are Swedish days, as on the dashboard; the summary cut them at midnight UTC. Days come in order, other groups with the highest cost first, and the CSV export is sorted.
+  - *Routing rules*: *Change owners* no longer turns on a rule that is off, and says what is wrong when the rule cannot be turned on. *Test a request* shows an error at the field that has it, and
+    takes the department from the team you choose.
+  - *Providers & models*: the provider form says when no endpoint is chosen and what a name may hold; before, *Save* did nothing. Models of a drained provider say so, and *Replace model* offers only
+    models whose provider is in use.
+  - *Settings*: *Email notifications* asks for a port number. *Model prices* and *Model availability* say when another instance of the admin API did the last check, instead of zeros.
+  - *Budgets*: alert levels are whole percentages; decimals were refused without saying why. *Create key* on a new team opens the form with the team chosen.
+  - *Health & operations* marks drained providers, and shows versions as the releases are numbered.
+  - Texts that said something else than what happens are corrected, among them: an open circuit does not stop requests to a provider, it puts it last; and a gateway admin can show an
+    integration's keys again.
+- **Data API: `security.read` also has requests refused because of a tool or provider storage** (`tool_not_allowed`, `storage_not_allowed`). Such requests from before the update are read only by a client
+  that has not passed them. No migration. **Rolling update: yes.**
 
 - **Fix: embeddings through the Gemini API are charged.** Google's OpenAI-compatible endpoint does not say how many tokens embeddings cost, so Fors recorded no tokens and a cost of 0, and
   budgets did not count them. The gateway now calls Google's own endpoint, which gives the same vectors and the tokens. `gemini-embedding-001` reports none there either: its tokens are estimated from

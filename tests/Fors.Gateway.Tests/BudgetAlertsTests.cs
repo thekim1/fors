@@ -537,6 +537,8 @@ public sealed class BudgetAlertsTests(GatewayFixture fixture)
         public Task InitializeAsync(string key, long valueMicroUsd, TimeSpan timeToLive, CancellationToken cancellationToken) =>
             SeedsInTheWay-- > 0 ? Task.CompletedTask : Inner.InitializeAsync(key, valueMicroUsd, timeToLive, cancellationToken);
 
+        public Task ForgetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken) => Inner.ForgetAsync(keys, cancellationToken);
+
         public Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken) =>
             Inner.ReserveAsync(counters, amounts, missingAsZero, cancellationToken);
 

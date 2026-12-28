@@ -94,6 +94,8 @@ public sealed class RealtimeSessionTests(GatewayFixture fixture)
         public Task InitializeAsync(string key, long valueMicroUsd, TimeSpan timeToLive, CancellationToken cancellationToken) =>
             _inner.InitializeAsync(key, valueMicroUsd, timeToLive, cancellationToken);
 
+        public Task ForgetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken) => _inner.ForgetAsync(keys, cancellationToken);
+
         public Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken) =>
             Fails ? throw new TimeoutException("The store does not answer.") : _inner.ReserveAsync(counters, amounts, missingAsZero, cancellationToken);
 

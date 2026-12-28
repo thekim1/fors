@@ -73,6 +73,13 @@ describe('ProvidersView (layout rules 2 and 6)', () => {
     expect(rowsText.map((t) => t.includes('Not set'))).toEqual([true, false, true])
   })
 
+  it('says so for the models of a drained provider too', async () => {
+    listProviders.mockResolvedValueOnce([{ ...provider('p1', 'eu', 'OpenAICompatible'), isDrained: true }])
+    listModels.mockResolvedValueOnce([model('m1', 'a', 'Chat')])
+    const { wrapper } = await mountView('/providers?tab=models')
+    expect(wrapper.get('tbody tr').text()).toContain('Provider drained')
+  })
+
   it('marks models with a retirement date and finds them with the Retiring filter, which Providers does not have', async () => {
     // Far from today on both sides, so the clock does not matter.
     listModels.mockResolvedValueOnce([

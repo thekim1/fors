@@ -52,6 +52,29 @@ public sealed class UsageFilterTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task Days_are_those_of_Stockholm_oldest_first_and_other_groups_come_by_cost()
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        var (cheap, dear) = (await KeyAsync(admin, org.Team, "Cheap"), await KeyAsync(admin, org.Team, "Dear"));
+        UsageRecord At(DateTimeOffset time, Guid key, decimal cost)
+        {
+            var record = Record(org, key, "chat", "eu", cost);
+            record.Timestamp = time;
+            return record;
+        }
+
+        var lateInUtc = Day.AddHours(13).AddMinutes(30); // 23:30 UTC is the next day in Stockholm, all year round
+        await SaveAsync(At(lateInUtc, dear, 5m), At(Day, cheap, 1m));
+
+        var days = (await GetAsync(admin, $"/api/usage/summary?groupBy=day&{Period}&teamId={org.Team}"))["rows"]!.AsArray();
+        days.Select(r => (r!["key"]!.GetValue<string>(), r["label"]!.GetValue<string>(), r["costUsd"]!.GetValue<decimal>())).ShouldBe(
+            [($"{Day:yyyy-MM-dd}", $"{Day:yyyy-MM-dd}", 1m), ($"{Day.AddDays(1):yyyy-MM-dd}", $"{Day.AddDays(1):yyyy-MM-dd}", 5m)]);
+        var keys = (await GetAsync(admin, $"/api/usage/summary?groupBy=key&{Period}&teamId={org.Team}"))["rows"]!.AsArray();
+        keys.Select(r => r!["label"]!.GetValue<string>()).ShouldBe(["Dear", "Cheap"]);
+    }
+
+    [Fact]
     public async Task A_department_admin_sees_nothing_of_another_department_whatever_is_asked_for()
     {
         using var admin = await fixture.ClientAsync();

@@ -84,6 +84,21 @@ describe('ReassignRuleDialog', () => {
     expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 
+  it('leaves a rule that is off, but has owners, off', async () => {
+    const wrapper = await mountDialog(rule({ scope: 'Team', scopeIds: ['t2'], owners: [{ id: 't2', name: 'Ny grupp' }], isEnabled: false }))
+    expect((enableBox(wrapper).element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('says what is wrong with the rule when the server refuses to enable it', async () => {
+    const wrapper = await mountDialog()
+    await ownerBox(wrapper, 'Ny grupp').setValue(true)
+    reassign.mockRejectedValue(new ApiError(400, 'POST', { detail: 'Check the highlighted fields.', errors: { 'targets[0].model': ['Unknown model or alias: gpt-4.'] } }))
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Unknown model or alias: gpt-4.')
+    expect(wrapper.text()).not.toContain('highlighted')
+  })
+
   it('for a rule that has owners it is called "Change owners" and keeps them selected', async () => {
     const wrapper = await mountDialog(rule({ scope: 'Team', scopeIds: ['t1'], owners: [{ id: 't1', name: 'Service desk' }] }))
     expect(wrapper.text()).toContain('Change owners')

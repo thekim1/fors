@@ -204,7 +204,7 @@ const filteredModels = computed(() => {
   })
 })
 /** Their models get no requests, whatever the model's own switch says. */
-const offProviders = computed(() => new Set(providers.items.filter((p) => !p.isEnabled).map((p) => p.id)))
+const offProviders = computed(() => new Map(providers.items.filter((p) => !p.isEnabled || p.isDrained).map((p) => [p.id, p.isEnabled ? 'Provider drained' : 'Provider disabled'])))
 const modelView = useSortedPage(
   filteredModels,
   {
@@ -360,7 +360,7 @@ onMounted(load)
         <template #cell-status="{ row }">
           <span class="flex flex-wrap gap-1.5">
             <UiBadge v-if="!row.isEnabled" tone="neutral" label="Disabled" />
-            <UiBadge v-else-if="offProviders.has(row.providerId)" tone="neutral" label="Provider disabled" />
+            <UiBadge v-else-if="offProviders.has(row.providerId)" tone="neutral" :label="offProviders.get(row.providerId)!" />
             <span v-else class="text-small text-fg-2">Enabled</span>
             <UiBadge v-if="row.unlistedSince && !row.unlistedAcknowledged" tone="warn" :label="`Not offered since ${formatDate(row.unlistedSince)}`" />
             <UiBadge v-else-if="row.unlistedSince" tone="neutral" label="Not listed, kept" />

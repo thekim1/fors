@@ -11,7 +11,7 @@ using Fors.Infrastructure.Stores;
 namespace Fors.AdminApi.Budgets;
 
 /// <summary>Budgets and their alerts. Users see and manage only budgets whose owner is in their departments.</summary>
-public sealed class BudgetAdminService(AdminContext ctx, OwnerScopeResolver owners)
+public sealed class BudgetAdminService(AdminContext ctx, OwnerScopeResolver owners, ISpendLedger ledger)
 {
     public async Task<List<BudgetDto>> ListAsync(BudgetScope? scope, Guid? scopeId, CancellationToken ct)
     {
@@ -30,6 +30,7 @@ public sealed class BudgetAdminService(AdminContext ctx, OwnerScopeResolver owne
         var b = new Budget { CreatedAt = ctx.Now };
         Apply(b, input);
         ctx.Db.Budgets.Add(b);
+        await RecountAsync(null, Counter(b), ct);
         await ctx.SaveAsync(AuditActions.Create, AuditEntities.Budget, b.Id, null, BudgetAudit.Of(b), InvalidationKind.Config, ct);
         return await DtoAsync(b, name, ct);
     }
@@ -40,11 +41,22 @@ public sealed class BudgetAdminService(AdminContext ctx, OwnerScopeResolver owne
         await ctx.EnsureUnchangedAsync(b.Version, input.Version, AuditEntities.Budget, id, ct);
         var name = await OwnerNameAsync(input, ct);
         await EnsureUniquePeriodAsync(input, id, ct);
-        var before = BudgetAudit.Of(b);
+        var (before, counter) = (BudgetAudit.Of(b), Counter(b));
         Apply(b, input);
+        await RecountAsync(counter, Counter(b), ct);
         await ctx.SaveAsync(AuditActions.Update, AuditEntities.Budget, id, before, BudgetAudit.Of(b), InvalidationKind.Config, ct);
         return await DtoAsync(b, name, ct);
     }
+
+    /// <summary>
+    /// A counter outlives its budget, but nothing is added to it while no active budget uses it. A budget that starts to use
+    /// one has it counted again from the usage records.
+    /// </summary>
+    private Task RecountAsync(string? before, string? after, CancellationToken ct) =>
+        after is null || after == before ? Task.CompletedTask : ledger.ForgetAsync([after], ct);
+
+    /// <summary>The counter the gateways use for the budget now; null when it is not active.</summary>
+    private string? Counter(Budget b) => b.IsActive ? SpendCounter.KeyFor(b, BudgetPeriods.GetWindow(b.Period, ctx.Now).Start) : null;
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
     {

@@ -1,7 +1,8 @@
 # Personal data (PII)
 
-Each key has a **PII policy**; the default is **Off**, which means the key's requests are **not scanned at all**. To test
-detection, set the key's policy (*Keys*, edit the key) to one of:
+Each key has a **PII policy**. A new key made in the console starts with **On-prem**; one made through the API without a policy has **Off**.
+With Off nothing is recorded, redacted or blocked, but the text is still scanned while an enabled routing rule asks about personal data
+(`pii_detected`). To test detection, set the key's policy (*Keys*, edit the key) to one of:
 
 | Policy | What happens when the gateway finds personal data in the text |
 |---|---|
@@ -74,7 +75,7 @@ stored or logged, only the categories and counts (`Personnummer:2,Email:1`) and 
 **PII incidents** (admin UI, *Cost & compliance > PII incidents*; `GET /api/usage/pii-incidents`) lists every request in which
 personal data was found, newest first: when, which key, team and department, endpoint and model, what was found and what
 the gateway did (detected and sent on, redacted, blocked, sent on-prem). Filter by period, department, team, key, category
-and action; tiles show the number of requests per category and per action for the period. Each row links to the request on
+and action; four tiles and a table show the number of requests per action and per category for the period. Each row links to the request on
 the *Usage* page. Department admins and viewers see their own departments. A key with policy Off never has incidents.
 
 ### Real or a false positive?

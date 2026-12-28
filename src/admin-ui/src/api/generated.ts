@@ -820,7 +820,7 @@ export interface MissingCostsRequest {
   modelIds?: string[] | null
 }
 
-/** The nightly availability check. `LastRunAt`, `Checked`, `Failed`, `NewlyUnlisted`, `Disabled` and `Error` describe this admin API instance's last run; `Providers` come from the database. */
+/** The daily availability check. `LastRunAt`, `Checked`, `Failed`, `NewlyUnlisted`, `Disabled` and `Error` describe this admin API instance's last run; `Providers` come from the database. */
 export interface ModelAvailabilityStatusDto {
   /** Admin:CheckModelAvailability. */
   enabled: boolean
@@ -834,6 +834,8 @@ export interface ModelAvailabilityStatusDto {
   nextRunAt: IsoDateTime | null
   running: boolean
   providers: ProviderModelCheckDto[]
+  /** Another admin API instance did the last run, so this one has no figures of it. */
+  ranElsewhere: boolean
 }
 
 export interface ModelDto {
@@ -925,6 +927,8 @@ export interface ModelListSyncDto {
   /** The banking day of the rate, yyyy-mm-dd. */
   riksbankRateDate: string | null
   riksbankRateError: string | null
+  /** Another admin API instance did the last run, so this one has no figures of it. */
+  ranElsewhere: boolean
 }
 
 export interface ModelRequest {
@@ -953,7 +957,7 @@ export interface ModelRequest {
   maxOutputTokens?: number | null
   /** The retirement date an admin sets (yyyy-MM-dd), which wins over the provider's. Omitted = unchanged; empty removes it. */
   retiresOn?: string | null
-  /** For a new model only: the retirement date discovery found, which the nightly check then keeps up to date. */
+  /** For a new model only: the retirement date discovery found, which the daily check then keeps up to date. */
   providerRetiresOn?: string | null
   /** The admin knows that another provider has a model of this name, so clients must name the provider from now on (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared. */
   confirmSharedName?: boolean
@@ -1243,7 +1247,7 @@ export interface ProviderDto {
   priceList: string | null
   /** GDM only: SEK list prices are converted at Riksbanken's latest SEK/USD rate instead of Admin:GdmSekPerUsd. */
   riksbankExchangeRate: boolean
-  /** The nightly check disables models the provider no longer lists when their routes keep a working target (docs/model-availability.md). */
+  /** The daily check disables models the provider no longer lists when their routes keep a working target (docs/model-availability.md). */
   disableUnlistedModels: boolean
   /** When the provider's model list was last read completely; null before the first check. */
   modelsCheckedAt: IsoDateTime | null
@@ -1326,7 +1330,7 @@ export interface ProviderRequest {
   autoUpdatePrices?: boolean | null
   /** GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off). */
   riksbankExchangeRate?: boolean | null
-  /** The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off). */
+  /** The daily check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off). */
   disableUnlistedModels?: boolean | null
   /** The version that was changed, as the last answer gave it. If it is another one by now, nothing is saved: 409 with code changed_meanwhile. Omitted = saved whatever was changed meanwhile. A new item needs none. */
   version?: number | null

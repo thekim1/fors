@@ -45,6 +45,9 @@ public interface ISpendLedger
     /// <summary>Seeds a missing counter. No-op if it already exists (another instance won the race).</summary>
     Task InitializeAsync(string key, long valueMicroUsd, TimeSpan timeToLive, CancellationToken cancellationToken);
 
+    /// <summary>Removes counters, so that the next reservation has them seeded from Postgres.</summary>
+    Task ForgetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken);
+
     /// <summary>
     /// Atomically, in one round trip, checks every counter is below its limit with room for its amount (one per counter:
     /// micro-USD or tokens) and adds it, and returns each counter's value before the reservation. Unless
@@ -92,6 +95,19 @@ public sealed class InMemorySpendLedger : ISpendLedger
         lock (_lock)
         {
             _values.TryAdd(key, valueMicroUsd);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ForgetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            foreach (var key in keys)
+            {
+                _values.Remove(key);
+            }
         }
 
         return Task.CompletedTask;
@@ -198,6 +214,9 @@ public sealed class RedisSpendLedger(IConnectionMultiplexer redis) : ISpendLedge
 
     public Task InitializeAsync(string key, long valueMicroUsd, TimeSpan timeToLive, CancellationToken cancellationToken) =>
         redis.GetDatabase().StringSetAsync(key, valueMicroUsd, timeToLive, When.NotExists).AnsweredAsync();
+
+    public Task ForgetAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken) =>
+        keys.Count == 0 ? Task.CompletedTask : redis.GetDatabase().DeleteKeysAsync([.. keys.Select(k => (RedisKey)k)]);
 
     public async Task<SpendReservation> ReserveAsync(IReadOnlyList<SpendCounter> counters, IReadOnlyList<long> amounts, bool missingAsZero, CancellationToken cancellationToken)
     {

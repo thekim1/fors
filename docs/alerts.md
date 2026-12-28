@@ -9,7 +9,7 @@ Fors can send a message to a Teams or Slack channel when something needs attenti
 - **Provider accounts:** a provider rejects its stored credential or is out of credit, also while a fallback still answers. At most once
   per provider and cause in 24 hours, and again if a new credential fails too.
 
-A message holds names and amounts, and a link to the admin console. It never holds prompts, answers, credentials or a provider's error
+A message holds names and amounts. In a Teams or Slack channel it also has a link to the admin console. It never holds prompts, answers, credentials or a provider's error
 text. The channel is outside Fors, though: everyone in it sees the names of your departments, teams, keys and providers.
 
 To send email instead, or be told about more than this, see [Email notifications](email-notifications.md).

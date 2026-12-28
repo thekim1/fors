@@ -59,20 +59,10 @@ public sealed class IntegrationService(AdminContext ctx)
         if (input.OwnerTeamId != integration.OwnerTeamId)
         {
             var team = await OwnerTeamAsync(input.OwnerTeamId, ct);
-            // The gateway refuses the keys of an inactive team or department (owner_inactive): such a move would cut the
-            // platform off at its next request.
-            if (!team.IsActive || team.Department is { IsActive: false })
-            {
-                throw ApiFaultException.Validation(new Dictionary<string, string[]>
-                {
-                    ["ownerTeamId"] = ["Choose an active team in an active department: the gateway refuses the keys of an inactive one."],
-                });
-            }
-
             integration.OwnerTeamId = team.Id;
             integration.OwnerTeam = team;
             var credentialKeys = await ctx.Db.VirtualKeys
-                .Where(k => k.IntegrationId == id && k.IntegrationRole == IntegrationRole.Credential && k.RevokedAt == null).ToListAsync(ct);
+                .Where(VirtualKey.NotRetired(ctx.Now)).Where(k => k.IntegrationId == id && k.IntegrationRole == IntegrationRole.Credential).ToListAsync(ct);
             foreach (var key in credentialKeys)
             {
                 var keyBefore = KeyAudit.Of(key);
@@ -92,7 +82,7 @@ public sealed class IntegrationService(AdminContext ctx)
     public async Task DeleteAsync(Guid id, CancellationToken ct)
     {
         var integration = await FindAsync(id, ct);
-        if (await ctx.Db.VirtualKeys.AnyAsync(k => k.IntegrationId == id && k.RevokedAt == null, ct))
+        if (await ctx.Db.VirtualKeys.Where(VirtualKey.NotRetired(ctx.Now)).AnyAsync(k => k.IntegrationId == id, ct))
         {
             throw new ApiFaultException(409, "The integration has keys that are not revoked and cannot be deleted. Deactivate it instead, or revoke its keys first.");
         }
@@ -111,8 +101,15 @@ public sealed class IntegrationService(AdminContext ctx)
         await ctx.Db.Integrations.Include(i => i.OwnerTeam!).ThenInclude(t => t.Department).SingleOrDefaultAsync(i => i.Id == id, ct)
         ?? throw NotFound.Integration();
 
-    private async Task<Team> OwnerTeamAsync(Guid id, CancellationToken ct) =>
-        await ctx.Db.Teams.Include(t => t.Department).SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw NotFound.Team();
+    /// <summary>A new owner team. The gateway refuses the keys of an inactive team or department (owner_inactive), so it must be active.</summary>
+    private async Task<Team> OwnerTeamAsync(Guid id, CancellationToken ct)
+    {
+        var team = await ctx.Db.Teams.Include(t => t.Department).SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw NotFound.Team();
+        return team.IsActive && team.Department is not { IsActive: false } ? team : throw ApiFaultException.Validation(new Dictionary<string, string[]>
+        {
+            ["ownerTeamId"] = ["Choose an active team in an active department: the gateway refuses the keys of an inactive one."],
+        });
+    }
 
     private async Task<string> UniqueNameAsync(string name, Guid? id, CancellationToken ct)
     {
@@ -134,7 +131,7 @@ public sealed class IntegrationService(AdminContext ctx)
 
     private async Task<Dictionary<(Guid, IntegrationRole), int>> KeyCountsAsync(CancellationToken ct, Guid? id = null) =>
         await ctx.Db.VirtualKeys.AsNoTracking()
-            .Where(k => k.IntegrationId != null && k.RevokedAt == null && (id == null || k.IntegrationId == id))
+            .Where(VirtualKey.NotRetired(ctx.Now)).Where(k => k.IntegrationId != null && (id == null || k.IntegrationId == id))
             .GroupBy(k => new { Id = k.IntegrationId!.Value, k.IntegrationRole })
             .Select(g => new { g.Key.Id, g.Key.IntegrationRole, Count = g.Count() })
             .ToDictionaryAsync(x => (x.Id, x.IntegrationRole), x => x.Count, ct);

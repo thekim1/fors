@@ -15,7 +15,7 @@ namespace Fors.AdminApi.Catalog.Availability;
 /// </summary>
 public sealed class ModelAvailabilityService(AdminContext ctx)
 {
-    /// <summary>The actor of the nightly check's audit entries.</summary>
+    /// <summary>The actor of the daily check's audit entries.</summary>
     public const string SystemActor = "system:model-check";
 
     // ---- recording a listing -----------------------------------------------------------------------------
@@ -117,7 +117,7 @@ public sealed class ModelAvailabilityService(AdminContext ctx)
     // ---- automatic disabling -----------------------------------------------------------------------------
 
     /// <summary>
-    /// The nightly check's automatic disabling (<i>Disabling unlisted models automatically</i>): for providers with
+    /// The daily check's automatic disabling (<i>Disabling unlisted models automatically</i>): for providers with
     /// <see cref="ProviderAccount.DisableUnlistedModels"/>, disables each enabled, unacknowledged unlisted model whose routes
     /// and rules all keep a working target. Stages the changes; returns how many models it disabled.
     /// </summary>

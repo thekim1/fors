@@ -211,6 +211,9 @@ public sealed class IntegrationTests(IntegrationFixture fixture)
         var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => ledger.ReserveAsync([counter], 100, missingAsZero: true, Cancellation)));
         results.Count(r => r.Reserved).ShouldBe(10);
         (await ledger.GetAsync([counter.Key], Cancellation))[0].ShouldBe(1000);
+
+        await ledger.ForgetAsync([counter.Key], Cancellation);
+        (await ledger.ReserveAsync([counter], [100], missingAsZero: false, Cancellation)).Missing.ShouldBe([0]);
     }
 
     [Fact]

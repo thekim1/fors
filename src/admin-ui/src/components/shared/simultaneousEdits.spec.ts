@@ -83,7 +83,7 @@ describe('a drawer whose item somebody else changed', () => {
     ['key', KeyFormDrawer, 'existing', '#key-name', key, {}],
   ])('%s', async (kind, form, prop, field, item, props) => {
     const mine = { ...item, version: 1 }
-    const hers = { ...item, version: 2, name: 'Annas' }
+    const hers = { ...item, version: 2, name: 'annas' }
     const group = kind === 'dataApiKey' ? 'dataAccess' : `${kind}s`
     const answer = (method: string, reply: (...args: unknown[]) => unknown) => {
       for (const name of [group, 'dataApiKeys']) answers.set(`${name}.${method}`, reply)
@@ -103,7 +103,7 @@ describe('a drawer whose item somebody else changed', () => {
       await wrapper.get('form').trigger('submit')
       await flushPromises()
     }
-    await refusedThenSaved(wrapper, field, 'Mitt', 'Annas', save, () => update.mock.lastCall?.[1].version)
+    await refusedThenSaved(wrapper, field, 'mitt', 'annas', save, () => update.mock.lastCall?.[1].version)
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 })

@@ -280,7 +280,7 @@ saved, such as *EU* for a `global.` profile.
 
 ## Removing a provider
 
-Open the provider and choose **Delete**. A provider with models is deleted together with them (*Delete provider and
+Open the provider and choose **Delete provider…** in its menu (⋯). A provider with models is deleted together with them (*Delete provider and
 N models*), with their price history, in one step; usage already recorded keeps its records and cost. This is meant for
 a provider brought over with a configuration import that does not belong in this environment. It is refused while a
 route or routing rule uses one of the models: the message names the route or rule, so take the models out of it first.
@@ -317,11 +317,11 @@ price, add the model as the last fallback of a route, and switch it on. Every st
 **Models a provider no longer offers.** *From 0.16.0*. Discovery also compares the list with the models already added: a model the
 provider no longer lists is shown under *No longer offered*, with the routes, routing rules and keys that use it and
 whether they still have a working target, and you can disable it, replace it in its routes and rules with another model,
-or keep it as it is. The admin API checks every provider once a night as well and warns on the Overview. A failed or
+or keep it as it is. The admin API checks every provider once a day as well and warns on the Overview. A failed or
 empty list flags nothing. The details, including what counts as listed and the optional automatic disabling, are in
 [model availability](model-availability.md).
 
-**Retirement dates.** *From 0.16.0*. Anthropic, OpenAI, GDM and Amazon Bedrock publish the day they retire a model. Discovery and the nightly check read
+**Retirement dates.** *From 0.16.0*. Anthropic, OpenAI, GDM and Amazon Bedrock publish the day they retire a model. Discovery and the daily check read
 it, and *Providers & models* shows it, with a *Retiring* status filter. For other providers, or to use another date, set
 **Retirement date** in the model; it wins until you empty it. Nothing is disabled on the date
 ([details](model-availability.md#retirement-dates)).
@@ -445,16 +445,16 @@ Every model has a **price mode**, shown under its price in *Providers › Models
 
 | Mode | When | Who sets the price |
 |---|---|---|
-| *models.dev* | *Price from models.dev* is on for the model and its provider, and the list prices the model | the daily update; **Add price** is off (the API answers 409) |
-| *Set by hand (not in models.dev)* | both are on, but the list does not have the model (or has no price for it) | an admin, until the list has it: then its list price takes over |
-| *Set by hand* | *Price from models.dev* is off for the model or for its provider, or `Admin:AutoUpdatePrices` is off | an admin |
+| *Price list* | *Price from the provider's list* is on for the model and its provider, and the list prices the model | the daily update; **Add price** is off (the API answers 409) |
+| *Set by hand (not in price list)* | both are on, but the list does not have the model (or has no price for it) | an admin, until the list has it: then its list price takes over |
+| *Set by hand* | *Price from the provider's list* is off for the model or for its provider, or `Admin:AutoUpdatePrices` is off | an admin |
 
 Both settings are on for new and existing models and providers. Turn one off for an agreed (discounted) price: on the
-model (*Price from models.dev* in the model drawer) or for the whole provider (*Prices from models.dev* in the provider
+model (*Price from the provider's list* in the model drawer) or for the whole provider (*Prices from the provider's list* in the provider
 drawer). Turning it on again lets the list price take over at the next update.
 
 - **Daily update.** Once a day (two minutes after the admin API starts, then every 24 hours, or *Settings › Model prices ›
-  Check now*) the admin API downloads the list and, for every model in mode *models.dev*, adds the list price to the
+  Check now*) the admin API downloads the list and, for every model in mode *Price list*, adds the list price to the
   price history when it differs from the current price. It applies from the time of the check; earlier usage keeps its
   price, and the gateways pick it up within seconds. Input, output, cached input, cache write and audio-token prices come
   from the list; what the list leaves out (audio duration, per-image price, a missing cache price) is kept. Context tiers
@@ -468,7 +468,7 @@ drawer). Turning it on again lets the list price take over at the next update.
 - **Turning it off.** `Admin:AutoUpdatePrices=false` (`Admin__AutoUpdatePrices`) stops the daily update (every model is
   then *Set by hand*) and keeps discovery's suggestions; an empty `Admin:PriceListUrl` stops both. Without internet
   access, serve a copy of `api.json` inside your network and set `Admin:PriceListUrl` to it. If the download fails, prices
-  stay as they are and the next attempt is within 30 minutes; *Settings › Model prices* shows the error.
+  stay as they are and the next attempt is the next daily update, unless you choose *Check now*; *Settings › Model prices* shows the error.
 
 List prices are public prices: discounts in your agreement are not in them.
 

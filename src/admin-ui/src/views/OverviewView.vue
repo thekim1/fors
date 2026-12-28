@@ -79,11 +79,10 @@ const p95 = computed(() => {
 })
 // Every day of the period, also those without spend, so a new installation does not show one bar across the whole card.
 const points = computed(() => {
-  // Day keys come as `yyyy-mm-dd 00:00:00`; a month before the oldest kept record as `yyyy-mm`.
+  // Usage before the oldest kept record comes by month (`yyyy-mm`).
   const spend = new Map<string, number>()
   for (const r of daily.value?.rows ?? []) {
-    const day = r.key.slice(0, 10)
-    spend.set(day, (spend.get(day) ?? 0) + r.costUsd)
+    spend.set(r.key, r.costUsd)
   }
   const days = new Set([...lastDaysIso(30), ...spend.keys()])
   return [...days].sort().map((day) => ({ day, costUsd: spend.get(day) ?? 0 }))

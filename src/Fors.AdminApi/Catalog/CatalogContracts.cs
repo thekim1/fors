@@ -15,9 +15,9 @@ namespace Fors.AdminApi.Catalog;
 /// <param name="Credential">Write-only. On update: omitted/null = unchanged, "" = remove. AwsAccessKey: ACCESS_KEY_ID:SECRET_ACCESS_KEY, with :SESSION_TOKEN after it for temporary credentials. GoogleServiceAccount: the content of the service account's JSON key file.</param>
 /// <param name="AutoUpdatePrices">The provider's models follow the models.dev list price (each model can opt out). Omitted = unchanged (a new provider: on).</param>
 /// <param name="RiksbankExchangeRate">GDM only: convert its SEK list prices at Riksbanken's latest rate instead of Admin:GdmSekPerUsd. Omitted = unchanged (a new provider: off).</param>
-/// <param name="DisableUnlistedModels">The nightly check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off).</param>
+/// <param name="DisableUnlistedModels">The daily check disables models the provider no longer lists (docs/model-availability.md). Omitted = unchanged (a new provider: off).</param>
 public sealed record ProviderRequest(
-    [property: Required, StringLength(100), RegularExpression(@"[a-z0-9][a-z0-9-]*")] string Name,
+    [property: Required, StringLength(100), RegularExpression(@"[a-z0-9][a-z0-9-]*", ErrorMessage = "Use only lower case letters, digits and hyphens, and start with a letter or a digit.")] string Name,
     [property: Required, StringLength(500)] string BaseUrl,
     [property: EnumDataType(typeof(ProviderType))] ProviderType Type,
     [property: EnumDataType(typeof(ProviderAuthMode))] ProviderAuthMode AuthMode,
@@ -115,7 +115,7 @@ public sealed record PriceRequest(
 /// <param name="RequestAuthMode">How a Foundry rerank deployment sends the provider's credential. Null or omitted = as the provider does (a PUT replaces it).</param>
 /// <param name="MaxOutputTokens">The most output tokens one answer can have, handed out on /v1/models. Null or omitted = not known (like ContextWindow, a PUT replaces it); at most the context window.</param>
 /// <param name="RetiresOn">The retirement date an admin sets (yyyy-MM-dd), which wins over the provider's. Omitted = unchanged; empty removes it.</param>
-/// <param name="ProviderRetiresOn">For a new model only: the retirement date discovery found, which the nightly check then keeps up to date.</param>
+/// <param name="ProviderRetiresOn">For a new model only: the retirement date discovery found, which the daily check then keeps up to date.</param>
 /// <param name="ConfirmSharedName">The admin knows that another provider has a model of this name, so clients must name the provider from now on (ModelReferenceService.ShareNameAsync). Without it such a name is answered 409 with code model_name_shared.</param>
 public sealed record ModelRequest(
     Guid ProviderId,
@@ -202,7 +202,7 @@ public sealed record DrainRequest(bool Drained) : AdminRequest;
 /// <param name="AutoUpdatePrices">The provider's models follow the models.dev list price (each model can opt out).</param>
 /// <param name="PriceList">The models.dev provider its models are looked up in; null when it has none (every price is set by hand).</param>
 /// <param name="RiksbankExchangeRate">GDM only: SEK list prices are converted at Riksbanken's latest SEK/USD rate instead of Admin:GdmSekPerUsd.</param>
-/// <param name="DisableUnlistedModels">The nightly check disables models the provider no longer lists when their routes keep a working target (docs/model-availability.md).</param>
+/// <param name="DisableUnlistedModels">The daily check disables models the provider no longer lists when their routes keep a working target (docs/model-availability.md).</param>
 /// <param name="ModelsCheckedAt">When the provider's model list was last read completely; null before the first check.</param>
 /// <param name="ModelsCheckError">Why the last attempt to read the model list failed; null after a complete listing.</param>
 /// <param name="UnlistedCount">Models the provider no longer lists, acknowledged ones not counted.</param>

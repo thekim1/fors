@@ -58,7 +58,7 @@ The integration and role are set when a key is created and never change (an upda
 400). A credential key's settings, scopes included, are changed by gateway admins only (403 for others); its managers
 may rotate and revoke it, and rotation keeps the integration, role and scopes. Deactivating an integration refuses
 all its keys with `key_disabled` (security event reason `integration_inactive`); an integration is deleted only when
-all its keys are revoked, and a team that owns one cannot be deleted. The admin UI has *Access → Integrations*
+all its keys are revoked or their grace period after a rotation has ended, and a team that owns one cannot be deleted. The admin UI has *Access → Integrations*
 (gateway admins), an *Integration* section on the key form and detail, and the key list shows the integration.
 
 ### Moving an integration to another team
@@ -291,8 +291,8 @@ by the people responsible for the money.
 ## Reports and the Data API
 
 - Nothing new is needed to follow cost: an assigned key is a key, so usage per key, team and department, budgets,
-  alerts and the CSV export already show each chatbot. The key list gets an *integration* column and filter; the
-  integration page lists its keys and their use per department.
+  alerts and the CSV export already show each chatbot. *Keys* shows an integration's name under the
+  key and finds it by that name; *Integrations* shows how many keys each one has.
 - Data API: `usage/records` has `viaKeyId`, `runId` and `step` (appended, also as the last CSV
   columns); `catalog/keys` has `integrationId` and `integrationRole`. The admin API's request list
   (`/api/usage/requests`) has the same three fields. Not built: `catalog/integrations` and a model's

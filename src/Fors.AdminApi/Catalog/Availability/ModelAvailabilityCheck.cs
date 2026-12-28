@@ -14,7 +14,7 @@ namespace Fors.AdminApi.Catalog.Availability;
 public readonly record struct ModelAvailabilityRun(int Checked, int Failed, int NewlyUnlisted, int Disabled);
 
 /// <summary>
-/// The nightly check of docs/model-availability.md: reads every listable provider's model list, records it as
+/// The daily check of docs/model-availability.md: reads every listable provider's model list, records it as
 /// <i>Discover models</i> does (retirement dates too), and disables unlisted models for providers that turned that on. Several admin API
 /// instances may run it; a database advisory lock lets one of them do a run.
 /// </summary>
@@ -32,13 +32,18 @@ public sealed partial class ModelAvailabilityCheck(
         var providers = await ctx.Db.ProviderAccounts.AsNoTracking().OrderBy(p => p.Name)
             .Select(p => new ProviderModelCheckDto(p.Id, p.Name, p.ModelsCheckedAt, p.ModelsCheckError)).ToArrayAsync(ct);
         return new ModelAvailabilityStatusDto(
-            Enabled, LastRunAt, LastResult.Checked, LastResult.Failed, LastResult.NewlyUnlisted, LastResult.Disabled, LastError, NextRunAt, IsRunning, providers);
+            Enabled, LastRunAt, LastResult.Checked, LastResult.Failed, LastResult.NewlyUnlisted, LastResult.Disabled, LastError, NextRunAt, IsRunning, providers, LastRunElsewhere);
     }
 
     protected override async Task RunAsync(IServiceProvider services, CancellationToken ct)
     {
         var ctx = services.GetRequiredService<AdminContext>();
-        var result = await InOneInstanceAsync(ctx, LockKey, () => CheckAsync(ctx, ct), ct);
+        if (await InOneInstanceAsync(ctx, LockKey, () => CheckAsync(ctx, ct), ct) is not { } result)
+        {
+            FinishElsewhere();
+            return;
+        }
+
         if (result.Disabled > 0)
         {
             await ctx.PublishAsync([InvalidationKind.Config], ct);

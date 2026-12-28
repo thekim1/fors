@@ -26,7 +26,7 @@ public static class OperationsEndpoint
             var status = writer.Status;
             return Results.Ok(new GatewayOperationsStatus(
                 status.ConsecutiveFailures > 0 && report.Status == HealthStatus.Healthy ? "Degraded" : report.Status.ToString(),
-                typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown", status, alerts.Status));
+                typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "unknown", status, alerts.Status));
         }).ExcludeFromDescription();
         app.MapPost(OperationsSignature.AlertTestPath, async (HttpContext http, IOptions<GatewaySecurityOptions> security, TimeProvider time, AlertNotifier alerts) =>
         {

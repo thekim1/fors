@@ -140,11 +140,11 @@ public sealed class DailyJobLockTests(AdminFixture fixture)
         const long key = 0x7465_7374_6a6f_6273;
         await using var here = fixture.Services.CreateAsyncScope();
         await using var there = fixture.Services.CreateAsyncScope();
-        Task<int> Run(IServiceProvider services, Func<Task<int>> work) => LockedJob.RunAsync(services.GetRequiredService<AdminContext>(), key, work, Ct);
+        Task<int?> Run(IServiceProvider services, Func<Task<int>> work) => LockedJob.RunAsync(services.GetRequiredService<AdminContext>(), key, work, Ct);
 
         var result = await Run(there.ServiceProvider, async () =>
         {
-            (await Run(here.ServiceProvider, () => throw new InvalidOperationException("ran twice"))).ShouldBe(0);
+            (await Run(here.ServiceProvider, () => throw new InvalidOperationException("ran twice"))).ShouldBeNull();
             return 1;
         });
 
@@ -155,6 +155,6 @@ public sealed class DailyJobLockTests(AdminFixture fixture)
     /// <summary>Only to reach the shared method.</summary>
     private abstract class LockedJob() : DailyJob<int>(null!, null!, null!, default)
     {
-        public static Task<int> RunAsync(AdminContext ctx, long key, Func<Task<int>> work, CancellationToken ct) => InOneInstanceAsync(ctx, key, work, ct);
+        public static Task<int?> RunAsync(AdminContext ctx, long key, Func<Task<int>> work, CancellationToken ct) => InOneInstanceAsync(ctx, key, work, ct);
     }
 }
