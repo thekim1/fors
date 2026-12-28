@@ -199,7 +199,7 @@ export async function openUserMenu(page: Page): Promise<Locator> {
  */
 export const pages = ['/', '/usage', '/usage?tab=requests', '/operations', '/operations/stability', '/pii-incidents', '/keys',
   '/organisation', '/integrations', '/data-access', '/catalog', '/routes', '/routing-rules', '/providers', '/providers?tab=models',
-  '/budgets', '/audit', '/settings', '/forbidden', '/no-such-page']
+  '/budgets', '/audit', '/settings', '/help', '/help/pages/keys', '/forbidden', '/no-such-page']
 
 /**
  * The list-and-detail pages (layout audit Q1 A) and their lists' names: where a page stacks (below 1 024 px), a chosen
@@ -262,13 +262,15 @@ export async function undersizedControls(page: Page, minimum = 24) {
     const root = [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop() ?? document
     const all = [...root.querySelectorAll(selector)].filter(visible)
     const rects = all.map(element => ({ element, rect: element.getBoundingClientRect() }))
+    // The page scrolls under a fixed bar (the phone's tabs), so what the bar covers right now is not beside its controls.
+    const fixed = (element: Element | null): Element | null => !element || getComputedStyle(element).position === 'fixed' ? element : fixed(element.parentElement)
     const failures: { id: string; text: string; width: number; height: number }[] = []
     for (const { element, rect } of rects) {
       if (element.matches('input[type="checkbox"], input[type="radio"]') || rect.width >= min && rect.height >= min) continue
       const cx = rect.left + rect.width / 2
       const cy = rect.top + rect.height / 2
       const crowded = rects.some(other => {
-        if (other.element === element || other.element.contains(element) || element.contains(other.element)) return false
+        if (other.element === element || other.element.contains(element) || element.contains(other.element) || fixed(other.element) !== fixed(element)) return false
         const dx = Math.max(other.rect.left - cx, 0, cx - other.rect.right)
         const dy = Math.max(other.rect.top - cy, 0, cy - other.rect.bottom)
         return Math.hypot(dx, dy) < min / 2

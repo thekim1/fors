@@ -9,6 +9,7 @@ import { useModelsStore } from '@/stores/models'
 import { useRoutesStore } from '@/stores/routes'
 import { useUiStore } from '@/stores/ui'
 import { KIND_LABEL } from '@/utils/labels'
+import FormHelp from '@/components/help/FormHelp.vue'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
 import FormError from '../shared/FormError.vue'
@@ -151,6 +152,7 @@ async function submit(): Promise<void> {
         <div><UiButton icon="add" @click="addTarget">Add target</UiButton></div>
       </FieldGroup>
     </form>
+    <template #help="{ labels }"><FormHelp path="pages/routes.md" :anchor="route ? 'replace-the-model-behind-a-name' : 'create-a-route-with-a-fallback'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="route-form" :loading="busy">{{ route ? 'Save changes' : 'Create route' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>

@@ -6,6 +6,7 @@ import { fromStore, useEdited } from '@/composables/useEdited'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useDepartmentsStore } from '@/stores/departments'
 import { useUiStore } from '@/stores/ui'
+import FormHelp from '@/components/help/FormHelp.vue'
 import CheckField from '../ui/CheckField.vue'
 import FormError from '../shared/FormError.vue'
 import TextAreaField from '../ui/TextAreaField.vue'
@@ -96,6 +97,7 @@ async function submit(): Promise<void> {
       />
       <CheckField v-if="department" v-model="isActive" label="Active" description="Turn off to retire this department." />
     </form>
+    <template #help="{ labels }"><FormHelp path="pages/organisation.md" :anchor="department ? 'change-a-department' : 'add-a-department'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="department-form" :loading="busy">{{ department ? 'Save changes' : 'Create department' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>

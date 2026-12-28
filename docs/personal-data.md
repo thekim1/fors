@@ -51,7 +51,7 @@ apply to every key whose PII policy is not Off, within seconds of saving, and ch
 
 **Your own filters** find something your organisation treats as personal data, such as a case number:
 
-| Field | Example | |
+| Field | Example | Meaning |
 |---|---|---|
 | Name | `Diarienummer` | Shown in PII incidents, and to the client when a request is blocked. Do not put anything secret in it. |
 | Pattern | `\bKS-\d{4}/\d{5}\b` | A regular expression, matched without regard to case. Lookarounds and back references are not supported. |

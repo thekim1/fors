@@ -9,6 +9,7 @@ import { useUiStore } from '@/stores/ui'
 import { formatDateTime } from '@/utils/format'
 import { EMAIL_FAILURE_TEXT } from '@/utils/labels'
 import { splitAddresses } from '@/utils/emailAddresses'
+import FormHelp from '@/components/help/FormHelp.vue'
 import AsyncState from '../ui/AsyncState.vue'
 import FormError from '../shared/FormError.vue'
 import InlineError from '../ui/InlineError.vue'
@@ -122,6 +123,7 @@ async function submit(): Promise<void> {
           hint="One per line, at most 20. Everyone sees the others. A shared mailbox keeps working when someone leaves."
         />
       </form>
+      <template #help="{ labels }"><FormHelp path="pages/organisation.md" anchor="get-emails-about-a-department" :labels="labels" /></template>
       <template #footer="{ close }">
         <UiButton variant="primary" type="submit" form="department-email-form" :loading="busy">Save changes</UiButton>
         <UiButton @click="close">Cancel</UiButton>

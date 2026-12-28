@@ -5,7 +5,8 @@
   CI should run once per change (docs/local-development.md, "CI and Actions minutes"). This runs what CI runs:
   a Release build of the solution (warnings and unnecessary usings are errors), the tests without the Flaky ones, the
   .NET and npm vulnerability audits, the admin UI's lint, typecheck, tests and build, and the website. It also regenerates the deployment
-  files that hold copies of others (the Portainer stack, the Kubernetes base) and fails when one was out of date.
+  files that hold copies of others (the Portainer stack, the Kubernetes base) and fails when one was out of date, and checks
+  the handbook against its rules and the admin UI's texts.
   -Quick   skips the backend tests (they need Docker and take a few minutes).
   -NoUi    skips the admin UI, e2e and website checks.
   Warns when the local .NET SDK is not the one CI uses: a different SDK reports different unnecessary usings.
@@ -49,6 +50,14 @@ if (Get-Command sh -ErrorAction SilentlyContinue) {
     }
 } else {
     Write-Warning 'No sh here: the generated deployment files are not checked (deploy/build-portainer-stack.sh, deploy/kubernetes/sync-config.sh).'
+}
+
+$python = if ($env:OS -eq 'Windows_NT') { 'python' } else { 'python3' }
+if (Get-Command $python -ErrorAction SilentlyContinue) {
+    Invoke-Step 'Handbook' { & $python -I scripts/handbook/check.py }
+    Invoke-Step 'Handbook scripts' { & $python -I scripts/handbook/test_handbook.py }
+} else {
+    Write-Warning "No $python here: the handbook is not checked (scripts/handbook/check.py)."
 }
 
 Invoke-Step 'Build (Release, like CI)' { dotnet build Fors.slnx -c Release --no-incremental --nologo -v:q }

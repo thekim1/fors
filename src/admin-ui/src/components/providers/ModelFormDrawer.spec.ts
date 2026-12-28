@@ -277,7 +277,7 @@ describe('ModelFormDrawer retirement date', () => {
   it('says what the provider publishes, and sends nothing of its own until the admin does', async () => {
     const wrapper = mountForm({ ...reranker, retiresOn: '2031-05-20', retiresOnOverride: null, providerRetiresOn: '2031-05-20' })
     expect((wrapper.find('#model-retires-on').element as HTMLInputElement).value).toBe('')
-    expect(wrapper.text()).toContain('ai-foundry says 20 May 2031, checked every night.')
+    expect(wrapper.text()).toContain('ai-foundry says 20 May 2031, checked once a day.')
 
     await submit(wrapper)
     expect(update).toHaveBeenCalledWith('m1', expect.objectContaining({ retiresOn: '' }))

@@ -15,6 +15,7 @@ import { alertSpentOf, budgetKind, budgetSpentOf, isTokenQuota } from '@/utils/b
 import { problemMessage } from '@/utils/problem'
 import { formatDate, formatPercent, quietZero } from '@/utils/format'
 import { parseDecimal, parseInteger } from '@/utils/validation'
+import FormHelp from '@/components/help/FormHelp.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
@@ -322,6 +323,7 @@ async function remove(): Promise<void> {
       <TextField id="budget-thresholds" v-model="form.thresholds" short label="Alert levels (%)" :error="errors.alertThresholds" hint="An alert opens when spend passes each level, for example 50, 80, 100." />
       <CheckField v-model="form.isActive" label="Active" description="Inactive budgets are kept but not enforced." />
     </form>
+    <template #help="{ labels }"><FormHelp path="pages/budgets.md" :anchor="editing ? 'raise-a-budget-that-is-used-up' : 'set-a-budget'" :labels="labels" /></template>
     <template #footer>
       <UiButton type="submit" form="budget-form" variant="primary" :loading="saving">{{ editing ? 'Save budget' : 'Create budget' }}</UiButton>
       <MenuButton

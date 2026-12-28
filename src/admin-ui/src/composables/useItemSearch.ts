@@ -2,7 +2,8 @@ import { computed, ref } from 'vue'
 import { api } from '@/api'
 import { filterEntries, KEY_ROLES, navGroups, type SearchEntry } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
-import { KEY_STATUS } from '@/utils/labels'
+import { helpContents, helpLocation, HELP_ROUTE } from '@/utils/help'
+import { HELP, KEY_STATUS } from '@/utils/labels'
 import type { RouteLocationRaw } from 'vue-router'
 
 /** How many items of one kind the search shows; the rest are counted. */
@@ -18,7 +19,7 @@ export interface ItemGroup {
 
 interface Source {
   label: string
-  /** The page that lists the items: who may open it may find them. */
+  /** The page of the menu that lists the items: who may open it may find them. */
   page: string
   load: () => Promise<SearchEntry[]>
 }
@@ -89,6 +90,18 @@ const CATALOGUE: Source = {
   },
 }
 
+/** Help's pages, which every role reads: by title and by the other words the handbook gives them. */
+const HELP_PAGES = {
+  label: HELP.title,
+  load: async (): Promise<SearchEntry[]> => {
+    const contents = helpContents((await api.handbook.index()).files)
+    const pages = contents.flatMap((g) => g.files.map((f) => ({ id: f.path, label: f.title!, to: helpLocation(f.path), description: HELP.groups[g.group], words: f.also })))
+    return [{ id: HELP_ROUTE, label: HELP.title, to: { name: HELP_ROUTE }, description: HELP.description, words: HELP.words }, ...pages].map(({ words, ...e }) => ({
+      ...e, id: `${HELP_ROUTE}:${e.id}`, group: HELP.title, icon: 'help', text: [e.label, e.description, ...words].join(' ').toLowerCase(),
+    }))
+  },
+}
+
 /** What the search field says it finds, by role. */
 export function useSearchLabel() {
   const auth = useAuthStore()
@@ -96,7 +109,7 @@ export function useSearchLabel() {
 }
 
 /**
- * The search's items beside pages: keys, teams, models, routes and rules the user may open. They are read when the user
+ * The search's items beside pages: keys, teams, models, routes and rules the user may open, and Help's pages. They are read when the user
  * starts to type (`load`), once each time the search opens; the ones from last time are shown meanwhile. A list that cannot be read
  * leaves the others to be found and is named in `failed`.
  */
@@ -110,7 +123,7 @@ export function useItemSearch() {
   const pages = navGroups.flatMap((g) => g.items)
   const sources = computed(() => {
     const own = SOURCES.filter((s) => pages.some((p) => p.name === s.page && auth.canOpen(p)))
-    return own.some((s) => s.label === 'Models') ? own : [...own, CATALOGUE]
+    return [...own, ...(own.some((s) => s.label === 'Models') ? [] : [CATALOGUE]), HELP_PAGES]
   })
 
   async function load(): Promise<void> {

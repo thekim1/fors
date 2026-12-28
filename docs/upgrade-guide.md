@@ -19,6 +19,9 @@ See [runbook](runbook.md) for the actual deployment procedure.
 - **Embeddings that were recorded as free now cost something:** those through the Gemini API, and those from another provider that reports no tokens. They count towards budgets from this release on, and
   towards a key's tokens per minute: a key with a low limit that embeds many texts, as when a search index is built, can now get 429 `rate_limited`. Raise its limit first if it needs more. If the
   provider's address is a proxy that ends with `/openai`, it must also let through `…/models/<model>:batchEmbedContents` next to that path, with the header `x-goog-api-key`.
+- **Budgets that were turned on again, or made anew, earlier in their period:** turn them off and on after the update. They miss what was spent while they were off, so they let more through than their limit.
+  Turned off and on, they are counted again from the usage records. Otherwise they are right from their next period.
+- **Scripts that read `GET /api/usage/summary?groupBy=day`:** `key` and `label` are now `yyyy-MM-dd`, where they were `yyyy-MM-dd 00:00:00`, and the days are Swedish days instead of UTC days.
 
 ## 0.17.1: settings that a model does not have
 
@@ -555,7 +558,7 @@ Do each change in one go: between removing a value and saving it in the wizard, 
 
 ### Restoring a database
 
-- **Empty `UME_SETUP_REOPEN` first** (Kubernetes: `Setup__Reopen`). A backup taken before its last re-open, restored
+- **Empty `UME_SETUP_REOPEN` first** (`FORS_SETUP_REOPEN` from 0.12.0; Kubernetes: `Setup__Reopen`). A backup taken before its last re-open, restored
   while the variable still holds that newer value, opens setup once more.
 - A declared deployment needs nothing else: a backup from before this release, or from before setup counted as completed,
   is completed again at the first start.

@@ -15,9 +15,10 @@ Everything in the original scope and the routing rules feature is implemented, t
 | Setup mode (the admin console's sign-in set in a browser wizard; thekim1/fors#100) | Done in 0.11.0, see [docs/identity-and-roles.md](docs/identity-and-roles.md#setup-mode). A deployment that sets `Oidc:Authority` never sees it. Known gap: the Data API does not follow the wizard (`FORS_DATA_AUTHORITY`) |
 | The rename to Fors (gateway) and Källa (RAG platform), licence Apache-2.0 | Done in 0.12.0 (thekim1/fors#114); the old names are refused from 0.16.0 (#172) |
 | Admin UI (`src/admin-ui`) | Done: Vue 3, Pinia, Reka UI, Tailwind v4, English, light/dark/Lumen. Follows Källa's [layout rules](docs/admin-ui.md#layout-rules); the design system and its shared components are copied by Källa (*Shared with Källa* there), so offer a change to them to Källa too |
+| Help in the admin console (`handbook/`, `/api/handbook`, `/help`) | Done. A page, tab, Settings section or renamed button needs its help page changed too, or `scripts/handbook/check.py` fails: see [handbook/README.md](handbook/README.md). Planned: an assistant that answers from it, run by Källa; its test questions are in `scripts/handbook/questions.jsonl` |
 | Aspire AppHost for development, hardened Compose files, backup/restore | Done; `deploy/Test-Deployment.ps1` passes |
 | Data-plane performance | Benchmarked and optimised, see [docs/performance.md](docs/performance.md) (`benchmarks/Fors.Benchmarks`) |
-| Tests | Domain, gateway, admin API, integration (Testcontainers), UI (Vitest) and Playwright e2e (72 tests, five of them only on a stack in setup mode; in CI through `tests/e2e/run-on-trial-stack.sh`, locally also via `scripts/Start-E2E.ps1`) all pass |
+| Tests | Domain, gateway, admin API, integration (Testcontainers), UI (Vitest) and Playwright e2e (88 tests, five of them only on a stack in setup mode; in CI through `tests/e2e/run-on-trial-stack.sh`, locally also via `scripts/Start-E2E.ps1`) all pass |
 
 The project is not a production approval, legal attestation or WCAG certification (see the release gates in
 [docs/security-and-compliance.md](docs/security-and-compliance.md)).

@@ -79,7 +79,7 @@ The guard model's own calls are not usage records and do not count against budge
 
 ## Settings (`Gateway:ContentGuard:*`)
 
-| Setting | Default | |
+| Setting | Default | Meaning |
 |---|---|---|
 | `Model` | (empty) | The guard model's name in the catalogue (`provider/name` or a route). Empty: rules only |
 | `Format` | `LlamaGuard` | `LlamaGuard` or `GraniteGuardian` |

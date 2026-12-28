@@ -79,7 +79,7 @@ public sealed class ModelDeployment : IVersioned
 
     /// <summary>
     /// When the provider's model list last held this model (docs/model-availability.md); null = not checked since this
-    /// was recorded. Set by <i>Discover models</i> and the nightly check, never read by the gateway.
+    /// was recorded. Set by <i>Discover models</i> and the daily check, never read by the gateway.
     /// </summary>
     public DateTimeOffset? UpstreamLastSeenAt { get; set; }
 
@@ -94,7 +94,7 @@ public sealed class ModelDeployment : IVersioned
 
     /// <summary>
     /// The day the provider says it retires the model (docs/model-availability.md); null = none published. Set by
-    /// <i>Discover models</i> and the nightly check, never read by the gateway.
+    /// <i>Discover models</i> and the daily check, never read by the gateway.
     /// </summary>
     public DateOnly? UpstreamRetiresOn { get; set; }
 

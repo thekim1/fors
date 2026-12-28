@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Help in the admin console.** *Help*, at the top of every page, opens a panel that says what the page is for, who sees it, what each field and button does, and what to do when something looks
+  wrong. The panel stays beside the page and follows you to the next one; on a small window it lies over the page.
+  - Every page, tab and Settings section has a help page. Help also has the guides for installing, running and connecting to Fors, the error codes, and what each role can do.
+  - A form has a *Help* of its own, which opens at the field you were in and keeps what you have filled in.
+  - Search in English or Swedish. The pages are in English. Ctrl K finds them too.
+  - Everyone with a role in the console can read Help. It belongs to the installed release, needs no internet connection, and what is searched for is not logged.
+
+  No migration and no new settings. **Rolling update: yes.**
 - **Fix: advanced document conversion is never charged at the standard price.** GDM bills `quality=advanced` as the model `docling-advanced`, so the gateway refuses it on plain `docling`. Two
   ways passed it by: the request policy of a key or team could ask for it, and an application could send `quality` twice. GDM then converted the pages as advanced, and the cost in Fors was too low.
   - What a policy asks for is now left out for plain `docling` and named in `x-fors-ignored`, so the conversion is a standard one. For advanced conversion, let the key use `docling-advanced`.
@@ -15,6 +23,7 @@
 - **Fixes in the admin console.** No migration. **Rolling update: yes.**
   - *Integrations*: an integration can be deleted, and counts its keys right, when the grace period of a rotated key has ended. A new integration needs an active owner team.
   - *Usage*: days are Swedish days, as on the dashboard; the summary cut them at midnight UTC. Days come in order, other groups with the highest cost first, and the CSV export is sorted.
+    The dashboard no longer scrolls sideways on a phone when a chart has long names.
   - *Routing rules*: *Change owners* no longer turns on a rule that is off, and says what is wrong when the rule cannot be turned on. *Test a request* shows an error at the field that has it, and
     takes the department from the team you choose.
   - *Providers & models*: the provider form says when no endpoint is chosen and what a name may hold; before, *Save* did nothing. Models of a drained provider say so, and *Replace model* offers only

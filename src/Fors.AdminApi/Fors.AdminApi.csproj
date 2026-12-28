@@ -15,6 +15,13 @@
   <ItemGroup>
     <None Include="..\..\deploy\integration-presets\*.json" Link="integration-presets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Help (handbook/README.md): the handbook, and of docs/ what helps the people who use or run Fors. HandbookBundle serves
+       these files, and scripts/handbook/check.py reads this list. -->
+  <ItemGroup>
+    <None Include="..\..\handbook\**\*.md" Exclude="..\..\handbook\README.md" Link="handbook\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\docs\*.md" Exclude="..\..\docs\accessibility-statement.md;..\..\docs\admin-ui.md;..\..\docs\adr.md;..\..\docs\agentgateway-comparison.md;..\..\docs\claude-apps-gateway-user-flow.md;..\..\docs\demo-script.md;..\..\docs\integrations-design.md;..\..\docs\local-development.md;..\..\docs\performance.md;..\..\docs\releasing.md" Link="handbook\operations\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\docs\images\*.png" Link="handbook\operations\images\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup Condition="'$(PublishAdminUi)' == 'true'">
     <Content Include="..\admin-ui\dist\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

@@ -10,8 +10,8 @@ Fors is built by two private developers for Swedish municipalities. It is **not 
 ## What it does
 
 - **Virtual keys** per application, owned by a team in a department, with allowed models, residencies, client addresses,
-  rate limits (sliding per-minute windows and a cap on requests in progress) and an expiry. Secrets are shown once;
-  rotation has a grace period.
+  rate limits (sliding per-minute windows and a cap on requests in progress) and an expiry. Secrets are shown when the key is made, and
+  later only to a gateway admin; rotation has a grace period.
 - **Request policies** per team and key: a cap on output tokens, a system prompt placed before the application's own,
   and parameter defaults or forced values.
 - **Budgets** per department, team and key, with alerts at your thresholds. Requests stop when a budget runs out.

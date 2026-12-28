@@ -74,7 +74,7 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 
 | Code | Status | Meaning | Do this |
 |---|---|---|---|
-| `no_eligible_provider` | 503 | No provider is available for this key, residency and model right now | Retry later. If it stays, the administrator checks the route |
+| `no_eligible_provider` | 503 | No provider is available for this key, residency and model right now | Retry later. If it stays, an administrator checks that the providers of the model or route are enabled and not drained, that one of them is within the key's *Data residency* and allowed providers, and, for a request with personal data that must stay on-prem, that the route has an on-prem model |
 | `all_providers_failed` | 502, 504 | Every provider failed (502) or timed out (504) | Retry later |
 | `provider_rejected` | the provider's | The provider refused the request without a readable reason | Check the parameters |
 | `service_unavailable` | 503 | The gateway cannot reach its database or Redis, so it cannot check the key or its budget. Nothing is charged | Retry after the seconds in `Retry-After` |

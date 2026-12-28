@@ -114,6 +114,32 @@ for (const theme of themes) {
     expect(csp, 'Content-Security-Policy violations').toEqual([])
   })
 
+  // Help beside a page, over it on a phone, and over a form; `pages` has Help's own pages.
+  test(`Help passes axe while open in ${theme}`, async ({ page }) => {
+    await login(page)
+    await useTheme(page, theme)
+    const help = page.locator('[data-test="help-reader"]')
+    for (const [width, height] of [[1280, 900], [390, 844], [320, 640]]) {
+      await page.setViewportSize({ width, height })
+      await ready(page, '/keys')
+      await page.locator('[data-test="page-help"]').click()
+      await expect(help.locator('[data-test="markdown"]')).toBeVisible()
+      await scan(page, `${theme}, ${width} px: Help open`)
+      await help.getByRole('searchbox', { name: 'Search Help' }).fill('budget_exceeded')
+      await page.keyboard.press('Enter')
+      await expect(help.locator('[data-test="help-results"]')).toBeVisible()
+      await scan(page, `${theme}, ${width} px: Help's search results`)
+      const overflow = await help.evaluate(e => Math.max(e.scrollWidth - e.clientWidth, document.documentElement.scrollWidth - window.innerWidth))
+      expect.soft(overflow, `${width} px: Help scrolls sideways`).toBeLessThanOrEqual(0)
+
+      await ready(page, '/keys')
+      await page.getByRole('button', { name: 'New key' }).first().click()
+      await page.getByRole('dialog', { name: 'New key' }).getByRole('button', { name: 'Help', exact: true }).click()
+      await expect(help.locator('[data-test="markdown"]')).toBeVisible()
+      await scan(page, `${theme}, ${width} px: Help in a form`)
+    }
+  })
+
   // The shared components in their open states: the ⋯ menu and its phone sheet, the filter box, the period, and
   // the save bar.
   test(`menus, filter chips and the save bar pass axe while open in ${theme}`, async ({ page }) => {

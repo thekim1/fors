@@ -4,6 +4,7 @@ import { api } from '@/api'
 import { isApiError } from '@/api/client'
 import type { ImportedKeyState, IntegrationImportResult, IntegrationPreset } from '@/api/types'
 import { problemMessage } from '@/utils/problem'
+import FormHelp from '@/components/help/FormHelp.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import SelectField from '@/components/ui/SelectField.vue'
@@ -163,6 +164,7 @@ async function runImport(): Promise<void> {
         </ul>
       </section>
     </div>
+    <template #help="{ labels }"><FormHelp path="pages/integrations.md" anchor="connect-a-system-from-a-manifest" :labels="labels" /></template>
     <template #footer>
       <UiButton icon="visibility" :loading="busy && !current" @click="runPreview">Preview</UiButton>
       <UiButton variant="primary" icon="upload" :disabled="!current || !creates" :loading="busy && current" @click="runImport">Create</UiButton>

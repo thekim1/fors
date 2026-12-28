@@ -22,6 +22,7 @@ import SelectField from '@/components/ui/SelectField.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
+import FormHelp from '@/components/help/FormHelp.vue'
 import KeyAccessFields from './KeyAccessFields.vue'
 import KeyIntegrationFields from './KeyIntegrationFields.vue'
 import KeyModelFields from './KeyModelFields.vue'
@@ -224,6 +225,7 @@ async function submit(): Promise<void> {
         </AdvancedSection>
       </form>
     </AsyncState>
+    <template #help="{ labels }"><FormHelp path="pages/keys.md" :anchor="isEdit ? 'what-is-on-it' : 'give-an-application-access'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="key-form" :loading="busy" :disabled="lockedCredential">{{ isEdit ? 'Save key' : 'Create key' }}</UiButton>
       <UiButton :disabled="busy" @click="close">Cancel</UiButton>

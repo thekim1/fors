@@ -43,7 +43,7 @@ and the reasons are in [data-access.md](data-access.md). What exists today:
 
 Settings (`Gateway:Security:*`):
 
-| Setting | Default | |
+| Setting | Default | Meaning |
 |---|---|---|
 | `SourceAddress` | `Truncated` | Client address kept for refused keys: `Truncated` (IPv4 /24, IPv6 /48), `Full` or `None`. Behind a reverse proxy, list the proxy under *Settings > Trusted proxies* in the admin UI, or every address is the proxy's. |
 | `AuthFailureFlushSeconds` | `10` | How often refused keys are written and logged. |

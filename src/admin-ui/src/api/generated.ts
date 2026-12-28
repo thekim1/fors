@@ -478,6 +478,45 @@ export interface FirstTokenStatsDto {
 export const GATEWAY_ENDPOINT_VALUES = ['ChatCompletions', 'Embeddings', 'Responses', 'AnthropicMessages', 'Models', 'AudioTranscriptions', 'AudioTranslations', 'Realtime', 'RealtimeTranslations', 'ImageGenerations', 'ImageEdits', 'AnthropicCountTokens', 'Rerank', 'Context', 'AudioSpeech', 'DocumentConversion', 'SystemOne', 'Forecast', 'RealtimeGdm'] as const
 export type GatewayEndpoint = (typeof GATEWAY_ENDPOINT_VALUES)[number]
 
+/** A page or an image of the handbook. */
+export interface HandbookFile {
+  /** Its path in the handbook, as GET /api/handbook/files/{path} takes it. */
+  path: string
+  /** Its path in Fors's repository, which the links between pages are relative to. */
+  source: string
+  /** A page's title; null for an image. */
+  title: string | null
+  /** Other words a page is found by, Swedish ones included. */
+  also: string[]
+  /** The SHA-256 of the content in lower-case hexadecimal, so a copy can be kept up to date. */
+  sha256: string
+}
+
+/** The handbook's files and the version they belong to. No files: this installation has no handbook. */
+export interface HandbookIndex {
+  version: string
+  files: HandbookFile[]
+}
+
+/** A section of the handbook that matches a search. */
+export interface HandbookSearchHit {
+  /** The page's path in the handbook. */
+  path: string
+  /** The page's title. */
+  title: string
+  /** The section's heading; the title for the page's beginning. */
+  section: string
+  /** The section's heading as it is named in the page's address; null for the page's beginning. */
+  anchor: string | null
+  /** The text around the first match, without marks. */
+  excerpt: string
+}
+
+export interface HandbookSearchRequest {
+  /** The words to look for. */
+  q: string
+}
+
 export interface HttpValidationProblemDetails {
   type: string | null
   title: string | null

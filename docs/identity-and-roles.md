@@ -62,7 +62,7 @@ Team admins manage the keys of the teams listed in their `teamCodes` claim. Each
 team's **team code**, which a gateway admin or the department's admin sets on the team (*Organisation › Edit team*).
 A team without a code has no team admins. Codes are unique across all teams.
 
-A team admin can do everything with those keys that a department admin can: create them (the secret is shown once),
+A team admin can do everything with those keys that a department admin can: create them (they see the secret only then),
 change every setting (models, residencies, PII policy, attachments, provider tools and storage, content guard, request
 policy, limits, IP ranges, expiry), rotate and revoke them. They cannot reveal a stored secret, edit the team, set
 budgets or read usage; the admin UI shows them **Keys** and the **Catalogue** only.

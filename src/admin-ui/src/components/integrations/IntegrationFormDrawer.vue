@@ -7,6 +7,7 @@ import { useFormErrors } from '@/composables/useFormErrors'
 import { useIntegrationsStore } from '@/stores/integrations'
 import { useTeamsStore } from '@/stores/teams'
 import { isBlank } from '@/utils/validation'
+import FormHelp from '@/components/help/FormHelp.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import FieldGroup from '@/components/ui/FieldGroup.vue'
@@ -119,6 +120,7 @@ async function submit(): Promise<void> {
         </FieldGroup>
       </form>
     </AsyncState>
+    <template #help="{ labels }"><FormHelp path="pages/integrations.md" :anchor="isEdit ? 'what-you-can-do-here' : 'connect-a-system-by-hand'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="integration-form" :loading="busy">{{ isEdit ? 'Save integration' : 'Create integration' }}</UiButton>
       <UiButton :disabled="busy" @click="close">Cancel</UiButton>

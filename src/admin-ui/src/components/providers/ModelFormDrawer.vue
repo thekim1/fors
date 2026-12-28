@@ -14,6 +14,7 @@ import { AUTH_MODE_LABEL, KIND_LABEL, MENU, MODEL_FEATURES, NO_PRICE, PARAMETER_
 import { sharedNameProblem } from '@/utils/problem'
 import { retirement } from '@/utils/retirement'
 import { toggled } from '@/utils/toggled'
+import FormHelp from '@/components/help/FormHelp.vue'
 import AsyncState from '../ui/AsyncState.vue'
 import CheckField from '../ui/CheckField.vue'
 import FieldGroup from '../ui/FieldGroup.vue'
@@ -111,7 +112,7 @@ const retiresOnHint = computed(() => {
   if (!published) return 'Optional. When the provider stops serving the model. Fors reads it from Amazon Bedrock, Anthropic, OpenAI and GDM; set it for other providers.'
   return draft.value.retiresOn
     ? `Your date is used. ${props.model!.providerName} says ${formatDate(published)}; empty the field to use that.`
-    : `${props.model!.providerName} says ${formatDate(published)}, checked every night. Enter a date only to use your own instead.`
+    : `${props.model!.providerName} says ${formatDate(published)}, checked once a day. Enter a date only to use your own instead.`
 })
 /** A saved Foundry reranker the gateway cannot route: no publisher and no address. */
 const missingAddress = computed(() => !!props.model && foundryRerank.value && props.model.kind === 'Rerank' && !props.model.rerankBaseUrl)
@@ -288,6 +289,7 @@ async function remove(): Promise<void> {
 
     <ModelPrices v-if="model" :model="model" />
 
+    <template #help="{ labels }"><FormHelp path="pages/providers-models.md" :anchor="model ? 'what-is-on-it' : 'add-a-model-by-hand'" :labels="labels" /></template>
     <template #footer="{ close }">
       <UiButton variant="primary" type="submit" form="model-form" :loading="busy">{{ model ? 'Save changes' : 'Create model' }}</UiButton>
       <UiButton @click="close">Cancel</UiButton>

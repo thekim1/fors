@@ -279,7 +279,7 @@ and set `FORS_INTEGRATION_API_URL=https://adminapi:8443/integration/v1`; otherwi
   service only, so a key that serves public chat can read nothing. (`organisation.read` is a scope too, for
   [`/v1/fors/context`](#discovery-data-plane) on the data plane.)
 
-| Scope | Endpoint | |
+| Scope | Endpoint | Gives |
 |---|---|---|
 | `usage.read` | `GET /integration/v1/usage?from=&to=&granularity=day\|month&groupBy=key,model,step&keyId=&runId=` | Requests, successful requests, tokens and cost in USD of **this integration's keys only** (credential and assigned, revoked ones included) per Europe/Stockholm day or month; `from` and `to` inclusive dates, at most 366 days; `groupBy` any of `key` (default), `model`, `step`, comma-separated, empty for one row per period. As in the Data API, a month granularity adds the monthly totals for months before the oldest kept record (they have no step); days and `runId` cover kept records only. Another integration's `keyId` is 404 |
 | `usage.read` | `GET /integration/v1/budgets?keyId=` | The active budgets that apply to one of its keys, as the gateway applies them (the key's own and its rotation predecessors', its team's, its department's): scope, unit, limit, residency, period and its current window, `spent` in the budget's unit, `percentUsed`, `exhausted` |

@@ -11,6 +11,8 @@ A change is saved before the gateways are told to reload. If they cannot be told
 succeeds, the admin API logs a warning, and the response carries `Fors-Change-Propagation: delayed`: the gateways apply the
 change when their cache expires (`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default). The admin UI
 shows this as a notice.
+Budgets are an exception, since their spend is counted in Redis. Creating an active budget, turning one on, or changing the owner, period, unit or
+residency of an active one has the spend counted again. If Redis is unavailable then, the answer is 500 and nothing is saved.
 
 ## Simultaneous changes
 
@@ -92,7 +94,7 @@ Roles (OIDC `roles` claim):
 | `gateway-admin` | everything |
 | `department-admin` | manage teams, keys and budgets in own förvaltning(ar) (`departmentCodes` claim = ansvarskod), read usage for them |
 | `viewer` | read-only: catalogue, own department usage |
-| `team-admin` | `/api/keys` for the teams whose team code is in the `teamCodes` claim (create, update, rotate, revoke; not reveal), `GET /api/teams` for those teams, the catalogue; everything else 403. See [identity-and-roles.md](identity-and-roles.md#team-scope) |
+| `team-admin` | `/api/keys` for the teams whose team code is in the `teamCodes` claim (create, update, rotate, revoke; not reveal), `GET /api/teams` for those teams, the catalogue, the handbook; everything else 403. See [identity-and-roles.md](identity-and-roles.md#team-scope) |
 
 ## Setup mode (`/bff/setup`)
 
@@ -239,7 +241,7 @@ rotation with the integration and role. The integration must be active to add a 
 - `GET /api/keys?teamId=&departmentId=&status=&integrationId=` → `VirtualKey[]` (the keys the user manages: own departments, or own teams for a team admin)
 - `GET /api/keys/{id}` → `VirtualKey`
 - `POST /api/keys` `{ teamId, name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, integrationId?, integrationRole?, integrationScopes? }`
-  → 201 `{ key: VirtualKey, secret: "fors-sk-…" | null }` — **secret is shown once, never retrievable again** (null for an assigned key)
+  → 201 `{ key: VirtualKey, secret: "fors-sk-…" | null }` — **the only answer with the secret, apart from `reveal`** (null for an assigned key)
 - `PUT /api/keys/{id}` `{ name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, isEnabled, integrationScopes? }` → `VirtualKey`
 - `POST /api/keys/{id}/rotate` `{ mode?: KeyRotationMode, expiresAt?, neverExpires? }` → `{ key: VirtualKey, secret, previousKey: VirtualKey }`.
   The new key expires when the old one does, unless `expiresAt` (later than now, 400 otherwise) or `neverExpires: true` is
@@ -619,6 +621,18 @@ and invalidate the gateway catalogue.
 | `RuleMissesModel` | enabled rule that also names models that do not exist | Warning | `models` |
 | `RuleNeedsOwner` | rule without an existing owner | Warning when enabled, else Notice | |
 | `ModelsUnpriced` | provider | Notice | `models`: enabled, without a price |
+
+## Handbook (every role)
+Help in the admin console: the pages of `handbook/` and the pages of `docs/` for those who use or run Fors, as this
+installation has them. Read once, when the admin API starts.
+
+- `GET /api/handbook` → `{ version, files: { path, source, title, also, sha256 }[] }`. `path` is the file's address below,
+  `source` its path in the repository, which links between pages are relative to, `title` a page's title (null for an image),
+  `also` other words it is found by. Without a handbook, `files` is empty.
+- `GET /api/handbook/files/{path}` → a page (`text/markdown`) or an image (`image/png`). 404 for everything `files` does not list.
+- `POST /api/handbook/search` `{ q }` (1–200 characters) → `{ path, title, section, anchor, excerpt }[]`, at most 10 sections, the
+  best first. `anchor` is the section's part of the page's address, null for the page's beginning. A POST, so that what
+  people look for is in no address or access log.
 
 ## Operations (gateway-admin)
 - `GET /api/ops/health` → `{ checkedAt, components: [{ name, status: "Healthy"|"Degraded"|"Unhealthy", description }], versions: { adminApi, gateway: string|null, schema }, usageWriter: { queueDepth, capacity, inFlightRecords, lastWriteAt: string|null, consecutiveFailures, journaledBatches }|null, providers: [{ id, name, type, residency, isEnabled, isDrained, circuitState, requests24h, errorRate24h, providerErrorRate24h, fallbackRate24h, p50FirstTokenMs, p95FirstTokenMs, status, statusReason, recentRequests, recentProviderErrors }] }` (providers sorted by name; `p50FirstTokenMs`/`p95FirstTokenMs` are the provider's time to first token on streamed answers over 24 h, see `/api/ops/providers/stats`; `null` when it streamed none)

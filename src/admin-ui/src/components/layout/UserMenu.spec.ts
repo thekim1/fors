@@ -31,6 +31,7 @@ function signIn(user: Partial<BffUser> = {}): void {
   useAuthStore().status = 'authenticated'
 }
 
+const router = () => createRouter({ history: createMemoryHistory(), routes })
 const card = (wrapper: ReturnType<typeof mount>) => wrapper.get('[data-test=user-menu] [data-test=menu-button]')
 const text = () => document.activeElement?.textContent?.trim()
 
@@ -49,7 +50,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
   it('is the user card as a menu button: named by the person, their role and what it opens', () => {
     phone(false)
     signIn()
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     const button = card(wrapper)
     expect(button.element.tagName).toBe('BUTTON')
     expect(button.attributes('aria-haspopup')).toBe('menu')
@@ -59,11 +60,11 @@ describe('UserMenu (thekim1/fors#127)', () => {
     wrapper.unmount()
   })
 
-  it('opens from the card with the three themes, Your access and Sign out', async () => {
+  it('opens from the card with the three themes, Your access, Help and Sign out', async () => {
     phone(false)
     signIn()
     useUiStore().setTheme('dark')
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     await card(wrapper).trigger('click')
     await flushPromises()
     const menu = openMenu()
@@ -75,7 +76,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
       ['menu-dark', 'true'],
       ['menu-lumen', 'false'],
     ])
-    expect(menu.findAll('[role=menuitem]').map((i) => i.text())).toEqual(['badgeYour access', 'logoutSign out'])
+    expect(menu.findAll('[role=menuitem]').map((i) => i.text())).toEqual(['badgeYour access', 'helpHelp', 'logoutSign out'])
     expect(text()).toBe('Light')
     wrapper.unmount()
   })
@@ -84,7 +85,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
     phone(false)
     signIn()
     useUiStore().setTheme('light')
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     for (const theme of ['lumen', 'dark', 'light'] as const) {
       await card(wrapper).trigger('click')
       await flushPromises()
@@ -101,12 +102,12 @@ describe('UserMenu (thekim1/fors#127)', () => {
   it('moves with the keyboard and Esc returns focus to the card', async () => {
     phone(false)
     signIn()
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     await card(wrapper).trigger('keydown', { key: 'ArrowUp' })
     await flushPromises()
     expect(text()).toBe('logoutSign out')
     await openMenu().trigger('keydown', { key: 'ArrowUp' })
-    expect(text()).toBe('badgeYour access')
+    expect(text()).toBe('helpHelp')
     await openMenu().trigger('keydown', { key: 'Home' })
     expect(text()).toMatch(/^Light/)
     await openMenu().trigger('keydown', { key: 'Escape' })
@@ -119,7 +120,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
   it('shows Your access: the roles, the departments with where each came from, and the teams; Close returns focus to the card', async () => {
     phone(false)
     signIn()
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     await card(wrapper).trigger('click')
     await flushPromises()
     await openMenu().get('[data-test=menu-access]').trigger('click')
@@ -143,7 +144,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
   it('says when there is no role, and that a gateway admin sees every department', async () => {
     phone(false)
     signIn({ roles: [], departmentCodes: [], departmentSources: [], teamCodes: [] })
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     expect(card(wrapper).text()).toContain('No role')
     await card(wrapper).trigger('click')
     await flushPromises()
@@ -153,7 +154,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
     wrapper.unmount()
 
     signIn({ roles: ['gateway-admin'], departmentCodes: [] })
-    const admin = mount(UserMenu, { attachTo: document.body })
+    const admin = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     await card(admin).trigger('click')
     await flushPromises()
     await openMenu().get('[data-test=menu-access]').trigger('click')
@@ -165,7 +166,7 @@ describe('UserMenu (thekim1/fors#127)', () => {
   it('emits sign-out, and keeps Sign out focusable but inactive while signing out', async () => {
     phone(false)
     signIn()
-    const wrapper = mount(UserMenu, { attachTo: document.body })
+    const wrapper = mount(UserMenu, { global: { plugins: [router()] }, attachTo: document.body })
     await card(wrapper).trigger('click')
     await flushPromises()
     await openMenu().get('[data-test=menu-sign-out]').trigger('click')
