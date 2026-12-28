@@ -1,0 +1,5 @@
+node_modules/
+film/out/
+logo/flow.json
+logo/rings.json
+logo/package-lock.json
