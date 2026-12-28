@@ -11,6 +11,8 @@ A change is saved before the gateways are told to reload. If they cannot be told
 succeeds, the admin API logs a warning, and the response carries `Fors-Change-Propagation: delayed`: the gateways apply the
 change when their cache expires (`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default). The admin UI
 shows this as a notice.
+Budgets are an exception, since their spend is counted in Redis. Creating an active budget, turning one on, or changing the owner, period, unit or
+residency of an active one has the spend counted again. If Redis is unavailable then, the answer is 500 and nothing is saved.
 
 ## Simultaneous changes
 

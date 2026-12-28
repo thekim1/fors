@@ -112,7 +112,7 @@ const retiresOnHint = computed(() => {
   if (!published) return 'Optional. When the provider stops serving the model. Fors reads it from Amazon Bedrock, Anthropic, OpenAI and GDM; set it for other providers.'
   return draft.value.retiresOn
     ? `Your date is used. ${props.model!.providerName} says ${formatDate(published)}; empty the field to use that.`
-    : `${props.model!.providerName} says ${formatDate(published)}, checked every night. Enter a date only to use your own instead.`
+    : `${props.model!.providerName} says ${formatDate(published)}, checked once a day. Enter a date only to use your own instead.`
 })
 /** A saved Foundry reranker the gateway cannot route: no publisher and no address. */
 const missingAddress = computed(() => !!props.model && foundryRerank.value && props.model.kind === 'Rerank' && !props.model.rerankBaseUrl)
