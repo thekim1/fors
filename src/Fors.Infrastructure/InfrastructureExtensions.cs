@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -36,7 +37,8 @@ public static class InfrastructureExtensions
     }
 
     /// <summary>EF Core (Npgsql) via the Aspire integration: pooling, retries, health check and tracing.</summary>
-    public static IHostApplicationBuilder AddGatewayDatabase(this IHostApplicationBuilder builder)
+    /// <param name="configure">More options, for a service that needs less than the whole model (<see cref="WithoutClientKeySecrets"/>).</param>
+    public static IHostApplicationBuilder AddGatewayDatabase(this IHostApplicationBuilder builder, Action<DbContextOptionsBuilder>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.Environment.IsProduction())
@@ -48,7 +50,7 @@ public static class InfrastructureExtensions
                 throw new InvalidOperationException("Production gatewaydb requires a non-superuser role and SSL Mode=VerifyFull with a Root Certificate.");
             }
         }
-        builder.AddNpgsqlDbContext<GatewayDbContext>(DatabaseResourceName);
+        builder.AddNpgsqlDbContext<GatewayDbContext>(DatabaseResourceName, configureDbContextOptions: configure);
         return builder;
     }
 

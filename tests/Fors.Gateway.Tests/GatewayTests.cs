@@ -51,6 +51,20 @@ public sealed class GatewayTests(GatewayFixture fixture)
     }
 
     [Fact]
+    public void The_gateway_never_reads_the_encrypted_secret_of_a_key()
+    {
+        using var scope = fixture.Services.CreateScope();
+        var gateway = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
+        gateway.VirtualKeys.ToQueryString().ShouldContain("KeyHash");
+        gateway.VirtualKeys.ToQueryString().ShouldNotContain("EncryptedSecret");
+        gateway.Teams.Include(t => t.VirtualKeys).ToQueryString().ShouldNotContain("EncryptedSecret");
+
+        // Other services' model, and the migrations', have it: the admin API reveals keys.
+        using var full = TestPostgres.Context("Host=unused");
+        full.VirtualKeys.ToQueryString().ShouldContain("EncryptedSecret");
+    }
+
+    [Fact]
     public async Task Grace_key_still_works()
     {
         var key = await fixture.CreateKeyAsync(k => k.GraceUntil = DateTimeOffset.UtcNow.AddHours(24));
