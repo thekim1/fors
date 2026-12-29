@@ -570,6 +570,7 @@ export interface IntegrationDto {
   name: string
   description: string | null
   ownerTeamId: string
+  /** With the department and string? IntegrationDto.CreatedBy null for a user who does not see that team. */
   ownerTeamName: string | null
   ownerDepartmentId: string | null
   ownerDepartmentName: string | null
