@@ -100,8 +100,17 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, KeySec
         var key = await FindAsync(id, ct);
         if (key.RevokedAt is not null) { throw new ApiFaultException(409, "The key is revoked."); }
         if (key.IntegrationRole == IntegrationRole.Assigned) { throw new ApiFaultException(409, AssignedHasNoSecret); }
-        var secret = protector.Unprotect(key.EncryptedSecret)
-            ?? throw new ApiFaultException(409, "The key was created before key secrets were stored and cannot be shown. Rotate the key to get one that can be shown.");
+        string? secret;
+        try
+        {
+            secret = protector.Unprotect(key.EncryptedSecret, key.KeyHash, hasher);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            throw new ApiFaultException(409, "The stored secret of the key cannot be read. Rotate the key to get one that can be shown.");
+        }
+
+        _ = secret ?? throw new ApiFaultException(409, "The key was created before key secrets were stored and cannot be shown. Rotate the key to get one that can be shown.");
         await ctx.AuditAsync(purpose == RevealPurpose.Copy ? AuditActions.Copy : AuditActions.Reveal, AuditEntities.VirtualKey, id, new KeyAccessAudit(key.Name, key.Prefix), ct);
         return new KeySecretDto(secret);
     }

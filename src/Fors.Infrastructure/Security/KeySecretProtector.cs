@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
+using Fors.Domain.Keys;
 
 namespace Fors.Infrastructure.Security;
 
@@ -14,8 +15,18 @@ public sealed class KeySecretProtector(IDataProtectionProvider provider)
 
     public string Protect(string secret) => _protector.Protect(secret);
 
-    /// <summary>The secret, also of a key made before the secrets had a purpose of their own; null when none is stored.</summary>
-    public string? Unprotect(string? ciphertext)
+    /// <summary>
+    /// The secret of the key with <paramref name="keyHash"/>, also of one made before the secrets had a purpose of their own; null when
+    /// none is stored. What cannot be decrypted, or is not this key's secret, is a <see cref="CryptographicException"/>.
+    /// </summary>
+    public string? Unprotect(string? ciphertext, string keyHash, VirtualKeyHasher hasher)
+    {
+        ArgumentNullException.ThrowIfNull(hasher);
+        var secret = Unprotect(ciphertext);
+        return secret is null || hasher.Verify(secret, keyHash) ? secret : throw new CryptographicException("The stored secret is not the key's.");
+    }
+
+    private string? Unprotect(string? ciphertext)
     {
         if (string.IsNullOrEmpty(ciphertext))
         {

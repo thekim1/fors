@@ -46,19 +46,33 @@ public sealed class StoredFormatNamesTests : IDisposable
     [Fact]
     public void A_key_secret_stored_as_a_provider_credential_was_can_still_be_shown()
     {
-        var stored = Before().CreateProtector("Ume.LlmGateway.ProviderCredential.v1").Protect("fors-sk-secret");
+        var stored = Before().CreateProtector("Ume.LlmGateway.ProviderCredential.v1").Protect(KeySecret);
 
-        new KeySecretProtector(Now()).Unprotect(stored).ShouldBe("fors-sk-secret");
+        new KeySecretProtector(Now()).Unprotect(stored, Hasher.Hash(KeySecret), Hasher).ShouldBe(KeySecret);
     }
+
+    [Fact]
+    public void Only_the_keys_own_secret_is_given_back()
+    {
+        // Another key's secret, or a provider's credential from before the purposes were divided, copied to this key's row.
+        var secrets = new KeySecretProtector(Now());
+        foreach (var other in new[] { secrets.Protect(Hasher.Generate().PlainText), new CredentialProtector(Now()).Protect("sk-provider-secret") })
+        {
+            Should.Throw<System.Security.Cryptography.CryptographicException>(() => secrets.Unprotect(other, Hasher.Hash(KeySecret), Hasher));
+        }
+    }
+
+    private static readonly Fors.Domain.Keys.VirtualKeyHasher Hasher = new(new byte[32]);
+    private static readonly string KeySecret = Hasher.Generate().PlainText;
 
     [Fact]
     public void A_key_secret_is_no_provider_credential()
     {
         var secrets = new KeySecretProtector(Now());
-        var stored = secrets.Protect("fors-sk-secret");
+        var stored = secrets.Protect(KeySecret);
 
-        secrets.Unprotect(stored).ShouldBe("fors-sk-secret");
-        secrets.Unprotect(null).ShouldBeNull();
+        secrets.Unprotect(stored, Hasher.Hash(KeySecret), Hasher).ShouldBe(KeySecret);
+        secrets.Unprotect(null, Hasher.Hash(KeySecret), Hasher).ShouldBeNull();
         Should.Throw<System.Security.Cryptography.CryptographicException>(() => new CredentialProtector(Now()).Unprotect(stored));
     }
 
