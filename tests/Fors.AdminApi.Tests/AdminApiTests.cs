@@ -29,6 +29,26 @@ public sealed class AdminApiTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task Budgets_and_alerts_are_for_those_who_manage_them_not_for_viewers()
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        using var create = await admin.PostAsJsonAsync("/api/budgets", new { scope = "Team", scopeId = org.Team, limitUsd = 100, period = "Monthly", alertThresholds = new[] { 80 }, isActive = true },
+            TestContext.Current.CancellationToken);
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        using var viewer = await fixture.ClientAsync("viewer", org.Code);
+        (await viewer.GetAsync("/api/budgets", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync("/api/alerts", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync("/api/usage/summary?groupBy=team", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK); // the department's usage stays theirs to read
+
+        using var manager = await fixture.ClientAsync("department-admin", org.Code);
+        using var budgets = await manager.GetAsync("/api/budgets", TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(budgets)).AsArray().Select(b => b!["scopeId"]!.GetValue<Guid>()).ShouldBe([org.Team]);
+        (await manager.GetAsync("/api/alerts", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Bff_user_sets_secure_csrf_cookies_and_does_not_expose_tokens()
     {
         using var client = await fixture.ClientAsync();
