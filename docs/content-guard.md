@@ -87,7 +87,7 @@ The guard model's own calls are not usage records and do not count against budge
 | `TimeoutMs` | `5000` | Longest wait for the guard model |
 | `FailOpen` | `true` | Let requests through (and record it) when the guard model is unavailable |
 | `PromptInjectionRules` | `true` | The built-in prompt-injection rules |
-| `BlockedPatterns` | (none) | Your own regular expressions, case-insensitive (`Gateway__ContentGuard__BlockedPatterns__0=...`). Avoid lookarounds, backreferences and atomic groups: a pattern without them takes the same short time whatever the text is |
+| `BlockedPatterns` | (none) | Your own regular expressions, case-insensitive (`Gateway__ContentGuard__BlockedPatterns__0=...`). Most patterns take a short time whatever the text is. One with a lookaround, a backreference, an atomic group or a long bounded gap (`secret.{0,200}plan`) can be slow for some texts: after 250 ms the text counts as flagged (`rule_timeout`) |
 | `MaxCharacters` | `16000` | How much text is checked: the last part of a long conversation (the most recent turns) |
 
 ## Limits

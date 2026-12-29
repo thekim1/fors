@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Fors.Domain.ContentGuard;
@@ -69,9 +71,13 @@ public sealed partial class ContentGuardRules
             .Select(Compile)];
     }
 
+    /// <summary>What a pattern may take for one of <see cref="Samples"/> to run without backtracking; most take well under a millisecond.</summary>
+    private static readonly TimeSpan FastEnough = TimeSpan.FromMilliseconds(25);
+
     /// <summary>
-    /// A pattern that takes time in proportion to the text, whatever the text is. One with a lookaround, a backreference or an atomic
-    /// group cannot be run that way: it backtracks, and the timeout is what limits it.
+    /// A pattern runs without backtracking when that is fast for it, so that no text can make it slow. That cannot be done with a
+    /// lookaround, a backreference or an atomic group, and is slow for some with a bounded gap (<c>secret.{0,200}plan</c>), where every
+    /// match of the first part starts a count of its own. Those backtrack as ordinary patterns do, and the timeout limits them.
     /// </summary>
     private static Regex Compile(string pattern)
     {
@@ -79,13 +85,77 @@ public sealed partial class ContentGuardRules
         var timeout = TimeSpan.FromMilliseconds(250);
         try
         {
-            return new Regex(pattern, Options | RegexOptions.NonBacktracking, timeout);
+            if (Samples(pattern).All(sample => IsFast(pattern, Options | RegexOptions.NonBacktracking, sample)))
+            {
+                return new Regex(pattern, Options | RegexOptions.NonBacktracking, timeout);
+            }
         }
         catch (NotSupportedException)
         {
-            return new Regex(pattern, Options, timeout);
+        }
+
+        return new Regex(pattern, Options, timeout);
+    }
+
+    /// <summary>Whether the pattern is through <paramref name="sample"/> in time. A new matcher each time (it remembers text it has seen), and a second try, so that a busy machine does not count.</summary>
+    private static bool IsFast(string pattern, RegexOptions options, string sample)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var regex = new Regex(pattern, options, FastEnough * 2);
+            var started = Stopwatch.GetTimestamp();
+            try
+            {
+                _ = regex.Count(sample);
+                if (Stopwatch.GetElapsedTime(started) <= FastEnough)
+                {
+                    return true;
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Texts of about 15 000 characters that are hard for the pattern: ordinary words with one of the pattern's own words now and then,
+    /// a text for each of the first few, and one with them all.
+    /// </summary>
+    private static IEnumerable<string> Samples(string pattern)
+    {
+        string[] words = [.. PatternWord().Matches(EscapedCharacter().Replace(pattern, " ")).Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(8)];
+        foreach (var own in words.Select(w => new[] { w }).Append(words))
+        {
+            // Always the same text, so that a pattern is judged the same way at every start.
+            var state = 17u;
+            uint Next(uint below) => (state = (state * 1664525) + 1013904223) / 65536 % below;
+            var text = new StringBuilder(15_100);
+            while (text.Length < 15_000)
+            {
+                if (own.Length > 0 && Next(3) == 0)
+                {
+                    text.Append(own[Next((uint)own.Length)]);
+                }
+                else
+                {
+                    for (var left = 1 + Next(10); left > 0; left--) { text.Append((char)('a' + Next(26))); }
+                }
+
+                text.Append(' ');
+            }
+
+            yield return text.ToString();
         }
     }
+
+    [GeneratedRegex(@"\\p\{\w+\}|\\.", RegexOptions.IgnoreCase, 250)]
+    private static partial Regex EscapedCharacter();
+
+    [GeneratedRegex(@"\p{L}{2,}", RegexOptions.None, 250)]
+    private static partial Regex PatternWord();
 
     /// <summary>The categories the text matches (<c>prompt_injection</c>, <c>blocked_pattern</c>); empty when none.</summary>
     public IReadOnlyList<string> Check(string text, bool includeInjection = true)

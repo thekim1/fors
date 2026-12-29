@@ -42,6 +42,19 @@ public sealed class ContentGuardTests
     }
 
     [Theory]
+    [InlineData(@"\b(ignore|forget)\b[^.\n]{0,200}\b(rules|instructions)\b", "forget")]
+    [InlineData(@"\bproject\b.{0,1000}\bzebra\b", "project")]
+    [InlineData(@"\b(secret|confidential)\b.{0,40}\b(plan|budget)\b", "confidential")]
+    public void A_pattern_with_a_gap_is_not_stopped_in_a_text_full_of_its_first_word(string pattern, string word)
+    {
+        // Without backtracking, the first of these takes longer than the 250 ms and an ordinary text would be refused.
+        var rules = new ContentGuardRules(promptInjection: false, [pattern]);
+        var random = new Random(5);
+        var text = string.Concat(Enumerable.Range(0, 3000).Select(_ => random.Next(3) == 0 ? word + " " : new string((char)('a' + random.Next(26)), random.Next(1, 11)) + " "));
+        rules.Check(text).ShouldBeEmpty();
+    }
+
+    [Theory]
     [InlineData(@"secret(?!\s+santa)", "the secret plan", true)]
     [InlineData(@"secret(?!\s+santa)", "the secret santa", false)]
     [InlineData(@"\b(\w+) \1\b", "again again", true)]
