@@ -19,7 +19,7 @@ public sealed record IntegrationRequest(
 /// An integration with its owner team and how many keys (not revoked) it has of each kind. Every key manager can list
 /// integrations, to mark a key as assigned to one; only gateway admins change them.
 /// </summary>
-/// <param name="OwnerTeamName">With the department and <see cref="CreatedBy"/> null for a user who does not see that team.</param>
+/// <param name="OwnerTeamName">Null, like the department and who created the integration, for a user who does not see that team.</param>
 /// <param name="CredentialKeys">Keys that are not revoked, of each kind.</param>
 public sealed record IntegrationDto(
     Guid Id, string Name, string? Description, Guid OwnerTeamId, string? OwnerTeamName, Guid? OwnerDepartmentId, string? OwnerDepartmentName,
