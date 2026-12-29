@@ -132,7 +132,7 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
   Lengths: `authority` 500, the other texts 200, at most 20 scopes of one word each; no control characters (`400`
   validation problem). The admin API fetches the provider's discovery document and keys first (`https` only outside
   Development, no redirect followed, 10 seconds, 256 KB, nothing of the answer returned). It cannot start → `400`
-  `code: "setup_test_refused"` with `reason`: `authority_invalid` (not an absolute https URL, or with a query or fragment),
+  `code: "setup_test_refused"` with `reason`: `host_not_allowed` (`Admin:SignInHosts` does not name this host), `authority_invalid` (not an absolute https URL, or with a query or fragment),
   `authority_unreachable`, `tls`, `redirected`, `not_discovery`, `issuer_mismatch`, `insecure_endpoint`, `par_required`,
   `keys_unavailable`, `stored_secret_unreadable`, `secret_required` (type the secret: the candidate's authority or client id is
   not the one the stored secret belongs to) or `deployment_secret_without_authority`. A test that ran but failed is

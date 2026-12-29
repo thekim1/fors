@@ -267,6 +267,9 @@ public static partial class AdminAuthentication
     [LoggerMessage(Level = LogLevel.Warning, Message = "The identity provider refused to start a sign-in: {Reason}")]
     private static partial void LogSignInNotStarted(ILogger logger, string reason);
 
+    [LoggerMessage(Level = LogLevel.Error, Message = "A sign-in could not start: the identity provider did not answer, or not with what a sign-in needs")]
+    private static partial void LogProviderUnavailable(ILogger logger, Exception exception);
+
     private static void SignInRefused(HttpContext http, ILoggerFactory loggers, string reason) =>
         SecurityEvents.AdminSignInFailed(SecurityEvents.CreateLogger(loggers), reason, http.Items[AdminClientAddresses.ItemKey] as string);
 
@@ -298,6 +301,14 @@ public static partial class AdminAuthentication
                 // The provider refused the pushed authorization request, for example for a redirect URI it does not know.
                 LogSignInNotStarted(loggers.CreateLogger(typeof(AdminAuthentication)), ex.Message);
                 SignInRefused(http, loggers, "provider_refused");
+                return Results.Redirect("/?signin=failed");
+            }
+            catch (Exception ex) when (!http.Response.HasStarted && !http.RequestAborted.IsCancellationRequested &&
+                ex is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+            {
+                // No connection, a timeout, an error page instead of JSON, or no discovery document (InvalidOperationException).
+                LogProviderUnavailable(loggers.CreateLogger(typeof(AdminAuthentication)), ex);
+                SignInRefused(http, loggers, "provider_unavailable");
                 return Results.Redirect("/?signin=failed");
             }
         });

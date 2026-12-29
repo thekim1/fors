@@ -33,14 +33,27 @@ public sealed class AdminOptions
     /// <summary>
     /// The host names a sign-in may start on, separated by commas (<c>llm-admin.example.se</c>). The address the identity
     /// provider sends people back to is built from the request's Host header; with names here, a sign-in on any other host is
-    /// refused. Empty (default) allows every host and leaves it to the provider's registered redirect URIs.
+    /// refused. Whole names only, no <c>*</c>. Empty (default) allows every host and leaves it to the provider's registered redirect URIs.
     /// </summary>
-    [RegularExpression(@"^\s*[^\s,/:]+(\s*,\s*[^\s,/:]+)*\s*$", ErrorMessage = "Admin:SignInHosts takes host names separated by commas, without https:// or a port.")]
+    [RegularExpression(@"^\s*[^\s,/:*]+(\s*,\s*[^\s,/:*]+)*\s*$", ErrorMessage = "Admin:SignInHosts takes whole host names separated by commas, without https://, a port or *.")]
     public string? SignInHosts { get; set; }
 
     /// <summary>Whether a sign-in may start on <paramref name="host"/> (<see cref="SignInHosts"/>).</summary>
     public bool AllowsSignInOn(string host) => string.IsNullOrWhiteSpace(SignInHosts) ||
-        SignInHosts.Split(',', StringSplitOptions.TrimEntries).Contains(host, StringComparer.OrdinalIgnoreCase);
+        SignInHosts.Split(',', StringSplitOptions.TrimEntries).Select(Ascii).Contains(Ascii(host), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One spelling of a name: the request's host arrives decoded (<c>umeå.example</c>), and a list may hold either form.</summary>
+    private static string Ascii(string host)
+    {
+        try
+        {
+            return new System.Globalization.IdnMapping().GetAscii(host);
+        }
+        catch (ArgumentException)
+        {
+            return host; // not a name IDN can write; compared as it is
+        }
+    }
 
     /// <summary>
     /// How much of an admin user's address audit entries and admin security events keep: <c>Full</c> (default; an

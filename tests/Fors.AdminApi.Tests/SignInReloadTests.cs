@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using Fors.AdminApi.Common;
 using Fors.AdminApi.Security;
 using Fors.AdminApi.Settings;
 using Fors.Infrastructure.Security;
@@ -338,17 +339,54 @@ public sealed class SignInReloadTests(AdminFixture fixture)
         any.StatusCode.ShouldBe(HttpStatusCode.Redirect);
     }
 
+    [Theory]
+    [InlineData("umeå.example.se", "umeå.example.se")] // as ASP.NET hands over a host sent as punycode
+    [InlineData("xn--ume-wla.example.se", "umeå.example.se")]
+    [InlineData("umeå.example.se", "XN--UME-WLA.example.se")]
+    public void An_international_host_name_is_the_same_in_both_spellings(string allowed, string host)
+    {
+        var options = new AdminOptions { SignInHosts = allowed };
+        options.AllowsSignInOn(host).ShouldBeTrue();
+        options.AllowsSignInOn("umea.example.se").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("llm-admin.example.se, admin.example.se", true)]
+    [InlineData("*.example.se", false)]
+    [InlineData("https://llm-admin.example.se", false)]
+    [InlineData("llm-admin.example.se:9443", false)]
+    [InlineData("llm-admin.example.se,", false)]
+    public void Only_whole_host_names_are_accepted(string hosts, bool valid)
+    {
+        var options = new AdminOptions { SignInHosts = hosts };
+        System.ComponentModel.DataAnnotations.Validator.TryValidateProperty(hosts,
+            new System.ComponentModel.DataAnnotations.ValidationContext(options) { MemberName = nameof(AdminOptions.SignInHosts) }, null).ShouldBe(valid);
+    }
+
+    [Theory]
+    [InlineData("<html>Bad gateway</html>")]
+    [InlineData(null)] // no connection
+    public async Task A_provider_that_does_not_answer_sends_the_person_back_to_the_sign_in_page(string? page)
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var factory = await PushingToAsync(logs, () => page is null
+            ? throw new HttpRequestException("Connection refused")
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(page, System.Text.Encoding.UTF8, "text/html") });
+
+        using var response = await LoginAsync(factory, "localhost");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync(Ct));
+        response.Headers.Location!.OriginalString.ShouldBe("/?signin=failed");
+        logs.Entries.ShouldContain(e => e.EventId.Name == "admin.signin.failed" && (e.Message.Contains("provider_unavailable") || e.Message.Contains("provider_refused")), logs.Text);
+    }
+
     [Fact]
     public async Task A_sign_in_the_provider_refuses_to_start_sends_the_person_back_to_the_sign_in_page_not_a_500()
     {
         using var logs = new CapturingLoggerProvider();
-        await using var factory = Host(logs, ("Oidc:Authority", Deployed));
-        using (await LoginAsync(factory, "localhost")) { } // builds the options
-        var options = LiveOptions(factory);
-        var configuration = await options.ConfigurationManager!.GetConfigurationAsync(Ct);
-        configuration.PushedAuthorizationRequestEndpoint = Deployed + "/par";
-        options.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(configuration);
-        options.Backchannel = new HttpClient(new RefusingProvider());
+        await using var factory = await PushingToAsync(logs, () => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":"invalid_request","error_description":"Invalid parameter: redirect_uri"}""", System.Text.Encoding.UTF8, "application/json"),
+        });
 
         using var response = await LoginAsync(factory, "localhost");
         response.StatusCode.ShouldBe(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync(Ct));
@@ -364,14 +402,22 @@ public sealed class SignInReloadTests(AdminFixture fixture)
         return await client.SendAsync(request, Ct);
     }
 
-    /// <summary>A provider that takes pushed authorization requests and does not know the redirect URI.</summary>
-    private sealed class RefusingProvider : HttpMessageHandler
+    /// <summary>The admin API with a provider that takes pushed authorization requests and gives them <paramref name="answer"/>.</summary>
+    private async Task<WebApplicationFactory<Program>> PushingToAsync(CapturingLoggerProvider logs, Func<HttpResponseMessage> answer)
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
-            {
-                Content = new StringContent("""{"error":"invalid_request","error_description":"Invalid parameter: redirect_uri"}""", System.Text.Encoding.UTF8, "application/json"),
-            });
+        var factory = Host(logs, ("Oidc:Authority", Deployed));
+        using (await LoginAsync(factory, "localhost")) { } // builds the options
+        var options = LiveOptions(factory);
+        var configuration = await options.ConfigurationManager!.GetConfigurationAsync(Ct);
+        configuration.PushedAuthorizationRequestEndpoint = Deployed + "/par";
+        options.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(configuration);
+        options.Backchannel = new HttpClient(new AnsweringProvider(answer));
+        return factory;
+    }
+
+    private sealed class AnsweringProvider(Func<HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(answer());
     }
 
     [Fact]
