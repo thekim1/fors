@@ -145,8 +145,9 @@ Push over OTLP is best-effort: if the collector is down, events can be lost. `Au
 
 `src/Fors.DataApi` is a separate, optional service. An adopter can deploy it in another network zone, point
 it at a read replica (`ConnectionStrings:gatewaydb`), or not deploy it at all. Deployment and identity-provider setup
-are in the [runbook](runbook.md#data-api-optional); the contract is the OpenAPI document at `/openapi/v1.json`
-with a browsable reference at `/scalar`. A deployment serves neither unless you set `DataApi:PublishApiReference=true` (`FORS_DATA_PUBLISH_API_REFERENCE`): they
+are in the [runbook](runbook.md#data-api-optional); the contract is the OpenAPI document
+[`docs/openapi/data-api.json`](openapi/data-api.json). The service can also serve it, at `/openapi/v1.json` with a browsable
+reference at `/scalar`, but a deployment serves neither unless you set `DataApi:PublishApiReference=true` (`FORS_DATA_PUBLISH_API_REFERENCE`): they
 contain no data but need no credentials, and describe every feed and permission to anyone who reaches the service. Local runs
 (Aspire) serve both.
 

@@ -40,6 +40,30 @@ public sealed class DataApiTests(DataApiFixture fixture)
         (await client.GetAsync("/v1/usage/records", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    /// <summary>A deployment does not serve its contract, so integrators read it in the repository.</summary>
+    [Fact]
+    public async Task The_contract_in_the_docs_is_the_one_the_service_describes()
+    {
+        await using var published = fixture.PublishingItsContract();
+        using var client = published.CreateHttpsClient();
+        var document = System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", Ct))!.AsObject();
+        document.Remove("servers"); // the address it was asked on
+        var contract = document.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n";
+        var path = ContractFile();
+        if (Environment.GetEnvironmentVariable("UPDATE_DATA_API_CONTRACT") == "1")
+        {
+            await File.WriteAllTextAsync(path, contract, Ct);
+        }
+
+        (File.Exists(path) ? (await File.ReadAllTextAsync(path, Ct)).ReplaceLineEndings("\n") : "")
+            .ShouldBe(contract, "docs/openapi/data-api.json is out of date: run this test with UPDATE_DATA_API_CONTRACT=1 and commit the file.");
+    }
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string ContractFile([System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "docs", "openapi", "data-api.json"));
+
     [Fact]
     public async Task Usage_feed_pages_by_cursor_until_caught_up()
     {
