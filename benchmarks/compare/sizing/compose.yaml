@@ -38,6 +38,7 @@ services:
     depends_on: {db: {condition: service_healthy}, redis: {condition: service_started}}
     environment:
       ASPNETCORE_ENVIRONMENT: Staging
+      DataProtection__AllowUnprotectedKeys: "true"
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__gatewaydb: Host=db;Database=gatewaydb;Username=postgres;Password=postgres
       ConnectionStrings__redis: redis:6379

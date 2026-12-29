@@ -67,11 +67,14 @@ public static class InfrastructureExtensions
             .PersistKeysToDbContext<GatewayDbContext>();
 
         // On-prem: protect the key ring at rest with a certificate (e.g. mounted secret). Without it the key ring is
-        // stored unencrypted in Postgres (acceptable for local dev only – see docs/security-and-compliance.md).
+        // stored unencrypted in Postgres (acceptable for local dev only – see docs/security-and-compliance.md). So every environment
+        // but Development and the tests' own needs one, also one with a misspelt name; only outside Production can it be waived.
         var certPath = builder.Configuration["DataProtection:CertificatePath"];
-        if (builder.Environment.IsProduction() && string.IsNullOrWhiteSpace(certPath))
+        var mayBeUnprotected = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing") ||
+            (!builder.Environment.IsProduction() && builder.Configuration.GetValue<bool>("DataProtection:AllowUnprotectedKeys"));
+        if (!mayBeUnprotected && string.IsNullOrWhiteSpace(certPath))
         {
-            throw new InvalidOperationException("Production requires DataProtection:CertificatePath to protect the shared key ring.");
+            throw new InvalidOperationException($"The environment '{builder.Environment.EnvironmentName}' requires DataProtection:CertificatePath to protect the shared key ring.");
         }
         if (!string.IsNullOrWhiteSpace(certPath))
         {
