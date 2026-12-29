@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
@@ -25,6 +26,12 @@ public sealed class ProviderAddressPolicyTests
     [InlineData("https://[::ffff:7f00:1]")]
     [InlineData("https://[64:ff9b::a9fe:a9fe]")]
     [InlineData("https://[2002:7f00:1::]")]
+    [InlineData("https://[::ffff:0:7f00:1]")]
+    [InlineData("https://[64:ff9b:1::a9fe:a9fe]")]
+    [InlineData("https://[64:ff9b:1:a9fe:a9:fe00::]")]
+    [InlineData("https://[2606:4700::5efe:a9fe:a9fe]")]
+    [InlineData("https://[2001::1]")]
+    [InlineData("https://[100::1]")]
     [InlineData("https://[fe80::1]")]
     [InlineData("https://[fd00:ec2::254]")]
     [InlineData("https://0.0.0.0")]
@@ -42,6 +49,7 @@ public sealed class ProviderAddressPolicyTests
     [InlineData("https://api.openai.com/v1")]
     [InlineData("https://93.184.216.34")]
     [InlineData("https://[2606:4700::1111]")]
+    [InlineData("https://[64:ff9b:1::5db8:d822]")] // a public IPv4 address behind a network's own NAT64
     [InlineData("https://10.1.2.3:8000/v1")] // on-prem
     [InlineData("https://192.168.1.20")]
     [InlineData("https://[fd12:3456::1]")]
@@ -80,6 +88,34 @@ public sealed class ProviderAddressPolicyTests
     [InlineData("https://oauth2.googleapis.com/token", true)] // Vertex AI's tokens, which no admin enters
     public void With_a_list_only_its_hosts_are_allowed(string address, bool allowed) =>
         (Production(new ProviderAddressOptions { AllowedHosts = "api.openai.com, *.openai.azure.com,10.0.0.5" }).Problem(new Uri(address)) is null).ShouldBe(allowed);
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("api.openai.com, *.openai.azure.com;10.0.0.5 fd12::1,*", true)]
+    [InlineData("modell.umeå.example", true)]
+    [InlineData(",", false)]
+    [InlineData("https://api.openai.com", false)]
+    [InlineData("api.openai.com:443", false)]
+    [InlineData("api.openai.com.", false)]
+    [InlineData("api.openai.com/v1", false)]
+    [InlineData("api.*.com", false)]
+    public void An_entry_that_no_host_would_match_is_refused_at_the_start(string? hosts, bool valid)
+    {
+        var options = new ProviderAddressOptions { AllowedHosts = hosts };
+        options.Validate(new ValidationContext(options)).Any().ShouldBe(!valid);
+    }
+
+    [Fact]
+    public void International_names_match_in_either_form()
+    {
+        foreach (var hosts in new[] { "modell.umeå.example", "modell.xn--ume-wla.example" })
+        {
+            var policy = Production(new ProviderAddressOptions { AllowedHosts = hosts });
+            policy.Problem(new Uri("https://modell.umeå.example/v1")).ShouldBeNull();
+            policy.Problem(new Uri("https://modell.xn--ume-wla.example/v1")).ShouldBeNull();
+        }
+    }
 
     [Fact]
     public async Task A_name_is_judged_by_what_it_resolves_to_when_it_is_called()
@@ -122,6 +158,25 @@ public sealed class ProviderAddressPolicyTests
         (await client.GetStringAsync(new Uri("http://provider.example/v1"), Ct)).ShouldBe("ok");
         proxy.Connections.ShouldBe(1);
         var refused = await Should.ThrowAsync<HttpRequestException>(() => client.GetStringAsync(new Uri("http://169.254.169.254/latest"), Ct));
+        ProviderAddressException.In(refused).ShouldNotBeNull();
+        proxy.Connections.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Through_a_proxy_the_tunnel_for_https_goes_to_the_proxy_wherever_it_is()
+    {
+        using var proxy = new Listener();
+        // The proxy is on loopback and private addresses are ruled out: neither rule is about the proxy.
+        var policy = Production(new ProviderAddressOptions { AllowPrivate = false });
+        using var client = new HttpClient(policy.Guard(new SocketsHttpHandler { UseProxy = true, Proxy = new WebProxy($"http://127.0.0.1:{proxy.Port}") }));
+
+        // The listener speaks no TLS, so the call fails after the tunnel was asked for.
+        var failed = await Should.ThrowAsync<HttpRequestException>(() => client.GetStringAsync(new Uri("https://provider.example/v1"), Ct));
+        ProviderAddressException.In(failed).ShouldBeNull();
+        proxy.Connections.ShouldBe(1);
+        proxy.Host.ShouldBe("provider.example:443");
+
+        var refused = await Should.ThrowAsync<HttpRequestException>(() => client.GetStringAsync(new Uri("https://10.0.0.5/v1"), Ct));
         ProviderAddressException.In(refused).ShouldNotBeNull();
         proxy.Connections.ShouldBe(1);
     }

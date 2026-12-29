@@ -144,7 +144,7 @@ public static class InfrastructureExtensions
     /// <summary>Which addresses providers may have, from the configuration section <c>ProviderAddresses</c>.</summary>
     public static IServiceCollection AddProviderAddressPolicy(this IServiceCollection services)
     {
-        services.AddOptions<ProviderAddressOptions>().BindConfiguration(ProviderAddressOptions.SectionName);
+        services.AddOptions<ProviderAddressOptions>().BindConfiguration(ProviderAddressOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
         services.TryAddSingleton(sp => new ProviderAddressPolicy(
             sp.GetRequiredService<IOptions<ProviderAddressOptions>>().Value, sp.GetRequiredService<IHostEnvironment>().IsProduction()));
         return services;

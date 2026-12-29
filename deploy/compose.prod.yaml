@@ -115,6 +115,7 @@ services:
       # api.openai.com,*.openai.azure.com (empty: any), and whether private addresses are allowed (on-prem servers).
       ProviderAddresses__AllowedHosts: ${FORS_PROVIDER_ALLOWED_HOSTS:-}
       ProviderAddresses__AllowPrivate: ${FORS_PROVIDER_ALLOW_PRIVATE:-true}
+      ProviderAddresses__AllowLoopback: ${FORS_PROVIDER_ALLOW_LOOPBACK:-false}
       # Integrations (docs/integrations.md): the admin console's address, for links in /v1/fors/context. Empty = none.
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       Gateway__IntegrationApiUrl: ${FORS_INTEGRATION_API_URL:-}
@@ -183,6 +184,7 @@ services:
       # api.openai.com,*.openai.azure.com (empty: any), and whether private addresses are allowed (on-prem servers).
       ProviderAddresses__AllowedHosts: ${FORS_PROVIDER_ALLOWED_HOSTS:-}
       ProviderAddresses__AllowPrivate: ${FORS_PROVIDER_ALLOW_PRIVATE:-true}
+      ProviderAddresses__AllowLoopback: ${FORS_PROVIDER_ALLOW_LOOPBACK:-false}
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
       - ${FORS_SECRETS_DIR}/adminapi:/run/app-secrets:ro

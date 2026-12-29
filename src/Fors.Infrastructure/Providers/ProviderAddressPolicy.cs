@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
@@ -7,7 +9,7 @@ namespace Fors.Infrastructure.Providers;
 /// Which addresses a provider may have (docs/network-and-ports.md, "Which addresses a provider may have"). The same values
 /// belong in the gateway, which calls the providers, and the admin API, which lists their models.
 /// </summary>
-public sealed class ProviderAddressOptions
+public sealed class ProviderAddressOptions : IValidatableObject
 {
     public const string SectionName = "ProviderAddresses";
 
@@ -25,6 +27,45 @@ public sealed class ProviderAddressOptions
 
     /// <summary>Whether a provider may be on the machine itself. Null: only outside Production.</summary>
     public bool? AllowLoopback { get; set; }
+
+    /// <summary>The entries of <see cref="AllowedHosts"/>, with international names in the form DNS has them (<c>xn--</c>).</summary>
+    internal string[] Hosts() => [.. Entries().Select(e => Normalize(e) ?? e)];
+
+    /// <summary>An entry that no host would ever match is a mistake that leaves every provider refused, so it stops the start.</summary>
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!string.IsNullOrWhiteSpace(AllowedHosts) && Entries().Length == 0)
+        {
+            yield return new ValidationResult($"{SectionName}:{nameof(AllowedHosts)} holds no host name. Leave it empty to allow every host.", [nameof(AllowedHosts)]);
+        }
+
+        foreach (var entry in Entries().Where(e => Normalize(e) is null))
+        {
+            yield return new ValidationResult(
+                $"{SectionName}:{nameof(AllowedHosts)}: '{entry}' is not a host name. Write names without https://, a port, a path or a final dot, such as api.openai.com or *.openai.azure.com.",
+                [nameof(AllowedHosts)]);
+        }
+    }
+
+    private string[] Entries() => (AllowedHosts ?? "").Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary><paramref name="entry"/> as the host of an address is compared; null when it is not a host name, <c>*.name</c>, <c>*</c> or an IP address.</summary>
+    private static string? Normalize(string entry)
+    {
+        if (entry == "*") { return entry; }
+        if (IPAddress.TryParse(entry, out var address)) { return address.ToString(); }
+        var (wildcard, name) = entry.StartsWith("*.", StringComparison.Ordinal) ? ("*.", entry[2..]) : ("", entry);
+        try
+        {
+            name = new IdnMapping().GetAscii(name);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+
+        return !name.EndsWith('.') && Uri.CheckHostName(name) == UriHostNameType.Dns ? wildcard + name : null;
+    }
 }
 
 /// <summary>The address of a provider is one that must not be called. The message holds no address.</summary>
@@ -60,12 +101,15 @@ public sealed class ProviderAddressPolicy
     [
         IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("224.0.0.0/4"), IPNetwork.Parse("240.0.0.0/4"),
         IPNetwork.Parse("fe80::/10"), IPNetwork.Parse("ff00::/8"), IPNetwork.Parse("::/128"),
+        IPNetwork.Parse("100::/64"), IPNetwork.Parse("2001::/32"), // discard, Teredo
         IPNetwork.Parse("fd00:ec2::/32"), IPNetwork.Parse("fd20:ce::254/128"), // AWS, Google Cloud
         IPNetwork.Parse("100.100.100.200/32"), IPNetwork.Parse("168.63.129.16/32"), IPNetwork.Parse("192.0.0.192/32"), // Alibaba Cloud, Azure, Oracle Cloud
     ];
 
     private static readonly IPNetwork Loopback4 = IPNetwork.Parse("127.0.0.0/8");
     private static readonly IPNetwork Nat64 = IPNetwork.Parse("64:ff9b::/96");
+    private static readonly IPNetwork LocalNat64 = IPNetwork.Parse("64:ff9b:1::/48");
+    private static readonly IPNetwork Translated4 = IPNetwork.Parse("::ffff:0:0:0/96");
     private static readonly IPNetwork SixToFour = IPNetwork.Parse("2002::/16");
     private static readonly IPNetwork Compatible4 = IPNetwork.Parse("::/96");
 
@@ -85,7 +129,7 @@ public sealed class ProviderAddressPolicy
     internal ProviderAddressPolicy(ProviderAddressOptions options, bool isProduction, Func<string, CancellationToken, Task<IPAddress[]>> resolve)
     {
         ArgumentNullException.ThrowIfNull(options);
-        _hosts = (options.AllowedHosts ?? "").Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _hosts = options.Hosts();
         _allowPrivate = options.AllowPrivate;
         _allowLoopback = options.AllowLoopback ?? !isProduction;
         _resolve = resolve;
@@ -148,8 +192,12 @@ public sealed class ProviderAddressPolicy
     private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         var endpoint = context.DnsEndPoint;
-        var target = context.InitialRequestMessage.RequestUri;
-        var proxied = target is null || endpoint.Port != target.Port || !string.Equals(endpoint.Host, target.IdnHost, StringComparison.OrdinalIgnoreCase);
+        var request = context.InitialRequestMessage;
+        var target = request.RequestUri;
+        // For https the handler asks the proxy for a tunnel with a CONNECT request of its own, addressed to the proxy. (An HTTP/2
+        // WebSocket is a CONNECT too, to the provider itself, and has a protocol.)
+        var tunnel = request.Method == HttpMethod.Connect && request.Headers.Protocol is null;
+        var proxied = tunnel || target is null || endpoint.Port != target.Port || !string.Equals(endpoint.Host, target.IdnHost, StringComparison.OrdinalIgnoreCase);
         var addresses = IPAddress.TryParse(endpoint.Host, out var literal) ? [literal] : await _resolve(endpoint.Host, cancellationToken);
 
         string? problem = null;
@@ -190,14 +238,17 @@ public sealed class ProviderAddressPolicy
             ? host.Length > h.Length - 1 && host.EndsWith(h[1..], StringComparison.OrdinalIgnoreCase)
             : h == "*" || host.Equals(h, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The IPv4 address an IPv6 address stands for (mapped, NAT64, 6to4), else the address itself.</summary>
+    /// <summary>The IPv4 address an IPv6 address stands for (mapped, translated, NAT64, 6to4, ISATAP), else the address itself.</summary>
     private static IPAddress Embedded(IPAddress address)
     {
         if (address.AddressFamily != AddressFamily.InterNetworkV6) { return address; }
         if (address.IsIPv4MappedToIPv6) { return address.MapToIPv4(); }
         var bytes = address.GetAddressBytes();
         if (SixToFour.Contains(address)) { return new IPAddress(bytes.AsSpan(2, 4)); }
-        return Nat64.Contains(address) || (Compatible4.Contains(address) && !address.Equals(IPAddress.IPv6Loopback) && !address.Equals(IPAddress.IPv6Any))
+        // The local NAT64 prefix can hold the IPv4 address in several places. At the end is the usual one; the others are not guessed at.
+        if (LocalNat64.Contains(address) && bytes.AsSpan(8, 4).ContainsAnyExcept((byte)0)) { return IPAddress.IPv6Any; }
+        var isatap = (bytes[8] & 0xFD) == 0 && bytes[9] == 0 && bytes[10] == 0x5E && bytes[11] == 0xFE;
+        return isatap || Nat64.Contains(address) || LocalNat64.Contains(address) || Translated4.Contains(address) || (Compatible4.Contains(address) && !address.Equals(IPAddress.IPv6Loopback) && !address.Equals(IPAddress.IPv6Any))
             ? new IPAddress(bytes.AsSpan(12, 4))
             : address;
     }

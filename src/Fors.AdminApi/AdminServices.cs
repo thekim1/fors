@@ -112,6 +112,7 @@ public static class AdminServices
         services.AddScoped<SetupTestSignIn>();
         services.AddScoped<SetupService>();
         services.AddHostedService<SetupStartup>();
+        services.AddHostedService<ProviderAddressCheck>();
         services.AddScoped<BrandingService>();
         services.AddSingleton<BrandingCache>();
         services.AddSingleton<ReleaseCheck>();
