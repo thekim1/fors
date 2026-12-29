@@ -6,7 +6,7 @@ import { attentionView, someOf } from './attention'
 
 const router = createAppRouter(createMemoryHistory())
 const item = (kind: AttentionKind, over: Partial<AttentionItem> = {}): AttentionItem =>
-  ({ kind, severity: 'Warning', id: 'id-1', name: 'thing', context: null, message: null, models: null, failing: null, retiresOn: null, expiresAt: null, alert: null, ...over })
+  ({ kind, severity: 'Warning', id: 'id-1', name: 'thing', context: null, message: null, models: null, failing: null, retiresOn: null, expiresAt: null, alert: null, credentialKey: false, ...over })
 
 describe('attentionView', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T12:00:00Z') }))
