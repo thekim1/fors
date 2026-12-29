@@ -57,20 +57,20 @@ public sealed class SecurityEventTests(AdminFixture fixture)
         using var scope = fixture.Services.CreateScope();
         using var loggers = new CapturingLoggerFactory();
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "admin-123")], "Test")) } };
-        var bus = new FailingBus(failures: 1);
+        var bus = new FailingBus(failures: 0);
         var time = new FakeTimeProvider();
         using var announcer = new ChangeAnnouncer(bus, time, NullLogger<ChangeAnnouncer>.Instance);
         await announcer.StartAsync(TestContext.Current.CancellationToken);
         var ctx = new AdminContext(scope.ServiceProvider.GetRequiredService<GatewayDbContext>(), bus, announcer, TimeProvider.System, loggers, http);
 
-        // One failure: the retry succeeds and nothing is reported.
         await ctx.PublishAsync([InvalidationKind.Keys]);
-        bus.Attempts.ShouldBe(2);
+        bus.Attempts.ShouldBe(1);
         http.HttpContext.Response.Headers.ContainsKey(AdminContext.PropagationHeader).ShouldBeFalse();
 
-        // Down for good: the request still succeeds, says so in a header and logs a warning.
+        // Down: the request still succeeds, says so in a header and logs a warning, and does not try every kind first.
         bus.Failures = int.MaxValue;
         await ctx.PublishAsync([InvalidationKind.Keys, InvalidationKind.Config]);
+        bus.Attempts.ShouldBe(2);
         http.HttpContext.Response.Headers[AdminContext.PropagationHeader].ToString().ShouldBe("delayed");
         loggers.Messages.Count(m => m.StartsWith($"{typeof(AdminContext).FullName}|LogPublishFailed|", StringComparison.Ordinal)).ShouldBe(2);
 
@@ -88,6 +88,12 @@ public sealed class SecurityEventTests(AdminFixture fixture)
         await NextTryAsync();
         bus.Attempts.ShouldBe(attempts);
 
+        // Redis takes the message and does not answer: the request goes on without it.
+        bus.Silent = true;
+        var saved = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PublishAsync([InvalidationKind.Keys, InvalidationKind.Config]);
+        saved.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(4)); // 1, and some for a busy machine
+
         async Task NextTryAsync()
         {
             time.Advance(ChangeAnnouncer.RetryInterval);
@@ -100,10 +106,17 @@ public sealed class SecurityEventTests(AdminFixture fixture)
         public int Failures { get; set; } = failures;
         public int Attempts { get; private set; }
 
+        public bool Silent { get; set; }
+
         public List<InvalidationKind> Published { get; } = [];
 
         public Task PublishAsync(InvalidationKind kind, CancellationToken cancellationToken)
         {
+            if (Silent)
+            {
+                return new TaskCompletionSource().Task;
+            }
+
             if (++Attempts <= Failures)
             {
                 return Task.FromException(new InvalidOperationException("Redis unavailable"));

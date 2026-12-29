@@ -84,6 +84,9 @@ public static class InfrastructureExtensions
     }
 
     /// <summary>Set to <c>false</c> to trace Redis commands (Aspire's own setting; off by default here, see below).</summary>
+    /// <summary>How often Redis is asked whether the connection still works, when the connection string does not say (<c>keepAlive</c>).</summary>
+    public const int RedisKeepAliveSeconds = 5;
+
     public const string RedisTracingSetting = "Aspire:StackExchange:Redis:DisableTracing";
 
     /// <summary>
@@ -113,8 +116,12 @@ public static class InfrastructureExtensions
             // so under load it keeps hundreds of thousands of requests' activities alive (about 400 MB at 16 000
             // requests/s, enough for an out-of-memory crash in a 1 GiB container). Requests and provider calls are
             // still traced; Redis time shows as the gap between them.
+            // A connection that dies without a word (a firewall, a paused machine) is only noticed by asking. The library asks every
+            // 60 seconds by default; a gateway that gets no revocations must know sooner. keepAlive in the connection string wins.
+            var keepAlive = builder.Configuration.GetConnectionString(RedisResourceName)!.Contains("keepAlive", StringComparison.OrdinalIgnoreCase);
             builder.AddRedisClient(RedisResourceName, settings =>
-                settings.DisableTracing = builder.Configuration.GetValue<bool?>(RedisTracingSetting) ?? true);
+                settings.DisableTracing = builder.Configuration.GetValue<bool?>(RedisTracingSetting) ?? true,
+                options => options.KeepAlive = keepAlive ? options.KeepAlive : RedisKeepAliveSeconds);
             builder.Services.TryAddSingleton<IRateLimiter, RedisRateLimiter>();
             builder.Services.TryAddSingleton<ISpendLedger, RedisSpendLedger>();
             builder.Services.TryAddSingleton<IAdmissionStore, RedisAdmissionStore>();

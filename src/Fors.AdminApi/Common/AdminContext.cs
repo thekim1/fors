@@ -14,7 +14,8 @@ public sealed partial class AdminContext
     /// <summary>Set on a response whose change is saved but could not be announced yet; <see cref="ChangeAnnouncer"/> goes on trying.</summary>
     public const string PropagationHeader = "Fors-Change-Propagation";
 
-    private static readonly TimeSpan PublishRetryDelay = TimeSpan.FromMilliseconds(250);
+    /// <summary>How long a request waits for the announcement; after that <see cref="ChangeAnnouncer"/> does it.</summary>
+    private static readonly TimeSpan PublishLimit = TimeSpan.FromSeconds(1);
 
     private readonly IInvalidationBus _bus;
     private readonly ChangeAnnouncer _announcer;
@@ -303,8 +304,8 @@ public sealed partial class AdminContext
 
     /// <summary>
     /// Tells the gateways to reload; for changes saved elsewhere (a committed import) or caches without a database change.
-    /// The change is already saved, so a bus that is down (Redis unavailable) does not fail the request: it is tried once more,
-    /// then logged, the response carries <see cref="PropagationHeader"/>, and <see cref="ChangeAnnouncer"/> goes on trying. Nor
+    /// The change is already saved, so a bus that is down (Redis unavailable) does not fail or hold up the request: it is
+    /// logged, the response carries <see cref="PropagationHeader"/>, and <see cref="ChangeAnnouncer"/> goes on trying. Nor
     /// does a caller who hangs up stop it: the change stands, so the gateways must hear of it.
     /// </summary>
     public async Task PublishAsync(IReadOnlyCollection<InvalidationKind> kinds)
@@ -315,10 +316,12 @@ public sealed partial class AdminContext
             return;
         }
 
-        // The gateways subscribe to one kind per message, so each kind is its own message.
+        // The gateways subscribe to one kind per message, so each kind is its own message. After one that failed, the rest are not tried here.
+        var reachable = true;
         foreach (var kind in kinds.Distinct())
         {
-            if (!await TryPublishAsync(kind) && !await RetryPublishAsync(kind))
+            reachable = reachable && await TryPublishAsync(kind);
+            if (!reachable)
             {
                 _announcer.Later(kind);
                 LogPublishFailed(_logger, kind);
@@ -330,17 +333,11 @@ public sealed partial class AdminContext
         }
     }
 
-    private async Task<bool> RetryPublishAsync(InvalidationKind kind)
-    {
-        await Task.Delay(PublishRetryDelay, _time);
-        return await TryPublishAsync(kind);
-    }
-
     private async Task<bool> TryPublishAsync(InvalidationKind kind)
     {
         try
         {
-            await _bus.PublishAsync(kind, CancellationToken.None);
+            await _bus.PublishAsync(kind, CancellationToken.None).WaitAsync(PublishLimit, _time);
             return true;
         }
         catch (Exception)
