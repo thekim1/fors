@@ -99,6 +99,7 @@ public sealed class FormReaderTests
     [InlineData("../../a.pdf", "a.pdf")]
     [InlineData(@"..\..\a.pdf", "a.pdf")]
     [InlineData(@"C:\Users\someone/a.pdf", "a.pdf")]
+    [InlineData(@"C:\Users\someone\a.pdf", "a.pdf")]
     public async Task Folders_are_not_passed_on_whatever_system_the_name_is_from(string sent, string expected)
     {
         var form = await ReadAsync(UploadRules.Documents, await RequestAsync(("files", "x", sent)), 1024);
