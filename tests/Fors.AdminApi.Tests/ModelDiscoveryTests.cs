@@ -130,7 +130,26 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
         var models = await DiscoverAsync(Provider("http://ollama.example:11434/v1", ProviderType.Ollama, ProviderAuthMode.None, credential: null), ollama);
 
         models.Select(m => m.Id).ShouldBe(["llama3"]);
-        answer.BytesRead.ShouldBeInRange(1, ProviderConnection.MaxAnswerBytes + 1024 * 1024);
+        answer.BytesRead.ShouldBeInRange(1, 2 * ProviderConnection.MaxDetailBytes);
+    }
+
+    [Fact]
+    public async Task All_answers_of_one_discovery_share_a_limit()
+    {
+        // 200 models with details of just under a megabyte each: those past the limit are listed without details.
+        var padding = new string(' ', ProviderConnection.MaxDetailBytes - 1000);
+        using var ollama = new FakeProvider(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.Method == HttpMethod.Get
+                ? """{"models":[""" + string.Join(',', Enumerable.Range(0, 200).Select(i => $$"""{"model":"m{{i}}"}""")) + "]}"
+                : """{"capabilities":["completion"],"model_info":{"llama.context_length":4096}}""" + padding, Encoding.UTF8, "application/json"),
+        });
+
+        var models = await DiscoverAsync(Provider("http://ollama.example:11434/v1", ProviderType.Ollama, ProviderAuthMode.None, credential: null), ollama);
+
+        models.Length.ShouldBe(200);
+        // Answers read at once each set aside the most they may take, so the last few of the limit can go unused.
+        models.AsEnumerable().Count(m => m.ContextWindow == 4096).ShouldBeInRange(50, ProviderConnection.MaxTotalBytes / padding.Length);
     }
 
     [Theory]

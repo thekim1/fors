@@ -12,6 +12,14 @@ internal sealed class ProviderConnection(HttpClient http, ProviderModels provide
     /// <summary>The largest answer that is read, held in memory while it is parsed.</summary>
     internal const int MaxAnswerBytes = 16 * 1024 * 1024;
 
+    /// <summary>The largest answer about one model; several are read at once.</summary>
+    internal const int MaxDetailBytes = 1024 * 1024;
+
+    /// <summary>What all answers of one discovery may be together.</summary>
+    internal const int MaxTotalBytes = 64 * 1024 * 1024;
+
+    private long _bytesLeft = MaxTotalBytes;
+
     /// <summary>For a Google service account: one access token for all pages.</summary>
     private readonly GoogleAccessTokens _googleTokens = new(http, TimeProvider.System);
 
@@ -27,11 +35,13 @@ internal sealed class ProviderConnection(HttpClient http, ProviderModels provide
 
         try
         {
-            return await ReadAsync(response.Content, ct);
+            return await ReadAsync(response.Content, MaxAnswerBytes, ct);
         }
         catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
         {
-            throw new ApiFaultException(502, $"The provider's answer is larger than {MaxAnswerBytes / (1024 * 1024)} MB and was not read.");
+            throw new ApiFaultException(502, Interlocked.Read(ref _bytesLeft) <= 0
+                ? $"The provider's list is larger than {MaxTotalBytes / (1024 * 1024)} MB in all and was not read."
+                : $"The provider's answer is larger than {MaxAnswerBytes / (1024 * 1024)} MB and was not read.");
         }
     }
 
@@ -40,13 +50,19 @@ internal sealed class ProviderConnection(HttpClient http, ProviderModels provide
     {
         using var request = await RequestAsync(HttpMethod.Post, uri, JsonContent.Create(body), ct);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        return response.IsSuccessStatusCode ? await ReadAsync(response.Content, ct) : null;
+        return response.IsSuccessStatusCode ? await ReadAsync(response.Content, MaxDetailBytes, ct) : null;
     }
 
-    /// <summary>The answer as JSON. One larger than <see cref="MaxAnswerBytes"/> is given up as soon as it is, whatever length it claims (<see cref="HttpRequestException"/>).</summary>
-    private static async Task<JsonNode?> ReadAsync(HttpContent content, CancellationToken ct)
+    /// <summary>
+    /// The answer as JSON. One larger than <paramref name="maxBytes"/>, or than what is left of <see cref="MaxTotalBytes"/>, is given up as soon
+    /// as it is, whatever length it claims (<see cref="HttpRequestException"/>).
+    /// </summary>
+    private async Task<JsonNode?> ReadAsync(HttpContent content, int maxBytes, CancellationToken ct)
     {
-        await content.LoadIntoBufferAsync(MaxAnswerBytes, ct);
+        // Taken before it is read, so that answers read at the same time share what is left; what was not used is given back.
+        var left = Interlocked.Add(ref _bytesLeft, -maxBytes) + maxBytes;
+        await content.LoadIntoBufferAsync(Math.Clamp(left, 0, maxBytes), ct);
+        Interlocked.Add(ref _bytesLeft, maxBytes - (content.Headers.ContentLength ?? 0));
         return JsonNode.Parse(await content.ReadAsStringAsync(ct));
     }
 
