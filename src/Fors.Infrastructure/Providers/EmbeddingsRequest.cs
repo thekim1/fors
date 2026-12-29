@@ -67,6 +67,9 @@ internal sealed record EmbeddingsRequest(IReadOnlyList<string> Texts, int? Dimen
         _ => throw RequestTranslationException.Invalid("dimensions", "must be a positive number."),
     };
 
+    /// <summary>The most texts in one request, as OpenAI allows: each hundred or so is a call to the provider.</summary>
+    internal const int MaxTexts = 2048;
+
     private static string[] ReadTexts(JsonNode? input)
     {
         switch (input)
@@ -77,6 +80,8 @@ internal sealed record EmbeddingsRequest(IReadOnlyList<string> Texts, int? Dimen
                 return [text];
             case JsonArray { Count: 0 }:
                 throw RequestTranslationException.Invalid("input", "must not be empty.");
+            case JsonArray { Count: > MaxTexts }:
+                throw RequestTranslationException.Invalid("input", $"must have at most {MaxTexts} texts. Divide them into several requests.");
             case JsonArray items:
                 var texts = new string[items.Count];
                 for (var i = 0; i < items.Count; i++)
