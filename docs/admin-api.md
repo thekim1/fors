@@ -67,7 +67,7 @@ Data API keys, and each form under *Settings* (`network`, `retention`, `personal
   `Oidc:Authority` that is not an absolute https URL (http in Development only), with `Admin:RequestsPerMinute`
   out of range, or with a `Gateway:BaseUrl` / `Gateway:OperationsUrl` that is not an absolute http(s) URL.
   `Gateway:BaseUrl` is the public gateway address shown in the catalogue (default `https://localhost:5140`).
-- API rate limit: 120 requests/minute per authenticated subject (`Admin:RequestsPerMinute`, 1–10000), and before sign-in per client address, as resolved through the trusted proxies (IPv6: per /64).
+- API rate limit: 120 requests/minute per authenticated subject (`Admin:RequestsPerMinute`, 1–10000), and for the setup pages, which need no sign-in, per client address (IPv6: per /64), as resolved through the trusted proxies. Before the first sign-in no trusted proxies are set, so behind a proxy everyone shares its address. A request to `/api` without a session is answered 401 and not counted.
   Exceeded → 429 ProblemDetails with `Retry-After`.
 - Suggested Azure AI Foundry prices come from the Azure retail price list of `Admin:AzurePriceRegion` (default `swedencentral`).
 - Model list prices come from models.dev (`Admin:PriceListUrl`, default `https://models.dev/api.json`, no key; the admin API
