@@ -727,7 +727,7 @@ export interface KeyRequest {
   requestsPerMinute?: number | null
   tokensPerMinute?: number | null
   isEnabled?: boolean
-  /** Provider account names the key may use. Empty = all; omitted = unchanged. */
+  /** Provider account names the key may use. Empty = all; omitted = unchanged. Only gateway admins change them on an existing key. */
   allowedProviders?: string[] | null
   attachmentPolicy?: AttachmentPolicy | null
   /** Single IPs or CIDR networks. Empty = any address; omitted = unchanged. */
