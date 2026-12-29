@@ -44,6 +44,25 @@ public sealed class StoredFormatNamesTests : IDisposable
     }
 
     [Fact]
+    public void A_key_secret_stored_as_a_provider_credential_was_can_still_be_shown()
+    {
+        var stored = Before().CreateProtector("Ume.LlmGateway.ProviderCredential.v1").Protect("fors-sk-secret");
+
+        new KeySecretProtector(Now()).Unprotect(stored).ShouldBe("fors-sk-secret");
+    }
+
+    [Fact]
+    public void A_key_secret_is_no_provider_credential()
+    {
+        var secrets = new KeySecretProtector(Now());
+        var stored = secrets.Protect("fors-sk-secret");
+
+        secrets.Unprotect(stored).ShouldBe("fors-sk-secret");
+        secrets.Unprotect(null).ShouldBeNull();
+        Should.Throw<System.Security.Cryptography.CryptographicException>(() => new CredentialProtector(Now()).Unprotect(stored));
+    }
+
+    [Fact]
     public void A_sign_in_client_secret_stored_by_0_11_unprotects_with_the_sign_in_secret_protector()
     {
         var stored = Before().CreateProtector("Ume.LlmGateway.AdminApi.SignInClientSecret.v1").Protect("wizard-client-secret");

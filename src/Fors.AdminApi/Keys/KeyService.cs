@@ -17,7 +17,7 @@ namespace Fors.AdminApi.Keys;
 /// its team's managers and has no usable secret (the platform uses it by reference); a <em>credential</em> key is the platform's
 /// own, made and changed by gateway admins in the integration's owner team.
 /// </summary>
-public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, CredentialProtector protector)
+public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, KeySecretProtector protector)
 {
     public async Task<List<KeyDto>> ListAsync(Guid? teamId, Guid? departmentId, KeyStatus? status, CancellationToken ct, Guid? integrationId = null)
     {

@@ -57,7 +57,7 @@ public sealed class ProvisioningOptions : IValidatableObject
 public sealed partial class IntegrationManifests(
     IOptions<ProvisioningOptions> options,
     IntegrationProvisioner provisioner,
-    CredentialProtector protector,
+    KeySecretProtector protector,
     TimeProvider time,
     ILogger<IntegrationManifests> logger)
 {

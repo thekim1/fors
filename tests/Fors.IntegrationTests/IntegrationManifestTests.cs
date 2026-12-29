@@ -23,7 +23,7 @@ public sealed class ManifestDatabase : IAsyncLifetime
     private readonly PostgreSqlContainer _postgres = TestPostgres.Builder().Build();
 
     public VirtualKeyHasher Hasher { get; } = new(RandomNumberGenerator.GetBytes(32));
-    public CredentialProtector Protector { get; } = new(new EphemeralDataProtectionProvider());
+    public KeySecretProtector Protector { get; } = new(new EphemeralDataProtectionProvider());
 
     public GatewayDbContext Context() => TestPostgres.Context(_postgres.GetConnectionString());
 
