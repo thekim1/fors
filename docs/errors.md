@@ -43,6 +43,9 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `unsupported_content` | 400 | The model was sent a message or part it cannot take, such as audio to a Claude model. `param` says which | Remove the part, or use another model |
 | `unsupported_parameter` | 400 | The model has no counterpart for a parameter that asks for another kind of answer, such as `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions), or one of [Google's or Amazon Bedrock's](calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions) | Leave out the one in `param`, or use another model |
 
+A request can be refused before its body has been read (429, 413, 503). The gateway then closes the connection, and a client that is still
+sending a large body may see a reset connection instead of the answer. Treat that as the refusal it is, and wait before you try again.
+
 ## Model
 
 | Code | Status | Meaning | Do this |

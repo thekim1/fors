@@ -470,10 +470,15 @@ does not deploy/expose a public Aspire dashboard.
 ### Memory for request bodies
 
 A request's body is held in memory while it is read, checked and sent on. The bodies in progress may together take a quarter of the
-memory the gateway may use (the container's limit), or `Gateway__MaxBufferedBodyBytes`, and one key half of that; one body of the
-largest size is always allowed. Bodies up to 64 KB are not counted. A larger one there is no room for gets 503
+memory .NET may use, about 19 % of the container's limit, or `Gateway__MaxBufferedBodyBytes`. One key may take half of that, but always
+one body of the largest size (128 MB with the default limits), so with less than twice that one key can take most or all of it.
+Buffers are counted at the size they have, which is up to twice the body; copies made while a request is checked and sent on are not
+counted, nor are bodies up to 64 KB. A larger one there is no room for gets 503
 `service_unavailable` with `Retry-After: 5` and the text "busy with other large requests". If that happens in ordinary use, give the
 gateway more memory or add an instance, and limit the requests in progress of the key that sends them. The limit is per instance.
+
+A stream counts as in progress until it ends. The count each instance keeps has no time limit, unlike the shared one in Redis, which
+forgets a request after 15 minutes: a key at its limit of concurrent requests is refused while streams longer than that still run.
 
 ### When Postgres or Redis is down
 

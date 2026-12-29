@@ -64,7 +64,8 @@ public sealed class GatewayOptions
 
     /// <summary>
     /// How much memory the bodies of the requests in progress may take together; more requests with a large body get 503 until some are
-    /// done. One key may take half. 0 (default) is a quarter of the memory the gateway may use. One body of the largest size always fits.
+    /// done. One key may take half, but always one body of the largest size. 0 (default) is a quarter of the memory .NET may use, which in
+    /// a container is 75 % of its limit. One body of the largest size always fits.
     /// </summary>
     [Range(0, 1024L * 1024 * 1024 * 1024)]
     public long MaxBufferedBodyBytes { get; set; }

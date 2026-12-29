@@ -72,28 +72,28 @@ public sealed class BodyMemoryTests(GatewayFixture fixture)
     [Fact]
     public void One_key_can_take_half_and_all_keys_together_no_more_than_the_limit()
     {
-        var memory = new BodyMemory(new StaticOptions(Options(4000 * Kilobyte)));
+        var memory = new BodyMemory(new StaticOptions(Options(4096 * Kilobyte)));
         var (a, b, c) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         using var a1 = memory.For(a);
         using var a2 = memory.For(a);
         using var a3 = memory.For(a);
         a1.TryGrow(900 * Kilobyte).ShouldBeTrue();
-        a2.TryGrow(900 * Kilobyte).ShouldBeTrue();
-        a3.TryGrow(300 * Kilobyte).ShouldBeFalse(); // over half
+        a2.TryGrow(500 * Kilobyte).ShouldBeTrue();
+        a3.TryGrow(600 * Kilobyte).ShouldBeFalse(); // over half, with buffers as large as the pool gives them
         a3.TryGrow(BodyMemory.Uncounted).ShouldBeTrue(); // small bodies are not counted
-        memory.Used.ShouldBe(1800 * Kilobyte);
+        memory.Used.ShouldBe(1536 * Kilobyte);
 
         using var b1 = memory.For(b);
         b1.TryGrow(1000 * Kilobyte).ShouldBeTrue();
         b1.TryGrow(2000 * Kilobyte).ShouldBeTrue(); // only what it grows by is added
         using var c1 = memory.For(c);
-        c1.TryGrow(300 * Kilobyte).ShouldBeFalse(); // over the limit for all
-        memory.Used.ShouldBe(3800 * Kilobyte);
+        c1.TryGrow(600 * Kilobyte).ShouldBeFalse(); // over the limit for all
+        memory.Used.ShouldBe(3584 * Kilobyte);
 
         a1.Dispose();
         a1.Dispose();
-        memory.Used.ShouldBe(2900 * Kilobyte);
-        c1.TryGrow(300 * Kilobyte).ShouldBeTrue();
+        memory.Used.ShouldBe(2560 * Kilobyte);
+        c1.TryGrow(600 * Kilobyte).ShouldBeTrue();
         a3.TryGrow(300 * Kilobyte).ShouldBeTrue();
         foreach (var hold in new[] { a2, a3, b1, c1 }) { hold.Dispose(); }
         memory.Used.ShouldBe(0);
@@ -103,7 +103,7 @@ public sealed class BodyMemoryTests(GatewayFixture fixture)
     public void The_largest_body_always_fits()
     {
         var (all, perKey) = BodyMemory.Limits(Options(1));
-        all.ShouldBe(1000 * Kilobyte + 1);
+        all.ShouldBe(1024 * Kilobyte);
         perKey.ShouldBe(all);
         BodyMemory.Limits(new GatewayOptions()).All.ShouldBeGreaterThan(new GatewayOptions().MaxDocumentRequestBodyBytes); // from the machine's memory
     }
@@ -123,7 +123,7 @@ public sealed class BodyMemoryTests(GatewayFixture fixture)
 
         (request, error) = await reader.ReadAsync(Json(Prompt(700 * Kilobyte)), RequestFormat.Json, Guid.NewGuid(), Ct);
         error.ShouldBeNull();
-        memory.Used.ShouldBeInRange(700 * Kilobyte, 1000 * Kilobyte);
+        memory.Used.ShouldBe(1024 * Kilobyte); // the buffer it is in, not its length
 
         // No room for another large one, but for a small one.
         var (refused, busy) = await reader.ReadAsync(Json(Prompt(700 * Kilobyte)), RequestFormat.Json, Guid.NewGuid(), Ct);
@@ -142,6 +142,64 @@ public sealed class BodyMemoryTests(GatewayFixture fixture)
         (_, error) = await reader.ReadAsync(Json(Prompt(700 * Kilobyte)[..^1]), RequestFormat.Json, Guid.NewGuid(), Ct);
         error.ShouldBe(GatewayError.InvalidJson);
         memory.Used.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task An_upload_counts_too_and_a_request_that_ends_without_a_stream_gives_its_memory_back()
+    {
+        var options = new StaticOptions(Options(1000 * Kilobyte));
+        var memory = new BodyMemory(options);
+        var reader = new RequestBodyReader(options, memory);
+
+        var (json, _) = await reader.ReadAsync(Json(Prompt(700 * Kilobyte)), RequestFormat.Json, Guid.NewGuid(), Ct);
+        (await reader.ReadAsync(await UploadAsync(700 * Kilobyte), RequestFormat.AudioUpload, Guid.NewGuid(), Ct)).Error.ShouldBe(GatewayError.TooManyLargeRequests);
+        json.ShouldNotBeNull().Dispose();
+        memory.Used.ShouldBe(0);
+
+        var (upload, error) = await reader.ReadAsync(await UploadAsync(700 * Kilobyte), RequestFormat.AudioUpload, Guid.NewGuid(), Ct);
+        error.ShouldBeNull();
+        memory.Used.ShouldBe(1024 * Kilobyte);
+        upload.ShouldNotBeNull().Dispose();
+        memory.Used.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_large_request_there_is_no_room_for_is_told_when_to_try_again()
+    {
+        var key = await fixture.CreateKeyAsync();
+        await using var gateway = fixture.Derive(services => services.Configure<GatewayOptions>(o => o.MaxRequestBodyBytes = 1000 * Kilobyte));
+        using var client = gateway.CreateHttpsClient();
+        var memory = gateway.Services.GetRequiredService<BodyMemory>();
+        var (all, _) = BodyMemory.Limits(gateway.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue);
+
+        // Others' requests take all of it.
+        List<BodyMemory.Hold> held = [];
+        for (var size = BodyMemory.PooledSize(all); size > BodyMemory.Uncounted; size /= 2)
+        {
+            while (memory.For(Guid.NewGuid()) is var hold && hold.TryGrow(size)) { held.Add(hold); }
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions") { Content = new StringContent(Prompt(200 * Kilobyte), Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new("Bearer", key.Secret);
+        using (var refused = await client.SendAsync(request, Ct))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+            refused.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldBe(TimeSpan.FromSeconds(5));
+            (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain("service_unavailable");
+        }
+
+        held.ForEach(h => h.Dispose());
+        memory.Used.ShouldBe(0);
+    }
+
+    private static async Task<DefaultHttpContext> UploadAsync(int length)
+    {
+        using var form = new MultipartFormDataContent { { new StringContent("m"), "model" }, { new ByteArrayContent(new byte[length]), "file", "a.wav" } };
+        var http = new DefaultHttpContext();
+        http.Request.ContentType = form.Headers.ContentType!.ToString();
+        http.Request.ContentLength = form.Headers.ContentLength;
+        http.Request.Body = new MemoryStream(await form.ReadAsByteArrayAsync(Ct));
+        return http;
     }
 
     [Theory]
