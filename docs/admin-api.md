@@ -232,7 +232,7 @@ must leave them out or repeat them (400 otherwise). With an integration the role
 of the team may create one, its `secret` in the create response is `null` and nothing is kept to reveal (`canReveal`
 false), it cannot be rotated (409) or used directly (`403 integration_only`), only through the integration's credential
 keys. `Credential` keys are created only by gateway admins, in the integration's owner team (400 on `teamId` otherwise),
-and only gateway admins change them (403); their managers may still rotate and revoke them. `integrationScopes`
+and only gateway admins change or rotate them (403); their managers may still revoke them. `integrationScopes`
 (`usage.read`, `organisation.read`): gateway admins only, credential keys only; omitted = none on create, unchanged on update; copied on
 rotation with the integration and role. The integration must be active to add a key to it, 409 otherwise.)
 

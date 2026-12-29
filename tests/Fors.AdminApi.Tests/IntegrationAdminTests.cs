@@ -95,10 +95,15 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
         key["integrationScopes"]!.AsArray().Select(s => s!.GetValue<string>()).ShouldBe(["usage.read"]);
         var id = key["id"]!.GetValue<Guid>();
 
-        // The department admin may rotate and revoke it, not change it.
+        // The department admin may not change it, nor rotate it: the answer would hold a secret that acts for every department.
         (await departmentAdmin.PutAsJsonAsync($"/api/keys/{id}", Key(platform.Team, integration, requestsPerMinute: 1), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { expiresAt = "2099-01-01T00:00:00Z" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using var rotate = await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately", neverExpires = true }, Ct); // as it already was
+        (await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using (var refused = await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "Grace24Hours" }, Ct))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await refused.Content.ReadAsStringAsync(Ct)).ShouldNotContain("fors-sk-");
+        }
+        using var rotate = await admin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately" }, Ct);
         var rotated = await AdminFixture.ReadAsync(rotate);
         rotated["key"]!["integrationId"]!.GetValue<Guid>().ShouldBe(integration);
         rotated["key"]!["integrationRole"]!.GetValue<string>().ShouldBe("Credential");
@@ -110,6 +115,10 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
         var second = await CreateIntegrationAsync(admin, platform.Team);
         var newId = rotated["key"]!["id"]!.GetValue<Guid>();
         (await admin.PutAsJsonAsync($"/api/keys/{newId}", Key(platform.Team, second, role: "Credential"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // A leaked key can still be stopped at once by the team that owns it.
+        using var revoke = await departmentAdmin.PostAsync($"/api/keys/{newId}/revoke", null, Ct);
+        (await AdminFixture.ReadAsync(revoke))["status"]!.GetValue<string>().ShouldBe("Revoked");
     }
 
     [Fact]
