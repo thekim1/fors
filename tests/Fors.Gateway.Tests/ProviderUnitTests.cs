@@ -332,15 +332,16 @@ public sealed class ProviderUnitTests
     {
         await using var stream = new EndlessEvent(lines);
 
-        await Should.ThrowAsync<InvalidDataException>(async () =>
+        const int limit = 1024 * 1024;
+        await Should.ThrowAsync<EventTooLargeException>(async () =>
         {
-            await foreach (var evt in SseReader.ReadAsync(stream, TestContext.Current.CancellationToken)) { evt.IsDone.ShouldBeFalse(); }
+            await foreach (var evt in SseReader.ReadAsync(stream, TestContext.Current.CancellationToken, maxEventBytes: limit)) { evt.IsDone.ShouldBeFalse(); }
         });
 
-        stream.Sent.ShouldBeInRange(SseReader.MaxEventBytes, 2L * SseReader.MaxEventBytes);
+        stream.Sent.ShouldBeInRange(limit, 2L * limit);
     }
 
-    /// <summary>A stream whose first event goes on for a gigabyte.</summary>
+    /// <summary>A stream whose first event goes on for 64 MB.</summary>
     private sealed class EndlessEvent(bool lines) : Stream
     {
         private static readonly byte[] Line = Encoding.UTF8.GetBytes("data: " + new string('a', 1017) + "\n");
@@ -349,7 +350,7 @@ public sealed class ProviderUnitTests
 
         public override int Read(byte[] buffer, int offset, int count)
         {
-            if (Sent >= 1L << 30) { return 0; } // so that a missing limit fails the test instead of the machine
+            if (Sent >= 1L << 26) { return 0; } // so that a missing limit fails the test instead of the machine
             var chunk = Line.AsSpan(0, Math.Min(count, Line.Length));
             if (lines && chunk.Length < Line.Length) { chunk = Line.AsSpan(1, 1); }
             if (lines || Sent == 0) { chunk[..^1].CopyTo(buffer.AsSpan(offset)); buffer[offset + chunk.Length - 1] = lines ? (byte)'\n' : (byte)'a'; }

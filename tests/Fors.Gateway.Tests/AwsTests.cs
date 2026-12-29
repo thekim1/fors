@@ -75,7 +75,7 @@ public sealed class AwsTests
     {
         AwsEventReader.Checksum(Convert.FromHexString("0000001000000000")).ShouldBe(0x05c248ebu);
 
-        var events = await ReadAsync(AwsEventReader.ReadAsync, Convert.FromHexString("0000003D0000002007FD83960C636F6E74656E742D747970650700106170706C69636174696F6E2F6A736F6E7B27666F6F273A27626172277D8D9C08B1"));
+        var events = await ReadAsync(StreamFormat.AwsEvents.Read, Convert.FromHexString("0000003D0000002007FD83960C636F6E74656E742D747970650700106170706C69636174696F6E2F6A736F6E7B27666F6F273A27626172277D8D9C08B1"));
         events.ShouldBeEmpty(); // a message that is no event
     }
 
@@ -94,9 +94,9 @@ public sealed class AwsTests
             new SseEvent("messageStart", """{"role":"assistant"}"""), new SseEvent("contentBlockDelta", """{"contentBlockIndex":0,"delta":{"text":"Hej då"}}"""),
             new SseEvent("somethingNew", "{}"), new SseEvent("metadata", """{"usage":{"inputTokens":1}}"""),
         };
-        (await ReadAsync(AwsEventReader.ReadAsync, stream)).ShouldBe(expected);
-        (await ReadAsync(AwsEventReader.ReadAsync, stream, perRead: 1)).ShouldBe(expected); // however the bytes arrive
-        (await ReadAsync(AwsEventReader.ReadAsync, stream, perRead: 50)).ShouldBe(expected);
+        (await ReadAsync(StreamFormat.AwsEvents.Read, stream)).ShouldBe(expected);
+        (await ReadAsync(StreamFormat.AwsEvents.Read, stream, perRead: 1)).ShouldBe(expected); // however the bytes arrive
+        (await ReadAsync(StreamFormat.AwsEvents.Read, stream, perRead: 50)).ShouldBe(expected);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public sealed class AwsTests
     {
         const string delta = """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hej"}}""";
         byte[] stream = [.. Chunk("""{"type":"message_start","message":{"id":"m"}}"""), .. Chunk(delta), .. Chunk("""{"type":"message_stop","amazon-bedrock-invocationMetrics":{"inputTokenCount":1}}""")];
-        var events = await ReadAsync(AwsEventReader.ReadModelEventsAsync, stream);
+        var events = await ReadAsync(StreamFormat.AwsModelEvents.Read, stream);
         events.Select(e => e.EventName).ShouldBe(["message_start", "content_block_delta", "message_stop"]);
         events[1].Data.ShouldBe(delta);
     }
@@ -118,7 +118,7 @@ public sealed class AwsTests
     [InlineData("internalServerException", "api_error", 500)]
     public async Task An_exception_in_a_stream_is_an_error_event(string exception, string type, int status)
     {
-        var evt = (await ReadAsync(AwsEventReader.ReadAsync, Message(exception, """{"message":"Not now."}""", messageType: "exception"))).ShouldHaveSingleItem();
+        var evt = (await ReadAsync(StreamFormat.AwsEvents.Read, Message(exception, """{"message":"Not now."}""", messageType: "exception"))).ShouldHaveSingleItem();
         evt.EventName.ShouldBe("error");
         var error = JsonNode.Parse(evt.Data)!["error"]!;
         error["type"]!.GetValue<string>().ShouldBe(type);
@@ -132,9 +132,9 @@ public sealed class AwsTests
         var message = Message("messageStart", """{"role":"assistant"}""");
         var damaged = message.ToArray();
         damaged[^6] ^= 1;
-        await Should.ThrowAsync<InvalidDataException>(() => ReadAsync(AwsEventReader.ReadAsync, damaged));
-        await Should.ThrowAsync<InvalidDataException>(() => ReadAsync(AwsEventReader.ReadAsync, message[..^1]));
-        await Should.ThrowAsync<InvalidDataException>(() => ReadAsync(AwsEventReader.ReadAsync, Encoding.UTF8.GetBytes("<html>Not an event stream</html>")));
+        await Should.ThrowAsync<InvalidDataException>(() => ReadAsync(StreamFormat.AwsEvents.Read, damaged));
+        await Should.ThrowAsync<InvalidDataException>(() => ReadAsync(StreamFormat.AwsEvents.Read, message[..^1]));
+        await Should.ThrowAsync<InvalidDataException>(() => ReadAsync(StreamFormat.AwsEvents.Read, Encoding.UTF8.GetBytes("<html>Not an event stream</html>")));
     }
 
     /// <summary>Answers seen from AWS, or in its documentation.</summary>
@@ -229,7 +229,7 @@ public sealed class AwsTests
     private static async Task<List<SseEvent>> ReadAsync(StreamEventReader read, byte[] bytes, int perRead = int.MaxValue)
     {
         var events = new List<SseEvent>();
-        await foreach (var evt in read(new SlowStream(bytes, perRead), TestContext.Current.CancellationToken, null))
+        await foreach (var evt in read(new SlowStream(bytes, perRead), TestContext.Current.CancellationToken, null, ProviderCall.DefaultMaxAnswerBytes))
         {
             events.Add(evt.Detached());
         }

@@ -81,20 +81,17 @@ public readonly record struct SseEvent(string? EventName, ReadOnlyMemory<byte> U
 public static class SseReader
 {
     /// <summary>
-    /// The largest event that is read, name and data. Real ones are a few kilobytes; the last event of a response with generated pictures
-    /// can be tens of megabytes. A provider that sends more without ending the event has broken the stream (<see cref="InvalidDataException"/>).
-    /// </summary>
-    internal const int MaxEventBytes = 64 * 1024 * 1024;
-
-    /// <summary>
     /// The events of <paramref name="stream"/>, which is closed at the end. Each is valid until the next one is read. Comments and
     /// fields other than <c>event</c> and <c>data</c> are left out. <paramref name="idle"/> is told while the provider is waited for.
+    /// An event larger than <paramref name="maxEventBytes"/>, name and data, is an <see cref="EventTooLargeException"/>. The last event of
+    /// a response can hold all of the answer, generated pictures included, so the limit is the one for a complete answer.
     /// </summary>
-    public static async IAsyncEnumerable<SseEvent> ReadAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken, StreamIdleWatch? idle = null)
+    public static async IAsyncEnumerable<SseEvent> ReadAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken, StreamIdleWatch? idle = null,
+        int maxEventBytes = ProviderCall.DefaultMaxAnswerBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
         await using var owned = stream;
-        var parser = new Parser();
+        var parser = new Parser(maxEventBytes);
         try
         {
             while (true)
@@ -132,7 +129,7 @@ public static class SseReader
     }
 
     /// <summary>Finds the events in a pooled buffer, which grows to the largest event and is moved only when more is read.</summary>
-    private sealed class Parser
+    private sealed class Parser(int maxEventBytes)
     {
         private byte[] _buffer = ArrayPool<byte>.Shared.Rent(4096);
 
@@ -212,12 +209,12 @@ public static class SseReader
 
             if (_end == _buffer.Length)
             {
-                if (_end >= MaxEventBytes)
+                if (_end >= maxEventBytes)
                 {
                     throw TooLarge();
                 }
 
-                var larger = ArrayPool<byte>.Shared.Rent(_buffer.Length * 2);
+                var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(_buffer.Length * 2L, maxEventBytes));
                 _buffer.AsSpan(0, _end).CopyTo(larger);
                 ArrayPool<byte>.Shared.Return(_buffer);
                 _buffer = larger;
@@ -289,7 +286,7 @@ public static class SseReader
                 _lines.Write(_buffer.AsSpan(_data, _dataLength));
             }
 
-            if (_lines.WrittenCount + value.Length >= MaxEventBytes)
+            if (_lines.WrittenCount + value.Length >= maxEventBytes)
             {
                 throw TooLarge();
             }
@@ -298,7 +295,7 @@ public static class SseReader
             _lines.Write(value);
         }
 
-        private static InvalidDataException TooLarge() => new($"An event of the stream is larger than {MaxEventBytes / (1024 * 1024)} MB.");
+        private EventTooLargeException TooLarge() => new($"An event of the stream is larger than {maxEventBytes / (1024 * 1024)} MB.");
 
         /// <summary>The event read so far, if it has data, and starts the next.</summary>
         private bool TryTake(out SseEvent evt)
@@ -319,3 +316,6 @@ public static class SseReader
         }
     }
 }
+
+/// <summary>An event of a stream that is larger than is read (<see cref="ProviderCall.MaxAnswerBytes"/>).</summary>
+public sealed class EventTooLargeException(string message) : IOException(message);
