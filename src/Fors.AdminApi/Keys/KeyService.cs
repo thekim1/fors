@@ -57,6 +57,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         var key = await FindAsync(id, ct);
         await ctx.EnsureUnchangedAsync(key.Version, input.Version, AuditEntities.VirtualKey, id, ct);
         EnsureIntegrationUnchanged(key, input);
+        EnsureProvidersUnchanged(key, input);
         var before = KeyAudit.Of(key);
         Apply(key, input);
         if (input.IntegrationScopes is { } scopes && !Scopes(scopes).SequenceEqual(key.IntegrationScopes, StringComparer.Ordinal))
@@ -168,6 +169,22 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         }
     }
 
+    /// <summary>
+    /// Which provider accounts serve a key is the gateway admins' decision (docs/identity-and-roles.md): others may repeat the key's
+    /// providers but not change them. On a new key they may name some, since leaving them out allows every provider; the admin UI
+    /// does so when a key is duplicated.
+    /// </summary>
+    private void EnsureProvidersUnchanged(VirtualKey key, KeyRequest input)
+    {
+        if (!ctx.IsAdmin && input.AllowedProviders is { } providers &&
+            !Providers(providers).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(key.AllowedProviders))
+        {
+            throw new ApiFaultException(403, "Only gateway admins can change which providers a key may use. Leave allowedProviders out to keep them.");
+        }
+    }
+
+    private static List<string> Providers(IEnumerable<string> names) => [.. names.Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
+
     private static List<string> Scopes(IEnumerable<string> scopes) => [.. scopes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     private static ApiFaultException Field(string field, string message) =>
@@ -177,7 +194,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
     {
         key.Name = input.Name.Trim(); key.Description = input.Description; key.ExpiresAt = input.ExpiresAt?.ToUniversalTime();
         key.AllowedModels = [.. input.AllowedModels]; key.AllowedResidencies = [.. input.AllowedResidencies]; key.PiiPolicy = input.PiiPolicy;
-        if (input.AllowedProviders is not null) { key.AllowedProviders = [.. input.AllowedProviders.Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)]; }
+        if (input.AllowedProviders is not null) { key.AllowedProviders = Providers(input.AllowedProviders); }
         if (input.AttachmentPolicy is { } attachments) { key.AttachmentPolicy = attachments; }
         if (input.AllowProviderTools is { } tools) { key.AllowProviderTools = tools; }
         if (input.AllowProviderStorage is { } storage) { key.AllowProviderStorage = storage; }
