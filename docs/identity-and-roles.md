@@ -184,7 +184,7 @@ the authority, client id or client secret into its variables. The API is in [adm
   configured until it is fixed (by the deployment's values, or by re-opening). The one exception: a database restored from
   before the last re-open, while `Setup:Reopen` still holds the newer value, opens setup once more for an hour. Empty the
   variable before a restore.
-- **A declared deployment never sees the wizard.** A deployment that sets `Oidc:Authority` (`FORS_OIDC_AUTHORITY`) declares
+- **A declared deployment does not see the wizard** unless you re-open setup on it (`Setup:Reopen`). A deployment that sets `Oidc:Authority` (`FORS_OIDC_AUTHORITY`) declares
   its sign-in: at its start setup counts as completed, no setup code is printed and `/bff/setup` answers 404. The default
   client `fors-admin` is public, so a client secret cannot tell; every deployment before setup mode sets the authority, so an
   upgrade changes nothing. A deployment that should use the wizard leaves the authority unset.

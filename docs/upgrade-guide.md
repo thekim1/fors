@@ -13,7 +13,18 @@ See [runbook](runbook.md) for the actual deployment procedure.
 
 ## Next release
 
-- **Rolling update: yes** from 0.17.1. No migration and no configuration change.
+- **Rolling update: yes** from 0.17.1. No migration.
+- **Check before the update,** since each of these can stop something that works today:
+  - **A provider at `localhost`, a loopback or a link-local address** is refused in production. Use the server's name or its private address, or set `ProviderAddresses__AllowLoopback=true` on the
+    gateway and the admin API.
+  - **An environment that is neither `Production` nor `Development`** needs `DataProtection__CertificatePath`. A throwaway one can set `DataProtection__AllowUnprotectedKeys=true`.
+  - **Integrations that read the Data API's `/openapi/v1.json`:** set `FORS_DATA_PUBLISH_API_REFERENCE=true`.
+  - **Department and team admins** can no longer change which providers a key may use or rotate an integration's credential key, and viewers can no longer read budgets through the API. Gateway admins do it instead.
+  - **Trusted proxies, lists of client addresses and `X-Forwarded-For`** take only complete addresses, not `10.1`.
+- **Set `FORS_ADMIN_SIGNIN_HOSTS`** to your admin host (Kubernetes: `Admin__SignInHosts`). New installations have it.
+- **Consider `FORS_PROVIDER_ALLOWED_HOSTS`** with the hosts of your providers, and `FORS_PROVIDER_ALLOW_PRIVATE=false` when none of them is on-prem.
+- **Large requests at the same time** can get 503 with `Retry-After`: the gateway holds request bodies in at most a quarter of its memory. `Gateway__MaxBufferedBodyBytes` changes that.
+- **While instances of both releases run, and after going back,** the older admin API cannot show the secret of a key that was created or rotated by the newer one. The key works.
 - **Only with GDM's document conversion: a request policy with `"quality": "advanced"` no longer gives advanced conversions on plain `docling`.** GDM bills them as `docling-advanced`, while
   Fors charged the standard price. Let the key use the model `docling-advanced`, which has its own price. Costs that are already recorded do not change.
 - **Embeddings that were recorded as free now cost something:** those through the Gemini API, and those from another provider that reports no tokens. They count towards budgets from this release on, and
