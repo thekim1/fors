@@ -32,10 +32,14 @@ isolating Redis to the gateway alone would break these control-plane functions.
 ## Request and accounting flow
 
 Client address (from `X-Forwarded-For` only on connections from trusted proxies, held in the catalogue snapshot) ->
-bounded JSON request -> HMAC authentication -> key address allow-list -> key attachment policy -> model/endpoint authorization -> Redis
+HMAC authentication -> key address allow-list -> limits this instance knows are reached (below) -> bounded JSON request -> key attachment policy -> model/endpoint authorization -> Redis
 rate limit (sliding minute, requests in progress) -> optional PII policy -> routing rules (optional, see routing-rules.md) ->
 residency/capability/context-window route filter -> team and key request policy -> hierarchical budget reservation -> provider
 invocation (fallback; the last candidate retried once) -> usage reconciliation -> metadata writer.
+The rate limit is checked in Redis when the request is known, in the one round trip a request makes. So that a key over its limit cannot
+make the gateway read and parse large bodies for nothing, each instance remembers a refusal until the wait it gave has passed, and counts
+the requests in progress of keys with a limit on them: such a request gets its 429 before the body is read. `BodyMemory` limits what all
+bodies in progress hold (`Gateway:MaxBufferedBodyBytes`); buffers grow as the bytes arrive, not from `Content-Length`.
 When no routing rule can apply to the key (none for the key, its team, its department or globally) and the key has a
 rate limit, the budget is reserved together with the rate limit, in one Lua script (`IAdmissionStore`): the model cannot
 change, so the estimate is known before routing, at the most expensive target the key may use (the PII restriction and

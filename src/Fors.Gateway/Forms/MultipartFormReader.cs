@@ -22,7 +22,7 @@ internal static class MultipartFormReader
 
     /// <summary>The fields and files of the form, or the error to refuse it with. <paramref name="maxBytes"/> limits all files together.</summary>
     public static async Task<(JsonObject? Fields, UploadedFiles? Files, GatewayError? Error)> ReadAsync(
-        HttpRequest request, UploadRules rules, long maxBytes, CancellationToken ct)
+        HttpRequest request, UploadRules rules, long maxBytes, BodyMemory.Hold hold, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
@@ -39,7 +39,7 @@ internal static class MultipartFormReader
 
         var fields = new JsonObject();
         List<FormFilePart> parts = [];
-        using var buffer = new FileBuffer(request.ContentLength, maxBytes);
+        using var buffer = new FileBuffer(request.ContentLength, maxBytes, hold);
         try
         {
             var reader = new MultipartReader(boundary, request.Body) { HeadersLengthLimit = 16 * 1024 }; // sizes are limited below: files by the buffer, fields as they are read
@@ -79,6 +79,10 @@ internal static class MultipartFormReader
             || (ex is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge))
         {
             return (null, null, rules.TooLarge(maxBytes));
+        }
+        catch (NoRoomException)
+        {
+            return (null, null, GatewayError.TooManyLargeRequests);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or BadHttpRequestException)
         {
@@ -144,7 +148,7 @@ internal static class MultipartFormReader
     /// The bytes of all files of a form, one after another in one pooled buffer. <see cref="Dispose"/> returns it unless
     /// <see cref="HandOver"/> gave it to someone else.
     /// </summary>
-    private sealed class FileBuffer(long? contentLength, long maxBytes) : IDisposable
+    private sealed class FileBuffer(long? contentLength, long maxBytes, BodyMemory.Hold hold) : IDisposable
     {
         public byte[] Bytes { get; private set; } = [];
 
@@ -154,8 +158,7 @@ internal static class MultipartFormReader
         {
             if (Bytes.Length == 0)
             {
-                // Content-Length covers the whole form, so it is slightly more than all files: one rent, no regrowth.
-                Bytes = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(contentLength ?? 1024 * 1024, 1, maxBytes) + 1);
+                Bytes = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(contentLength ?? BodyMemory.Uncounted, 1, Math.Min(maxBytes, BodyMemory.Uncounted - 1)) + 1);
             }
 
             int read;
@@ -169,7 +172,14 @@ internal static class MultipartFormReader
 
                 if (Length == Bytes.Length)
                 {
-                    var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(Bytes.Length * 2L, maxBytes + 1));
+                    // As the bytes arrive: Content-Length alone takes no memory. It covers the whole form, slightly more than all files.
+                    var size = BodyMemory.NextSize(Length, contentLength, maxBytes);
+                    if (!hold.TryGrow(size))
+                    {
+                        throw new NoRoomException();
+                    }
+
+                    var larger = ArrayPool<byte>.Shared.Rent((int)size);
                     Bytes.AsSpan(0, Length).CopyTo(larger);
                     ArrayPool<byte>.Shared.Return(Bytes);
                     Bytes = larger;
@@ -194,4 +204,6 @@ internal static class MultipartFormReader
     }
 
     private sealed class FilesTooLargeException : Exception;
+
+    private sealed class NoRoomException : Exception;
 }

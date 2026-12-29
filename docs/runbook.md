@@ -467,6 +467,14 @@ An unreachable gateway must appear unhealthy/unknown, not as a fabricated versio
 OTel is opt-in through an approved collector endpoint; the hardening override deliberately
 does not deploy/expose a public Aspire dashboard.
 
+### Memory for request bodies
+
+A request's body is held in memory while it is read, checked and sent on. The bodies in progress may together take a quarter of the
+memory the gateway may use (the container's limit), or `Gateway__MaxBufferedBodyBytes`, and one key half of that; one body of the
+largest size is always allowed. Bodies up to 64 KB are not counted. A larger one there is no room for gets 503
+`service_unavailable` with `Retry-After: 5` and the text "busy with other large requests". If that happens in ordinary use, give the
+gateway more memory or add an instance, and limit the requests in progress of the key that sends them. The limit is per instance.
+
 ### When Postgres or Redis is down
 
 What the gateway does by itself, and what you do. A request it cannot serve gets 503 `service_unavailable` with `Retry-After: 5`.
@@ -496,7 +504,7 @@ If both are away, every model request is refused. When the Redis connection brea
 | 402 budget_exceeded | Inspect every department/team/key budget and rotation lineage; rotation does not reset spend |
 | 429 | RPM/TPM or admin quota; respect Retry-After, do not remove limits to fix a test |
 | Queue grows / DB outage | Restore DB connectivity ([what still works meanwhile](#when-postgres-or-redis-is-down)); bounded queue back-pressures callers |
-| 503 `service_unavailable` | Postgres or Redis cannot be reached from that gateway: see [the table above](#when-postgres-or-redis-is-down). The gateway logs "The database cannot be asked about keys" or "Request … refused: Postgres or Redis cannot be reached" |
+| 503 `service_unavailable` | "Busy with other large requests": see [memory for request bodies](#memory-for-request-bodies). Otherwise Postgres or Redis cannot be reached from that gateway: see [the table above](#when-postgres-or-redis-is-down). The gateway logs "The database cannot be asked about keys" or "Request … refused: Postgres or Redis cannot be reached" |
 | Requests go to an unexpected model | Check the `x-fors-rule` response header and the usage record's `RoutingRuleName`; use the routing rule dry run (`POST /api/routing-rules/test`) with the same headers, key and budget values; look for gateway warnings about ignored rules |
 | A setting such as `temperature` has no effect | The model may not have it: the `x-fors-ignored` response header names the parameters that were left out ([what Claude models take](calling-the-gateway.md#claude-models-through-chat-completions)). One from a request policy only goes to [the kinds of request that have it](admin-api.md#organisation) |
 | Rules not applying after a reorganisation | A rule whose team/department was removed is *orphaned* and disabled until it is reassigned (`GET /api/routing-rules?orphaned=true`) |

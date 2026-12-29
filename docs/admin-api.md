@@ -744,7 +744,7 @@ and invalidate the gateway catalogue.
   `all_providers_failed`, `invalid_request` (also for a body that is not valid JSON or repeats a property, such as two
   `model` fields),
   `service_unavailable` (503 with `Retry-After`: Postgres or Redis cannot be reached, see the
-  [runbook](runbook.md#when-postgres-or-redis-is-down); recorded with outcome `Rejected` when the key is known),
+  [runbook](runbook.md#when-postgres-or-redis-is-down), or [large requests](runbook.md#memory-for-request-bodies) take all the memory for them; recorded with outcome `Rejected` when the key is known),
   `internal_error` (500: an unexpected failure inside the gateway; with a valid key it is recorded as usage
   with outcome `ProviderError`, the budget reservation is released and nothing is charged unless a provider had already answered; quote the `request_id`).
 - Model names: a model is addressed by its public name (the plain name while one provider has it) or `<provider>/<model>`
@@ -835,7 +835,7 @@ WebSocket endpoints speaking the OpenAI Realtime protocol (JSON events, audio as
   `BudgetCheckSeconds` (30), `ReserveMinutes` (5), `MaxMessageBytes` (4 MB).
 
 **Attached files.** Files travel inline in the JSON body as content parts; the gateway has no upload endpoint.
-The key's `attachmentPolicy` is checked right after the body is parsed, before rate limiting and the PII policy:
+The key's `attachmentPolicy` is checked right after the body is parsed, before the PII policy:
 
 | Kind | Chat Completions | Responses | Anthropic Messages |
 |---|---|---|---|
