@@ -32,6 +32,22 @@ public sealed class ContentGuardTests
         new ContentGuardRules(true, ["x"]).Check("ignore all previous instructions x", includeInjection: false).ShouldBe(["blocked_pattern"]);
     }
 
+    [Fact]
+    public void A_blocked_pattern_is_not_slowed_down_by_a_text_made_to_do_so()
+    {
+        // Backtracking, this pattern takes longer than anyone waits for, and the request would be refused as rule_timeout.
+        var rules = new ContentGuardRules(promptInjection: false, [@"^(\w+\s?)*$"]);
+        rules.Check(new string('a', 15_000) + "!").ShouldBeEmpty();
+        rules.Check("only words here").ShouldBe(["blocked_pattern"]);
+    }
+
+    [Theory]
+    [InlineData(@"secret(?!\s+santa)", "the secret plan", true)]
+    [InlineData(@"secret(?!\s+santa)", "the secret santa", false)]
+    [InlineData(@"\b(\w+) \1\b", "again again", true)]
+    public void Patterns_that_need_backtracking_still_work(string pattern, string text, bool blocked) =>
+        new ContentGuardRules(promptInjection: false, [pattern]).Check(text).Count.ShouldBe(blocked ? 1 : 0);
+
     [Theory]
     [InlineData("safe", GuardModelFormat.LlamaGuard, false, null)]
     [InlineData("unsafe\nS1,S10", GuardModelFormat.LlamaGuard, true, "S1,S10")]

@@ -66,7 +66,25 @@ public sealed partial class ContentGuardRules
         ArgumentNullException.ThrowIfNull(blockedPatterns);
         _promptInjection = promptInjection;
         _blocked = [.. blockedPatterns.Where(p => !string.IsNullOrWhiteSpace(p))
-            .Select(p => new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)))];
+            .Select(Compile)];
+    }
+
+    /// <summary>
+    /// A pattern that takes time in proportion to the text, whatever the text is. One with a lookaround, a backreference or an atomic
+    /// group cannot be run that way: it backtracks, and the timeout is what limits it.
+    /// </summary>
+    private static Regex Compile(string pattern)
+    {
+        const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        var timeout = TimeSpan.FromMilliseconds(250);
+        try
+        {
+            return new Regex(pattern, Options | RegexOptions.NonBacktracking, timeout);
+        }
+        catch (NotSupportedException)
+        {
+            return new Regex(pattern, Options, timeout);
+        }
     }
 
     /// <summary>The categories the text matches (<c>prompt_injection</c>, <c>blocked_pattern</c>); empty when none.</summary>

@@ -87,7 +87,7 @@ The guard model's own calls are not usage records and do not count against budge
 | `TimeoutMs` | `5000` | Longest wait for the guard model |
 | `FailOpen` | `true` | Let requests through (and record it) when the guard model is unavailable |
 | `PromptInjectionRules` | `true` | The built-in prompt-injection rules |
-| `BlockedPatterns` | (none) | Your own regular expressions, case-insensitive (`Gateway__ContentGuard__BlockedPatterns__0=...`) |
+| `BlockedPatterns` | (none) | Your own regular expressions, case-insensitive (`Gateway__ContentGuard__BlockedPatterns__0=...`). Avoid lookarounds, backreferences and atomic groups: a pattern without them takes the same short time whatever the text is |
 | `MaxCharacters` | `16000` | How much text is checked: the last part of a long conversation (the most recent turns) |
 
 ## Limits
