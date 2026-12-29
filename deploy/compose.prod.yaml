@@ -175,6 +175,8 @@ services:
       Gateway__OperationsUrl: ${FORS_GATEWAY_OPERATIONS_URL:-https://gateway:8443}
       # Integration API (/integration/v1): requests per minute per credential key.
       Admin__IntegrationRequestsPerMinute: ${FORS_INTEGRATION_REQUESTS_PER_MINUTE:-60}
+      # Host names a sign-in may start on, separated by commas (empty: any; the provider's redirect URIs decide).
+      Admin__SignInHosts: ${FORS_ADMIN_SIGNIN_HOSTS:-}
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
       - ${FORS_SECRETS_DIR}/adminapi:/run/app-secrets:ro

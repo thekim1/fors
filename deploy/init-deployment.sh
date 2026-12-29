@@ -314,6 +314,8 @@ FORS_OIDC_CLIENT_ID=$oidc_client
 FORS_SETUP_REOPEN=$setup_reopen
 FORS_GATEWAY_PUBLIC_URL=https://$gateway_host$public_gw
 FORS_ADMIN_PUBLIC_HOST=$admin_host
+# Sign-in to the admin console starts on these host names only (separated by commas; empty: any).
+FORS_ADMIN_SIGNIN_HOSTS=$admin_host
 # The admin console's address, handed to integrations (/v1/fors/context) for links to a key or budget.
 FORS_ADMIN_PUBLIC_URL=$admin_url
 $ops_url

@@ -46,6 +46,8 @@ configMapGenerator:
       # - Setup__Reopen=2026-11-16
       # - DataApi__PublicUrl=https://llm-data.example.se
       # - Admin__IntegrationRequestsPerMinute=60
+      # Host names a sign-in may start on, separated by commas (without it: any).
+      # - Admin__SignInHosts=llm-admin.example.se
   - name: fors-gateway-config
     behavior: merge
     literals: []

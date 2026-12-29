@@ -31,6 +31,18 @@ public sealed class AdminOptions
     public int MaxSessionHours { get; set; } = 12;
 
     /// <summary>
+    /// The host names a sign-in may start on, separated by commas (<c>llm-admin.example.se</c>). The address the identity
+    /// provider sends people back to is built from the request's Host header; with names here, a sign-in on any other host is
+    /// refused. Empty (default) allows every host and leaves it to the provider's registered redirect URIs.
+    /// </summary>
+    [RegularExpression(@"^\s*[^\s,/:]+(\s*,\s*[^\s,/:]+)*\s*$", ErrorMessage = "Admin:SignInHosts takes host names separated by commas, without https:// or a port.")]
+    public string? SignInHosts { get; set; }
+
+    /// <summary>Whether a sign-in may start on <paramref name="host"/> (<see cref="SignInHosts"/>).</summary>
+    public bool AllowsSignInOn(string host) => string.IsNullOrWhiteSpace(SignInHosts) ||
+        SignInHosts.Split(',', StringSplitOptions.TrimEntries).Contains(host, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// How much of an admin user's address audit entries and admin security events keep: <c>Full</c> (default; an
     /// investigation needs it), <c>Truncated</c> (IPv4 /24, IPv6 /48) or <c>None</c>.
     /// </summary>

@@ -28,6 +28,8 @@
 #   FORS_GATEWAY_PUBLIC_URL    its public URL when it is not https://<gateway host> (add :port if not 443)
 #   FORS_ADMIN_HOST            public hostname of the admin UI, to override llm-admin.<domain> (without FORS_DOMAIN it
 #                             defaults to FORS_GATEWAY_HOST)
+#   FORS_ADMIN_SIGNIN_HOSTS    host names a sign-in may start on, separated by commas; set it to the admin UI's public
+#                             hostname (any when empty)
 #   FORS_SETUP_REOPEN          empty. Any new value (for example today's date), then Update the stack, opens the setup
 #                             wizard once more, for an hour, with a new code in the adminapi log; empty it before
 #                             restoring a database
@@ -273,6 +275,8 @@ services:
       Gateway__OperationsUrl: https://gateway:8443
       # Integration API (/integration/v1): requests per minute per credential key.
       Admin__IntegrationRequestsPerMinute: ${FORS_INTEGRATION_REQUESTS_PER_MINUTE:-60}
+      # Host names a sign-in may start on, separated by commas (empty: any; the provider's redirect URIs decide).
+      Admin__SignInHosts: ${FORS_ADMIN_SIGNIN_HOSTS:-}
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
       - {<<: *certs-mount, volume: {subpath: adminapi}}

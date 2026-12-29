@@ -106,7 +106,7 @@ From [`nginx.conf.example`](../deploy/proxy/nginx.conf.example) and the runbook'
 |---|---|---|
 | Upstream | `https://<docker host>:8443` (and `:8444` with rolling) | `https://<docker host>:9443` (and `:9444`) |
 | Upstream TLS | Re-encrypt. The upstream certificate is from the internal CA: skip verification or trust `deploy/certs/ca.pem` with `proxy_ssl_name gateway` | Same, `proxy_ssl_name adminapi` |
-| Host header | Pass through unchanged | Pass through unchanged (the OIDC redirect URIs are built from it) |
+| Host header | Pass through unchanged | Pass through unchanged (the OIDC redirect URIs are built from it; `Admin:SignInHosts` limits which names may start a sign-in) |
 | `X-Forwarded-For` | Append the client address; list the proxy under *Settings > Trusted proxies* | Append |
 | WebSocket | Pass `Upgrade` and `Connection` (live audio, `/v1/realtime`) | Not needed |
 | Buffering | Response buffering off (streamed tokens), request buffering off (no recordings in proxy temp files) | Default |

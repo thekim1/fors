@@ -310,6 +310,71 @@ public sealed class SignInReloadTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task A_sign_in_starts_only_on_the_host_names_that_are_allowed()
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var limited = Host(logs, ("Oidc:Authority", Deployed), ("Admin:SignInHosts", "llm-admin.example.se, Admin.example.se"));
+        await using var open = Host(settings: ("Oidc:Authority", Deployed));
+
+        foreach (var host in new[] { "llm-admin.example.se", "admin.EXAMPLE.se:9443" })
+        {
+            using var allowed = await LoginAsync(limited, host);
+            allowed.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+            QueryHelpers.ParseQuery(allowed.Headers.Location!.Query)["redirect_uri"].ToString().ShouldBe($"https://{host}/signin-oidc", StringCompareShould.IgnoreCase);
+        }
+
+        using var refused = await LoginAsync(limited, "evil.example");
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        refused.Headers.Location.ShouldBeNull();
+        (await refused.Content.ReadAsStringAsync(Ct)).ShouldNotContain("evil.example");
+        logs.Entries.ShouldContain(e => e.EventId.Name == "admin.signin.failed" && e.Message.Contains("host_not_allowed"), logs.Text);
+        using (var client = limited.CreateHttpsClient())
+        {
+            (await client.GetAsync("/health/live", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK); // probes use other names
+        }
+
+        // Not set, as in every deployment before it existed: the registered redirect URIs at the provider decide.
+        using var any = await LoginAsync(open, "other.example");
+        any.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+    }
+
+    [Fact]
+    public async Task A_sign_in_the_provider_refuses_to_start_sends_the_person_back_to_the_sign_in_page_not_a_500()
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var factory = Host(logs, ("Oidc:Authority", Deployed));
+        using (await LoginAsync(factory, "localhost")) { } // builds the options
+        var options = LiveOptions(factory);
+        var configuration = await options.ConfigurationManager!.GetConfigurationAsync(Ct);
+        configuration.PushedAuthorizationRequestEndpoint = Deployed + "/par";
+        options.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(configuration);
+        options.Backchannel = new HttpClient(new RefusingProvider());
+
+        using var response = await LoginAsync(factory, "localhost");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync(Ct));
+        response.Headers.Location!.OriginalString.ShouldBe("/?signin=failed");
+        logs.Entries.ShouldContain(e => e.EventId.Name == "admin.signin.failed" && e.Message.Contains("provider_refused"), logs.Text);
+        logs.Logged(typeof(AdminAuthentication).FullName!, "invalid_request").ShouldBeTrue(logs.Text);
+    }
+
+    private static async Task<HttpResponseMessage> LoginAsync(WebApplicationFactory<Program> factory, string host)
+    {
+        using var client = factory.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/bff/login") { Headers = { Host = host } };
+        return await client.SendAsync(request, Ct);
+    }
+
+    /// <summary>A provider that takes pushed authorization requests and does not know the redirect URI.</summary>
+    private sealed class RefusingProvider : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("""{"error":"invalid_request","error_description":"Invalid parameter: redirect_uri"}""", System.Text.Encoding.UTF8, "application/json"),
+            });
+    }
+
+    [Fact]
     public async Task The_claim_mapping_takes_the_effective_claim_names()
     {
         await using var factory = Host(settings: ("Oidc:Authority", Deployed));
