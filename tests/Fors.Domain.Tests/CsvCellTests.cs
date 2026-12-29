@@ -13,6 +13,7 @@ public sealed class CsvCellTests
     [InlineData("-Infinity", "'-Infinity")]
     [InlineData("+Infinity", "'+Infinity")]
     [InlineData("-∞", "'-∞")]
+    [InlineData("-NaN", "'-NaN")]
     [InlineData("-1e999", "'-1e999")]
     [InlineData("\tvalue", "'\tvalue")]
     [InlineData("\rvalue", "\"'\rvalue\"")]
