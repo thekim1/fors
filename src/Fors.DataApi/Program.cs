@@ -33,7 +33,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.Use((http, next) => DataApiAuthentication.LogReadsAsync(http, () => next(http)));
 app.MapDefaultEndpoints();
-if (app.Configuration.GetValue($"{DataApiOptions.SectionName}:{nameof(DataApiOptions.PublishApiReference)}", true))
+if (app.Configuration.GetValue($"{DataApiOptions.SectionName}:{nameof(DataApiOptions.PublishApiReference)}", false))
 {
     app.MapOpenApi();
     app.MapScalarApiReference(o => o.WithTitle("Fors Data API").WithNonce().DisableDefaultFonts());

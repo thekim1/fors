@@ -74,7 +74,7 @@ address, so the host or network firewall enforces the destinations below.
 | Gateway, second slot | 8444 | as above | The proxy only | Rolling updates | Only with `compose.rolling.yaml` | `FORS_GATEWAY_B_PORT` |
 | Admin API and UI | 9443 | HTTPS | The proxy; or admins' browsers directly | Admin UI, `/api/*`, `/bff/*`, OIDC callbacks, health | Yes | `FORS_ADMIN_BIND`, `FORS_ADMIN_PORT` |
 | Admin API, second slot | 9444 | HTTPS | The proxy only | Rolling updates | Only with `compose.rolling.yaml` | `FORS_ADMIN_B_PORT` |
-| Data API | 10443 | HTTPS (always the internal CA's certificate) | Integrations (ETL, SIEM connector, BI) with client-credentials tokens or Data API keys; or your proxy / API gateway | `/v1/usage/*`, `/v1/security/*`, `/v1/catalog/*`, `/openapi/v1.json`, health | Only with `COMPOSE_PROFILES=data` | `FORS_DATA_BIND`, `FORS_DATA_PORT` |
+| Data API | 10443 | HTTPS (always the internal CA's certificate) | Integrations (ETL, SIEM connector, BI) with client-credentials tokens or Data API keys; or your proxy / API gateway | `/v1/usage/*`, `/v1/security/*`, `/v1/catalog/*`, `/openapi/v1.json` when turned on, health | Only with `COMPOSE_PROFILES=data` | `FORS_DATA_BIND`, `FORS_DATA_PORT` |
 | Keycloak | 11443 | HTTPS | The proxy only (Keycloak trusts `X-Forwarded-*`) | OIDC, Keycloak admin console | Only with the Keycloak project | `FORS_KEYCLOAK_BIND`, `FORS_KEYCLOAK_PORT` ([`init-keycloak.sh`](../deploy/keycloak/init-keycloak.sh) `--bind`, `--port`) |
 
 **Bind address.** Without `--proxy`, `init-deployment.sh` binds every listener to `127.0.0.1`; with `--proxy` to

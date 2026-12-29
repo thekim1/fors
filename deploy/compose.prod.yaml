@@ -211,6 +211,8 @@ services:
       DataApi__Audience: ${FORS_DATA_AUDIENCE:-fors-data-api}
       DataApi__MinimumGroupSize: ${FORS_DATA_MINIMUM_GROUP_SIZE:-5}
       DataApi__TimeZone: ${FORS_DATA_TIME_ZONE:-Europe/Stockholm}
+      # /openapi/v1.json and /scalar, without credentials: true serves them (docs/data-access.md).
+      DataApi__PublishApiReference: ${FORS_DATA_PUBLISH_API_REFERENCE:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
       OTEL_SERVICE_NAME: dataapi
       SSL_CERT_FILE: /run/certs/ca.pem

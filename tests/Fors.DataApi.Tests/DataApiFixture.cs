@@ -93,6 +93,10 @@ public sealed class DataApiFixture : IAsyncLifetime
         throw new FileNotFoundException(Path.Combine(parts));
     }
 
+    /// <summary>The service with its OpenAPI document and reference turned on, as in local runs.</summary>
+    public WebApplicationFactory<Program> PublishingItsContract() =>
+        _factory.WithWebHostBuilder(builder => builder.UseSetting("DataApi:PublishApiReference", "true"));
+
     /// <summary>A client whose permissions are in <paramref name="claim"/>: "scope" (space-separated) or "roles" (Entra ID style).</summary>
     public HttpClient Client(string permissions, string claim = "scope", string audience = "fors-data-api", string client = "etl-test")
     {

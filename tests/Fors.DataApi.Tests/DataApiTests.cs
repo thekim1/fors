@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.DataApi.Feeds;
+using Fors.TestKit;
 
 namespace Fors.DataApi.Tests;
 
@@ -22,8 +23,21 @@ public sealed class DataApiTests(DataApiFixture fixture)
         (await fixture.Client("catalog.read usage.detail").GetAsync("/v1/usage/records?limit=1", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         // Entra ID puts application permissions in a "roles" array.
         (await fixture.Client("security.read", claim: "roles").GetAsync("/v1/security/audit?limit=1", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        // The contract itself is public.
-        (await fixture.Anonymous().GetAsync("/openapi/v1.json", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_contract_is_served_only_where_it_is_turned_on()
+    {
+        foreach (var path in new[] { "/openapi/v1.json", "/scalar", "/" })
+        {
+            (await fixture.Anonymous().GetAsync(path, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
+        }
+
+        await using var published = fixture.PublishingItsContract();
+        using var client = published.CreateHttpsClient();
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", Ct));
+        document.RootElement.GetProperty("paths").TryGetProperty("/v1/usage/records", out _).ShouldBeTrue();
+        (await client.GetAsync("/v1/usage/records", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -298,7 +312,10 @@ public sealed class DataApiTests(DataApiFixture fixture)
         feed.Headers.Contains("Server").ShouldBeFalse();
 
         // Outside /v1 (the contract) responses may be cached, but still may not be framed.
-        using var contract = await fixture.Anonymous().GetAsync("/openapi/v1.json", Ct);
+        await using var published = fixture.PublishingItsContract();
+        using var client = published.CreateHttpsClient();
+        using var contract = await client.GetAsync("/openapi/v1.json", Ct);
+        contract.StatusCode.ShouldBe(HttpStatusCode.OK);
         contract.Headers.GetValues("X-Frame-Options").Single().ShouldBe("DENY");
         (contract.Headers.CacheControl?.NoStore ?? false).ShouldBeFalse();
     }
