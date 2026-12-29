@@ -325,6 +325,50 @@ public sealed class ProviderUnitTests
         events[0].Format().ShouldBe("event: delta\ndata: first\ndata: second\n\n");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // in many data lines
+    public async Task Sse_reader_gives_up_an_event_that_does_not_end(bool lines)
+    {
+        await using var stream = new EndlessEvent(lines);
+
+        await Should.ThrowAsync<InvalidDataException>(async () =>
+        {
+            await foreach (var evt in SseReader.ReadAsync(stream, TestContext.Current.CancellationToken)) { evt.IsDone.ShouldBeFalse(); }
+        });
+
+        stream.Sent.ShouldBeInRange(SseReader.MaxEventBytes, 2L * SseReader.MaxEventBytes);
+    }
+
+    /// <summary>A stream whose first event goes on for a gigabyte.</summary>
+    private sealed class EndlessEvent(bool lines) : Stream
+    {
+        private static readonly byte[] Line = Encoding.UTF8.GetBytes("data: " + new string('a', 1017) + "\n");
+
+        public long Sent { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Sent >= 1L << 30) { return 0; } // so that a missing limit fails the test instead of the machine
+            var chunk = Line.AsSpan(0, Math.Min(count, Line.Length));
+            if (lines && chunk.Length < Line.Length) { chunk = Line.AsSpan(1, 1); }
+            if (lines || Sent == 0) { chunk[..^1].CopyTo(buffer.AsSpan(offset)); buffer[offset + chunk.Length - 1] = lines ? (byte)'\n' : (byte)'a'; }
+            else { buffer.AsSpan(offset, chunk.Length).Fill((byte)'a'); }
+            Sent += chunk.Length;
+            return chunk.Length;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task Sse_reader_preserves_empty_data_lines()
     {

@@ -81,6 +81,12 @@ public readonly record struct SseEvent(string? EventName, ReadOnlyMemory<byte> U
 public static class SseReader
 {
     /// <summary>
+    /// The largest event that is read, name and data. Real ones are a few kilobytes; the last event of a response with generated pictures
+    /// can be tens of megabytes. A provider that sends more without ending the event has broken the stream (<see cref="InvalidDataException"/>).
+    /// </summary>
+    internal const int MaxEventBytes = 64 * 1024 * 1024;
+
+    /// <summary>
     /// The events of <paramref name="stream"/>, which is closed at the end. Each is valid until the next one is read. Comments and
     /// fields other than <c>event</c> and <c>data</c> are left out. <paramref name="idle"/> is told while the provider is waited for.
     /// </summary>
@@ -206,7 +212,12 @@ public static class SseReader
 
             if (_end == _buffer.Length)
             {
-                var larger = ArrayPool<byte>.Shared.Rent(checked(_buffer.Length * 2));
+                if (_end >= MaxEventBytes)
+                {
+                    throw TooLarge();
+                }
+
+                var larger = ArrayPool<byte>.Shared.Rent(_buffer.Length * 2);
                 _buffer.AsSpan(0, _end).CopyTo(larger);
                 ArrayPool<byte>.Shared.Return(_buffer);
                 _buffer = larger;
@@ -278,9 +289,16 @@ public static class SseReader
                 _lines.Write(_buffer.AsSpan(_data, _dataLength));
             }
 
+            if (_lines.WrittenCount + value.Length >= MaxEventBytes)
+            {
+                throw TooLarge();
+            }
+
             _lines.Write("\n"u8);
             _lines.Write(value);
         }
+
+        private static InvalidDataException TooLarge() => new($"An event of the stream is larger than {MaxEventBytes / (1024 * 1024)} MB.");
 
         /// <summary>The event read so far, if it has data, and starts the next.</summary>
         private bool TryTake(out SseEvent evt)
