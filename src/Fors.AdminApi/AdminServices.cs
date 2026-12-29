@@ -113,6 +113,9 @@ public static class AdminServices
         services.AddSingleton<ReleaseCheck>();
         services.AddHttpClient(ReleaseCheck.HttpClientName);
 
+        services.AddSingleton<ChangeAnnouncer>();
+        services.AddHostedService(sp => sp.GetRequiredService<ChangeAnnouncer>());
+
         // Background jobs, singletons so their endpoints can trigger them and read their state.
         services.AddSingleton<RetentionService>();
         services.AddHostedService(sp => sp.GetRequiredService<RetentionService>());

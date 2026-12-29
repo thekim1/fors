@@ -11,12 +11,13 @@ namespace Fors.AdminApi.Common;
 
 public sealed partial class AdminContext
 {
-    /// <summary>Set on a response whose change is saved but could not be announced; gateways pick it up when their cache expires.</summary>
+    /// <summary>Set on a response whose change is saved but could not be announced yet; <see cref="ChangeAnnouncer"/> goes on trying.</summary>
     public const string PropagationHeader = "Fors-Change-Propagation";
 
     private static readonly TimeSpan PublishRetryDelay = TimeSpan.FromMilliseconds(250);
 
     private readonly IInvalidationBus _bus;
+    private readonly ChangeAnnouncer _announcer;
     private readonly TimeProvider _time;
     private readonly IHttpContextAccessor _http;
     private readonly ILogger _security;
@@ -25,10 +26,11 @@ public sealed partial class AdminContext
     private Announcement? _afterCommit;
     private ClaimsPrincipal? _system;
 
-    public AdminContext(GatewayDbContext db, IInvalidationBus bus, TimeProvider time, ILoggerFactory loggers, IHttpContextAccessor http)
+    public AdminContext(GatewayDbContext db, IInvalidationBus bus, ChangeAnnouncer announcer, TimeProvider time, ILoggerFactory loggers, IHttpContextAccessor http)
     {
         Db = db;
         _bus = bus;
+        _announcer = announcer;
         _time = time;
         _http = http;
         _security = SecurityEvents.CreateLogger(loggers);
@@ -274,7 +276,7 @@ public sealed partial class AdminContext
             var announcement = _afterCommit!;
             _afterCommit = null;
             LogChanges(announcement.Changes);
-            await PublishAsync(announcement.Kinds, ct);
+            await PublishAsync(announcement.Kinds);
             return result;
         }
         finally
@@ -296,16 +298,16 @@ public sealed partial class AdminContext
     {
         StageAudit(action, entityType, id, before, after);
         await Db.SaveChangesAsync(ct);
-        await PublishAsync(kinds, ct);
+        await PublishAsync(kinds);
     }
 
     /// <summary>
     /// Tells the gateways to reload; for changes saved elsewhere (a committed import) or caches without a database change.
     /// The change is already saved, so a bus that is down (Redis unavailable) does not fail the request: it is tried once more,
-    /// then logged, and the response carries <see cref="PropagationHeader"/>. Gateways reload when their cache expires
-    /// (<c>Gateway:KeyCacheSeconds</c>, <c>Gateway:CatalogCacheSeconds</c>).
+    /// then logged, the response carries <see cref="PropagationHeader"/>, and <see cref="ChangeAnnouncer"/> goes on trying. Nor
+    /// does a caller who hangs up stop it: the change stands, so the gateways must hear of it.
     /// </summary>
-    public async Task PublishAsync(IReadOnlyCollection<InvalidationKind> kinds, CancellationToken ct)
+    public async Task PublishAsync(IReadOnlyCollection<InvalidationKind> kinds)
     {
         if (_afterCommit is { } later)
         {
@@ -316,8 +318,9 @@ public sealed partial class AdminContext
         // The gateways subscribe to one kind per message, so each kind is its own message.
         foreach (var kind in kinds.Distinct())
         {
-            if (!await TryPublishAsync(kind, ct) && !await RetryPublishAsync(kind, ct))
+            if (!await TryPublishAsync(kind) && !await RetryPublishAsync(kind))
             {
+                _announcer.Later(kind);
                 LogPublishFailed(_logger, kind);
                 if (_http.HttpContext is { } http)
                 {
@@ -327,25 +330,25 @@ public sealed partial class AdminContext
         }
     }
 
-    private async Task<bool> RetryPublishAsync(InvalidationKind kind, CancellationToken ct)
+    private async Task<bool> RetryPublishAsync(InvalidationKind kind)
     {
-        await Task.Delay(PublishRetryDelay, _time, ct);
-        return await TryPublishAsync(kind, ct);
+        await Task.Delay(PublishRetryDelay, _time);
+        return await TryPublishAsync(kind);
     }
 
-    private async Task<bool> TryPublishAsync(InvalidationKind kind, CancellationToken ct)
+    private async Task<bool> TryPublishAsync(InvalidationKind kind)
     {
         try
         {
-            await _bus.PublishAsync(kind, ct);
+            await _bus.PublishAsync(kind, CancellationToken.None);
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception)
         {
             return false;
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Saved change not announced to the gateways ({Kind}); they reload when their cache expires")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Saved change not announced to the gateways ({Kind}) yet; the admin API goes on trying")]
     private static partial void LogPublishFailed(ILogger logger, InvalidationKind kind);
 }

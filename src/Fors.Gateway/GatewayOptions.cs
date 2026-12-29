@@ -11,13 +11,13 @@ public sealed class GatewayOptions
 {
     public const string SectionName = "Gateway";
 
-    /// <summary>How long authenticated key metadata is cached in memory. Revocations invalidate immediately via pub/sub.</summary>
+    /// <summary>How long authenticated key metadata is cached in memory. Revocations invalidate immediately via pub/sub; while they cannot arrive, at most 5 seconds.</summary>
     [Range(0, 300)]
     public int KeyCacheSeconds { get; set; } = 30;
 
     /// <summary>
     /// How long a key that is already in memory keeps working while the database cannot be reached. Only while Redis is connected, since
-    /// revocations arrive that way; without it a key works for at most twice <see cref="KeyCacheSeconds"/>. 0 always keeps that limit.
+    /// revocations arrive that way; without it a key works for at most 5 seconds. 0 turns it off: a key then works for at most twice <see cref="KeyCacheSeconds"/>.
     /// </summary>
     [Range(0, 24 * 60)]
     public int KeyStaleMinutes { get; set; } = 60;

@@ -17,20 +17,28 @@ namespace Fors.AdminApi.Integrations;
 /// <summary>
 /// Credential keys of active integrations, looked up by the key's HMAC (the gateway's pepper and hasher) and cached for
 /// <see cref="CacheFor"/>; every key, team, department or integration change publishes <see cref="InvalidationKind.Keys"/>,
-/// which empties the cache. Unknown keys are cached as misses too, so a client retrying with a wrong key costs no query.
+/// which empties the cache. While that cannot arrive (Redis is away), an entry is only used for <see cref="WithoutRevocations"/>. Unknown keys are cached as misses too, so a client retrying with a wrong key costs no query.
 /// </summary>
 public sealed class IntegrationKeyStore : IDisposable
 {
     public static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan WithoutRevocations = TimeSpan.FromSeconds(5);
+
+    private sealed record Entry(VirtualKey? Key, DateTimeOffset LoadedAt);
+
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 10_000 });
+    private readonly IInvalidationBus _bus;
+    private readonly TimeProvider _time;
     private readonly IServiceScopeFactory _scopes;
     private readonly IDisposable _subscription;
 
-    public IntegrationKeyStore(IServiceScopeFactory scopes, IInvalidationBus bus)
+    public IntegrationKeyStore(IServiceScopeFactory scopes, IInvalidationBus bus, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(bus);
         _scopes = scopes;
+        _bus = bus;
+        _time = time;
         _subscription = bus.Subscribe(kind =>
         {
             if (kind == InvalidationKind.Keys)
@@ -43,18 +51,19 @@ public sealed class IntegrationKeyStore : IDisposable
     /// <summary>The key with <paramref name="hash"/>, its team, department and integration; null when there is none.</summary>
     public async Task<VirtualKey?> FindAsync(string hash, CancellationToken ct)
     {
-        if (_cache.TryGetValue(hash, out VirtualKey? cached))
+        if (_cache.TryGetValue(hash, out Entry? cached) && cached is not null && (_time.GetUtcNow() - cached.LoadedAt < WithoutRevocations || _bus.IsConnected))
         {
-            return cached;
+            return cached.Key;
         }
 
+        var asked = _time.GetUtcNow();
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
         var key = await db.VirtualKeys.AsNoTracking().Include(k => k.Team!).ThenInclude(t => t.Department).Include(k => k.Integration)
             .FirstOrDefaultAsync(k => k.KeyHash == hash, ct);
         key?.IndexAllowLists();
         using var entry = _cache.CreateEntry(hash);
-        entry.Value = key;
+        entry.Value = new Entry(key, asked);
         entry.AbsoluteExpirationRelativeToNow = CacheFor;
         entry.Size = 1;
         return key;

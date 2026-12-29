@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Fors.AdminApi.Common;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Security;
@@ -18,7 +20,8 @@ public sealed class SecurityEventTests(AdminFixture fixture)
         using var loggers = new CapturingLoggerFactory();
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "admin-123")], "Test"));
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = user } };
-        var ctx = new AdminContext(db, scope.ServiceProvider.GetRequiredService<IInvalidationBus>(), TimeProvider.System, loggers, http);
+        var ctx = new AdminContext(db, scope.ServiceProvider.GetRequiredService<IInvalidationBus>(), scope.ServiceProvider.GetRequiredService<ChangeAnnouncer>(),
+            TimeProvider.System, loggers, http);
         var id = Guid.NewGuid();
 
         ctx.StageAudit("revoke", "VirtualKey", id, new { secret = "before-value" }, null);
@@ -55,18 +58,41 @@ public sealed class SecurityEventTests(AdminFixture fixture)
         using var loggers = new CapturingLoggerFactory();
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "admin-123")], "Test")) } };
         var bus = new FailingBus(failures: 1);
-        var ctx = new AdminContext(scope.ServiceProvider.GetRequiredService<GatewayDbContext>(), bus, TimeProvider.System, loggers, http);
+        var time = new FakeTimeProvider();
+        using var announcer = new ChangeAnnouncer(bus, time, NullLogger<ChangeAnnouncer>.Instance);
+        await announcer.StartAsync(TestContext.Current.CancellationToken);
+        var ctx = new AdminContext(scope.ServiceProvider.GetRequiredService<GatewayDbContext>(), bus, announcer, TimeProvider.System, loggers, http);
 
         // One failure: the retry succeeds and nothing is reported.
-        await ctx.PublishAsync([InvalidationKind.Keys], TestContext.Current.CancellationToken);
+        await ctx.PublishAsync([InvalidationKind.Keys]);
         bus.Attempts.ShouldBe(2);
         http.HttpContext.Response.Headers.ContainsKey(AdminContext.PropagationHeader).ShouldBeFalse();
 
         // Down for good: the request still succeeds, says so in a header and logs a warning.
         bus.Failures = int.MaxValue;
-        await ctx.PublishAsync([InvalidationKind.Keys, InvalidationKind.Config], TestContext.Current.CancellationToken);
+        await ctx.PublishAsync([InvalidationKind.Keys, InvalidationKind.Config]);
         http.HttpContext.Response.Headers[AdminContext.PropagationHeader].ToString().ShouldBe("delayed");
         loggers.Messages.Count(m => m.StartsWith($"{typeof(AdminContext).FullName}|LogPublishFailed|", StringComparison.Ordinal)).ShouldBe(2);
+
+        // The announcer goes on until the gateways have been told, and then stops.
+        for (var i = 0; i < 3; i++)
+        {
+            await NextTryAsync();
+        }
+
+        bus.Published.ShouldBe([InvalidationKind.Keys]);
+        bus.Failures = 0;
+        await NextTryAsync();
+        bus.Published.ShouldBe([InvalidationKind.Keys, InvalidationKind.Keys, InvalidationKind.Config], ignoreOrder: true);
+        var attempts = bus.Attempts;
+        await NextTryAsync();
+        bus.Attempts.ShouldBe(attempts);
+
+        async Task NextTryAsync()
+        {
+            time.Advance(ChangeAnnouncer.RetryInterval);
+            await Task.Delay(100, TestContext.Current.CancellationToken); // the attempts run in the background
+        }
     }
 
     private sealed class FailingBus(int failures) : IInvalidationBus
@@ -74,8 +100,18 @@ public sealed class SecurityEventTests(AdminFixture fixture)
         public int Failures { get; set; } = failures;
         public int Attempts { get; private set; }
 
-        public Task PublishAsync(InvalidationKind kind, CancellationToken cancellationToken) =>
-            ++Attempts <= Failures ? Task.FromException(new InvalidOperationException("Redis unavailable")) : Task.CompletedTask;
+        public List<InvalidationKind> Published { get; } = [];
+
+        public Task PublishAsync(InvalidationKind kind, CancellationToken cancellationToken)
+        {
+            if (++Attempts <= Failures)
+            {
+                return Task.FromException(new InvalidOperationException("Redis unavailable"));
+            }
+
+            Published.Add(kind);
+            return Task.CompletedTask;
+        }
 
         public IDisposable Subscribe(Action<InvalidationKind> handler) => throw new NotSupportedException();
     }

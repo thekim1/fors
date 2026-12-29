@@ -28,7 +28,8 @@ Cache behaviour:
 
 - **Expiry never blocks requests.** When a cached key or catalogue snapshot is older than its TTL
   (`Gateway:KeyCacheSeconds`, `Gateway:CatalogCacheSeconds`, default 30 s), it is still served while one background query
-  replaces it. Concurrent misses for the same key share one query.
+  replaces it. Concurrent misses for the same key share one query. While Redis is away no revocation can arrive, so a cached key
+  is then used for 5 seconds at most before a request waits for the database.
 - **An outage of the database does not hold requests up.** Keys in memory keep working (`Gateway:KeyStaleMinutes`, default 60) and the
   database is asked again at most every 2 seconds; only a key that is not in memory waits, at most 5 seconds
   ([runbook](runbook.md#when-postgres-or-redis-is-down)).

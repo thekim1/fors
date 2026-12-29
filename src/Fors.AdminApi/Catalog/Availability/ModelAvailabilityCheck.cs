@@ -46,7 +46,7 @@ public sealed partial class ModelAvailabilityCheck(
 
         if (result.Disabled > 0)
         {
-            await ctx.PublishAsync([InvalidationKind.Config], ct);
+            await ctx.PublishAsync([InvalidationKind.Config]);
         }
 
         LogRun(logger, result.Checked, result.Failed, result.NewlyUnlisted, result.Disabled);

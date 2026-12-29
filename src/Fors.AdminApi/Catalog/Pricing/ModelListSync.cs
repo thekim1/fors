@@ -75,7 +75,7 @@ public sealed partial class ModelListSync(IServiceScopeFactory scopes, ModelList
 
         if (result.Updated + result.Enriched > 0)
         {
-            await ctx.PublishAsync([InvalidationKind.Config], ct);
+            await ctx.PublishAsync([InvalidationKind.Config]);
         }
 
         LogRun(logger, result.Followed, result.Updated, result.Enriched);
