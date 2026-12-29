@@ -54,6 +54,10 @@ A department admin thus sets up a chatbot's key alone: name, models, residencies
 limits, and a key budget. It then appears in the platform for that department's editors. Disabling or revoking the
 key stops the chatbot at once; that is the department's own decision and the platform shows why.
 
+An assigned key has no client address list: its requests come from the platform, so a list on it would restrict nothing. The API
+refuses one (400) and the key form does not offer it. Restrict the credential key instead. A list saved on an assigned key by an
+earlier version has never had an effect; it goes the next time the key is saved in the admin UI.
+
 The integration and role are set when a key is created and never change (an update that names another is
 400). A credential key's settings, scopes included, are changed by gateway admins only (403 for others); its managers
 may rotate and revoke it, and rotation keeps the integration, role and scopes. Deactivating an integration refuses
