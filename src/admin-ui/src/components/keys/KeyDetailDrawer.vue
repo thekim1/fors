@@ -137,7 +137,8 @@ const reason = computed(() => {
           <span v-else class="font-mono text-small">{{ keyData.allowedProviders.join(', ') }}</span>
         </DetailRow>
         <DetailRow label="Client addresses">
-          <span v-if="!keyData.allowedIpRanges?.length">Any address</span>
+          <span v-if="keyData.integrationRole === 'Assigned'">Set on the integration’s credential key</span>
+          <span v-else-if="!keyData.allowedIpRanges?.length">Any address</span>
           <span v-else class="font-mono text-small">{{ keyData.allowedIpRanges.join(', ') }}</span>
         </DetailRow>
         <DetailRow label="PII policy">
