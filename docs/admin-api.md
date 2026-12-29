@@ -243,7 +243,7 @@ rotation with the integration and role. The integration must be active to add a 
 - `PUT /api/keys/{id}` `{ name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, isEnabled, integrationScopes? }` → `VirtualKey`
 - `POST /api/keys/{id}/rotate` `{ mode?: KeyRotationMode, expiresAt?, neverExpires? }` → `{ key: VirtualKey, secret, previousKey: VirtualKey }`.
   The new key expires when the old one does, unless `expiresAt` (later than now, 400 otherwise) or `neverExpires: true` is
-  sent; both together are refused (400). Only gateway admins change the expiry of an integration's credential key (403).
+  sent; both together are refused (400). Only gateway admins rotate an integration's credential key (403 for others).
   With a grace period the old key works until `previousKey.graceUntil`, or its own `expiresAt` when that is earlier.
 - `POST /api/keys/{id}/reveal` `{ purpose: "Reveal" | "Copy" }` → `{ secret }` (gateway-admin only; writes an audit entry `reveal`/`copy` with the actor; 409 for revoked keys and for keys created before the secret was stored, `VirtualKey.canReveal` is false for those)
 - `POST /api/keys/{id}/revoke` → `VirtualKey` (immediate, also cancels grace)

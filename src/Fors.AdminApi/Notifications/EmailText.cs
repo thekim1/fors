@@ -108,7 +108,8 @@ public static class EmailText
         AttentionKind.RuleFails => "None of its targets and fallbacks works, so every request the rule matches fails.",
         AttentionKind.BudgetAlert when item.Alert is { } alert => Budget(alert) +
             (item.Severity == AttentionSeverity.Critical ? " Requests are refused until the period ends or the limit is raised." : ""),
-        AttentionKind.KeyExpiring => $"The key of {item.Context} stops working {Local(item.ExpiresAt)}. Rotate it or change its date.",
+        AttentionKind.KeyExpiring => $"The key of {item.Context} stops working {Local(item.ExpiresAt)}. " +
+            (item.CredentialKey ? "It is an integration's credential key: ask a gateway admin to rotate it or change its date." : "Rotate it or change its date."),
         AttentionKind.ModelRetiring => $"{item.Context} retires the model on {item.RetiresOn:yyyy-MM-dd}. Replace it with another one.",
         AttentionKind.RuleIgnored => $"The gateway does not use this rule. {item.Message}",
         AttentionKind.RuleMissesModel => $"The rule uses models that do not exist: {Names(item.Models)}.",

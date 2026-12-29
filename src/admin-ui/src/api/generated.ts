@@ -65,6 +65,8 @@ export interface AttentionItem {
   retiresOn: string | null
   expiresAt: IsoDateTime | null
   alert: AlertDto | null
+  /** The key is an integration's credential key, which only gateway admins rotate and change. */
+  credentialKey: boolean
 }
 
 /** What needs attention, in the order items of the same severity are listed (docs/admin-ui.md, <i>Needs attention</i>). */
