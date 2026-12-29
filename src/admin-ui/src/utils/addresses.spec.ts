@@ -13,7 +13,7 @@ describe('addressListError', () => {
     expect(addressListError(['192.0.2.10', '10.20.0.0/16', '2001:db8::1', '2001:db8::/32', '::ffff:192.0.2.1'])).toBeNull()
   })
 
-  it.each(['10', '10.1', '256.0.0.1', 'proxy.example.se', '10.0.0.0/33', '2001:db8::/129', 'fe80::1%eth0', '10.0.0.0/8/8', '10.0.0.0/x'])(
+  it.each(['10', '10.1', '010.0.0.1', '10.0.0.01', '010.0.0.0/8', '256.0.0.1', 'proxy.example.se', '10.0.0.0/33', '2001:db8::/129', 'fe80::1%eth0', '10.0.0.0/8/8', '10.0.0.0/x'])(
     'rejects %s',
     (entry) => {
       expect(addressListError([entry])).toMatch(/not an IP address|invalid network size/)
