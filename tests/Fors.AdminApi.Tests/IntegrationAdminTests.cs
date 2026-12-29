@@ -35,7 +35,7 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
         var platform = await fixture.OrganisationAsync(admin);
         var integration = await CreateIntegrationAsync(admin, platform.Team);
         var other = await fixture.OrganisationAsync(admin);
-        foreach (var (role, code, named) in new[] { ("gateway-admin", null, true), ("department-admin", platform.Code, true), ("department-admin", (string?)other.Code, false) })
+        foreach (var (role, code, named) in new[] { ("gateway-admin", null, true), ("department-admin", platform.Code, true), ("department-admin", (string?)other.Code, false), ("team-admin", null, false) })
         {
             using var client = await fixture.ClientAsync(role, code);
             using var list = await client.GetAsync("/api/integrations", Ct);
