@@ -402,6 +402,18 @@ public sealed class GoogleAdapterTests
         provider.Requests.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_text_as_many_tokens_is_not_counted_as_many_texts()
+    {
+        using var provider = new FakeProvider();
+        var body = new JsonObject { ["model"] = "alias", ["input"] = new JsonArray([.. Enumerable.Range(1, 3000).Select(t => JsonValue.Create(t))]) };
+
+        var failure = (await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, body.ToJsonString(), ModelKind.Embedding)).Failure();
+
+        failure.StatusCode.ShouldBe(400);
+        failure.Body!.ShouldContain("texts, not tokens");
+    }
+
     [Theory]
     [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","background":"transparent"}""", "background")]
     [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","output_format":"webp"}""", "output_format")]
