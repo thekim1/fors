@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Fors.Domain.Entities;
 
@@ -23,5 +24,7 @@ public sealed class WithoutClientKeySecrets(ModelCustomizerDependencies dependen
     {
         ArgumentNullException.ThrowIfNull(options);
         options.ReplaceService<IModelCustomizer, WithoutClientKeySecrets>();
+        // It would warn that the property is left out, which is the point.
+        options.ConfigureWarnings(w => w.Ignore(CoreEventId.MappedPropertyIgnoredWarning));
     }
 }
