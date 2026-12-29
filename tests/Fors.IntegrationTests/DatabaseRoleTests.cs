@@ -218,7 +218,7 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
         string[] all = [.. await ListAsync(Connection(null), """
             SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1
             """)];
-        string[] notForGateway = ["AuditLog", "DataApiKeys", "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "DepartmentEmails", "EmailNotifications", "__EFMigrationsHistory"];
+        string[] notForGateway = ["VirtualKeys" /* column by column */, "AuditLog", "DataApiKeys", "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "DepartmentEmails", "EmailNotifications", "__EFMigrationsHistory"];
         string[] own = ["SetupSessions", "SetupTests", "EmailNotifications"]; // short-lived state of the admin API
 
         (await PrivilegesAsync("fors_gateway", "SELECT")).ShouldBe([.. all.Except(notForGateway)], ignoreOrder: true);
@@ -240,6 +240,26 @@ public sealed class DatabaseRoleTests(DatabaseRolesFixture fixture) : IClassFixt
         await ShouldBeDeniedAsync(gateway, """SELECT count(*) FROM "DataApiKeys" """);
         await ShouldBeDeniedAsync(gateway, """INSERT INTO "DataProtectionKeys" ("FriendlyName", "Xml") VALUES ('k', '<key/>')""");
         await ShouldBeDeniedAsync(gateway, """UPDATE "VirtualKeys" SET "IsEnabled" = true""");
+    }
+
+    [Fact]
+    public async Task The_gateway_reads_every_column_of_a_client_key_but_its_encrypted_secret()
+    {
+        var gateway = Connection("fors_gateway");
+        string[] all = [.. await ListAsync(Connection(null), "SELECT column_name FROM information_schema.columns WHERE table_name = 'VirtualKeys' ORDER BY 1")];
+        // A new column must be added to app-roles.sql on purpose: until then the gateway cannot load any key and this test fails.
+        (await ListAsync(gateway, """
+            SELECT column_name FROM information_schema.columns WHERE table_name = 'VirtualKeys' AND has_column_privilege('"VirtualKeys"', column_name, 'SELECT') ORDER BY 1
+            """)).ShouldBe([.. all.Except(["EncryptedSecret"])], ignoreOrder: true);
+        await ShouldBeDeniedAsync(gateway, """SELECT "EncryptedSecret" FROM "VirtualKeys" """);
+        await ShouldBeDeniedAsync(gateway, """SELECT * FROM "VirtualKeys" """);
+
+        // The gateway's own model loads whole keys within these rights.
+        var options = new DbContextOptionsBuilder<GatewayDbContext>().UseNpgsql(gateway);
+        WithoutClientKeySecrets.Use(options);
+        await using var db = new GatewayDbContext(options.Options);
+        await db.VirtualKeys.AsNoTracking().Include(k => k.Team).ThenInclude(t => t!.Department).Include(k => k.Integration).ToListAsync(Ct);
+        await db.KeyRotationMapAsync(Ct);
     }
 
     [Fact]
