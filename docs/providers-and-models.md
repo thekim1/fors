@@ -291,6 +291,9 @@ Each deleted model gets its own entry in the audit log. API: `DELETE /api/provid
 The credential is write-only and tied to the address it was entered for: when you change the base URL to another scheme,
 host or port, enter the credential again (or remove it). Another path on the same host keeps it.
 
+Some addresses are refused, such as a cloud's metadata service or the gateway's own machine:
+[which addresses a provider may have](network-and-ports.md#which-addresses-a-provider-may-have).
+
 ## Discovering models
 
 Instead of typing models in by hand, choose **Discover models** on the *Models* tab of **Providers & models** and pick the

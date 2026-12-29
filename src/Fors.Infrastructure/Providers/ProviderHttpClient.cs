@@ -10,8 +10,8 @@ namespace Fors.Infrastructure.Providers;
 /// </summary>
 public sealed class ProviderHttpClient : IDisposable
 {
-    public ProviderHttpClient(bool requireHttps = false)
-        : this(CreateHandler(System.Net.DecompressionMethods.All), CreateHandler(System.Net.DecompressionMethods.None), requireHttps)
+    public ProviderHttpClient(ProviderAddressPolicy addresses, bool requireHttps = false)
+        : this(CreateHandler(addresses, System.Net.DecompressionMethods.All), CreateHandler(addresses, System.Net.DecompressionMethods.None), requireHttps)
     {
     }
 
@@ -57,13 +57,17 @@ public sealed class ProviderHttpClient : IDisposable
         }
     }
 
-    private static SocketsHttpHandler CreateHandler(System.Net.DecompressionMethods decompression) => new()
+    private static HttpMessageHandler CreateHandler(ProviderAddressPolicy addresses, System.Net.DecompressionMethods decompression)
     {
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        ConnectTimeout = TimeSpan.FromSeconds(10),
-        AutomaticDecompression = decompression,
-        AllowAutoRedirect = false,
-    };
+        ArgumentNullException.ThrowIfNull(addresses);
+        return addresses.Guard(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            AutomaticDecompression = decompression,
+            AllowAutoRedirect = false,
+        });
+    }
 
     private static HttpClient Create(HttpMessageHandler handler)
     {

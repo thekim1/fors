@@ -111,6 +111,10 @@ services:
       # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). Empty = none.
       Gateway__AlertWebhookUrl: ${FORS_ALERT_WEBHOOK_URL:-}
       Gateway__AlertWebhookFormat: ${FORS_ALERT_WEBHOOK_FORMAT:-Json}
+      # Which addresses a provider may have (docs/network-and-ports.md): host names separated by commas, such as
+      # api.openai.com,*.openai.azure.com (empty: any), and whether private addresses are allowed (on-prem servers).
+      ProviderAddresses__AllowedHosts: ${FORS_PROVIDER_ALLOWED_HOSTS:-}
+      ProviderAddresses__AllowPrivate: ${FORS_PROVIDER_ALLOW_PRIVATE:-true}
       # Integrations (docs/integrations.md): the admin console's address, for links in /v1/fors/context. Empty = none.
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       Gateway__IntegrationApiUrl: ${FORS_INTEGRATION_API_URL:-}
@@ -175,6 +179,10 @@ services:
       Gateway__OperationsUrl: ${FORS_GATEWAY_OPERATIONS_URL:-https://gateway:8443}
       # Integration API (/integration/v1): requests per minute per credential key.
       Admin__IntegrationRequestsPerMinute: ${FORS_INTEGRATION_REQUESTS_PER_MINUTE:-60}
+      # Which addresses a provider may have (docs/network-and-ports.md): host names separated by commas, such as
+      # api.openai.com,*.openai.azure.com (empty: any), and whether private addresses are allowed (on-prem servers).
+      ProviderAddresses__AllowedHosts: ${FORS_PROVIDER_ALLOWED_HOSTS:-}
+      ProviderAddresses__AllowPrivate: ${FORS_PROVIDER_ALLOW_PRIVATE:-true}
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
       - ${FORS_SECRETS_DIR}/adminapi:/run/app-secrets:ro

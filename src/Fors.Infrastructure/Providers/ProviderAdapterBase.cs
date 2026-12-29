@@ -83,6 +83,10 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
         {
             return (null, ProviderFailure.Timeout);
         }
+        catch (HttpRequestException ex) when (ProviderAddressException.In(ex) is not null)
+        {
+            return (null, ProviderFailure.AddressNotAllowed);
+        }
         catch (HttpRequestException ex)
         {
             return (null, new ProviderFailure(502, ProviderFailureCause.ConnectionFailed, $"connection_error:{ex.HttpRequestError}"));

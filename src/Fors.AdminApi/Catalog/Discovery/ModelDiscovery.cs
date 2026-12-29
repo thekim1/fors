@@ -93,6 +93,10 @@ public static class ModelDiscovery
         {
             throw new ApiFaultException(504, "The provider did not answer in time.");
         }
+        catch (HttpRequestException e) when (ProviderAddressException.In(e) is { } refused)
+        {
+            throw new ApiFaultException(400, refused.Message);
+        }
         catch (HttpRequestException)
         {
             throw new ApiFaultException(502, "Could not connect to the provider. Check the address.");
