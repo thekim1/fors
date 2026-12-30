@@ -100,7 +100,7 @@ public sealed class GatewayOptions
 
     /// <summary>
     /// The largest complete (not streamed) answer accepted from a provider; it is held in memory until it is sent on. A larger one is a
-    /// provider failure (<c>answer_too_large</c>). Generated pictures are the largest answers.
+    /// provider failure (<c>answer_too_large</c>). Also the largest single event of a stream. Generated pictures are the largest answers.
     /// </summary>
     [Range(1024 * 1024, 1024 * 1024 * 1024)]
     public int MaxResponseBodyBytes { get; set; } = ProviderCall.DefaultMaxAnswerBytes;

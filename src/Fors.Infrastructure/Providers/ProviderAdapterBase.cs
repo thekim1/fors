@@ -306,12 +306,16 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             try
             {
                 var stream = Decoded(await response.Content.ReadAsStreamAsync(token), response.Content.Headers.ContentEncoding);
-                events = (streams ?? StreamFormat.ServerSentEvents).Read(stream, token, idle).GetAsyncEnumerator(CancellationToken.None);
+                events = (streams ?? StreamFormat.ServerSentEvents).Read(stream, token, idle, call.MaxAnswerBytes).GetAsyncEnumerator(CancellationToken.None);
                 failure = await events.MoveNextAsync() ? StreamErrors.Read(events.Current) : ProviderFailure.EmptyStream;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 failure = ProviderFailure.Timeout;
+            }
+            catch (EventTooLargeException)
+            {
+                failure = ProviderFailure.AnswerTooLarge;
             }
             catch (Exception ex) when (IsBrokenBody(ex))
             {
