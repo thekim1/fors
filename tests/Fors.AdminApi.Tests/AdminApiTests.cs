@@ -543,6 +543,44 @@ public sealed class AdminApiTests(AdminFixture fixture)
         rotated["requireMaxResidency"]!.GetValue<bool>().ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("department-admin")]
+    [InlineData("team-admin")]
+    public async Task Only_gateway_admins_change_which_providers_a_key_may_use(string role)
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        var teamCode = await SetTeamCodeAsync(admin, org);
+        object Body(string[]? providers, string name = "Pinned") => providers is null
+            ? new { teamId = org.Team, name, allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off" }
+            : new { teamId = org.Team, name, allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off", allowedProviders = providers };
+        using var create = await admin.PostAsJsonAsync("/api/keys", Body(["onprem", "eu"]), TestContext.Current.CancellationToken);
+        var id = (await AdminFixture.ReadAsync(create, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        using var manager = await fixture.ClientAsync(role, org.Code, teams: teamCode);
+
+        // Another provider, one more, one less, or none at all (which allows every provider).
+        foreach (var providers in new string[][] { ["us"], ["onprem", "eu", "us"], ["onprem"], [] })
+        {
+            using var refused = await manager.PutAsJsonAsync($"/api/keys/{id}", Body(providers), TestContext.Current.CancellationToken);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        // The rest of the key is theirs to change, with the providers left out or repeated.
+        using var omitted = await manager.PutAsJsonAsync($"/api/keys/{id}", Body(null, "Renamed"), TestContext.Current.CancellationToken);
+        var updated = await AdminFixture.ReadAsync(omitted);
+        updated["name"]!.GetValue<string>().ShouldBe("Renamed");
+        updated["allowedProviders"]!.AsArray().Select(p => p!.GetValue<string>()).ShouldBe(["onprem", "eu"]);
+        using var repeated = await manager.PutAsJsonAsync($"/api/keys/{id}", Body([" EU ", "onprem"]), TestContext.Current.CancellationToken);
+        repeated.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // A duplicate keeps the original's providers, or it would allow more.
+        using var copy = await manager.PostAsJsonAsync("/api/keys", Body(["onprem", "eu"], "Copy"), TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(copy, HttpStatusCode.Created))["key"]!["allowedProviders"]!.AsArray().Count.ShouldBe(2);
+
+        using var byAdmin = await admin.PutAsJsonAsync($"/api/keys/{id}", Body(["us"]), TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(byAdmin))["allowedProviders"]!.AsArray().Select(p => p!.GetValue<string>()).ShouldBe(["us"]);
+    }
+
     [Fact]
     public async Task Key_limits_provider_allowlist_and_budgets_round_trip()
     {

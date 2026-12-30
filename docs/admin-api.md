@@ -208,7 +208,7 @@ closed**, whatever the method, body or cookie. Problems carry `code` and, for a 
 ## Virtual keys
 `VirtualKey = { id, teamId, teamName, departmentId, departmentName, name, description, prefix, status: KeyStatus,
 isEnabled, createdAt, createdBy, createdByName, expiresAt, revokedAt, graceUntil, lastUsedAt, allowedModels: string[],
-allowedResidencies: DataResidency[], allowedProviders: string[] (provider names, empty = all; omitted on update = unchanged), canReveal, piiPolicy, attachmentPolicy: AttachmentPolicy, requestsPerMinute, tokensPerMinute, rotatedToKeyId,
+allowedResidencies: DataResidency[], allowedProviders: string[] (provider names, empty = all; omitted on update = unchanged; only gateway admins change them on an existing key, 403 for others. The limit is per key: a department or team admin may create another key without it), canReveal, piiPolicy, attachmentPolicy: AttachmentPolicy, requestsPerMinute, tokensPerMinute, rotatedToKeyId,
 allowedIpRanges: string[], allowProviderTools: boolean, allowProviderStorage: boolean, maxConcurrentRequests: number|null,
 requestPolicy: RequestPolicy|null, requireMaxResidency: boolean, integrationId: string|null, integrationName: string|null,
 integrationRole: "None"|"Credential"|"Assigned", integrationScopes: string[] }`
