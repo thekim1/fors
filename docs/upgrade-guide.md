@@ -40,6 +40,14 @@ See [runbook](runbook.md) for the actual deployment procedure.
   towards a key's tokens per minute: a key with a low limit that embeds many texts, as when a search index is built, can now get 429 `rate_limited`. Raise its limit first if it needs more. If the
   provider's address is a proxy that ends with `/openai`, it must also let through `…/models/<model>:batchEmbedContents` next to that path, with the header `x-goog-api-key`.
 
+## Release after next: the gateway may no longer read key secrets
+
+- **Install the release before this one first.** Its gateway no longer asks for the stored secrets of client keys; an older one does, and
+  the migration job of this release takes that permission away. Upgrade past it and the gateways still running from before
+  answer 503 for every key that is not in their memory, until they are replaced.
+- **Going back.** The migration job sets the permissions at every start, so going back with the whole stack, migration job included,
+  to any earlier release gives it back. The previous release's gateway also runs with this release's permissions.
+
 ## 0.17.1: settings that a model does not have
 
 - **Rolling update: yes** from 0.17.0. No migration and no configuration change. From an older release, follow [0.17.0](#0170-amazon-bedrock-vertex-ai-and-gemini-and-email-notifications)

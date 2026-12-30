@@ -20,10 +20,18 @@ INSERT INTO "EmailSettings" ("Id") VALUES (1) ON CONFLICT ("Id") DO NOTHING;
 
 -- Gateway (faces the clients): what it authenticates, routes and accounts with. Not the audit log or Data API keys. It reads
 -- the Data Protection key ring but does not add keys (it only decrypts; the admin API creates and rotates them).
-GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts", "ModelDeployments", "ModelPrices",
+GRANT SELECT ON "Departments", "Teams", "Integrations", "ProviderAccounts", "ModelDeployments", "ModelPrices",
   "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
   "UsageRecords", "UsageMonthlyTotals", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys" TO fors_gateway;
 GRANT INSERT ON "UsageRecords", "AlertEvents", "AuthFailures", "FailedAttempts" TO fors_gateway;
+-- Every column of a client key but its encrypted secret, which only the admin API reads (to reveal the key): the gateway holds
+-- the Data Protection certificate and could decrypt it. A new column that the gateway needs is added here (DatabaseRoleTests).
+GRANT SELECT ("Id", "AllowProviderStorage", "AllowProviderTools", "AllowedIpRanges", "AllowedModels",
+  "AllowedProviders", "AllowedResidencies", "AttachmentPolicy", "ContentGuardPolicy", "CreatedAt", "CreatedBy",
+  "CreatedByName", "Description", "ExpiresAt", "GraceUntil", "IntegrationId", "IntegrationRole", "IntegrationScopes",
+  "IsEnabled", "KeyHash", "LastUsedAt", "MaxConcurrentRequests", "Name", "PiiPolicy", "Prefix", "RequestPolicy",
+  "RequestsPerMinute", "RequireMaxResidency", "RevokedAt", "RotatedToKeyId", "TeamId", "TokensPerMinute",
+  "Version") ON "VirtualKeys" TO fors_gateway;
 GRANT UPDATE ("LastUsedAt") ON "VirtualKeys" TO fors_gateway;
 -- The organisation's name for integrations' context; never the logo.
 GRANT SELECT ("OrganisationName") ON "Branding" TO fors_gateway;

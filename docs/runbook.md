@@ -352,7 +352,7 @@ password from file. Keep it separately backed up and tightly controlled. Demo
 certificates are not production PKI. Database initialization creates three roles only
 on an empty volume; the migration job applies schema and exact table/column permissions
 at every start (`deploy/postgres/app-roles.sql`, part of the migrations image; revoked and granted again on every run): the gateway role reads only
-what it routes and accounts with (not the audit log or Data API keys) and cannot add Data Protection
+what it routes and accounts with (not the audit log, Data API keys or the stored secrets of client keys) and cannot add Data Protection
 keys (the admin API creates and rotates them); the admin role cannot change `UsageRetainedFrom`, which
 only the retention function moves.
 Changing password files alone does **not** change existing database role passwords.
