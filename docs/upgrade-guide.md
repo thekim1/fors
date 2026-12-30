@@ -13,7 +13,27 @@ See [runbook](runbook.md) for the actual deployment procedure.
 
 ## Next release
 
-- **Rolling update: yes** from 0.17.1. No migration and no configuration change.
+- **Rolling update: yes** from 0.17.1. No migration.
+- **Check before the update,** since each of these can stop something that works today:
+  - **A provider at `localhost`, a loopback or a link-local address** is refused in production. Use the server's name or its private address. For a loopback address you can set
+    `FORS_PROVIDER_ALLOW_LOOPBACK=true` instead (Kubernetes: `ProviderAddresses__AllowLoopback` on the gateway and the admin API); a link-local address
+    is always refused. In a rolling update such a provider stops as the gateways are replaced. The admin API's log names the refused ones when it starts.
+  - **An environment that is neither `Production` nor `Development`** needs `DataProtection__CertificatePath`. A throwaway one can set `DataProtection__AllowUnprotectedKeys=true`.
+    A certificate added now does not encrypt the key that is already stored: that happens when the next one is made, within 90 days.
+  - **Integrations that read the Data API's `/openapi/v1.json`:** set `FORS_DATA_PUBLISH_API_REFERENCE=true` (Kubernetes: `DataApi__PublishApiReference`), or read `docs/openapi/data-api.json` in the repository.
+  - **Department and team admins** can no longer change which providers a key may use or rotate an integration's credential key, and viewers can no longer read budgets through the API. Gateway admins do it instead.
+  - **Trusted proxies, lists of client addresses and `X-Forwarded-For`** take only complete addresses. Lists that were saved earlier are not changed: look for numbers with a zero in front
+    (`010.0.0.1`), which were read as another address than they look like. The migration service stops at an integration manifest that has one.
+  - **Scripts that send `allowedIpRanges` for an assigned key** get 400. Leave the field out, or send `[]` to clear an old list, and set the addresses on the integration's credential key.
+- **Set `FORS_ADMIN_SIGNIN_HOSTS`** to your admin host (Kubernetes: `Admin__SignInHosts`): whole names, no `*`. `init-deployment.sh` sets it, also when you run it again on an installation without the
+  line; in Portainer and Kubernetes you set it yourself.
+- **Consider `FORS_PROVIDER_ALLOWED_HOSTS`** with the hosts of your providers, and `FORS_PROVIDER_ALLOW_PRIVATE=false` when none of them is on-prem (Kubernetes: `ProviderAddresses__AllowedHosts`,
+  `ProviderAddresses__AllowPrivate`).
+- **Check the audit log for credential keys that a department admin rotated.** Whoever rotated one saw its new secret, which still works. Rotate it again if that person should not have it.
+- **Large requests at the same time** can get 503 with `Retry-After`: bodies over 64 KB may together take about 19 % of the gateway container's memory, but always one body of the
+  largest size (128 MB with the default limits). `Gateway__MaxBufferedBodyBytes` changes that.
+- **While instances of both releases run, and after going back,** the older admin API cannot show the secret of a key that was created or rotated by the newer one. The key works.
+  **Before you go back, check integration manifests:** if such a credential key's secret file is missing, the older migration service cannot write it again and stops. Keep the files.
 - **Only with GDM's document conversion: a request policy with `"quality": "advanced"` no longer gives advanced conversions on plain `docling`.** GDM bills them as `docling-advanced`, while
   Fors charged the standard price. Let the key use the model `docling-advanced`, which has its own price. Costs that are already recorded do not change.
 - **Embeddings that were recorded as free now cost something:** those through the Gemini API, and those from another provider that reports no tokens. They count towards budgets from this release on, and

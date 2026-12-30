@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Tighter limits and safer defaults.** No migration. **Rolling update: yes.** Some defaults change: read the [upgrade guide](docs/upgrade-guide.md#next-release) first.
+  - *Providers*: link-local addresses, and in production loopback ones, are refused as a provider's address, also when a name resolves to them. `FORS_PROVIDER_ALLOWED_HOSTS` names the
+    allowed hosts, and `FORS_PROVIDER_ALLOW_PRIVATE=false` refuses private addresses. A refused call has the error code `provider_address_not_allowed`, and the admin API
+    names the enabled providers that are refused in its log when it starts. Model discovery reads at most 16 MB of an answer, 1 MB of the details of a model and 64 MB in all. One event of a
+    stream may be as large as a complete answer (`Gateway:MaxResponseBodyBytes`).
+  - *Requests*: the memory for request bodies has a limit for all requests together (`Gateway:MaxBufferedBodyBytes`), and a key that is over its limits is refused before a large body is read.
+    Embeddings to Amazon Bedrock and Google have at most 2048 texts. A WAV file with an impossible size no longer gives an error 500. Files uploaded as a form lose their Windows folders too.
+  - *Keys*: a gateway that has lost Redis asks the database about a key every 5 seconds, so a revoked key stops working there too. A connection that dies silently is noticed after about
+    20 seconds instead of a minute. Saving in the console waits at most a second for Redis. The secrets of keys are encrypted apart from the providers' credentials, and shown only when they
+    are the key's own. An assigned key takes no
+    client address list, since it had no effect: set it on the integration's credential key.
+  - *Roles*: only gateway admins change which providers a key may use and rotate an integration's credential key. Viewers can no longer read budgets and alerts through the API. An integration's owner is
+    named only to those who see its team.
+  - *Client addresses*: only complete addresses are accepted: `010.0.0.1` is refused in lists and in `X-Forwarded-For`, and the latter no longer takes `10.1` either. The console warns about networks
+    as trusted proxies. The rate limit of the setup pages counts each client behind a trusted proxy and not the proxy.
+  - *Sign-in and Data API*: `FORS_ADMIN_SIGNIN_HOSTS` names the hosts a sign-in may start on, the setup wizard's test included. A sign-in that the provider does not answer leads back to the sign-in page instead of an error 500. The Data API serves its OpenAPI contract only with `FORS_DATA_PUBLISH_API_REFERENCE=true`; it is also in the repository, as `docs/openapi/data-api.json`.
+  - *Content guard*: most of your own blocked patterns now take a short time whatever the text is. One with a lookaround, a backreference or a long bounded gap still has the limit of 250 ms.
+  - *Installation*: every environment but `Development` needs the Data Protection certificate.
 - **Fix: advanced document conversion is never charged at the standard price.** GDM bills `quality=advanced` as the model `docling-advanced`, so the gateway refuses it on plain `docling`. Two
   ways passed it by: the request policy of a key or team could ask for it, and an application could send `quality` twice. GDM then converted the pages as advanced, and the cost in Fors was too low.
   - What a policy asks for is now left out for plain `docling` and named in `x-fors-ignored`, so the conversion is a standard one. For advanced conversion, let the key use `docling-advanced`.
