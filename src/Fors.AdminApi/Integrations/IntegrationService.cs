@@ -19,14 +19,27 @@ public sealed class IntegrationService(AdminContext ctx)
         var integrations = await ctx.Db.Integrations.AsNoTracking().Include(i => i.OwnerTeam!).ThenInclude(t => t.Department)
             .OrderBy(i => i.Name).ToListAsync(ct);
         var counts = await KeyCountsAsync(ct);
-        return [.. integrations.Select(i => Dto(i, counts))];
+        var visible = await OwnersSeenAsync(ct);
+        return [.. integrations.Select(i => Seen(Dto(i, counts), visible))];
     }
 
     public async Task<IntegrationDto> GetAsync(Guid id, CancellationToken ct)
     {
         var integration = await FindAsync(id, ct);
-        return Dto(integration, await KeyCountsAsync(ct, id));
+        return Seen(Dto(integration, await KeyCountsAsync(ct, id)), await OwnersSeenAsync(ct));
     }
+
+    /// <summary>The teams whose integrations this user may see the owner of; null for all.</summary>
+    private async Task<HashSet<Guid>?> OwnersSeenAsync(CancellationToken ct) =>
+        ctx.IsAdmin ? null : [.. await ctx.VisibleTeams().Select(t => t.Id).ToListAsync(ct)];
+
+    /// <summary>
+    /// To assign a key one needs to know the integrations, not who runs them: the owner's names, and who created it, are left out for a
+    /// user who does not see that team.
+    /// </summary>
+    private static IntegrationDto Seen(IntegrationDto integration, HashSet<Guid>? visible) => visible is null || visible.Contains(integration.OwnerTeamId)
+        ? integration
+        : integration with { OwnerTeamName = null, OwnerDepartmentId = null, OwnerDepartmentName = null, CreatedBy = null };
 
     public static IntegrationOptionsDto Options() => new(IntegrationScopes.All, [IntegrationRole.Credential, IntegrationRole.Assigned]);
 

@@ -253,7 +253,7 @@ rotation with the integration and role. The integration must be active to add a 
 ## Integrations
 Other systems that use gateway keys for the teams they serve, such as a RAG platform ([integrations.md](integrations.md)).
 `Integration = { id, name, description, ownerTeamId, ownerTeamName, ownerDepartmentId, ownerDepartmentName, isActive, createdAt, createdBy, credentialKeys, assignedKeys }`
-(`credentialKeys`, `assignedKeys`: keys of each role that are not revoked)
+(`credentialKeys`, `assignedKeys`: keys of each role that are not revoked; `ownerTeamName`, `ownerDepartmentId`, `ownerDepartmentName` and `createdBy` are null for a user who does not see the owner team; `ownerTeamId` is there for everyone)
 
 - `GET /api/integrations` → `Integration[]` (every key manager, to assign a key; sorted by name)
 - `GET /api/integrations/options` → `{ scopes: string[], roles: IntegrationRole[] }`

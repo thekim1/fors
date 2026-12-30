@@ -570,6 +570,7 @@ export interface IntegrationDto {
   name: string
   description: string | null
   ownerTeamId: string
+  /** Null, like the department and who created the integration, for a user who does not see that team. */
   ownerTeamName: string | null
   ownerDepartmentId: string | null
   ownerDepartmentName: string | null

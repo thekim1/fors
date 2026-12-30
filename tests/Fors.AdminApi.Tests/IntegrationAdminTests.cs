@@ -29,6 +29,30 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task The_owner_of_an_integration_is_named_only_to_those_who_see_its_team()
+    {
+        using var admin = await fixture.ClientAsync();
+        var platform = await fixture.OrganisationAsync(admin);
+        var integration = await CreateIntegrationAsync(admin, platform.Team);
+        var other = await fixture.OrganisationAsync(admin);
+        foreach (var (role, code, named) in new[] { ("gateway-admin", null, true), ("department-admin", platform.Code, true), ("department-admin", (string?)other.Code, false), ("team-admin", null, false) })
+        {
+            using var client = await fixture.ClientAsync(role, code);
+            using var list = await client.GetAsync("/api/integrations", Ct);
+            var listed = (await AdminFixture.ReadAsync(list)).AsArray().Single(i => i!["id"]!.GetValue<Guid>() == integration)!;
+            using var get = await client.GetAsync($"/api/integrations/{integration}", Ct);
+            foreach (var dto in new[] { listed, await AdminFixture.ReadAsync(get) })
+            {
+                dto["name"].ShouldNotBeNull(); // to choose it for a key
+                foreach (var field in new[] { "ownerTeamName", "ownerDepartmentId", "ownerDepartmentName", "createdBy" })
+                {
+                    (dto[field] is not null).ShouldBe(named, $"{role} {field}");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_department_admin_lists_integrations_and_assigns_a_key_that_has_no_secret()
     {
         using var admin = await fixture.ClientAsync();
