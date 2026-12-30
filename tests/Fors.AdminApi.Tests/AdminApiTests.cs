@@ -700,6 +700,25 @@ public sealed class AdminApiTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task A_stored_secret_that_cannot_be_read_is_a_conflict_that_names_the_way_out()
+    {
+        using var client = await fixture.ClientAsync();
+        var organisation = await fixture.OrganisationAsync(client);
+        using var created = await client.PostAsJsonAsync("/api/keys", new { teamId = organisation.Team, name = "unreadable", allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off" }, TestContext.Current.CancellationToken);
+        var id = (await AdminFixture.ReadAsync(created, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(k => k.EncryptedSecret, "from another key ring"), TestContext.Current.CancellationToken);
+        }
+
+        using var reveal = await client.PostAsJsonAsync($"/api/keys/{id}/reveal", new { purpose = "Reveal" }, TestContext.Current.CancellationToken);
+
+        reveal.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await reveal.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("Rotate the key");
+    }
+
+    [Fact]
     public async Task Gateway_admin_can_reveal_and_copy_a_key_and_every_access_is_audited()
     {
         using var client = await fixture.ClientAsync();

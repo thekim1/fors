@@ -85,6 +85,7 @@ public static class InfrastructureExtensions
         }
 
         builder.Services.TryAddSingleton<CredentialProtector>();
+        builder.Services.TryAddSingleton<KeySecretProtector>();
         return builder;
     }
 
