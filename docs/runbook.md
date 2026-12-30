@@ -389,10 +389,10 @@ and column by column on tables that hold secrets), so it can be deployed in a di
    the admin UI (*Access → Data API access*). Set `FORS_DATA_PUBLIC_URL` (admin API `DataApi__PublicUrl`) to the
    Data API's public address so the UI can show a ready-made example request.
 3. **Settings** (`DataApi__*` in the service environment; the Compose files expose `FORS_DATA_AUTHORITY`,
-   `FORS_DATA_AUDIENCE`, `FORS_DATA_MINIMUM_GROUP_SIZE` and `FORS_DATA_TIME_ZONE`): `MinimumGroupSize` (5; departments with fewer active keys in a period
+   `FORS_DATA_AUDIENCE`, `FORS_DATA_MINIMUM_GROUP_SIZE`, `FORS_DATA_TIME_ZONE` and `FORS_DATA_PUBLISH_API_REFERENCE`): `MinimumGroupSize` (5; departments with fewer active keys in a period
    are reported without their department), `TimeZone` (Europe/Stockholm; day and month boundaries), `SettleSeconds`
    (60), `MaxPageSize` (10 000), `RequestsPerMinute` per client (600), `Detail__IncludePiiCategories` (false), `AllowKeys` (true; Data API keys),
-   `KeyCacheSeconds` (30; how long a revoked key may still work).
+   `KeyCacheSeconds` (30; how long a revoked key may still work), `PublishApiReference` (false; `/openapi/v1.json` and `/scalar`, without credentials).
 
 Every read is logged as a `data.read` security event (client, path, status, cursor), so the SIEM sees who pulled what.
 
