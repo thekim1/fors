@@ -58,6 +58,7 @@ public static class GatewayServices
         services.AddSingleton<RequestRouting>();
         services.AddSingleton<ProviderOutcomes>();
         services.AddSingleton<ContentGuardStage>();
+        services.AddSingleton<BodyMemory>();
         services.AddSingleton<RequestBodyReader>();
         services.AddSingleton<ProviderAttempts>();
         services.AddSingleton<GatewayRequestHandler>();

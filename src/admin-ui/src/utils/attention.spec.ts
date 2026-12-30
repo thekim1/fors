@@ -6,7 +6,7 @@ import { attentionView, someOf } from './attention'
 
 const router = createAppRouter(createMemoryHistory())
 const item = (kind: AttentionKind, over: Partial<AttentionItem> = {}): AttentionItem =>
-  ({ kind, severity: 'Warning', id: 'id-1', name: 'thing', context: null, message: null, models: null, failing: null, retiresOn: null, expiresAt: null, alert: null, ...over })
+  ({ kind, severity: 'Warning', id: 'id-1', name: 'thing', context: null, message: null, models: null, failing: null, retiresOn: null, expiresAt: null, alert: null, credentialKey: false, ...over })
 
 describe('attentionView', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T12:00:00Z') }))
@@ -22,6 +22,8 @@ describe('attentionView', () => {
     ['EmailFailing', { message: 'RecipientsRefused' }, '/organisation/id-1', 'refused one or more recipients'],
     ['EmailFailing', { id: '00000000-0000-0000-0000-000000000000', message: 'SignInRefused' }, '/settings/email', 'refused the user name or password'],
     ['KeyExpiring', { name: 'Chat app', context: 'Mottagning', expiresAt: '2026-11-12T12:00:00Z' }, '/keys?key=id-1', 'Mottagning stops working 12 Nov 2026, 13:00'],
+    ['KeyExpiring', { name: 'Chat app', context: 'Mottagning', expiresAt: '2026-11-12T12:00:00Z' }, '/keys?key=id-1', 'Rotate it or change its date'],
+    ['KeyExpiring', { name: 'Chat app', context: 'Mottagning', expiresAt: '2026-11-12T12:00:00Z', credentialKey: true }, '/keys?key=id-1', 'ask a gateway admin to rotate it'],
     ['ModelRetiring', { name: 'gpt-4o', context: 'openai', retiresOn: '2026-12-01' }, '/providers?tab=models&status=retiring&q=gpt-4o', 'openai retires the model 1 Dec 2026'],
     ['ModelRetiring', { name: 'gpt-4', context: 'openai', retiresOn: '2026-11-09' }, '/providers?tab=models&status=retiring&q=gpt-4', 'openai retired the model 9 Nov 2026'],
     ['RuleIgnored', { message: 'Unknown variable.' }, '/routing-rules/id-1', 'does not use this rule. Unknown variable.'],

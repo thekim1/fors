@@ -23,9 +23,10 @@ public sealed class DataApiOptions
 
     /// <summary>
     /// Whether the OpenAPI document (<c>/openapi/v1.json</c>) and the browsable reference (<c>/scalar</c>) are served. They hold
-    /// no data and need no credentials; turn off to give less away. Read at startup.
+    /// no data and need no credentials, but describe every feed, parameter and permission to anyone who reaches the service.
+    /// Off by default; local runs turn it on. Read at startup.
     /// </summary>
-    public bool PublishApiReference { get; set; } = true;
+    public bool PublishApiReference { get; set; }
 
     /// <summary>Required <c>aud</c> of access tokens.</summary>
     [Required]

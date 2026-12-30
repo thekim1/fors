@@ -12,7 +12,11 @@ must list the proxy under **Settings > Trusted proxies**; the gateway then takes
 Caveats:
 
 - Trust only proxies you operate, never a network that also holds clients: a trusted address can claim to be anyone.
-  `0.0.0.0/0` is refused.
+  `0.0.0.0/0` is refused. Prefer single addresses. A network is accepted because some proxies have no fixed address
+  (an ingress controller in a pod network), but every machine in it can then get past key address restrictions, so make sure
+  that nothing but the proxies can connect to the gateway from it. The page warns about each network.
+- Addresses in `X-Forwarded-For` are read as strictly as the lists: `10.1`, `0x7f.2` or a zero-padded `010.0.0.1` is
+  unreadable, and the walk stops there at the last trusted proxy.
 - The proxy must append the client address (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`; Nginx Proxy
   Manager does it by default). With several proxies in a row, list them all.
 - The Settings page shows the address your own request to the admin API came from, which is usually the proxy.

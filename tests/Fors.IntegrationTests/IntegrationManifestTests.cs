@@ -23,7 +23,7 @@ public sealed class ManifestDatabase : IAsyncLifetime
     private readonly PostgreSqlContainer _postgres = TestPostgres.Builder().Build();
 
     public VirtualKeyHasher Hasher { get; } = new(RandomNumberGenerator.GetBytes(32));
-    public CredentialProtector Protector { get; } = new(new EphemeralDataProtectionProvider());
+    public KeySecretProtector Protector { get; } = new(new EphemeralDataProtectionProvider());
 
     public GatewayDbContext Context() => TestPostgres.Context(_postgres.GetConnectionString());
 
@@ -123,7 +123,7 @@ public sealed class IntegrationManifestTests(ManifestDatabase database) : IClass
         // The secret handed out is the key's, and only its hash and the encrypted secret are stored.
         var api = result.Keys.Single(k => k.Name == "api");
         keys["api"].KeyHash.ShouldBe(database.Hasher.Hash(api.Secret!));
-        database.Protector.Unprotect(keys["api"].EncryptedSecret).ShouldBe(api.Secret);
+        database.Protector.Unprotect(keys["api"].EncryptedSecret, keys["api"].KeyHash, database.Hasher).ShouldBe(api.Secret);
 
         var audit = await read.AuditLog.AsNoTracking().Where(a => a.Actor == "manifest:test.json" && a.Timestamp > DateTimeOffset.UtcNow.AddMinutes(-5)).ToListAsync(Ct);
         audit.Count(a => a.EntityType == AuditEntities.VirtualKey && keys.Values.Any(k => k.Id.ToString() == a.EntityId)).ShouldBe(3);
@@ -303,7 +303,7 @@ public sealed class IntegrationManifestTests(ManifestDatabase database) : IClass
             var secrets = Path.Combine(directory.FullName, "secrets");
             var service = new IntegrationManifests(
                 Options.Create(new ProvisioningOptions { Manifests = manifests.FullName, SecretsPath = secrets }),
-                database.Provisioner(), database.Protector, TimeProvider.System, NullLogger<IntegrationManifests>.Instance);
+                database.Provisioner(), database.Protector, database.Hasher, TimeProvider.System, NullLogger<IntegrationManifests>.Instance);
 
             await using (var db = database.Context())
             {

@@ -8,6 +8,7 @@ using Fors.Gateway.Authentication;
 using Fors.Gateway.Operations;
 using Fors.Gateway.Requests;
 using Fors.Infrastructure;
+using Fors.Infrastructure.Persistence;
 
 if (await WebDefaults.ExitIfHealthProbeAsync(args))
 {
@@ -18,7 +19,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddDeploymentSecrets();
 
 builder.AddServiceDefaults();
-builder.AddGatewayDatabase();
+builder.AddGatewayDatabase(WithoutClientKeySecrets.Use);
 builder.AddGatewaySecurity();
 // The gateway only decrypts (provider credentials). The admin API creates and rotates the Data Protection keys; the
 // gateway's database role may not add any (deploy/postgres/app-roles.sql).

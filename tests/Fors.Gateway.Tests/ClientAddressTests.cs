@@ -118,6 +118,20 @@ public sealed class ClientAddressTests(GatewayFixture fixture)
     [InlineData("192.0.2.250", "203.0.113.9, unknown", "192.0.2.250")]       // unreadable nearest hop: stop at the proxy
     [InlineData("192.0.2.250", "[2001:db8::9]:4711", "2001:db8::9")]
     [InlineData("192.0.2.250", "203.0.113.9:4711", "203.0.113.9")]
+    [InlineData("192.0.2.250", "2001:db8::9", "2001:db8::9")]
+    [InlineData("192.0.2.250", "::ffff:203.0.113.9", "203.0.113.9")]
+    // Forms that do not say which address they mean are unreadable, as in the allow-lists.
+    [InlineData("192.0.2.250", "0xcb.0x71.0x71.9", "192.0.2.250")]
+    [InlineData("192.0.2.250", "203.29001", "192.0.2.250")]
+    [InlineData("192.0.2.250", "203.0.113.011", "192.0.2.250")]
+    [InlineData("192.0.2.250", "3405803785", "192.0.2.250")]
+    [InlineData("192.0.2.250", "fe80::1%3", "192.0.2.250")]
+    [InlineData("192.0.2.250", "[203.0.113.9]:80", "192.0.2.250")]
+    [InlineData("192.0.2.250", "[2001:db8::9", "192.0.2.250")]
+    [InlineData("192.0.2.250", "[2001:db8::9]x", "192.0.2.250")]
+    [InlineData("192.0.2.250", "203.0.113.9:99999", "192.0.2.250")]
+    [InlineData("192.0.2.250", "203.0.113.9:", "192.0.2.250")]
+    [InlineData("192.0.2.250", ":80", "192.0.2.250")]
     [InlineData("::ffff:192.0.2.250", "203.0.113.9", "203.0.113.9")]
     [InlineData("198.51.100.1", "203.0.113.9", "198.51.100.1")]             // not a trusted proxy
     public void Resolve_walks_forwarded_for_from_the_nearest_hop(string remote, string forwardedFor, string expected)

@@ -366,6 +366,10 @@ FORS_INTEGRATION_SECRETS_DIR=$integration_secrets
 # FORS_ALERT_WEBHOOK_URL=https://alerts.example.se/fors
 # Teams or Slack for a message in a channel (docs/alerts.md), or Json (default) for a service of your own.
 # FORS_ALERT_WEBHOOK_FORMAT=Teams
+# Which addresses a provider may have (docs/network-and-ports.md): only these hosts (empty: any), and none at a private
+# address when no provider is on-prem (default true).
+# FORS_PROVIDER_ALLOWED_HOSTS=api.openai.com,*.openai.azure.com
+# FORS_PROVIDER_ALLOW_PRIVATE=false
 # Pin images by digest once pushed to your registry, for example:
 # GATEWAY_IMAGE=registry.example.se/fors/gateway@sha256:...
 # ADMINAPI_IMAGE=registry.example.se/fors/adminapi@sha256:...

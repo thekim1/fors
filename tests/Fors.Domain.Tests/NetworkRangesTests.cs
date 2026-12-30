@@ -25,6 +25,9 @@ public class NetworkRangesTests
     [InlineData("")]
     [InlineData("10")]
     [InlineData("10.1")]
+    [InlineData("0x7f.0.0.2")]
+    [InlineData("010.0.0.1")] // octal to some readers, 10.0.0.1 to others
+    [InlineData("[2001:db8::1]:443")]
     [InlineData("example.se")]
     [InlineData("10.0.0.0/33")]
     [InlineData("10.0.0.0/-1")]

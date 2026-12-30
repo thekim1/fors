@@ -1,11 +1,11 @@
-/api/alerts GET: read
-/api/alerts/{id:guid}/acknowledge POST: read + manage
+/api/alerts GET: manage
+/api/alerts/{id:guid}/acknowledge POST: manage
 /api/attention GET: manage
 /api/audit GET: admin
-/api/budgets GET: read
-/api/budgets POST: read + manage
-/api/budgets/{id:guid} DELETE: read + manage
-/api/budgets/{id:guid} PUT: read + manage
+/api/budgets GET: manage
+/api/budgets POST: manage
+/api/budgets/{id:guid} DELETE: manage
+/api/budgets/{id:guid} PUT: manage
 /api/catalog GET: signed in
 /api/data-access/ GET: admin
 /api/data-access/keys/ GET: admin

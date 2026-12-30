@@ -7,10 +7,11 @@ in `Usd`). Errors use RFC 9457 `application/problem+json`:
 A malformed request (unreadable body) → 400; an unexpected failure → 500 with the detail "An internal error occurred."
 (the exception is only logged, by type). Every response, error responses included, carries `X-Content-Type-Options: nosniff`,
 `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
-A change is saved before the gateways are told to reload. If they cannot be told (Redis unavailable), the request still
-succeeds, the admin API logs a warning, and the response carries `Fors-Change-Propagation: delayed`: the gateways apply the
-change when their cache expires (`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default). The admin UI
-shows this as a notice.
+A change is saved before the gateways are told to reload. If they cannot be told within a second (Redis unavailable), the request still
+succeeds, the admin API logs a warning, and the response carries `Fors-Change-Propagation: delayed`: the admin API goes
+on trying every second until they are told, and the gateways apply the change at the latest when their cache expires
+(`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default; a gateway that has lost Redis itself asks the
+database about a key every 5 seconds). An admin API that is restarted meanwhile forgets what it had left to announce. The admin UI shows this as a notice.
 
 ## Simultaneous changes
 
@@ -67,7 +68,7 @@ Data API keys, and each form under *Settings* (`network`, `retention`, `personal
   `Oidc:Authority` that is not an absolute https URL (http in Development only), with `Admin:RequestsPerMinute`
   out of range, or with a `Gateway:BaseUrl` / `Gateway:OperationsUrl` that is not an absolute http(s) URL.
   `Gateway:BaseUrl` is the public gateway address shown in the catalogue (default `https://localhost:5140`).
-- API rate limit: 120 requests/minute per authenticated subject (`Admin:RequestsPerMinute`, 1–10000).
+- API rate limit: 120 requests/minute per authenticated subject (`Admin:RequestsPerMinute`, 1–10000), and for the setup pages, which need no sign-in, per client address (IPv6: per /64), as resolved through the trusted proxies. Before the first sign-in no trusted proxies are set, so behind a proxy everyone shares its address. A request to `/api` without a session is answered 401 and not counted.
   Exceeded → 429 ProblemDetails with `Retry-After`.
 - Suggested Azure AI Foundry prices come from the Azure retail price list of `Admin:AzurePriceRegion` (default `swedencentral`).
 - Model list prices come from models.dev (`Admin:PriceListUrl`, default `https://models.dev/api.json`, no key; the admin API
@@ -219,7 +220,9 @@ unchanged, `{}` clears it. Both are copied to the replacement key on rotation.)
 (`allowedIpRanges`: client addresses the key may be used from, single IPs or CIDR networks such as `203.0.113.0/24`, at most
 100; empty = any address; omitted on update = unchanged; returned in canonical form, a network with host bits set such as
 `10.20.1.5/16` is refused with 400; copied to the replacement key on rotation. Behind a reverse proxy it needs the proxy in
-[trusted proxies](#settings). Any key manager may set it.)
+[trusted proxies](#settings). Any key manager may set it.
+An assigned key takes no list (400), since its requests come from the integration: leave the field out to keep what an earlier version
+saved, or send `[]` to clear it.)
 (empty `allowedModels` / `allowedResidencies` = all allowed)
 (`attachmentPolicy` omitted = `Allowed` on create, unchanged on update; it is copied to the replacement key on rotation)
 (`allowProviderTools` / `allowProviderStorage` omitted = `false` on create, unchanged on update; copied on rotation; see
@@ -232,7 +235,7 @@ must leave them out or repeat them (400 otherwise). With an integration the role
 of the team may create one, its `secret` in the create response is `null` and nothing is kept to reveal (`canReveal`
 false), it cannot be rotated (409) or used directly (`403 integration_only`), only through the integration's credential
 keys. `Credential` keys are created only by gateway admins, in the integration's owner team (400 on `teamId` otherwise),
-and only gateway admins change them (403); their managers may still rotate and revoke them. `integrationScopes`
+and only gateway admins change or rotate them (403); their managers may still revoke them. `integrationScopes`
 (`usage.read`, `organisation.read`): gateway admins only, credential keys only; omitted = none on create, unchanged on update; copied on
 rotation with the integration and role. The integration must be active to add a key to it, 409 otherwise.)
 
@@ -243,7 +246,7 @@ rotation with the integration and role. The integration must be active to add a 
 - `PUT /api/keys/{id}` `{ name, description?, expiresAt?, allowedModels, allowedResidencies, allowedProviders?, allowedIpRanges?, piiPolicy, attachmentPolicy?, allowProviderTools?, allowProviderStorage?, requireMaxResidency?, requestsPerMinute?, tokensPerMinute?, maxConcurrentRequests?, requestPolicy?, isEnabled, integrationScopes? }` → `VirtualKey`
 - `POST /api/keys/{id}/rotate` `{ mode?: KeyRotationMode, expiresAt?, neverExpires? }` → `{ key: VirtualKey, secret, previousKey: VirtualKey }`.
   The new key expires when the old one does, unless `expiresAt` (later than now, 400 otherwise) or `neverExpires: true` is
-  sent; both together are refused (400). Only gateway admins change the expiry of an integration's credential key (403).
+  sent; both together are refused (400). Only gateway admins rotate an integration's credential key (403 for others).
   With a grace period the old key works until `previousKey.graceUntil`, or its own `expiresAt` when that is earlier.
 - `POST /api/keys/{id}/reveal` `{ purpose: "Reveal" | "Copy" }` → `{ secret }` (gateway-admin only; writes an audit entry `reveal`/`copy` with the actor; 409 for revoked keys and for keys created before the secret was stored, `VirtualKey.canReveal` is false for those)
 - `POST /api/keys/{id}/revoke` → `VirtualKey` (immediate, also cancels grace)
@@ -253,7 +256,7 @@ rotation with the integration and role. The integration must be active to add a 
 ## Integrations
 Other systems that use gateway keys for the teams they serve, such as a RAG platform ([integrations.md](integrations.md)).
 `Integration = { id, name, description, ownerTeamId, ownerTeamName, ownerDepartmentId, ownerDepartmentName, isActive, createdAt, createdBy, credentialKeys, assignedKeys }`
-(`credentialKeys`, `assignedKeys`: keys of each role that are not revoked)
+(`credentialKeys`, `assignedKeys`: keys of each role that are not revoked; `ownerTeamName`, `ownerDepartmentId`, `ownerDepartmentName` and `createdBy` are null for a user who does not see the owner team; `ownerTeamId` is there for everyone)
 
 - `GET /api/integrations` → `Integration[]` (every key manager, to assign a key; sorted by name)
 - `GET /api/integrations/options` → `{ scopes: string[], roles: IntegrationRole[] }`
@@ -462,6 +465,7 @@ and invalidate the gateway catalogue.
   one `residency` (`OnPrem`, `Eu`, `External`; null = all): the way to share on-prem capacity, whose models cost nothing.
   One cost budget per owner and period, and one token quota per owner, period and residency (409 otherwise).
 - `Budget = { id, scope, scopeId, scopeName, limitUsd, period, alertThresholds: number[], isActive, periodStart, periodEnd, spentUsd, percentUsed, unit: "Usd"|"Tokens", limitTokens, spentTokens, residency: DataResidency|null }`
+- Budgets and alerts need the role `gateway-admin`, or `department-admin` for their own departments; 403 for others.
 - `GET /api/budgets?scope=&scopeId=` · `POST /api/budgets` `{ scope, scopeId, limitUsd, period, alertThresholds, isActive, unit?, limitTokens?, residency? }` · `PUT /api/budgets/{id}` · `DELETE /api/budgets/{id}`
   (`unit` omitted = `Usd`; a token quota needs `limitTokens` > 0; `residency` only on token quotas, 400 otherwise)
 - `GET /api/alerts?acknowledged=false` → `[{ id, budgetId, scope, scopeName, thresholdPercent, spentUsd, limitUsd, periodStart, timestamp, acknowledged, spentTokens|null, limitTokens|null }]`
@@ -675,7 +679,7 @@ and invalidate the gateway catalogue.
 - Base URL: `{gatewayBaseUrl}/v1`. Auth: `Authorization: Bearer fors-sk-…` (also `x-api-key` / `api-key`).
 - `POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`, `POST /v1/responses`, `POST /v1/messages` (Anthropic format).
   An answer from `/v1/embeddings` without token counts is charged by the request-size estimate, whichever provider it comes from, as for
-  reranking below.
+  reranking below. For Amazon Bedrock and Google, `input` has at most 2048 texts, as at OpenAI (400 above).
 - `GET /v1/fors/context`: what the key is and may use, for integrations; see [integrations](integrations.md#discovery-data-plane).
 - `POST /v1/rerank` (optional, Cohere-compatible): `{ model, query, documents: (string | { text })[], top_n?, return_documents? }` →
   the provider's answer unchanged (`results[]` with `index` and `relevance_score`). Only models of kind `Rerank` on
@@ -744,7 +748,7 @@ and invalidate the gateway catalogue.
   `all_providers_failed`, `invalid_request` (also for a body that is not valid JSON or repeats a property, such as two
   `model` fields),
   `service_unavailable` (503 with `Retry-After`: Postgres or Redis cannot be reached, see the
-  [runbook](runbook.md#when-postgres-or-redis-is-down); recorded with outcome `Rejected` when the key is known),
+  [runbook](runbook.md#when-postgres-or-redis-is-down), or [large requests](runbook.md#memory-for-request-bodies) take all the memory for them; recorded with outcome `Rejected` when the key is known),
   `internal_error` (500: an unexpected failure inside the gateway; with a valid key it is recorded as usage
   with outcome `ProviderError`, the budget reservation is released and nothing is charged unless a provider had already answered; quote the `request_id`).
 - Model names: a model is addressed by its public name (the plain name while one provider has it) or `<provider>/<model>`
@@ -753,7 +757,7 @@ and invalidate the gateway catalogue.
   model's `publicName`; model names are unique per provider (409 otherwise).
 - Fallback and circuit breaker: only to what an admin set up (a route's targets, a routing rule's targets and fallbacks;
   never to another provider's model of the same name). The next one is tried after a transient failure (408, 409, 429, 5xx, timeout,
-  connection error, invalid JSON, a stream that is empty or begins with such an error) or a provider configuration failure (upstream 401/402/403/404, an account without credit, `https_required`,
+  connection error, invalid JSON, a stream that is empty or begins with such an error) or a provider configuration failure (upstream 401/402/403/404, an account without credit, `https_required`, `provider_address_not_allowed`,
   `credential_unavailable`, `endpoint_not_supported`). Only transient failures count toward the provider's circuit
   breaker; a rejected credential or an account without credit opens it at once for `CircuitBreaker:AccountPauseDuration`. Other client errors (e.g. 400) are returned to the client, see below.
 - `GET /v1/models` lists only aliases and models the key may use and that some endpoint of their kind can reach, by the
@@ -835,7 +839,7 @@ WebSocket endpoints speaking the OpenAI Realtime protocol (JSON events, audio as
   `BudgetCheckSeconds` (30), `ReserveMinutes` (5), `MaxMessageBytes` (4 MB).
 
 **Attached files.** Files travel inline in the JSON body as content parts; the gateway has no upload endpoint.
-The key's `attachmentPolicy` is checked right after the body is parsed, before rate limiting and the PII policy:
+The key's `attachmentPolicy` is checked right after the body is parsed, before the PII policy:
 
 | Kind | Chat Completions | Responses | Anthropic Messages |
 |---|---|---|---|

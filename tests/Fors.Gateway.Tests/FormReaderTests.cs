@@ -123,7 +123,7 @@ public sealed class FormReaderTests
     }
 
     private static Task<(JsonObject? Fields, UploadedFiles? Files, GatewayError? Error)> ReadAsync(UploadRules rules, HttpRequest request, long maxBytes) =>
-        MultipartFormReader.ReadAsync(request, rules, maxBytes, Ct);
+        MultipartFormReader.ReadAsync(request, rules, maxBytes, new BodyMemory(new StaticOptions(new GatewayOptions())).For(Guid.NewGuid()), Ct);
 
     private static string Text(UploadedFile file) => Encoding.UTF8.GetString(file.Data.Span);
 

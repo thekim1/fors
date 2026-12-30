@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using Fors.AdminApi.Security;
 using Fors.Domain;
@@ -17,25 +18,39 @@ namespace Fors.AdminApi.Integrations;
 /// <summary>
 /// Credential keys of active integrations, looked up by the key's HMAC (the gateway's pepper and hasher) and cached for
 /// <see cref="CacheFor"/>; every key, team, department or integration change publishes <see cref="InvalidationKind.Keys"/>,
-/// which empties the cache. Unknown keys are cached as misses too, so a client retrying with a wrong key costs no query.
+/// which empties the cache. While that cannot arrive (Redis is away), an entry is only used for
+/// <see cref="WithoutRevocations"/>. Unknown keys are cached as misses too, so a client retrying with a wrong key costs no query.
 /// </summary>
 public sealed class IntegrationKeyStore : IDisposable
 {
     public static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan WithoutRevocations = TimeSpan.FromSeconds(5);
+
+    private sealed record Entry(VirtualKey? Key, DateTimeOffset LoadedAt);
+
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 10_000 });
+    private readonly IInvalidationBus _bus;
+    private readonly TimeProvider _time;
     private readonly IServiceScopeFactory _scopes;
     private readonly IDisposable _subscription;
 
-    public IntegrationKeyStore(IServiceScopeFactory scopes, IInvalidationBus bus)
+    /// <summary>Cancelled when the cache is emptied, so a key read before that and stored after it is not kept either.</summary>
+    private CancellationTokenSource _generation = new();
+
+    public IntegrationKeyStore(IServiceScopeFactory scopes, IInvalidationBus bus, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(bus);
         _scopes = scopes;
+        _bus = bus;
+        _time = time;
         _subscription = bus.Subscribe(kind =>
         {
             if (kind == InvalidationKind.Keys)
             {
-                _cache.Clear();
+                var old = Interlocked.Exchange(ref _generation, new CancellationTokenSource());
+                old.Cancel();
+                old.Dispose();
             }
         });
     }
@@ -43,26 +58,50 @@ public sealed class IntegrationKeyStore : IDisposable
     /// <summary>The key with <paramref name="hash"/>, its team, department and integration; null when there is none.</summary>
     public async Task<VirtualKey?> FindAsync(string hash, CancellationToken ct)
     {
-        if (_cache.TryGetValue(hash, out VirtualKey? cached))
+        if (_cache.TryGetValue(hash, out Entry? cached) && cached is not null && (_time.GetUtcNow() - cached.LoadedAt < WithoutRevocations || _bus.IsConnected))
         {
-            return cached;
+            return cached.Key;
         }
 
+        var asked = _time.GetUtcNow();
+        var generation = CurrentGeneration();
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
         var key = await db.VirtualKeys.AsNoTracking().Include(k => k.Team!).ThenInclude(t => t.Department).Include(k => k.Integration)
             .FirstOrDefaultAsync(k => k.KeyHash == hash, ct);
         key?.IndexAllowLists();
+        if (generation.IsCancellationRequested)
+        {
+            return key; // emptied meanwhile: the next request asks again
+        }
+
         using var entry = _cache.CreateEntry(hash);
-        entry.Value = key;
+        entry.AddExpirationToken(new CancellationChangeToken(generation));
+        entry.Value = new Entry(key, asked);
         entry.AbsoluteExpirationRelativeToNow = CacheFor;
         entry.Size = 1;
         return key;
     }
 
+    private CancellationToken CurrentGeneration()
+    {
+        while (true)
+        {
+            try
+            {
+                return Volatile.Read(ref _generation).Token;
+            }
+            catch (ObjectDisposedException)
+            {
+                // Emptied between the read and the token: take the new one.
+            }
+        }
+    }
+
     public void Dispose()
     {
         _subscription.Dispose();
+        _generation.Dispose();
         _cache.Dispose();
     }
 }

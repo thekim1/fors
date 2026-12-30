@@ -64,7 +64,7 @@ A team without a code has no team admins. Codes are unique across all teams.
 
 A team admin can do everything with those keys that a department admin can: create them (the secret is shown once),
 change every setting (models, residencies, PII policy, attachments, provider tools and storage, content guard, request
-policy, limits, IP ranges, expiry), rotate and revoke them. They cannot reveal a stored secret, edit the team, set
+policy, limits, IP ranges, expiry), rotate and revoke them (an integration's credential key they only revoke). They cannot reveal a stored secret, edit the team, set
 budgets or read usage; the admin UI shows them **Keys** and the **Catalogue** only.
 
 The team code alone decides: a team admin's department codes do not give them other teams' keys. A user who is both
@@ -90,7 +90,7 @@ teams of their own departments.
 | Operations (provider health, circuits) | Yes | – | – |
 | Audit log | Yes | – | – |
 | Data API access (clients and keys) | Yes | – | – |
-| Integrations: create, edit, delete; credential keys and their scopes | Yes | – (rotate and revoke credential keys of own teams) | – |
+| Integrations: create, edit, delete; credential keys and their scopes | Yes | – (revoke credential keys of own teams) | – |
 | Keys: assign a key to an integration (assigned key) | Yes | In own departments | – |
 | API reference (`/openapi`, `/scalar`) | Yes | – | – |
 

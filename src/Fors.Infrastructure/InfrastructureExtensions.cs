@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -36,7 +37,8 @@ public static class InfrastructureExtensions
     }
 
     /// <summary>EF Core (Npgsql) via the Aspire integration: pooling, retries, health check and tracing.</summary>
-    public static IHostApplicationBuilder AddGatewayDatabase(this IHostApplicationBuilder builder)
+    /// <param name="configure">More options, for a service that needs less than the whole model (<see cref="WithoutClientKeySecrets"/>).</param>
+    public static IHostApplicationBuilder AddGatewayDatabase(this IHostApplicationBuilder builder, Action<DbContextOptionsBuilder>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.Environment.IsProduction())
@@ -48,7 +50,7 @@ public static class InfrastructureExtensions
                 throw new InvalidOperationException("Production gatewaydb requires a non-superuser role and SSL Mode=VerifyFull with a Root Certificate.");
             }
         }
-        builder.AddNpgsqlDbContext<GatewayDbContext>(DatabaseResourceName);
+        builder.AddNpgsqlDbContext<GatewayDbContext>(DatabaseResourceName, configureDbContextOptions: configure);
         return builder;
     }
 
@@ -67,11 +69,14 @@ public static class InfrastructureExtensions
             .PersistKeysToDbContext<GatewayDbContext>();
 
         // On-prem: protect the key ring at rest with a certificate (e.g. mounted secret). Without it the key ring is
-        // stored unencrypted in Postgres (acceptable for local dev only – see docs/security-and-compliance.md).
+        // stored unencrypted in Postgres (acceptable for local dev only – see docs/security-and-compliance.md). So every environment
+        // but Development and the tests' own needs one, also one with a misspelt name; only outside Production can it be waived.
         var certPath = builder.Configuration["DataProtection:CertificatePath"];
-        if (builder.Environment.IsProduction() && string.IsNullOrWhiteSpace(certPath))
+        var mayBeUnprotected = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing") ||
+            (!builder.Environment.IsProduction() && builder.Configuration.GetValue<bool>("DataProtection:AllowUnprotectedKeys"));
+        if (!mayBeUnprotected && string.IsNullOrWhiteSpace(certPath))
         {
-            throw new InvalidOperationException("Production requires DataProtection:CertificatePath to protect the shared key ring.");
+            throw new InvalidOperationException($"The environment '{builder.Environment.EnvironmentName}' requires DataProtection:CertificatePath to protect the shared key ring.");
         }
         if (!string.IsNullOrWhiteSpace(certPath))
         {
@@ -80,10 +85,14 @@ public static class InfrastructureExtensions
         }
 
         builder.Services.TryAddSingleton<CredentialProtector>();
+        builder.Services.TryAddSingleton<KeySecretProtector>();
         return builder;
     }
 
     /// <summary>Set to <c>false</c> to trace Redis commands (Aspire's own setting; off by default here, see below).</summary>
+    /// <summary>How often Redis is asked whether the connection still works, when the connection string does not say (<c>keepAlive</c>).</summary>
+    public const int RedisKeepAliveSeconds = 5;
+
     public const string RedisTracingSetting = "Aspire:StackExchange:Redis:DisableTracing";
 
     /// <summary>
@@ -113,8 +122,12 @@ public static class InfrastructureExtensions
             // so under load it keeps hundreds of thousands of requests' activities alive (about 400 MB at 16 000
             // requests/s, enough for an out-of-memory crash in a 1 GiB container). Requests and provider calls are
             // still traced; Redis time shows as the gap between them.
+            // A connection that dies without a word (a firewall, a paused machine) is only noticed by asking. The library asks every
+            // 60 seconds by default; a gateway that gets no revocations must know sooner. keepAlive in the connection string wins.
+            var keepAlive = builder.Configuration.GetConnectionString(RedisResourceName)!.Contains("keepAlive", StringComparison.OrdinalIgnoreCase);
             builder.AddRedisClient(RedisResourceName, settings =>
-                settings.DisableTracing = builder.Configuration.GetValue<bool?>(RedisTracingSetting) ?? true);
+                settings.DisableTracing = builder.Configuration.GetValue<bool?>(RedisTracingSetting) ?? true,
+                options => options.KeepAlive = keepAlive ? options.KeepAlive : RedisKeepAliveSeconds);
             builder.Services.TryAddSingleton<IRateLimiter, RedisRateLimiter>();
             builder.Services.TryAddSingleton<ISpendLedger, RedisSpendLedger>();
             builder.Services.TryAddSingleton<IAdmissionStore, RedisAdmissionStore>();
@@ -141,10 +154,20 @@ public static class InfrastructureExtensions
         return builder;
     }
 
+    /// <summary>Which addresses providers may have, from the configuration section <c>ProviderAddresses</c>.</summary>
+    public static IServiceCollection AddProviderAddressPolicy(this IServiceCollection services)
+    {
+        services.AddOptions<ProviderAddressOptions>().BindConfiguration(ProviderAddressOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.TryAddSingleton(sp => new ProviderAddressPolicy(
+            sp.GetRequiredService<IOptions<ProviderAddressOptions>>().Value, sp.GetRequiredService<IHostEnvironment>().IsProduction()));
+        return services;
+    }
+
     public static IServiceCollection AddProviderAdapters(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(sp => new ProviderHttpClient(sp.GetRequiredService<IHostEnvironment>().IsProduction())
+        services.AddProviderAddressPolicy();
+        services.TryAddSingleton(sp => new ProviderHttpClient(sp.GetRequiredService<ProviderAddressPolicy>(), sp.GetRequiredService<IHostEnvironment>().IsProduction())
         {
             Time = sp.GetRequiredService<TimeProvider>(),
         });

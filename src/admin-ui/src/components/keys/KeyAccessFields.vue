@@ -106,7 +106,9 @@ const attachmentOptions = ATTACHMENT_POLICIES.map((p) => ({ value: p, label: ATT
       <span v-if="errors.allowedProviders" class="flex items-start gap-1 text-small text-danger">{{ errors.allowedProviders }}</span>
     </div>
 
+    <p v-if="role === 'Assigned'" class="m-0 text-small text-fg-3">Requests with this key come from the integration. Which addresses it may call from is set on the integration’s credential key.</p>
     <AddressListField
+      v-else
       :id="KEY_FIELDS.allowedIpRanges"
       v-model="draft.addresses"
       label="Allowed client addresses (optional)"

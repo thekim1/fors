@@ -10,7 +10,7 @@ const key = {
 } as unknown as VirtualKey
 
 const valid = (change: Partial<KeyDraft> = {}): KeyDraft => ({ ...toKeyDraft(null), teamId: 't1', name: 'App', ...change })
-const asNew = { existing: false, credentialOf: null, chosenModels: [], canPickProviders: true }
+const asNew = { existing: false, credentialOf: null, chosenModels: [], canPickProviders: true, assigned: false }
 const wrong = (draft: KeyDraft, as: Partial<typeof asNew> | { credentialOf: Integration } = {}) =>
   Object.fromEntries(Object.entries(keyErrors(draft, { ...asNew, ...as })).filter(([, message]) => message))
 
@@ -73,11 +73,17 @@ describe('what is wrong with it', () => {
 })
 
 describe('changedSettings', () => {
-  it('has nothing to say about a new key', () => expect(changedSettings(toKeyDraft(null), null)).toMatch(/^Default settings/))
+  it('has nothing to say about a new key', () => expect(changedSettings(toKeyDraft(null), 'None', null)).toMatch(/^Default settings/))
 
   it('names every setting that differs', () => {
-    const text = changedSettings(toKeyDraft(key), 'Källa')
+    const text = changedSettings(toKeyDraft(key), 'Credential', 'Källa')
     for (const part of ['description', 'used through Källa', 'EU', 'residency header required', 'PII policy', 'content guard', 'attached files', 'provider tools allowed',
       'provider storage allowed', 'only p', '1 client address', '10 requests per minute', '1 token per minute', '2 requests at once', 'request policy']) expect(text).toContain(part)
+  })
+
+  it('leaves out client addresses, which an assigned key does not have', () => {
+    expect(changedSettings(toKeyDraft(key), 'Assigned', 'Källa')).not.toContain('client address')
+    expect(wrong(valid({ addresses: 'nonsense' })).allowedIpRanges).toBeTruthy()
+    expect(wrong(valid({ addresses: 'nonsense' }), { assigned: true })).toEqual({})
   })
 })

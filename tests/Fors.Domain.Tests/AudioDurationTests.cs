@@ -26,6 +26,43 @@ public class AudioDurationTests
         AudioDuration.Estimate(Wav(32_000, 64_000, -1)).ShouldBe(2m);
     }
 
+    [Theory]
+    [InlineData(0x7FFFFFFFu)] // used to overflow the position and throw
+    [InlineData(0x7FFFFFEBu)]
+    [InlineData(0xFFFFFFFFu)]
+    [InlineData(0xFFFFFFFEu)]
+    [InlineData(1u)] // the padding byte is missing
+    public void A_wav_chunk_that_claims_more_than_the_file_holds_is_estimated_by_size(uint claimed)
+    {
+        var wav = new byte[20];
+        "RIFF"u8.CopyTo(wav);
+        "WAVEJUNK"u8.CopyTo(wav.AsSpan(8));
+        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(16), claimed);
+
+        AudioDuration.Estimate(wav).ShouldBe(20m / AudioDuration.FallbackBytesPerSecond);
+    }
+
+    [Fact]
+    public void No_header_makes_the_estimate_throw()
+    {
+        // Fixed seed: the same headers every run. Lengths around the chunk header, and sizes around the limits of int and uint.
+        var random = new Random(20261229);
+        uint[] sizes = [0, 1, 7, 8, 16, 0x7FFFFFE0, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF];
+        for (var i = 0; i < 20_000; i++)
+        {
+            var file = new byte[random.Next(0, 80)];
+            random.NextBytes(file);
+            var header = (i % 3) switch { 0 => "RIFF\0\0\0\0WAVEfmt "u8, 1 => "RIFF\0\0\0\0WAVEdata"u8, _ => "ID3\u0004\0\0"u8 };
+            header[..Math.Min(header.Length, file.Length)].CopyTo(file);
+            if (file.Length >= 20)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(16), sizes[random.Next(sizes.Length)]);
+            }
+
+            AudioDuration.Estimate(file).ShouldBeGreaterThanOrEqualTo(0);
+        }
+    }
+
     [Fact]
     public void Flac_length_comes_from_streaminfo()
     {

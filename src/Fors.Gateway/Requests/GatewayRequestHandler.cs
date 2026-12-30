@@ -96,11 +96,24 @@ public sealed class GatewayRequestHandler(
 
         state.MaxResidency = ceiling;
 
+        // 1c. A key at its limit is refused before its request is read and parsed, as far as this instance knows. Step 4 decides.
+        if (await admission.RefuseEarlyAsync(http, state, key))
+        {
+            return;
+        }
+
+        using var inProgress = admission.Enter(key);
+
         // 2. Read the request, and check what can be checked without the catalogue.
-        var (read, readError) = await bodies.ReadAsync(http, info.Format, ct);
+        var (read, readError) = await bodies.ReadAsync(http, info.Format, key.Id, ct);
         using var request = read;
         if (request is null)
         {
+            if (readError == GatewayError.TooManyLargeRequests)
+            {
+                http.Response.Headers.RetryAfter = GatewayError.OutageRetryAfterSeconds;
+            }
+
             await refusals.RejectAsync(http, state, readError!, RequestOutcome.Rejected);
             return;
         }

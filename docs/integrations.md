@@ -54,9 +54,14 @@ A department admin thus sets up a chatbot's key alone: name, models, residencies
 limits, and a key budget. It then appears in the platform for that department's editors. Disabling or revoking the
 key stops the chatbot at once; that is the department's own decision and the platform shows why.
 
+An assigned key has no client address list: its requests come from the platform, so a list on it would restrict nothing. The API
+refuses one (400) and the key form does not offer it. Restrict the credential key instead. A list saved on an assigned key by an
+earlier version has never had an effect; it goes the next time the key is saved in the admin UI.
+
 The integration and role are set when a key is created and never change (an update that names another is
-400). A credential key's settings, scopes included, are changed by gateway admins only (403 for others); its managers
-may rotate and revoke it, and rotation keeps the integration, role and scopes. Deactivating an integration refuses
+400). A credential key is changed, scopes included, and rotated by gateway admins only (403 for others): the new
+secret can act as every key assigned to the integration, in any department. Its managers may still revoke it, for example when it has
+leaked. Rotation keeps the integration, role and scopes. Deactivating an integration refuses
 all its keys with `key_disabled` (security event reason `integration_inactive`); an integration is deleted only when
 all its keys are revoked or their grace period after a rotation has ended, and a team that owns one cannot be deleted. The admin UI has *Access → Integrations*
 (gateway admins), an *Integration* section on the key form and detail, and the key list shows the integration.

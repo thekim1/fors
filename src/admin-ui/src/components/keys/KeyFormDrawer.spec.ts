@@ -271,6 +271,24 @@ describe('KeyFormDrawer integrations', () => {
     expect(body).not.toHaveProperty('integrationScopes')
   })
 
+  it('has no client addresses for an assigned key, also when it starts as a copy of a key with some', async () => {
+    create.mockResolvedValue({ key: {}, secret: null })
+    const source = {
+      id: 'k1', teamId: 't1', teamName: 'Team', departmentName: 'Dept', name: 'App', description: null, prefix: 'fors-sk-x', status: 'Active', isEnabled: true,
+      allowedModels: [], allowedResidencies: [], allowedProviders: [], allowedIpRanges: ['203.0.113.0/24'], piiPolicy: 'Off', requestsPerMinute: 60, tokensPerMinute: null, expiresAt: null,
+      integrationRole: 'None', integrationScopes: [],
+    } as unknown as VirtualKey
+    const wrapper = mountForm(null, 'department-admin', source)
+    await flushPromises()
+    expect(wrapper.find('#key-addresses').exists()).toBe(true)
+    await wrapper.get('#key-integration').setValue('i1')
+    expect(wrapper.find('#key-addresses').exists()).toBe(false)
+    expect(wrapper.text()).toContain('set on the integration’s credential key')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.calls[0]![0]).toMatchObject({ integrationId: 'i1', allowedIpRanges: [] })
+  })
+
   it('lets a gateway admin make a credential key in the owner team with scopes', async () => {
     const wrapper = mountForm()
     await flushPromises()

@@ -15,9 +15,9 @@ namespace Fors.AdminApi.Keys;
 /// keys like a department admin does their departments'. Secrets are returned once, at creation and rotation, and to a
 /// gateway admin on an audited reveal. A key can belong to an integration (docs/integrations.md): an <em>assigned</em> key is made by
 /// its team's managers and has no usable secret (the platform uses it by reference); a <em>credential</em> key is the platform's
-/// own, made and changed by gateway admins in the integration's owner team.
+/// own, made, changed and rotated by gateway admins in the integration's owner team, whose managers may only revoke it.
 /// </summary>
-public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, CredentialProtector protector)
+public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, KeySecretProtector protector)
 {
     public async Task<List<KeyDto>> ListAsync(Guid? teamId, Guid? departmentId, KeyStatus? status, CancellationToken ct, Guid? integrationId = null)
     {
@@ -36,6 +36,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
     {
         var team = await ctx.KeyTeams().SingleOrDefaultAsync(t => t.Id == input.TeamId, ct) ?? throw NotFound.Team();
         var (integration, role) = await IntegrationForNewKeyAsync(input, team, ct);
+        EnsureAddressesApply(role, input);
         var generated = hasher.Generate();
         // An assigned key is used by reference only: its secret is not kept or shown, so nobody can present it.
         var assigned = role == IntegrationRole.Assigned;
@@ -57,6 +58,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         var key = await FindAsync(id, ct);
         await ctx.EnsureUnchangedAsync(key.Version, input.Version, AuditEntities.VirtualKey, id, ct);
         EnsureIntegrationUnchanged(key, input);
+        EnsureAddressesApply(key.IntegrationRole, input);
         var before = KeyAudit.Of(key);
         Apply(key, input);
         if (input.IntegrationScopes is { } scopes && !Scopes(scopes).SequenceEqual(key.IntegrationScopes, StringComparer.Ordinal))
@@ -73,14 +75,14 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         ArgumentNullException.ThrowIfNull(input);
         var old = await FindAsync(id, ct);
         if (old.IntegrationRole == IntegrationRole.Assigned) { throw new ApiFaultException(409, AssignedHasNoSecret); }
+        if (old.IntegrationRole == IntegrationRole.Credential && !ctx.IsAdmin)
+        {
+            // The answer holds the new secret, and whoever has it can act as every key assigned to the integration, in any department.
+            throw new ApiFaultException(403, "Only gateway admins can rotate an integration's credential keys. Revoke the key if it has leaked.");
+        }
         if (!old.IsUsable(ctx.Now) || old.RotatedToKeyId is not null) { throw new ApiFaultException(409, "Only active keys that have not been rotated yet can be rotated."); }
         if (input.ExpiresAt <= ctx.Now) { throw Field("expiresAt", "The new key must expire later than now."); }
         var expiresAt = input.NeverExpires ? null : input.ExpiresAt?.ToUniversalTime() ?? old.ExpiresAt;
-        if (expiresAt != old.ExpiresAt && old.IntegrationRole == IntegrationRole.Credential && !ctx.IsAdmin)
-        {
-            // Others may rotate a credential key but not change its settings, the expiry included (EnsureIntegrationUnchanged).
-            throw new ApiFaultException(403, "Only gateway admins can change when an integration's credential key expires.");
-        }
         var before = KeyAudit.Of(old);
         var generated = hasher.Generate();
         var replacement = KeyRotation.Rotate(old, generated, input.Mode, ctx.Now, ctx.Subject, ctx.ActorName);
@@ -100,8 +102,17 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         var key = await FindAsync(id, ct);
         if (key.RevokedAt is not null) { throw new ApiFaultException(409, "The key is revoked."); }
         if (key.IntegrationRole == IntegrationRole.Assigned) { throw new ApiFaultException(409, AssignedHasNoSecret); }
-        var secret = protector.Unprotect(key.EncryptedSecret)
-            ?? throw new ApiFaultException(409, "The key was created before key secrets were stored and cannot be shown. Rotate the key to get one that can be shown.");
+        string? secret;
+        try
+        {
+            secret = protector.Unprotect(key.EncryptedSecret, key.KeyHash, hasher);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            throw new ApiFaultException(409, "The stored secret of the key cannot be read. Rotate the key to get one that can be shown.");
+        }
+
+        _ = secret ?? throw new ApiFaultException(409, "The key was created before key secrets were stored and cannot be shown. Rotate the key to get one that can be shown.");
         await ctx.AuditAsync(purpose == RevealPurpose.Copy ? AuditActions.Copy : AuditActions.Reveal, AuditEntities.VirtualKey, id, new KeyAccessAudit(key.Name, key.Prefix), ct);
         return new KeySecretDto(secret);
     }
@@ -165,6 +176,19 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, Creden
         if ((key.IntegrationRole == IntegrationRole.Credential || scopesChanged) && !ctx.IsAdmin)
         {
             throw new ApiFaultException(403, "Only gateway admins can change an integration's credential keys.");
+        }
+    }
+
+    /// <summary>
+    /// An assigned key is never presented: the client address of its requests is the platform's, which the credential key's list
+    /// covers (docs/integrations.md). A list of its own would look like a restriction and be none, so it is refused; an empty one
+    /// clears what an older version saved.
+    /// </summary>
+    private static void EnsureAddressesApply(IntegrationRole role, KeyRequest input)
+    {
+        if (role == IntegrationRole.Assigned && input.AllowedIpRanges is { Count: > 0 })
+        {
+            throw Field("allowedIpRanges", "An assigned key is used through its integration, so client addresses cannot be restricted on it. A gateway admin restricts them on the integration's credential key.");
         }
     }
 

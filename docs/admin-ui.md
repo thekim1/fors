@@ -19,7 +19,7 @@ departments, providers, models, routes and routing rules, six of each kind at a 
 viewers and team admins find models in the **Catalogue**. Use the arrow keys and Enter, or click. Esc or Ctrl K again closes it.
 
 **Team admins** (role `team-admin`) see **Keys** and **Catalogue** and start on Keys. They create, edit, rotate and revoke
-the keys of their own teams, with every key setting a department admin has; the team picker in *Add key* lists only those
+the keys of their own teams, with every key setting a department admin has (an integration's credential key is for gateway admins only); the team picker in *Add key* lists only those
 teams. A team gets team admins when a department admin or gateway admin gives it a **Team code** (*Organisation › Edit
 team*) that is in the team admins' `teamCodes` claim; see [Identity provider and roles](identity-and-roles.md#team-scope).
 
@@ -312,7 +312,7 @@ set your own. The price history has a **Source** column: the models.dev entry a 
 - **Rotate** keeps the old key working for 24 hours unless you choose 7 days or *Revoke old key now*, and says when the
   overlap ends. The old key's own expiry still applies when it comes first.
 - When the old key has an expiry, the dialog asks for the new key's. It suggests a date as far ahead as the old key was
-  valid for; empty means no expiry. Only gateway admins set it for an integration's credential key.
+  valid for; empty means no expiry. Only gateway admins rotate an integration's credential key.
 
 ## When someone else changed the same thing
 

@@ -138,7 +138,7 @@ public sealed class RealtimeProtocolTests
     [InlineData(ProviderType.Gemini)]
     public async Task Providers_without_OpenAIs_protocol_are_not_connected_to(ProviderType type)
     {
-        using var http = new ProviderHttpClient();
+        using var http = new ProviderHttpClient(new ProviderAddressPolicy(new ProviderAddressOptions(), isProduction: false));
         var call = new RealtimeCall(new ProviderAccount { Name = "p", Type = type, BaseUrl = "https://provider.example" }, new ModelDeployment { Name = "m", UpstreamModel = "m" }, GatewayEndpoint.Realtime, "key", [], []);
         (await new RealtimeConnector(http).ConnectAsync(call, TestContext.Current.CancellationToken)).ShouldBe((null, ProviderFailure.EndpointNotSupported));
     }
