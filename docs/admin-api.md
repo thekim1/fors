@@ -7,10 +7,11 @@ in `Usd`). Errors use RFC 9457 `application/problem+json`:
 A malformed request (unreadable body) → 400; an unexpected failure → 500 with the detail "An internal error occurred."
 (the exception is only logged, by type). Every response, error responses included, carries `X-Content-Type-Options: nosniff`,
 `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
-A change is saved before the gateways are told to reload. If they cannot be told (Redis unavailable), the request still
-succeeds, the admin API logs a warning, and the response carries `Fors-Change-Propagation: delayed`: the gateways apply the
-change when their cache expires (`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default). The admin UI
-shows this as a notice.
+A change is saved before the gateways are told to reload. If they cannot be told within a second (Redis unavailable), the request still
+succeeds, the admin API logs a warning, and the response carries `Fors-Change-Propagation: delayed`: the admin API goes
+on trying every second until they are told, and the gateways apply the change at the latest when their cache expires
+(`Gateway:KeyCacheSeconds` / `Gateway:CatalogCacheSeconds`, 30 s by default; a gateway that has lost Redis itself asks the
+database about a key every 5 seconds). An admin API that is restarted meanwhile forgets what it had left to announce. The admin UI shows this as a notice.
 
 ## Simultaneous changes
 

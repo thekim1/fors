@@ -184,7 +184,7 @@ public sealed class ConfigTransferService(AdminContext ctx, ProviderCatalogServi
             var counts = new ConfigImportResult(created, updated, 0);
             ctx.Db.AuditLog.Add(ctx.Audit(AuditActions.Import, AuditEntities.Config, null, null, counts));
             await ctx.Db.SaveChangesAsync(ct);
-            await ctx.PublishAsync(ModelReferenceService.Affected, ct);
+            await ctx.PublishAsync(ModelReferenceService.Affected);
             return counts;
         }, ct);
     }
