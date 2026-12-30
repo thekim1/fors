@@ -63,6 +63,14 @@ public sealed class GatewayOptions
     public long MaxDocumentRequestBodyBytes { get; set; } = 100 * 1024 * 1024;
 
     /// <summary>
+    /// How much memory the bodies of the requests in progress may take together; more requests with a large body get 503 until some are
+    /// done. One key may take half, but always one body of the largest size. 0 (default) is a quarter of the memory .NET may use, which in
+    /// a container is 75 % of its limit. One body of the largest size always fits.
+    /// </summary>
+    [Range(0, 1024L * 1024 * 1024 * 1024)]
+    public long MaxBufferedBodyBytes { get; set; }
+
+    /// <summary>
     /// Pages reserved for a document conversion before the provider reports the actual count. GDM's page count is
     /// known only from the answer, so the reservation is an estimate; the usage record and cost use the actual pages.
     /// </summary>
