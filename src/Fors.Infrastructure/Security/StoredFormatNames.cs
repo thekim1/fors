@@ -14,6 +14,11 @@ public static class StoredFormatNames
     /// <summary>A provider credential (<see cref="CredentialProtector"/>).</summary>
     public const string ProviderCredentialPurpose = "Ume.LlmGateway.ProviderCredential.v1";
 
+    /// <summary>
+    /// A client key's secret (<see cref="KeySecretProtector"/>). Until 0.17 they were stored under <see cref="ProviderCredentialPurpose"/>.
+    /// </summary>
+    public const string KeySecretPurpose = "Fors.VirtualKeySecret.v1";
+
     /// <summary>The admin console's stored sign-in client secret.</summary>
     public const string SignInClientSecretPurpose = "Ume.LlmGateway.AdminApi.SignInClientSecret.v1";
 

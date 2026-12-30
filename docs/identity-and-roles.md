@@ -64,7 +64,7 @@ A team without a code has no team admins. Codes are unique across all teams.
 
 A team admin can do everything with those keys that a department admin can: create them (the secret is shown once),
 change every setting (models, residencies, PII policy, attachments, provider tools and storage, content guard, request
-policy, limits, IP ranges, expiry), rotate and revoke them. They cannot reveal a stored secret, edit the team, set
+policy, limits, IP ranges, expiry), rotate and revoke them (an integration's credential key they only revoke). They cannot reveal a stored secret, edit the team, set
 budgets or read usage; the admin UI shows them **Keys** and the **Catalogue** only.
 
 The team code alone decides: a team admin's department codes do not give them other teams' keys. A user who is both
@@ -90,7 +90,7 @@ teams of their own departments.
 | Operations (provider health, circuits) | Yes | – | – |
 | Audit log | Yes | – | – |
 | Data API access (clients and keys) | Yes | – | – |
-| Integrations: create, edit, delete; credential keys and their scopes | Yes | – (rotate and revoke credential keys of own teams) | – |
+| Integrations: create, edit, delete; credential keys and their scopes | Yes | – (revoke credential keys of own teams) | – |
 | Keys: assign a key to an integration (assigned key) | Yes | In own departments | – |
 | API reference (`/openapi`, `/scalar`) | Yes | – | – |
 
@@ -116,6 +116,9 @@ Register one client (in the examples called `fors-admin`):
   --oidc-client-secret-file`, where it becomes the `Oidc__ClientSecret` secret file (Portainer: `FORS_OIDC_CLIENT_SECRET`).
 - **Redirect URI**: `https://<admin host>/signin-oidc`
 - **Post-logout redirect URI**: `https://<admin host>/signout-callback-oidc`
+
+Register these exact addresses, never a wildcard: the admin API builds them from the request's `Host` header. Also set
+`FORS_ADMIN_SIGNIN_HOSTS` (`Admin:SignInHosts`) to the admin host, which refuses a sign-in on any other name.
 - **Scopes**: `openid`, `profile` and `email` are always requested; add one more with `FORS_OIDC_EXTRA_SCOPE` (or the
   wizard's extra scopes).
 - **Sign-out**: the provider's discovery document must have an `end_session_endpoint`.
@@ -184,7 +187,7 @@ the authority, client id or client secret into its variables. The API is in [adm
   configured until it is fixed (by the deployment's values, or by re-opening). The one exception: a database restored from
   before the last re-open, while `Setup:Reopen` still holds the newer value, opens setup once more for an hour. Empty the
   variable before a restore.
-- **A declared deployment never sees the wizard.** A deployment that sets `Oidc:Authority` (`FORS_OIDC_AUTHORITY`) declares
+- **A declared deployment does not see the wizard** unless you re-open setup on it (`Setup:Reopen`). A deployment that sets `Oidc:Authority` (`FORS_OIDC_AUTHORITY`) declares
   its sign-in: at its start setup counts as completed, no setup code is printed and `/bff/setup` answers 404. The default
   client `fors-admin` is public, so a client secret cannot tell; every deployment before setup mode sets the authority, so an
   upgrade changes nothing. A deployment that should use the wizard leaves the authority unset.

@@ -59,6 +59,34 @@ public sealed class StoreOutageTests(GatewayFixture fixture)
         }
     }
 
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(6, false)]
+    [InlineData(45, false)]
+    public async Task While_revocations_cannot_arrive_the_database_is_asked_before_a_cached_key_is_used(int secondsLater, bool stillWorks)
+    {
+        var (key, scopes) = (await fixture.CreateKeyAsync(), Scopes());
+        using var keys = Keys(scopes);
+        (await keys.FindAsync(key.Secret, Ct))!.IsUsable(_time.GetUtcNow()).ShouldBeTrue();
+
+        _bus.IsConnected = false;
+        using (var scope = fixture.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<Fors.Infrastructure.Persistence.GatewayDbContext>().VirtualKeys.Where(k => k.Id == key.Id)
+                .ExecuteUpdateAsync(k => k.SetProperty(x => x.RevokedAt, _time.GetUtcNow()), Ct);
+        }
+
+        _time.Advance(TimeSpan.FromSeconds(secondsLater));
+        (keys.FindCached(key.Secret) is not null).ShouldBe(stillWorks);
+        var asked = scopes.Asked;
+        (await keys.FindAsync(key.Secret, Ct))!.IsUsable(_time.GetUtcNow()).ShouldBe(stillWorks);
+        scopes.Asked.ShouldBe(stillWorks ? asked : asked + 1);
+
+        // The answer is good for the next few seconds: a busy key does not cost a query per request.
+        (await keys.FindAsync(key.Secret, Ct)).ShouldNotBeNull();
+        scopes.Asked.ShouldBe(stillWorks ? asked : asked + 1);
+    }
+
     [Fact]
     public async Task A_revocation_ends_a_cached_key_during_the_outage()
     {

@@ -43,6 +43,9 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `unsupported_content` | 400 | The model was sent a message or part it cannot take, such as audio to a Claude model. `param` says which | Remove the part, or use another model |
 | `unsupported_parameter` | 400 | The model has no counterpart for a parameter that asks for another kind of answer, such as `n: 2` for a [Claude model](calling-the-gateway.md#claude-models-through-chat-completions), or one of [Google's or Amazon Bedrock's](calling-the-gateway.md#google-and-amazon-bedrock-models-through-chat-completions) | Leave out the one in `param`, or use another model |
 
+A request can be refused before its body has been read (429, 413, 503). The gateway then closes the connection, and a client that is still
+sending a large body may see a reset connection instead of the answer. Treat that as the refusal it is, and wait before you try again.
+
 ## Model
 
 | Code | Status | Meaning | Do this |
@@ -77,7 +80,7 @@ For a request made through an integration, `key_expired` and `key_revoked` about
 | `no_eligible_provider` | 503 | No provider is available for this key, residency and model right now | Retry later. If it stays, the administrator checks the route |
 | `all_providers_failed` | 502, 504 | Every provider failed (502) or timed out (504) | Retry later |
 | `provider_rejected` | the provider's | The provider refused the request without a readable reason | Check the parameters |
-| `service_unavailable` | 503 | The gateway cannot reach its database or Redis, so it cannot check the key or its budget. Nothing is charged | Retry after the seconds in `Retry-After` |
+| `service_unavailable` | 503 | The gateway cannot reach its database or Redis, so it cannot check the key or its budget; or it is busy with other large requests (the message says which). Nothing is charged | Retry after the seconds in `Retry-After` |
 | `internal_error` | 500 | An unexpected failure in the gateway. Nothing is charged unless a provider had already answered | Retry, and report the `request_id` if it stays |
 
 A provider's own refusal of a request comes back with the provider's status, message and code.

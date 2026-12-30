@@ -74,7 +74,7 @@ address, so the host or network firewall enforces the destinations below.
 | Gateway, second slot | 8444 | as above | The proxy only | Rolling updates | Only with `compose.rolling.yaml` | `FORS_GATEWAY_B_PORT` |
 | Admin API and UI | 9443 | HTTPS | The proxy; or admins' browsers directly | Admin UI, `/api/*`, `/bff/*`, OIDC callbacks, health | Yes | `FORS_ADMIN_BIND`, `FORS_ADMIN_PORT` |
 | Admin API, second slot | 9444 | HTTPS | The proxy only | Rolling updates | Only with `compose.rolling.yaml` | `FORS_ADMIN_B_PORT` |
-| Data API | 10443 | HTTPS (always the internal CA's certificate) | Integrations (ETL, SIEM connector, BI) with client-credentials tokens or Data API keys; or your proxy / API gateway | `/v1/usage/*`, `/v1/security/*`, `/v1/catalog/*`, `/openapi/v1.json`, health | Only with `COMPOSE_PROFILES=data` | `FORS_DATA_BIND`, `FORS_DATA_PORT` |
+| Data API | 10443 | HTTPS (always the internal CA's certificate) | Integrations (ETL, SIEM connector, BI) with client-credentials tokens or Data API keys; or your proxy / API gateway | `/v1/usage/*`, `/v1/security/*`, `/v1/catalog/*`, `/openapi/v1.json` when turned on, health | Only with `COMPOSE_PROFILES=data` | `FORS_DATA_BIND`, `FORS_DATA_PORT` |
 | Keycloak | 11443 | HTTPS | The proxy only (Keycloak trusts `X-Forwarded-*`) | OIDC, Keycloak admin console | Only with the Keycloak project | `FORS_KEYCLOAK_BIND`, `FORS_KEYCLOAK_PORT` ([`init-keycloak.sh`](../deploy/keycloak/init-keycloak.sh) `--bind`, `--port`) |
 
 **Bind address.** Without `--proxy`, `init-deployment.sh` binds every listener to `127.0.0.1`; with `--proxy` to
@@ -106,7 +106,7 @@ From [`nginx.conf.example`](../deploy/proxy/nginx.conf.example) and the runbook'
 |---|---|---|
 | Upstream | `https://<docker host>:8443` (and `:8444` with rolling) | `https://<docker host>:9443` (and `:9444`) |
 | Upstream TLS | Re-encrypt. The upstream certificate is from the internal CA: skip verification or trust `deploy/certs/ca.pem` with `proxy_ssl_name gateway` | Same, `proxy_ssl_name adminapi` |
-| Host header | Pass through unchanged | Pass through unchanged (the OIDC redirect URIs are built from it) |
+| Host header | Pass through unchanged | Pass through unchanged (the OIDC redirect URIs are built from it; `Admin:SignInHosts` limits which names may start a sign-in) |
 | `X-Forwarded-For` | Append the client address; list the proxy under *Settings > Trusted proxies* | Append |
 | WebSocket | Pass `Upgrade` and `Connection` (live audio, `/v1/realtime`) | Not needed |
 | Buffering | Response buffering off (streamed tokens), request buffering off (no recordings in proxy temp files) | Default |
@@ -156,6 +156,30 @@ it whenever a provider is added. Known hosts, as examples from the documentation
 | Berget AI | `api.berget.ai` | [providers and models](providers-and-models.md#reranking-optional) |
 | Ollama Cloud | `ollama.com` | `DevSeeder.cs`, [providers and models](providers-and-models.md#list-prices) |
 | On-prem Ollama, vLLM, Speaches, a guard model | Your server's HTTPS address and port | Ports are the server's own: **not set by the gateway; agree with infra** |
+
+#### Which addresses a provider may have
+
+A gateway admin enters the provider's address, and the gateway sends prompts and the provider's credential there and hands
+the answer to clients. The gateway and the admin API therefore refuse some addresses themselves, in addition to your firewall:
+
+| Address | Refused | Setting (gateway and admin API) |
+|---|---|---|
+| Link-local (`169.254.0.0/16`, `fe80::/10`), the clouds' metadata services, multicast, reserved | Always | – |
+| Loopback: the gateway's own container or machine | In production | `FORS_PROVIDER_ALLOW_LOOPBACK=true` → `ProviderAddresses__AllowLoopback` allows it |
+| Private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`) | Not by default: on-prem servers and private endpoints are there | `FORS_PROVIDER_ALLOW_PRIVATE=false` → `ProviderAddresses__AllowPrivate` |
+| Any host outside a list | When there is a list | `FORS_PROVIDER_ALLOWED_HOSTS` → `ProviderAddresses__AllowedHosts`: host names separated by commas, `*.example.com` for every name below it |
+
+Set `FORS_PROVIDER_ALLOWED_HOSTS` when you know which providers will be used, and `FORS_PROVIDER_ALLOW_PRIVATE=false` when none
+is on-prem or behind a private endpoint. The list must hold every host the tables above name for a provider: for Foundry also
+`<resource>.services.ai.azure.com`, for Amazon Bedrock also `bedrock.<region>.amazonaws.com` (lists the models) and
+`bedrock-mantle.<region>.api.aws`. `oauth2.googleapis.com` is always allowed. An entry that is not a
+host name (with `https://`, a port or a final dot) stops the services at their start.
+
+A name is judged by the addresses it resolves to each time a connection is made, and the connection goes to the address that
+was judged. A refused provider fails with `provider_address_not_allowed`, and requests go to the next provider of the route.
+The admin API writes a warning at its start for every enabled provider whose address, as entered, is refused. When the
+services reach providers through an HTTP proxy (`HTTPS_PROXY`), the proxy resolves the names: the gateway then checks only
+addresses written as numbers and the list, so refuse the rest in the proxy.
 
 Providers authenticate with an API key or bearer token in a header, Amazon Bedrock also with a signature made with a stored access key, and Vertex AI with
 tokens for a stored service account key. The gateway does not fetch tokens from Entra ID or an instance metadata service for providers (`ProviderAuthMode` in

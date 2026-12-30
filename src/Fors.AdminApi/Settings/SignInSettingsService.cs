@@ -197,7 +197,7 @@ public sealed class SignInSettingsService(AdminContext ctx, IConfiguration confi
             await transaction.CommitAsync(ct);
         });
         // After the commit, so a gateway that reloads reads the new values.
-        await ctx.PublishAsync([InvalidationKind.Config], ct);
+        await ctx.PublishAsync([InvalidationKind.Config]);
         return await ReadAsync(ct);
     }
 

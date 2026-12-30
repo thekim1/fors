@@ -23,7 +23,7 @@ public sealed class IntegrationImportService(AdminContext ctx, IntegrationProvis
         var result = await ApplyAsync(input, preview: false, ct);
         if (result.CreatedIntegration || result.Keys.Any(k => k.State == ProvisionedKeyState.Created))
         {
-            await ctx.PublishAsync([InvalidationKind.Keys], ct);
+            await ctx.PublishAsync([InvalidationKind.Keys]);
         }
 
         return IntegrationImportDto.Of(result);

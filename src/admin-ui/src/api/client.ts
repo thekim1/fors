@@ -43,7 +43,7 @@ export interface ClientHooks {
   onUnauthorized?: () => void
   /** Called on 403. */
   onForbidden?: (method: HttpMethod, path: string) => void
-  /** Called when a change was saved but reaches the gateways only when their cache expires. */
+  /** Called when a change was saved but the gateways could not be told yet. */
   onChangeDelayed?: () => void
 }
 

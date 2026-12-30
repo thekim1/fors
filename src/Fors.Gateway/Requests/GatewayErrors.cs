@@ -210,6 +210,9 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
     /// <summary>Postgres or Redis is away. <c>Retry-After</c> is <see cref="OutageRetryAfterSeconds"/>.</summary>
     public static GatewayError ServiceUnavailable { get; } = new(503, GatewayErrorCodes.ServiceUnavailable,
         "The gateway cannot check the API key or its budget right now. Try again in a few seconds.");
+    /// <summary>The bodies in progress take all the memory they may (<see cref="BodyMemory"/>). With the same <c>Retry-After</c>.</summary>
+    public static GatewayError TooManyLargeRequests { get; } = new(503, GatewayErrorCodes.ServiceUnavailable,
+        "The gateway is busy with other large requests right now. Try again in a few seconds.");
     public const string OutageRetryAfterSeconds = "5";
 
     // Live sessions (WebSocket)

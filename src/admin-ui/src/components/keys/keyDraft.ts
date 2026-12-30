@@ -142,16 +142,18 @@ interface CheckedAs {
   /** The draft's models that the chosen providers serve. */
   chosenModels: string[]
   canPickProviders: boolean
+  /** Used through an integration, so without client addresses. */
+  assigned: boolean
 }
 
 /** What is wrong with the draft, by field; the request policy has its own check (`fromPolicyDraft`). */
-export function keyErrors(draft: KeyDraft, { existing, credentialOf, chosenModels, canPickProviders }: CheckedAs) {
+export function keyErrors(draft: KeyDraft, { existing, credentialOf, chosenModels, canPickProviders, assigned }: CheckedAs) {
   return {
     teamId: !existing && teamError(draft, credentialOf),
     name: isBlank(draft.name) && 'Give the key a name so people can recognise it.',
     allowedModels: !draft.allowAll && chosenModels.length === 0 && 'Select at least one model, or allow all models.',
     allowedProviders: canPickProviders && !draft.allProviders && draft.providerNames.length === 0 && 'Select at least one provider, or allow all providers.',
-    allowedIpRanges: addressListError(parseAddressList(draft.addresses)),
+    allowedIpRanges: assigned ? '' : addressListError(parseAddressList(draft.addresses)),
     requestsPerMinute: limitError(draft.requestsPerMinute, 'Requests per minute'),
     tokensPerMinute: limitError(draft.tokensPerMinute, 'Tokens per minute'),
     maxConcurrentRequests: limitError(draft.maxConcurrentRequests, 'Requests at once'),
@@ -184,7 +186,7 @@ export function fromKeyDraft(draft: KeyDraft, chosenModels: string[], requestPol
 const limitText = (value: string, one: string, many: string) => (isBlank(value) ? null : `${value.trim()} ${value.trim() === '1' ? one : many}`)
 
 /** What the form's Advanced section holds that differs from a new key, so that it can stay closed without hiding anything. */
-export function changedSettings(draft: KeyDraft, integrationName: string | null | undefined): string {
+export function changedSettings(draft: KeyDraft, role: IntegrationRole, integrationName: string | null | undefined): string {
   const parts = [
     !isBlank(draft.description) && 'description',
     draft.integrationId && `used through ${integrationName ?? 'an integration'}`,
@@ -196,7 +198,7 @@ export function changedSettings(draft: KeyDraft, integrationName: string | null 
     draft.allowProviderTools && 'provider tools allowed',
     draft.allowProviderStorage && 'provider storage allowed',
     !draft.allProviders && `only ${draft.providerNames.length === 1 ? draft.providerNames[0] : plural(draft.providerNames.length, 'provider')}`,
-    !isBlank(draft.addresses) && plural(parseAddressList(draft.addresses).length, 'client address', 'client addresses'),
+    !isBlank(draft.addresses) && role !== 'Assigned' && plural(parseAddressList(draft.addresses).length, 'client address', 'client addresses'),
     draft.requestsPerMinute.trim() !== '60' && (limitText(draft.requestsPerMinute, 'request per minute', 'requests per minute') ?? 'no request limit'),
     limitText(draft.tokensPerMinute, 'token per minute', 'tokens per minute'),
     limitText(draft.maxConcurrentRequests, 'request at once', 'requests at once'),

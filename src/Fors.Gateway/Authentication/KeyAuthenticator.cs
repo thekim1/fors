@@ -22,6 +22,10 @@ namespace Fors.Gateway.Authentication;
 /// While the database cannot be reached, a cached key keeps working for <see cref="GatewayOptions.KeyStaleMinutes"/>, as long as
 /// revocations can arrive (<see cref="IInvalidationBus.IsConnected"/>). A key that is not cached is then a <see cref="StoreUnavailableException"/>.
 /// </para>
+/// <para>
+/// While revocations cannot arrive, a cached key is only good for <see cref="WithoutRevocations"/>: after that the database is
+/// asked before the key is used, never afterwards.
+/// </para>
 /// </summary>
 public sealed partial class KeyAuthenticator : IDisposable
 {
@@ -30,6 +34,9 @@ public sealed partial class KeyAuthenticator : IDisposable
 
     /// <summary>How long one lookup, with the database context's retries, may take. Later requests then start a new one.</summary>
     private static readonly TimeSpan LookupLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long a key is used without asking the database while no revocation can arrive. Not 0: a busy key would then cost a query per request.</summary>
+    private static readonly TimeSpan WithoutRevocations = TimeSpan.FromSeconds(5);
 
     /// <summary>Pause between background lookups while the database is away.</summary>
     private static readonly TimeSpan RetryPause = TimeSpan.FromSeconds(2);
@@ -95,11 +102,17 @@ public sealed partial class KeyAuthenticator : IDisposable
     /// <summary>The key if it is in the cache (fresh or stale); never queries the database. For throttled client addresses.</summary>
     public VirtualKey? FindCached(string? presentedKey) =>
         VirtualKeyHasher.LooksLikeKey(presentedKey) && _cache.TryGetValue(_hasher.Hash(presentedKey!), out CachedKey? cached) && cached is not null
-        && _time.GetUtcNow() - cached.LoadedAt is var age && (age < Ttl * 2 || (DatabaseIsAway && MayOutlive(age))) ? cached.Key : null;
+        && _time.GetUtcNow() - cached.LoadedAt is var age && (IsFresh(age) || MayServeStale(age)) ? cached.Key : null;
 
     private TimeSpan Ttl => TimeSpan.FromSeconds(_options.CurrentValue.KeyCacheSeconds);
 
     private bool DatabaseIsAway => Volatile.Read(ref _databaseFailedAt) != 0;
+
+    /// <summary>Whether a key loaded <paramref name="age"/> ago is used as it is.</summary>
+    private bool IsFresh(TimeSpan age) => age < Ttl && (age < WithoutRevocations || _bus.IsConnected);
+
+    /// <summary>Whether a key loaded <paramref name="age"/> ago, no longer fresh, is used while the database is asked in the background.</summary>
+    private bool MayServeStale(TimeSpan age) => (age < Ttl * 2 && _bus.IsConnected) || (DatabaseIsAway && MayOutlive(age));
 
     /// <summary>Whether a key loaded <paramref name="age"/> ago may still be used when the database cannot be asked.</summary>
     private bool MayOutlive(TimeSpan age) => age < TimeSpan.FromMinutes(_options.CurrentValue.KeyStaleMinutes) && _bus.IsConnected;
@@ -116,18 +129,18 @@ public sealed partial class KeyAuthenticator : IDisposable
         if (_cache.TryGetValue(hash, out CachedKey? cached) && cached is not null)
         {
             var age = _time.GetUtcNow() - cached.LoadedAt;
-            if (age < ttl)
+            if (IsFresh(age))
             {
                 return cached.Key;
             }
 
-            if (age < ttl * 2 || (DatabaseIsAway && MayOutlive(age)))
+            if (MayServeStale(age))
             {
                 RefreshInBackground(hash, ttl);
                 return cached.Key;
             }
 
-            // Not used for a while: ask the database, and use what is cached only if it does not answer.
+            // Not used for a while, or it may have been revoked unnoticed: ask the database, and use what is cached only if it does not answer.
             try
             {
                 return await LookUpAsync(hash, ttl, cancellationToken);

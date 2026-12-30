@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -30,7 +31,7 @@ public static class NetworkRanges
         var slash = value.IndexOf('/', StringComparison.Ordinal);
         if (slash < 0)
         {
-            if (!IPAddress.TryParse(value, out var single) || !IsPlainAddress(value, single))
+            if (!TryParseAddress(value, out var single))
             {
                 error = $"'{value}' is not a valid IP address.";
                 return false;
@@ -42,7 +43,7 @@ public static class NetworkRanges
             return true;
         }
 
-        if (!IPAddress.TryParse(value.AsSpan(0, slash), out var address) || !IsPlainAddress(value[..slash], address)
+        if (!TryParseAddress(value.AsSpan(0, slash), out var address)
             || !int.TryParse(value.AsSpan(slash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var prefix)
             || prefix > (address.AddressFamily == AddressFamily.InterNetwork ? 32 : 128))
         {
@@ -145,11 +146,29 @@ public static class NetworkRanges
         return address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
     }
 
-    // IPAddress.TryParse accepts "10", "10.1" and scoped IPv6 ("fe80::1%eth0"); an allow-list wants exactly what it says.
-    private static bool IsPlainAddress(string text, IPAddress address) =>
-        address.AddressFamily == AddressFamily.InterNetwork
-            ? text.Count(c => c == '.') == 3
-            : address.AddressFamily == AddressFamily.InterNetworkV6 && !text.Contains('%', StringComparison.Ordinal);
+    /// <summary>
+    /// Reads one address that says exactly what it is, for allow-lists and forwarded client addresses alike.
+    /// <see cref="IPAddress.TryParse(ReadOnlySpan{char}, out IPAddress?)"/> also takes "10.1", "0x7f.2" and "010.0.0.1" (octal: 8.0.0.1),
+    /// scoped IPv6 ("fe80::1%eth0") and brackets with a port, which are refused here. An IPv4-mapped address is returned as written.
+    /// </summary>
+    public static bool TryParseAddress(ReadOnlySpan<char> text, [NotNullWhen(true)] out IPAddress? address)
+    {
+        if (!IPAddress.TryParse(text, out address))
+        {
+            return false;
+        }
+
+        Span<char> canonical = stackalloc char[15];
+        var plain = address.AddressFamily == AddressFamily.InterNetwork
+            ? address.TryFormat(canonical, out var length) && text.SequenceEqual(canonical[..length])
+            : text.IndexOfAny('%', '[') < 0;
+        if (!plain)
+        {
+            address = null;
+        }
+
+        return plain;
+    }
 
     private static string MaskedNetwork(IPAddress address, int prefix)
     {

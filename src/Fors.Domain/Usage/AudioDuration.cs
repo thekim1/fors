@@ -25,7 +25,7 @@ public static class AudioDuration
 
         uint byteRate = 0;
         var position = 12;
-        while (position + 8 <= file.Length)
+        while (position <= file.Length - 8)
         {
             var id = file.Slice(position, 4);
             var size = BinaryPrimitives.ReadUInt32LittleEndian(file.Slice(position + 4, 4));
@@ -41,7 +41,14 @@ public static class AudioDuration
                 return byteRate > 0 ? (decimal)data / byteRate : null;
             }
 
-            position = body + (int)Math.Min(size + (size & 1), int.MaxValue - body);
+            // The size is the client's: a chunk that claims more than the file holds is the last one. Compared as long, since body + size can pass int.MaxValue.
+            var next = body + (long)size + (size & 1);
+            if (next > file.Length)
+            {
+                return null;
+            }
+
+            position = (int)next;
         }
 
         return null;

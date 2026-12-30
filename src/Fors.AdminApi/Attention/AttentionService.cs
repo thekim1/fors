@@ -60,8 +60,9 @@ public sealed class AttentionService(
     {
         var until = ctx.Now.AddDays(KeyDays);
         var keys = await ctx.ManagedKeys().AsNoTracking().Where(VirtualKey.HasStatus(KeyStatus.Active, ctx.Now)).Where(k => k.ExpiresAt <= until)
-            .Select(k => new { k.Id, k.Name, Team = k.Team!.Name, k.ExpiresAt }).ToListAsync(ct);
-        return keys.Select(k => new AttentionItem(AttentionKind.KeyExpiring, AttentionSeverity.Warning, k.Id, k.Name, k.Team, ExpiresAt: k.ExpiresAt));
+            .Select(k => new { k.Id, k.Name, Team = k.Team!.Name, k.ExpiresAt, k.IntegrationRole }).ToListAsync(ct);
+        return keys.Select(k => new AttentionItem(AttentionKind.KeyExpiring, AttentionSeverity.Warning, k.Id, k.Name, k.Team, ExpiresAt: k.ExpiresAt,
+            CredentialKey: k.IntegrationRole == IntegrationRole.Credential));
     }
 
     /// <summary>Departments whose own recipients were refused; a mail server that fails for everyone is the gateway admins'.</summary>

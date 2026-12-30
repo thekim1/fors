@@ -34,10 +34,16 @@ watch(dirty, (value) => emit('dirty', value))
 
 const observed = computed(() => settings.value?.observed ?? null)
 const observedListed = computed(() => !!observed.value?.remoteAddress && parseAddressList(text.value).includes(observed.value.remoteAddress))
+/** Networks among the entries: every machine in one is believed, not only the proxies. */
+const networksIn = (entries: string[]): string[] => entries.filter((e) => e.includes('/') && !/^[^:]+\/32$|\/128$/.test(e))
+const networks = computed(() => networksIn(parseAddressList(text.value)))
+const networkWarning = (entries: string[]): string =>
+  `Every machine in ${entries.join(', ')} can then claim to be any client and get past the address restrictions of keys. List ${entries.length === 1 ? 'a network' : 'networks'} only if nothing but proxies you operate can connect from it.`
+const pendingNetworks = computed(() => networksIn(pending.value))
 const consequence = computed(() =>
   pending.value.length === 0
     ? 'The gateways will ignore X-Forwarded-For and treat the connection address as the client. Behind a proxy, keys restricted to client addresses will be refused.'
-    : `The gateways will believe X-Forwarded-For from ${pending.value.join(', ')}. Only list proxies you operate.`,
+    : `The gateways will believe X-Forwarded-For from ${pending.value.join(', ')}. ${pendingNetworks.value.length ? networkWarning(pendingNetworks.value) : 'Only list proxies you operate.'}`,
 )
 
 function fill(value: NetworkSettings): void {
@@ -125,6 +131,9 @@ onMounted(load)
           :error="errors.trustedProxies"
           hint="An IP address or CIDR network, then Enter; paste several at once. Takes effect on the gateways within seconds."
         />
+        <p v-if="networks.length" role="status" class="m-0 mt-2 flex gap-2 text-small text-warn" data-test="network-warning">
+          <AppIcon name="warning" :size="18" class="mt-px shrink-0" /> <span>{{ networkWarning(networks) }}</span>
+        </p>
       </div>
       <details class="w-full text-small text-fg-2">
         <summary class="cursor-pointer py-1 text-accent-ink">Before you change this</summary>

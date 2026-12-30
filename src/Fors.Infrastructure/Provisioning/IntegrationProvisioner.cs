@@ -18,7 +18,7 @@ namespace Fors.Infrastructure.Provisioning;
 /// reported in <see cref="ProvisioningResult.Warnings"/>, not applied, so whoever can edit the file cannot widen an
 /// existing key's rights.
 /// </summary>
-public sealed class IntegrationProvisioner(VirtualKeyHasher hasher, CredentialProtector protector, TimeProvider time)
+public sealed class IntegrationProvisioner(VirtualKeyHasher hasher, KeySecretProtector protector, TimeProvider time)
 {
     /// <summary>
     /// Applies <paramref name="manifest"/> as <paramref name="actor"/> (the audit log's actor). The secrets of keys created

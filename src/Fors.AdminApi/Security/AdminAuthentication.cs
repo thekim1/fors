@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using Fors.AdminApi.Common;
@@ -263,17 +264,53 @@ public static partial class AdminAuthentication
     [LoggerMessage(Level = LogLevel.Warning, Message = "A sign-in callback could not be completed ({FailureType}); the person is sent back to sign in")]
     private static partial void LogSignInFailed(ILogger logger, string failureType);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The identity provider refused to start a sign-in: {Reason}")]
+    private static partial void LogSignInNotStarted(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A sign-in could not start: the identity provider did not answer, or not with what a sign-in needs")]
+    private static partial void LogProviderUnavailable(ILogger logger, Exception exception);
+
+    private static void SignInRefused(HttpContext http, ILoggerFactory loggers, string reason) =>
+        SecurityEvents.AdminSignInFailed(SecurityEvents.CreateLogger(loggers), reason, http.Items[AdminClientAddresses.ItemKey] as string);
+
     public static void MapAdminAuthentication(this WebApplication app)
     {
-        app.MapGet(LoginPath, (string? returnUrl) =>
+        app.MapGet(LoginPath, async (string? returnUrl, HttpContext http, IOptions<AdminOptions> admin, ILoggerFactory loggers) =>
         {
+            // The redirect URI is built from the Host header, so a name that is not ours must not reach the identity provider.
+            if (!admin.Value.AllowsSignInOn(http.Request.Host.Host))
+            {
+                SignInRefused(http, loggers, "host_not_allowed");
+                return Results.Problem(statusCode: 400, detail: "Sign-in is not available on this host name. Open the admin console at its own address (Admin:SignInHosts).");
+            }
+
             var destination = returnUrl ?? "/";
             if (!destination.StartsWith('/') || destination.StartsWith("//", StringComparison.Ordinal) || destination.Contains('\\', StringComparison.Ordinal) ||
                 destination.Any(char.IsControl))
             {
                 return Results.Problem(statusCode: 400, detail: "The return address must be a local path.");
             }
-            return Results.Challenge(new AuthenticationProperties { RedirectUri = destination }, [OpenIdConnectDefaults.AuthenticationScheme]);
+
+            try
+            {
+                await http.ChallengeAsync(OpenIdConnectDefaults.AuthenticationScheme, new AuthenticationProperties { RedirectUri = destination });
+                return Results.Empty;
+            }
+            catch (OpenIdConnectProtocolException ex) when (!http.Response.HasStarted)
+            {
+                // The provider refused the pushed authorization request, for example for a redirect URI it does not know.
+                LogSignInNotStarted(loggers.CreateLogger(typeof(AdminAuthentication)), ex.Message);
+                SignInRefused(http, loggers, "provider_refused");
+                return Results.Redirect("/?signin=failed");
+            }
+            catch (Exception ex) when (!http.Response.HasStarted && !http.RequestAborted.IsCancellationRequested &&
+                ex is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+            {
+                // No connection, a timeout, an error page instead of JSON, or no discovery document (InvalidOperationException).
+                LogProviderUnavailable(loggers.CreateLogger(typeof(AdminAuthentication)), ex);
+                SignInRefused(http, loggers, "provider_unavailable");
+                return Results.Redirect("/?signin=failed");
+            }
         });
         app.MapGet(UserPath, async (HttpContext http, IAntiforgery antiforgery, IHostEnvironment environment, IOptions<AdminOptions> admin, AdminSignIn signIn,
             TimeProvider time) =>

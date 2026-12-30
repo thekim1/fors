@@ -53,7 +53,8 @@ that would have been answered. Set it well above the longest wait you see (reaso
 event), since the provider may still bill the abandoned attempt.
 A provider that stops in the middle is a failed one too. If the connection breaks while a complete (not streamed) answer is read, or the answer is
 larger than `Gateway:MaxResponseBodyBytes` (default 268435456, 256 MB; at most 1 GB), the next provider is tried and the failure counts toward the circuit. The
-first provider may still bill the answer that never arrived. A stream whose provider sends nothing at all for `Gateway:StreamIdleTimeout` (default
+first provider may still bill the answer that never arrived. One event of a stream may be as large; a larger one is the same failure when it is the first,
+and ends the stream as `stream_interrupted` later. A stream whose provider sends nothing at all for `Gateway:StreamIdleTimeout` (default
 `00:10:00`; at most 1 hour, `00:00:00` turns it off) ends as `stream_interrupted`, or before the first event as a timeout with a fallback. Keep-alive
 comments count as something sent, and the time a slow client takes does not count.
 A failure that says when to come back (`Retry-After` or `retry-after-ms`, as Azure OpenAI and OpenAI send with a 429) puts that

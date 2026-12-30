@@ -70,7 +70,7 @@ renamed or removed, within a major version.
 | 1006 | `gateway.delegation.refused` | Gateway | An integration's request to act as another key (`x-fors-on-behalf-of`) was refused ([integrations](integrations.md#acting-as-a-key)) | `Reason` (`not_credential`, `key_not_assigned`, `key_revoked`, `key_expired`, `key_disabled`, `owner_inactive`, `no_common_residency`), `RequestId`, `OnBehalfOf`, `Endpoint`, `KeyId`, `KeyPrefix`, `TeamId`, `DepartmentId` (the credential key's) |
 | 2001 | `admin.change` | Admin API | Every audit log entry (key created, revoked, rotated or revealed; provider, budget, rule or config changed; configuration or usage exported, `Action` `export`) | `Actor`, `Action`, `EntityType`, `EntityId` |
 | 2002 | `admin.signin` | Admin API | A user signed in (not when a session is extended) | `Actor`, `SourceAddress`, `Roles`, `Departments`, `SessionId` |
-| 2007 | `admin.signin.failed` | Admin API | A sign-in callback could not be completed (`Reason` `callback_failed`: a forged, expired or replayed callback, one started before the sign-in values changed, or the provider's error); no session is created | `Reason`, `SourceAddress` |
+| 2007 | `admin.signin.failed` | Admin API | A sign-in callback could not be completed or started (`Reason` `callback_failed`: a forged, expired or replayed callback, one started before the sign-in values changed, or the provider's error; `host_not_allowed`: started on a host name that `Admin:SignInHosts` does not allow; `provider_refused`: the provider refused to start it; `provider_unavailable`: the provider did not answer, or not with what a sign-in needs); no session is created | `Reason`, `SourceAddress` |
 | 2003 | `admin.signout` | Admin API | A user signed out | `Actor`, `SourceAddress`, `SessionId` |
 | 2004 | `admin.session.extended` | Admin API | A user chose *Stay signed in* | `Actor`, `SessionId`, `ExpiresAt`, `SourceAddress` |
 | 2005 | `admin.access.denied` | Admin API | A signed-in user was refused (403); at most once a minute per user, `Count` refusals since the last event | `Actor`, `Method`, `Path`, `Count`, `SourceAddress`, `Roles` |
@@ -145,9 +145,11 @@ Push over OTLP is best-effort: if the collector is down, events can be lost. `Au
 
 `src/Fors.DataApi` is a separate, optional service. An adopter can deploy it in another network zone, point
 it at a read replica (`ConnectionStrings:gatewaydb`), or not deploy it at all. Deployment and identity-provider setup
-are in the [runbook](runbook.md#data-api-optional); the contract is the OpenAPI document at `/openapi/v1.json`
-(public; it contains no data) with a browsable reference at `/scalar`. Set `DataApi:PublishApiReference=false` to serve
-neither.
+are in the [runbook](runbook.md#data-api-optional); the contract is the OpenAPI document
+[`docs/openapi/data-api.json`](openapi/data-api.json). The service can also serve it, at `/openapi/v1.json` with a browsable
+reference at `/scalar`, but a deployment serves neither unless you set `DataApi:PublishApiReference=true` (`FORS_DATA_PUBLISH_API_REFERENCE`): they
+contain no data but need no credentials, and describe every feed and permission to anyone who reaches the service. Local runs
+(Aspire) serve both.
 
 ### Access
 

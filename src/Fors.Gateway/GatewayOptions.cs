@@ -11,13 +11,13 @@ public sealed class GatewayOptions
 {
     public const string SectionName = "Gateway";
 
-    /// <summary>How long authenticated key metadata is cached in memory. Revocations invalidate immediately via pub/sub.</summary>
+    /// <summary>How long authenticated key metadata is cached in memory. Revocations invalidate immediately via pub/sub; while they cannot arrive, at most 5 seconds.</summary>
     [Range(0, 300)]
     public int KeyCacheSeconds { get; set; } = 30;
 
     /// <summary>
     /// How long a key that is already in memory keeps working while the database cannot be reached. Only while Redis is connected, since
-    /// revocations arrive that way; without it a key works for at most twice <see cref="KeyCacheSeconds"/>. 0 always keeps that limit.
+    /// revocations arrive that way; without it a key works for at most 5 seconds. 0 turns it off: a key then works for at most twice <see cref="KeyCacheSeconds"/>.
     /// </summary>
     [Range(0, 24 * 60)]
     public int KeyStaleMinutes { get; set; } = 60;
@@ -63,6 +63,14 @@ public sealed class GatewayOptions
     public long MaxDocumentRequestBodyBytes { get; set; } = 100 * 1024 * 1024;
 
     /// <summary>
+    /// How much memory the bodies of the requests in progress may take together; more requests with a large body get 503 until some are
+    /// done. One key may take half, but always one body of the largest size. 0 (default) is a quarter of the memory .NET may use, which in
+    /// a container is 75 % of its limit. One body of the largest size always fits.
+    /// </summary>
+    [Range(0, 1024L * 1024 * 1024 * 1024)]
+    public long MaxBufferedBodyBytes { get; set; }
+
+    /// <summary>
     /// Pages reserved for a document conversion before the provider reports the actual count. GDM's page count is
     /// known only from the answer, so the reservation is an estimate; the usage record and cost use the actual pages.
     /// </summary>
@@ -100,7 +108,7 @@ public sealed class GatewayOptions
 
     /// <summary>
     /// The largest complete (not streamed) answer accepted from a provider; it is held in memory until it is sent on. A larger one is a
-    /// provider failure (<c>answer_too_large</c>). Generated pictures are the largest answers.
+    /// provider failure (<c>answer_too_large</c>). Also the largest single event of a stream. Generated pictures are the largest answers.
     /// </summary>
     [Range(1024 * 1024, 1024 * 1024 * 1024)]
     public int MaxResponseBodyBytes { get; set; } = ProviderCall.DefaultMaxAnswerBytes;

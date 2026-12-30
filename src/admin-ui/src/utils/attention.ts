@@ -73,7 +73,10 @@ const VIEWS: Record<AttentionKind, (item: AttentionItem) => Omit<AttentionView, 
     ...(/^[0-]*$/.test(item.id) ? { action: 'Open settings', to: { name: 'settings', params: { section: 'email' } } } : { action: 'Open department', to: { name: 'organisation', params: { department: item.id } } }),
   }),
   KeyExpiring: (item) => ({
-    label: 'Key expires soon', icon: 'key', body: `The key of ${item.context} stops working ${formatDateTime(item.expiresAt)}. Rotate it or change its date.`, action: 'Open key',
+    label: 'Key expires soon', icon: 'key',
+    body: `The key of ${item.context} stops working ${formatDateTime(item.expiresAt)}. ` +
+      (item.credentialKey ? 'It is an integration’s credential key: ask a gateway admin to rotate it or change its date.' : 'Rotate it or change its date.'),
+    action: 'Open key',
     to: { name: 'keys', query: { key: item.id } },
   }),
   ModelRetiring: (item) => ({

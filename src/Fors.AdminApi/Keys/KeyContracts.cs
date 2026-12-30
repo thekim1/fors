@@ -10,9 +10,9 @@ namespace Fors.AdminApi.Keys;
 // Request and response bodies. The admin UI's types are generated from them (src/admin-ui/src/api/generated.ts): run
 // scripts/Update-ApiTypes.ps1 after a change. A <param> comment becomes the field's comment there and in the API reference.
 
-/// <param name="AllowedProviders">Provider account names the key may use. Empty = all; omitted = unchanged.</param>
+/// <param name="AllowedProviders">Provider account names the key may use. Empty = all; omitted = unchanged. Only gateway admins change them on an existing key.</param>
 /// <param name="AttachmentPolicy">Omitted = Allowed on create, unchanged on update.</param>
-/// <param name="AllowedIpRanges">Single IPs or CIDR networks. Empty = any address; omitted = unchanged.</param>
+/// <param name="AllowedIpRanges">Single IPs or CIDR networks. Empty = any address; omitted = unchanged. Refused for an assigned key, whose requests come from the integration.</param>
 /// <param name="AllowProviderTools">Omitted = false on create, unchanged on update.</param>
 /// <param name="RequestPolicy">On top of the team's policy. Omitted = unchanged on update; {} clears it.</param>
 /// <param name="ContentGuardPolicy">The on-prem content guard (docs/content-guard.md). Omitted = Off on create, unchanged on update.</param>

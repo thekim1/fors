@@ -45,6 +45,7 @@ public sealed class SeedOptions
 public sealed partial class DevSeeder(
     IOptions<SeedOptions> options,
     CredentialProtector protector,
+    KeySecretProtector keySecrets,
     VirtualKeyHasher hasher,
     TimeProvider time,
     ILogger<DevSeeder> logger)
@@ -364,7 +365,7 @@ public sealed partial class DevSeeder(
             Description = "Skapad automatiskt för lokal utveckling och tester.",
             Prefix = plain[..11],
             KeyHash = hash,
-            EncryptedSecret = protector.Protect(plain),
+            EncryptedSecret = keySecrets.Protect(plain),
             CreatedAt = time.GetUtcNow(),
             CreatedBy = "system:seed",
             PiiPolicy = PiiPolicy.RerouteToOnPrem,

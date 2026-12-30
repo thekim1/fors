@@ -17,6 +17,9 @@ public static class SetupTestReasons
     /// <summary>The authority is not an absolute https URL (http in Development only), or holds user info, a query or a fragment.</summary>
     public const string AuthorityInvalid = "authority_invalid";
 
+    /// <summary>The deployment does not allow a sign-in on this host name (<see cref="Common.AdminOptions.SignInHosts"/>).</summary>
+    public const string HostNotAllowed = "host_not_allowed";
+
     /// <summary>The provider did not answer: no address, no connection, or a timeout.</summary>
     public const string AuthorityUnreachable = "authority_unreachable";
 

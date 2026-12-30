@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -285,6 +286,21 @@ public sealed class SetupTestSignInTests(AdminFixture fixture) : IAsyncLifetime
         test.BrowserHash.ShouldBe(SHA256.HashData(Encoding.UTF8.GetBytes(cookie.Split(';')[0][(SetupTestSignIn.TestCookieName.Length + 1)..])));
         (test.ExpiresAt - test.CreatedAt).ShouldBe(TimeSpan.FromMinutes(10));
         (await LatestTestAsync(session)).GetProperty("status").GetString().ShouldBe("pending");
+    }
+
+    [Fact]
+    public async Task A_test_starts_only_on_the_host_names_a_sign_in_may_start_on()
+    {
+        using var provider = new FakeProvider();
+        await using var host = Host(provider, settings: ("Admin:SignInHosts", "llm-admin.example.se"));
+        using var session = await SessionAsync(host, fixture); // on localhost
+        using (var refused = await PostAsync(session, "/bff/setup/test", Values()))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain(SetupTestReasons.HostNotAllowed);
+        }
+
+        provider.Requested.ShouldBeEmpty();
     }
 
     [Fact]
@@ -693,6 +709,44 @@ public sealed class SetupTestSignInTests(AdminFixture fixture) : IAsyncLifetime
         }
 
         (await RunTestAsync(session, provider)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Setup_requests_through_a_trusted_proxy_are_limited_per_client()
+    {
+        using var provider = new FakeProvider();
+        using var admin = await fixture.ClientAsync();
+        using (var set = await admin.PutAsJsonAsync("/api/settings/network", new { trustedProxies = new[] { "10.20.0.5" } }, Ct))
+        {
+            set.EnsureSuccessStatusCode();
+        }
+
+        try
+        {
+            await using var host = Host(provider, settings: ("Admin:RequestsPerMinute", "2"));
+            await using var peers = host.WithWebHostBuilder(web => web.ConfigureTestServices(services =>
+                services.AddSingleton<IStartupFilter>(new PeerAddressFilter())));
+            using var client = peers.CreateHttpsClient();
+            client.DefaultRequestHeaders.Add(PeerAddressFilter.Header, "10.20.0.5");
+
+            // Five of one client: also when a new minute starts between them, one is over 2 a minute. The other client is not.
+            var first = new List<HttpStatusCode>();
+            for (var i = 0; i < 5; i++) { first.Add(await StateAsync(client, "203.0.113.7")); }
+            first.ShouldContain(HttpStatusCode.TooManyRequests);
+            (await StateAsync(client, "203.0.113.8")).ShouldNotBe(HttpStatusCode.TooManyRequests);
+        }
+        finally
+        {
+            using var clear = await admin.PutAsJsonAsync("/api/settings/network", new { trustedProxies = Array.Empty<string>() }, CancellationToken.None);
+            clear.EnsureSuccessStatusCode();
+        }
+
+        static async Task<HttpStatusCode> StateAsync(HttpClient client, string address)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/bff/setup/state") { Headers = { { "X-Forwarded-For", address } } };
+            using var response = await client.SendAsync(request, Ct);
+            return response.StatusCode;
+        }
     }
 
     /// <summary>Sets the connection's remote address from <see cref="Header"/>, as a real connection from that address would.</summary>

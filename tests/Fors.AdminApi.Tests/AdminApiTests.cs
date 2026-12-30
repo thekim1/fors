@@ -11,6 +11,7 @@ using Fors.Domain.Entities;
 using Fors.Infrastructure.Auditing;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Stores;
+using Fors.TestKit;
 
 namespace Fors.AdminApi.Tests;
 
@@ -26,6 +27,26 @@ public sealed class AdminApiTests(AdminFixture fixture)
         using var response = await client.GetAsync("/api/providers", TestContext.Current.CancellationToken);
         ((int)response.StatusCode).ShouldBe(status);
         response.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+    }
+
+    [Fact]
+    public async Task Budgets_and_alerts_are_for_those_who_manage_them_not_for_viewers()
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        using var create = await admin.PostAsJsonAsync("/api/budgets", new { scope = "Team", scopeId = org.Team, limitUsd = 100, period = "Monthly", alertThresholds = new[] { 80 }, isActive = true },
+            TestContext.Current.CancellationToken);
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        using var viewer = await fixture.ClientAsync("viewer", org.Code);
+        (await viewer.GetAsync("/api/budgets", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync("/api/alerts", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync("/api/usage/summary?groupBy=team", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK); // the department's usage stays theirs to read
+
+        using var manager = await fixture.ClientAsync("department-admin", org.Code);
+        using var budgets = await manager.GetAsync("/api/budgets", TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(budgets)).AsArray().Select(b => b!["scopeId"]!.GetValue<Guid>()).ShouldBe([org.Team]);
+        (await manager.GetAsync("/api/alerts", TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -522,6 +543,44 @@ public sealed class AdminApiTests(AdminFixture fixture)
         rotated["requireMaxResidency"]!.GetValue<bool>().ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("department-admin")]
+    [InlineData("team-admin")]
+    public async Task Only_gateway_admins_change_which_providers_a_key_may_use(string role)
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        var teamCode = await SetTeamCodeAsync(admin, org);
+        object Body(string[]? providers, string name = "Pinned") => providers is null
+            ? new { teamId = org.Team, name, allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off" }
+            : new { teamId = org.Team, name, allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off", allowedProviders = providers };
+        using var create = await admin.PostAsJsonAsync("/api/keys", Body(["onprem", "eu"]), TestContext.Current.CancellationToken);
+        var id = (await AdminFixture.ReadAsync(create, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        using var manager = await fixture.ClientAsync(role, org.Code, teams: teamCode);
+
+        // Another provider, one more, one less, or none at all (which allows every provider).
+        foreach (var providers in new string[][] { ["us"], ["onprem", "eu", "us"], ["onprem"], [] })
+        {
+            using var refused = await manager.PutAsJsonAsync($"/api/keys/{id}", Body(providers), TestContext.Current.CancellationToken);
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        // The rest of the key is theirs to change, with the providers left out or repeated.
+        using var omitted = await manager.PutAsJsonAsync($"/api/keys/{id}", Body(null, "Renamed"), TestContext.Current.CancellationToken);
+        var updated = await AdminFixture.ReadAsync(omitted);
+        updated["name"]!.GetValue<string>().ShouldBe("Renamed");
+        updated["allowedProviders"]!.AsArray().Select(p => p!.GetValue<string>()).ShouldBe(["onprem", "eu"]);
+        using var repeated = await manager.PutAsJsonAsync($"/api/keys/{id}", Body([" EU ", "onprem"]), TestContext.Current.CancellationToken);
+        repeated.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // A duplicate keeps the original's providers, or it would allow more.
+        using var copy = await manager.PostAsJsonAsync("/api/keys", Body(["onprem", "eu"], "Copy"), TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(copy, HttpStatusCode.Created))["key"]!["allowedProviders"]!.AsArray().Count.ShouldBe(2);
+
+        using var byAdmin = await admin.PutAsJsonAsync($"/api/keys/{id}", Body(["us"]), TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(byAdmin))["allowedProviders"]!.AsArray().Select(p => p!.GetValue<string>()).ShouldBe(["us"]);
+    }
+
     [Fact]
     public async Task Key_limits_provider_allowlist_and_budgets_round_trip()
     {
@@ -680,6 +739,25 @@ public sealed class AdminApiTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task A_stored_secret_that_cannot_be_read_is_a_conflict_that_names_the_way_out()
+    {
+        using var client = await fixture.ClientAsync();
+        var organisation = await fixture.OrganisationAsync(client);
+        using var created = await client.PostAsJsonAsync("/api/keys", new { teamId = organisation.Team, name = "unreadable", allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off" }, TestContext.Current.CancellationToken);
+        var id = (await AdminFixture.ReadAsync(created, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(k => k.EncryptedSecret, "from another key ring"), TestContext.Current.CancellationToken);
+        }
+
+        using var reveal = await client.PostAsJsonAsync($"/api/keys/{id}/reveal", new { purpose = "Reveal" }, TestContext.Current.CancellationToken);
+
+        reveal.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await reveal.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("Rotate the key");
+    }
+
+    [Fact]
     public async Task Gateway_admin_can_reveal_and_copy_a_key_and_every_access_is_audited()
     {
         using var client = await fixture.ClientAsync();
@@ -816,6 +894,39 @@ public sealed class AdminApiTests(AdminFixture fixture)
         (await AdminFixture.ReadAsync(withCredential))["hasCredential"]!.GetValue<bool>().ShouldBeTrue();
         using var cleared = await client.PutAsJsonAsync($"/api/providers/{id}", Body("https://third.invalid/v1", ""), TestContext.Current.CancellationToken);
         (await AdminFixture.ReadAsync(cleared))["hasCredential"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Provider_addresses_that_must_not_be_called_are_not_saved_and_not_asked_for_models()
+    {
+        object Body(string baseUrl, bool isEnabled = true, string? name = null) => new
+        {
+            name = name ?? "provider-" + Guid.NewGuid().ToString("N"), baseUrl, type = "OpenAICompatible", authMode = "Bearer", residency = "OnPrem",
+            capabilities = new[] { "ChatCompletions" }, timeoutSeconds = 10, isEnabled,
+        };
+        await using var production = fixture.Derive(b => b.UseSetting("ProviderAddresses:AllowLoopback", "false"));
+        var client = production.CreateHttpsClient();
+        client.DefaultRequestHeaders.Add(HeaderAuthenticationHandler.RoleHeader, "gateway-admin");
+        await client.WithXsrfTokenAsync();
+        foreach (var address in new[] { "http://169.254.169.254/latest/meta-data", "http://127.0.0.1:8099", "http://2130706433:8099", "http://[::1]:8099", "http://localhost:8099/v1" })
+        {
+            using var refused = await client.PostAsJsonAsync("/api/providers", Body(address), TestContext.Current.CancellationToken);
+            (await AdminFixture.ReadAsync(refused, HttpStatusCode.BadRequest))["errors"]!["baseUrl"].ShouldNotBeNull(address);
+        }
+
+        using var ok = await client.PostAsJsonAsync("/api/providers", Body("http://10.20.30.40:8000/v1"), TestContext.Current.CancellationToken);
+        var id = (await AdminFixture.ReadAsync(ok, HttpStatusCode.Created))["id"]!.GetValue<Guid>();
+        using var moved = await client.PutAsJsonAsync($"/api/providers/{id}", Body("http://169.254.169.254/v1"), TestContext.Current.CancellationToken);
+        moved.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // One saved before the rule can still be edited and switched off.
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
+            await db.ProviderAccounts.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.BaseUrl, "http://127.0.0.1:8099"), TestContext.Current.CancellationToken);
+        }
+        using var off = await client.PutAsJsonAsync($"/api/providers/{id}", Body("http://127.0.0.1:8099", isEnabled: false), TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(off))["isEnabled"]!.GetValue<bool>().ShouldBeFalse();
     }
 
     [Theory]

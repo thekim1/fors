@@ -37,7 +37,7 @@ public enum AttentionKind
     /// <summary>Email notifications are on, but the last one was not delivered; <c>Message</c>: the <see cref="Fors.Domain.EmailFailure"/>. <c>Id</c>: the department whose recipients were refused, or empty for the gateway's own.</summary>
     EmailFailing,
 
-    /// <summary>A key expires soon. <c>Id</c>: the key; <c>Context</c>: its team.</summary>
+    /// <summary>A key expires soon. <c>Id</c>: the key; <c>Context</c>: its team; <c>CredentialKey</c>: whether only gateway admins can rotate it.</summary>
     KeyExpiring,
 
     /// <summary>An enabled model has a retirement date that is near or has passed. <c>Id</c>: the model; <c>Context</c>: its provider.</summary>
@@ -62,7 +62,8 @@ public enum AttentionKind
 /// </summary>
 /// <param name="Context">The key's team or the model's provider.</param>
 /// <param name="Failing">Routes and routing rules without a working target.</param>
+/// <param name="CredentialKey">The key is an integration's credential key, which only gateway admins rotate and change.</param>
 public sealed record AttentionItem(
     AttentionKind Kind, AttentionSeverity Severity, Guid Id, string Name, string? Context = null, string? Message = null,
     IReadOnlyList<string>? Models = null, IReadOnlyList<string>? Failing = null, DateOnly? RetiresOn = null, DateTimeOffset? ExpiresAt = null,
-    AlertDto? Alert = null);
+    AlertDto? Alert = null, bool CredentialKey = false);

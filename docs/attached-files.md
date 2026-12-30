@@ -7,7 +7,8 @@ no upload endpoint: a provider `file_id` only works with the one provider accoun
 break alias routing and fallback.
 
 Bodies are limited to 16 MB (`Gateway__MaxRequestBodyBytes`, at most 100 MB); larger requests get 413
-`request_too_large`. Base64 adds a third, so this fits about 12 MB of files, enough for photos and PDFs but only short
+`request_too_large`. When the large requests in progress take all the memory set aside for them, more get 503
+`service_unavailable` with `Retry-After` ([runbook](runbook.md#memory-for-request-bodies)). Base64 adds a third, so this fits about 12 MB of files, enough for photos and PDFs but only short
 video clips. Send longer video as a URL the model server can fetch, or raise the limit. Whether a model accepts a given
 kind of file is up to the provider; Claude models take images, PDFs and plain text but not audio or video. Amazon Bedrock takes at most 20 MB in a request and
 Vertex AI 30 MB, whatever the gateway allows.

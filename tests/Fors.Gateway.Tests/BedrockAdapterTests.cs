@@ -362,6 +362,26 @@ public sealed class BedrockAdapterTests
     }
 
     /// <summary>Answers each text with a vector that holds the number the text is, so that a mixed-up order shows.</summary>
+    [Theory]
+    [InlineData(2048, true)]
+    [InlineData(2049, false)]
+    public async Task A_request_has_at_most_as_many_texts_as_OpenAI_allows(int texts, bool accepted)
+    {
+        using var provider = new EmbeddingsByText();
+        var body = new JsonObject { ["model"] = "a", ["input"] = new JsonArray([.. Enumerable.Range(0, texts).Select(i => JsonValue.Create(i.ToString(System.Globalization.CultureInfo.InvariantCulture)))]) };
+
+        var result = await SendAsync(provider.Fake, "cohere.embed-v4:0", GatewayEndpoint.Embeddings, body.ToJsonString(), ModelKind.Embedding);
+
+        if (accepted)
+        {
+            result.Json()["data"]!.AsArray().Count.ShouldBe(texts);
+            return;
+        }
+
+        result.Failure().StatusCode.ShouldBe(400);
+        provider.Fake.Requests.ShouldBeEmpty();
+    }
+
     private sealed class EmbeddingsByText : IDisposable
     {
         public EmbeddingsByText() => Fake = new FakeProvider { Answer = Respond };

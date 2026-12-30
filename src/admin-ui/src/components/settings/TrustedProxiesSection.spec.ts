@@ -92,6 +92,17 @@ describe('TrustedProxiesSection', () => {
     expect(wrapper.emitted('dirty')).toEqual([[true], [false]])
   })
 
+  it('warns about a network, in the form and in the confirmation, but not about single addresses', async () => {
+    const wrapper = await mountCard(settings())
+    await enter(wrapper, '10.0.0.5 10.0.0.6/32 2001:db8::1/128')
+    expect(wrapper.find('[data-test=network-warning]').exists()).toBe(false)
+    await enter(wrapper, '10.0.0.0/8')
+    expect(wrapper.get('[data-test=network-warning]').text()).toContain('Every machine in 10.0.0.0/8 can then claim to be any client')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text().match(/Every machine in 10\.0\.0\.0\/8/g)).toHaveLength(2)
+  })
+
   it('warns that clearing the list ignores the proxy header', async () => {
     const wrapper = await mountCard(settings({ trustedProxies: ['10.0.0.5'] }))
     await wrapper.get('button[aria-label="Remove 10.0.0.5"]').trigger('click')

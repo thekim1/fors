@@ -19,9 +19,10 @@ export function formatAddressList(entries: readonly string[] | null | undefined)
   return (entries ?? []).join('\n')
 }
 
+// No leading zeros: some programs read them as octal, so the admin API refuses them.
 function ipv4Octets(text: string): number[] | null {
   const parts = text.split('.')
-  if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p))) return null
+  if (parts.length !== 4 || parts.some((p) => !/^(0|[1-9]\d{0,2})$/.test(p))) return null
   const octets = parts.map(Number)
   return octets.every((o) => o <= 255) ? octets : null
 }

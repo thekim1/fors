@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using Fors.AdminApi.Common;
 using Fors.AdminApi.Security;
 using Fors.AdminApi.Settings;
 using Fors.Infrastructure.Security;
@@ -307,6 +308,116 @@ public sealed class SignInReloadTests(AdminFixture fixture)
         callback.Headers.Location!.OriginalString.ShouldBe("/?signin=failed");
         logs.Entries.ShouldContain(e => e.Category == SecurityEvents.Category && e.EventId.Name == "admin.signin.failed" && e.Message.Contains("callback_failed"),
             logs.Text);
+    }
+
+    [Fact]
+    public async Task A_sign_in_starts_only_on_the_host_names_that_are_allowed()
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var limited = Host(logs, ("Oidc:Authority", Deployed), ("Admin:SignInHosts", "llm-admin.example.se, Admin.example.se"));
+        await using var open = Host(settings: ("Oidc:Authority", Deployed));
+
+        foreach (var host in new[] { "llm-admin.example.se", "admin.EXAMPLE.se:9443" })
+        {
+            using var allowed = await LoginAsync(limited, host);
+            allowed.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+            QueryHelpers.ParseQuery(allowed.Headers.Location!.Query)["redirect_uri"].ToString().ShouldBe($"https://{host}/signin-oidc", StringCompareShould.IgnoreCase);
+        }
+
+        using var refused = await LoginAsync(limited, "evil.example");
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        refused.Headers.Location.ShouldBeNull();
+        (await refused.Content.ReadAsStringAsync(Ct)).ShouldNotContain("evil.example");
+        logs.Entries.ShouldContain(e => e.EventId.Name == "admin.signin.failed" && e.Message.Contains("host_not_allowed"), logs.Text);
+        using (var client = limited.CreateHttpsClient())
+        {
+            (await client.GetAsync("/health/live", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK); // probes use other names
+        }
+
+        // Not set, as in every deployment before it existed: the registered redirect URIs at the provider decide.
+        using var any = await LoginAsync(open, "other.example");
+        any.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+    }
+
+    [Theory]
+    [InlineData("umeå.example.se", "umeå.example.se")] // as ASP.NET hands over a host sent as punycode
+    [InlineData("xn--ume-wla.example.se", "umeå.example.se")]
+    [InlineData("umeå.example.se", "XN--UME-WLA.example.se")]
+    public void An_international_host_name_is_the_same_in_both_spellings(string allowed, string host)
+    {
+        var options = new AdminOptions { SignInHosts = allowed };
+        options.AllowsSignInOn(host).ShouldBeTrue();
+        options.AllowsSignInOn("umea.example.se").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("llm-admin.example.se, admin.example.se", true)]
+    [InlineData("*.example.se", false)]
+    [InlineData("https://llm-admin.example.se", false)]
+    [InlineData("llm-admin.example.se:9443", false)]
+    [InlineData("llm-admin.example.se,", false)]
+    public void Only_whole_host_names_are_accepted(string hosts, bool valid)
+    {
+        var options = new AdminOptions { SignInHosts = hosts };
+        System.ComponentModel.DataAnnotations.Validator.TryValidateProperty(hosts,
+            new System.ComponentModel.DataAnnotations.ValidationContext(options) { MemberName = nameof(AdminOptions.SignInHosts) }, null).ShouldBe(valid);
+    }
+
+    [Theory]
+    [InlineData("<html>Bad gateway</html>")]
+    [InlineData(null)] // no connection
+    public async Task A_provider_that_does_not_answer_sends_the_person_back_to_the_sign_in_page(string? page)
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var factory = await PushingToAsync(logs, () => page is null
+            ? throw new HttpRequestException("Connection refused")
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(page, System.Text.Encoding.UTF8, "text/html") });
+
+        using var response = await LoginAsync(factory, "localhost");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync(Ct));
+        response.Headers.Location!.OriginalString.ShouldBe("/?signin=failed");
+        logs.Entries.ShouldContain(e => e.EventId.Name == "admin.signin.failed" && (e.Message.Contains("provider_unavailable") || e.Message.Contains("provider_refused")), logs.Text);
+    }
+
+    [Fact]
+    public async Task A_sign_in_the_provider_refuses_to_start_sends_the_person_back_to_the_sign_in_page_not_a_500()
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var factory = await PushingToAsync(logs, () => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":"invalid_request","error_description":"Invalid parameter: redirect_uri"}""", System.Text.Encoding.UTF8, "application/json"),
+        });
+
+        using var response = await LoginAsync(factory, "localhost");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync(Ct));
+        response.Headers.Location!.OriginalString.ShouldBe("/?signin=failed");
+        logs.Entries.ShouldContain(e => e.EventId.Name == "admin.signin.failed" && e.Message.Contains("provider_refused"), logs.Text);
+        logs.Logged(typeof(AdminAuthentication).FullName!, "invalid_request").ShouldBeTrue(logs.Text);
+    }
+
+    private static async Task<HttpResponseMessage> LoginAsync(WebApplicationFactory<Program> factory, string host)
+    {
+        using var client = factory.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/bff/login") { Headers = { Host = host } };
+        return await client.SendAsync(request, Ct);
+    }
+
+    /// <summary>The admin API with a provider that takes pushed authorization requests and gives them <paramref name="answer"/>.</summary>
+    private async Task<WebApplicationFactory<Program>> PushingToAsync(CapturingLoggerProvider logs, Func<HttpResponseMessage> answer)
+    {
+        var factory = Host(logs, ("Oidc:Authority", Deployed));
+        using (await LoginAsync(factory, "localhost")) { } // builds the options
+        var options = LiveOptions(factory);
+        var configuration = await options.ConfigurationManager!.GetConfigurationAsync(Ct);
+        configuration.PushedAuthorizationRequestEndpoint = Deployed + "/par";
+        options.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(configuration);
+        options.Backchannel = new HttpClient(new AnsweringProvider(answer));
+        return factory;
+    }
+
+    private sealed class AnsweringProvider(Func<HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(answer());
     }
 
     [Fact]

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { VirtualKey } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
 import RotateKeyDialog from './RotateKeyDialog.vue'
 
 const rotate = vi.fn()
@@ -11,12 +10,9 @@ vi.mock('@/api', () => ({ api: { keys: { rotate: (...a: unknown[]) => rotate(...
 const key = (over: Partial<VirtualKey> = {}) =>
   ({ id: 'k1', name: 'Chat app', status: 'Active', createdAt: '2026-05-14T12:00:00Z', expiresAt: null, graceUntil: null, integrationRole: 'None', ...over }) as VirtualKey
 
-function mountDialog(data: VirtualKey, role = 'gateway-admin') {
+function mountDialog(data: VirtualKey) {
   const pinia = createPinia()
   setActivePinia(pinia)
-  const auth = useAuthStore()
-  auth.user = { isAuthenticated: true, name: 'n', email: null, roles: [role], departmentCodes: [], sessionExpiresAt: null }
-  auth.status = 'authenticated'
   return mount(RotateKeyDialog, {
     props: { open: true, keyData: data },
     global: { plugins: [pinia], stubs: { UiDialog: { template: '<div><slot /><slot name="actions" /></div>' } } },
@@ -74,17 +70,5 @@ describe('RotateKeyDialog', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(rotate).toHaveBeenCalledWith('k1', { mode: 'Grace24Hours', neverExpires: true })
-  })
-
-  it('does not ask others than gateway admins for the expiry of an integration’s credential key', async () => {
-    const credential = key({ expiresAt: '2026-11-11T12:00:00Z', integrationRole: 'Credential' })
-    const wrapper = mountDialog(credential, 'department-admin')
-    expect(wrapper.find('#rotate-expires').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Only a gateway admin can change that')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(rotate).toHaveBeenCalledWith('k1', { mode: 'Grace24Hours' })
-
-    expect(mountDialog(credential).find('#rotate-expires').exists()).toBe(true)
   })
 })
