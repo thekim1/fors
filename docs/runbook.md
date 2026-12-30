@@ -351,6 +351,12 @@ keys (the admin API creates and rotates them); the admin role cannot change `Usa
 only the retention function moves.
 Changing password files alone does **not** change existing database role passwords.
 
+Every environment but `Development` needs that certificate (`DataProtection__CertificatePath`), also a test environment
+called `Staging`: without it the services do not start. Outside `Production` a throwaway environment can do without:
+`DataProtection__AllowUnprotectedKeys=true` stores the key ring unencrypted in the database. (`Testing`, the environment of the repository's
+own tests, needs none either.) A certificate added later encrypts the keys made from then on, not the ones already stored: the current key
+stays as it is until the next is made, up to 90 days later.
+
 Register `/signin-oidc` and `/signout-callback-oidc` for the admin public HTTPS origin,
 code+PKCE, `roles` and `departmentCodes` claims. Test all three RBAC roles and department
 scoping. IdP MFA and logout confirmation must be reviewed with users.
