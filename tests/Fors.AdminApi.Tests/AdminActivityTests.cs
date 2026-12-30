@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -153,6 +154,39 @@ public sealed class AdminActivityTests(AdminFixture fixture)
         actor.UserAgent!.Length.ShouldBe(200);
         actor.UserAgent.ShouldStartWith("Agent??warn: forged");
         actor.SourceAddress.ShouldBe("192.0.2.10");
+    }
+
+    [Theory]
+    [InlineData("10.20.0.5", "203.0.113.7", "203.0.113.7")] // through the trusted proxy: the user, not the proxy
+    [InlineData("10.20.0.5", null, "10.20.0.5")]
+    [InlineData("198.51.100.9", "203.0.113.7", "198.51.100.9")] // from elsewhere the header is only what the caller claims
+    [InlineData("2001:db8:1:2:3::9", null, "2001:db8:1:2::/64")]
+    [InlineData("::ffff:198.51.100.9", null, "198.51.100.9")]
+    public async Task Requests_without_a_user_are_limited_by_the_client_address(string peer, string? forwarded, string expected)
+    {
+        using var client = await fixture.ClientAsync();
+        using (var set = await client.PutAsJsonAsync("/api/settings/network", new { trustedProxies = new[] { "10.20.0.5" } }, Ct))
+        {
+            set.EnsureSuccessStatusCode();
+        }
+
+        try
+        {
+            using var loggers = new CapturingLoggerFactory();
+            var middleware = Middleware(_ => Task.CompletedTask, new FakeTimeProvider(DateTimeOffset.UtcNow), loggers);
+            var http = new DefaultHttpContext();
+            http.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+            http.Request.Headers["X-Forwarded-For"] = forwarded;
+
+            await middleware.InvokeAsync(http);
+
+            AdminClientAddresses.RateLimitKey(http).ShouldBe(expected);
+        }
+        finally
+        {
+            using var clear = await client.PutAsJsonAsync("/api/settings/network", new { trustedProxies = Array.Empty<string>() }, CancellationToken.None);
+            clear.EnsureSuccessStatusCode();
+        }
     }
 
     private AdminActivityMiddleware Middleware(RequestDelegate next, TimeProvider time, CapturingLoggerFactory loggers) => new(next,
