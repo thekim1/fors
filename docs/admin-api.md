@@ -462,6 +462,7 @@ and invalidate the gateway catalogue.
   one `residency` (`OnPrem`, `Eu`, `External`; null = all): the way to share on-prem capacity, whose models cost nothing.
   One cost budget per owner and period, and one token quota per owner, period and residency (409 otherwise).
 - `Budget = { id, scope, scopeId, scopeName, limitUsd, period, alertThresholds: number[], isActive, periodStart, periodEnd, spentUsd, percentUsed, unit: "Usd"|"Tokens", limitTokens, spentTokens, residency: DataResidency|null }`
+- Budgets and alerts need the role `gateway-admin`, or `department-admin` for their own departments; 403 for others.
 - `GET /api/budgets?scope=&scopeId=` · `POST /api/budgets` `{ scope, scopeId, limitUsd, period, alertThresholds, isActive, unit?, limitTokens?, residency? }` · `PUT /api/budgets/{id}` · `DELETE /api/budgets/{id}`
   (`unit` omitted = `Usd`; a token quota needs `limitTokens` > 0; `residency` only on token quotas, 400 otherwise)
 - `GET /api/alerts?acknowledged=false` → `[{ id, budgetId, scope, scopeName, thresholdPercent, spentUsd, limitUsd, periodStart, timestamp, acknowledged, spentTokens|null, limitTokens|null }]`

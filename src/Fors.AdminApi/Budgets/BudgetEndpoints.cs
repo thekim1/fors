@@ -3,12 +3,12 @@ using Fors.Domain;
 
 namespace Fors.AdminApi.Budgets;
 
-/// <summary>Budgets and their alerts (see <see cref="BudgetAdminService"/>).</summary>
+/// <summary>Budgets and their alerts (see <see cref="BudgetAdminService"/>): for those who manage them, not for viewers (docs/identity-and-roles.md).</summary>
 public static class BudgetEndpoints
 {
     public static void MapBudgets(this RouteGroupBuilder api)
     {
-        var budgets = api.MapGroup("").RequireAuthorization(AdminPolicies.Read).WithTags("Budgets");
+        var budgets = api.MapGroup("").RequireAuthorization(AdminPolicies.Manage).WithTags("Budgets");
         budgets.MapGet("/budgets", async (BudgetScope? scope, Guid? scopeId, BudgetAdminService service, CancellationToken ct) =>
             TypedResults.Ok(await service.ListAsync(scope, scopeId, ct)))
             .WithName("ListBudgets").WithSummary("Budgets the user may see, with spend in the current period");
@@ -16,15 +16,15 @@ public static class BudgetEndpoints
         {
             var budget = await service.CreateAsync(input, ct);
             return TypedResults.Created($"/api/budgets/{budget.Id}", budget);
-        }).RequireAuthorization(AdminPolicies.Manage).WithName("CreateBudget");
+        }).WithName("CreateBudget");
         budgets.MapPut("/budgets/{id:guid}", async (Guid id, BudgetRequest input, BudgetAdminService service, CancellationToken ct) =>
             TypedResults.Ok(await service.UpdateAsync(id, input, ct)))
-            .RequireAuthorization(AdminPolicies.Manage).WithName("UpdateBudget");
+            .WithName("UpdateBudget");
         budgets.MapDelete("/budgets/{id:guid}", async (Guid id, BudgetAdminService service, CancellationToken ct) =>
         {
             await service.DeleteAsync(id, ct);
             return TypedResults.NoContent();
-        }).RequireAuthorization(AdminPolicies.Manage).WithName("DeleteBudget");
+        }).WithName("DeleteBudget");
         budgets.MapGet("/alerts", async (bool? acknowledged, BudgetAdminService service, CancellationToken ct) =>
             TypedResults.Ok(await service.AlertsAsync(acknowledged, ct)))
             .WithName("ListAlerts").WithSummary("Budget alerts the user may see, newest first");
@@ -32,6 +32,6 @@ public static class BudgetEndpoints
         {
             await service.AcknowledgeAsync(id, ct);
             return TypedResults.NoContent();
-        }).RequireAuthorization(AdminPolicies.Manage).WithName("AcknowledgeAlert");
+        }).WithName("AcknowledgeAlert");
     }
 }
