@@ -289,6 +289,21 @@ public sealed class SetupTestSignInTests(AdminFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_test_starts_only_on_the_host_names_a_sign_in_may_start_on()
+    {
+        using var provider = new FakeProvider();
+        await using var host = Host(provider, settings: ("Admin:SignInHosts", "llm-admin.example.se"));
+        using var session = await SessionAsync(host, fixture); // on localhost
+        using (var refused = await PostAsync(session, "/bff/setup/test", Values()))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain(SetupTestReasons.HostNotAllowed);
+        }
+
+        provider.Requested.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_provider_that_cannot_serve_is_refused_with_its_step_and_nothing_of_its_answer()
     {
         const string discovery = "/realms/fors/.well-known/openid-configuration";

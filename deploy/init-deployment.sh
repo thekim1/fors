@@ -3,7 +3,7 @@
 # certificates, the Data Protection certificate, database/Redis passwords, the key
 # pepper, the admin API's setup secret and deploy/.env. Safe to re-run: existing secrets are never overwritten
 # (regenerating the pepper or Data Protection certificate would break existing data). A re-run keeps the sign-in
-# values and FORS_SETUP_REOPEN from deploy/.env.
+# values, FORS_SETUP_REOPEN and FORS_ADMIN_SIGNIN_HOSTS from deploy/.env.
 #
 #   ./deploy/init-deployment.sh                      # prompts for what it needs
 #   ./deploy/init-deployment.sh --gateway-host llm.example.se --admin-host llm-admin.example.se --yes
@@ -96,12 +96,13 @@ fi
 env_value() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; } # env_value NAME — its last value in deploy/.env
 # A re-run without --oidc-authority or --oidc-client-id keeps the value in deploy/.env: a declared sign-in does not move to
 # the setup wizard because an option was left out. The deployer's FORS_SETUP_REOPEN is kept too (set by hand, never here).
-setup_reopen=""; first_run=1
+setup_reopen=""; signin_hosts=""; first_run=1
 if [ -f "$env_file" ]; then
   first_run=0
   [ -n "$oidc_authority" ] || oidc_authority="$(env_value FORS_OIDC_AUTHORITY)"
   [ -n "$oidc_client" ] || oidc_client="$(env_value FORS_OIDC_CLIENT_ID)"
   setup_reopen="$(env_value FORS_SETUP_REOPEN)"
+  signin_hosts="$(env_value FORS_ADMIN_SIGNIN_HOSTS)"
 fi
 # --domain names both hosts (llm.<domain>, llm-admin.<domain>), as FORS_DOMAIN does in compose.portainer.yaml.
 if [ -n "$domain" ]; then
@@ -300,6 +301,12 @@ if [ "$renew" = 0 ] || [ ! -f "$env_file" ]; then
   # the gateway's operations endpoint by its public name instead.
   [ "$pki" = 1 ] && ops_url="FORS_GATEWAY_OPERATIONS_URL=https://$gateway_host$public_gw"
   admin_url="https://$admin_host$public_admin"
+  # The admin host may always start a sign-in. Names added by hand stay, and so does an empty line (any name).
+  if [ "$first_run" = 1 ] || ! grep -q '^FORS_ADMIN_SIGNIN_HOSTS=' "$env_file.bak"; then
+    signin_hosts="$admin_host"
+  elif [ -n "$signin_hosts" ] && ! grep -qiF ",$admin_host," <<< ",${signin_hosts// /},"; then
+    signin_hosts="$signin_hosts,$admin_host"
+  fi
   cat > "$env_file" <<EOF
 # Non-secret settings for deploy/compose.prod.yaml. Secrets live in FORS_SECRETS_DIR.
 FORS_CERTS_DIR=$certs
@@ -314,6 +321,8 @@ FORS_OIDC_CLIENT_ID=$oidc_client
 FORS_SETUP_REOPEN=$setup_reopen
 FORS_GATEWAY_PUBLIC_URL=https://$gateway_host$public_gw
 FORS_ADMIN_PUBLIC_HOST=$admin_host
+# Sign-in to the admin console starts on these host names only (separated by commas; empty: any).
+FORS_ADMIN_SIGNIN_HOSTS=$signin_hosts
 # The admin console's address, handed to integrations (/v1/fors/context) for links to a key or budget.
 FORS_ADMIN_PUBLIC_URL=$admin_url
 $ops_url

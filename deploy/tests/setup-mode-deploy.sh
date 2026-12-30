@@ -75,6 +75,15 @@ grep -qx 'FORS_SETUP_REOPEN=2026-11-16' "$env_file" || fail "the re-run dropped 
 [ "$(sha256sum "$s/Setup__Secret")" = "$first" ] || fail "the re-run replaced the setup secret"
 admin_env '.services.adminapi.environment.Setup__Reopen == "2026-11-16"' || fail "Setup__Reopen does not reach the admin API"
 
+# The admin host may start a sign-in from the start. Names added by hand survive a re-run, and so does an empty line.
+grep -qx 'FORS_ADMIN_SIGNIN_HOSTS=llm-admin.example.se' "$env_file" || fail "a new deployment does not limit sign-in to the admin host"
+sed -i 's/^FORS_ADMIN_SIGNIN_HOSTS=.*/FORS_ADMIN_SIGNIN_HOSTS=other.example.se/' "$env_file"
+init || { cat "$d/init.log"; fail "the re-run with another sign-in host failed"; }
+grep -qx 'FORS_ADMIN_SIGNIN_HOSTS=other.example.se,llm-admin.example.se' "$env_file" || fail "the re-run did not keep the sign-in hosts and add the admin host"
+init && grep -qx 'FORS_ADMIN_SIGNIN_HOSTS=other.example.se,llm-admin.example.se' "$env_file" || fail "a second re-run changed the sign-in hosts"
+sed -i 's/^FORS_ADMIN_SIGNIN_HOSTS=.*/FORS_ADMIN_SIGNIN_HOSTS=/' "$env_file"
+init && grep -qx 'FORS_ADMIN_SIGNIN_HOSTS=' "$env_file" || fail "a re-run limited sign-in although the line was emptied"
+
 # A deployment client secret needs the deployment's authority.
 printf 'secret\n' > "$d/client.secret"
 if init --oidc-client-secret-file "$d/client.secret"; then fail "--oidc-client-secret-file without an authority was accepted"; fi

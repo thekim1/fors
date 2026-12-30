@@ -116,6 +116,9 @@ Register one client (in the examples called `fors-admin`):
   --oidc-client-secret-file`, where it becomes the `Oidc__ClientSecret` secret file (Portainer: `FORS_OIDC_CLIENT_SECRET`).
 - **Redirect URI**: `https://<admin host>/signin-oidc`
 - **Post-logout redirect URI**: `https://<admin host>/signout-callback-oidc`
+
+Register these exact addresses, never a wildcard: the admin API builds them from the request's `Host` header. Also set
+`FORS_ADMIN_SIGNIN_HOSTS` (`Admin:SignInHosts`) to the admin host, which refuses a sign-in on any other name.
 - **Scopes**: `openid`, `profile` and `email` are always requested; add one more with `FORS_OIDC_EXTRA_SCOPE` (or the
   wizard's extra scopes).
 - **Sign-out**: the provider's discovery document must have an `end_session_endpoint`.

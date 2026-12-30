@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
+using Fors.AdminApi.Common;
 using Fors.AdminApi.Security;
 using Fors.AdminApi.Settings;
 using Fors.Domain.Entities;
@@ -56,7 +57,7 @@ public sealed record SetupTestPayload(
 /// </summary>
 public sealed class SetupTestSignIn(GatewayDbContext db, IConfiguration configuration, IHostEnvironment environment, TimeProvider time, SetupMode setup,
     SetupProviderClient provider, IDataProtectionProvider protection, SignInSettingsService signIn, SetupEventSampler sampler, SetupCleanup cleanup,
-    IOptions<OidcOptions> deployment, IOptionsMonitor<OpenIdConnectOptions> oidc, ILoggerFactory loggers)
+    IOptions<OidcOptions> deployment, IOptions<AdminOptions> admin, IOptionsMonitor<OpenIdConnectOptions> oidc, ILoggerFactory loggers)
 {
     public const string StatePrefix = "fors-setup-test.";
 
@@ -99,6 +100,12 @@ public sealed class SetupTestSignIn(GatewayDbContext db, IConfiguration configur
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
+        // As a real sign-in: the redirect URI is built from the Host header.
+        if (!admin.Value.AllowsSignInOn(http.Request.Host.Host))
+        {
+            throw SetupErrors.Refused(SetupTestReasons.HostNotAllowed);
+        }
+
         var values = request.ToWizardValues().Normalized();
         var typed = request.ClientSecret;
         var live = await signIn.ReadAsync(ct);

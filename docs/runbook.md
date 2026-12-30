@@ -284,6 +284,10 @@ Set `GATEWAY_IMAGE`, `ADMINAPI_IMAGE`, `MIGRATIONS_IMAGE` (and `DATAAPI_IMAGE` w
 Set `FORS_CERTS_DIR`, `FORS_SECRETS_DIR` to absolute operator-managed directories.
 Set `FORS_GATEWAY_PUBLIC_URL` (HTTPS). Sign-in: `FORS_OIDC_AUTHORITY` (HTTPS) and `FORS_OIDC_CLIENT_ID` declare it (empty
 leaves it to the setup wizard, see *First start without an authority*); `FORS_SETUP_REOPEN` (empty) re-opens the wizard.
+`FORS_ADMIN_SIGNIN_HOSTS` (admin API `Admin__SignInHosts`) names the hosts a sign-in may start on, separated by commas;
+`init-deployment.sh` writes the admin host. Set it: the redirect URI is built from the request's `Host` header, and with this
+set a sign-in on another name gets 400 instead of being sent to the provider. Empty allows any name, so that only the redirect
+URIs registered at the provider decide.
 Optional `FORS_GATEWAY_BIND/PORT` and `FORS_ADMIN_BIND/PORT` default to loopback:8443/9443.
 `FORS_PROVIDER_ALLOWED_HOSTS` and `FORS_PROVIDER_ALLOW_PRIVATE` limit
 [which addresses a provider may have](network-and-ports.md#which-addresses-a-provider-may-have).

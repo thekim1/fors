@@ -438,6 +438,7 @@ export const SIGN_IN_SOURCE: Record<SignInValueSource, { label: string; tone: To
  * `passed`); keep this list equal to it. SETUP_TEST_REASON has a text for each (labels.spec.ts).
  */
 export const SETUP_TEST_REASONS = [
+  'host_not_allowed',
   'authority_invalid',
   'authority_unreachable',
   'tls',
@@ -464,6 +465,8 @@ export type SetupTestReason = (typeof SETUP_TEST_REASONS)[number]
 
 /** Why a test sign-in could not start or failed: the step that failed and what to do. */
 export const SETUP_TEST_REASON: Record<SetupTestReason, string> = {
+  host_not_allowed:
+    'The deployment does not allow sign-in on this address. Open the setup page at the admin console’s own address, or add this host name to Admin:SignInHosts.',
   authority_invalid:
     'The provider address is not valid. Enter the full https address of the provider’s issuer, without a query or #, for example https://login.example.org/realms/fors.',
   authority_unreachable:
