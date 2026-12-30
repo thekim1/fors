@@ -88,7 +88,6 @@ public sealed partial class GdmCatalogService(IHttpClientFactory clients, IOptio
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         using var client = clients.CreateClient(HttpClientName);
-        client.MaxResponseContentBufferSize = MaxBytes;
         var url = new Uri(options.Value.GdmCatalogUrl!);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         // No provider credential or cookie is attached. The model status API answers JSON; the public page (an older
@@ -103,6 +102,7 @@ public sealed partial class GdmCatalogService(IHttpClientFactory clients, IOptio
         }
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
+        await response.Content.LoadIntoBufferAsync(MaxBytes, deadline.Token);
         return GdmCatalogParser.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
     }
 

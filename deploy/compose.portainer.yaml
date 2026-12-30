@@ -28,6 +28,10 @@
 #   FORS_GATEWAY_PUBLIC_URL    its public URL when it is not https://<gateway host> (add :port if not 443)
 #   FORS_ADMIN_HOST            public hostname of the admin UI, to override llm-admin.<domain> (without FORS_DOMAIN it
 #                             defaults to FORS_GATEWAY_HOST)
+#   FORS_PROVIDER_ALLOWED_HOSTS  host names a provider may be at, separated by commas (*.example.com for all below it;
+#                             any when empty)
+#   FORS_PROVIDER_ALLOW_PRIVATE  false refuses providers at private addresses, when none is on-prem (default true)
+#   FORS_PROVIDER_ALLOW_LOOPBACK  true allows a provider in the services' own containers (default false)
 #   FORS_SETUP_REOPEN          empty. Any new value (for example today's date), then Update the stack, opens the setup
 #                             wizard once more, for an hour, with a new code in the adminapi log; empty it before
 #                             restoring a database
@@ -209,6 +213,11 @@ services:
       # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). Empty = none.
       Gateway__AlertWebhookUrl: ${FORS_ALERT_WEBHOOK_URL:-}
       Gateway__AlertWebhookFormat: ${FORS_ALERT_WEBHOOK_FORMAT:-Json}
+      # Which addresses a provider may have (docs/network-and-ports.md): host names separated by commas, such as
+      # api.openai.com,*.openai.azure.com (empty: any), and whether private addresses are allowed (on-prem servers).
+      ProviderAddresses__AllowedHosts: ${FORS_PROVIDER_ALLOWED_HOSTS:-}
+      ProviderAddresses__AllowPrivate: ${FORS_PROVIDER_ALLOW_PRIVATE:-true}
+      ProviderAddresses__AllowLoopback: ${FORS_PROVIDER_ALLOW_LOOPBACK:-false}
       # Integrations (docs/integrations.md): the admin console's address, for links in /v1/fors/context. Empty = none.
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       Gateway__IntegrationApiUrl: ${FORS_INTEGRATION_API_URL:-}
@@ -273,6 +282,11 @@ services:
       Gateway__OperationsUrl: https://gateway:8443
       # Integration API (/integration/v1): requests per minute per credential key.
       Admin__IntegrationRequestsPerMinute: ${FORS_INTEGRATION_REQUESTS_PER_MINUTE:-60}
+      # Which addresses a provider may have (docs/network-and-ports.md): host names separated by commas, such as
+      # api.openai.com,*.openai.azure.com (empty: any), and whether private addresses are allowed (on-prem servers).
+      ProviderAddresses__AllowedHosts: ${FORS_PROVIDER_ALLOWED_HOSTS:-}
+      ProviderAddresses__AllowPrivate: ${FORS_PROVIDER_ALLOW_PRIVATE:-true}
+      ProviderAddresses__AllowLoopback: ${FORS_PROVIDER_ALLOW_LOOPBACK:-false}
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
       - {<<: *certs-mount, volume: {subpath: adminapi}}
@@ -309,6 +323,8 @@ services:
       DataApi__Audience: ${FORS_DATA_AUDIENCE:-fors-data-api}
       DataApi__MinimumGroupSize: ${FORS_DATA_MINIMUM_GROUP_SIZE:-5}
       DataApi__TimeZone: ${FORS_DATA_TIME_ZONE:-Europe/Stockholm}
+      # /openapi/v1.json and /scalar, without credentials: true serves them (docs/data-access.md).
+      DataApi__PublishApiReference: ${FORS_DATA_PUBLISH_API_REFERENCE:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
       OTEL_SERVICE_NAME: dataapi
       SSL_CERT_FILE: /run/certs/ca.pem

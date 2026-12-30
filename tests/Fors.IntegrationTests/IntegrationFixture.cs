@@ -60,6 +60,7 @@ public sealed class IntegrationFixture : IAsyncLifetime
                     Enabled = true, FakeLlmUrl = fakeClient.BaseAddress!.ToString().TrimEnd('/') + "/v1",
                 }),
                 scope.ServiceProvider.GetRequiredService<CredentialProtector>(),
+                scope.ServiceProvider.GetRequiredService<KeySecretProtector>(),
                 scope.ServiceProvider.GetRequiredService<VirtualKeyHasher>(),
                 TimeProvider.System,
                 NullLogger<Migration::Fors.MigrationService.DevSeeder>.Instance);

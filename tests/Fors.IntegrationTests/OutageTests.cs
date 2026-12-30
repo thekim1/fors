@@ -155,6 +155,9 @@ public sealed class RedisOutageTests(IntegrationFixture fixture)
         redis.Cut();
         await UntilAsync(() => Task.FromResult(!bus.IsConnected), "the gateway noticed");
         await RevokeAsync(admin, key.Id);
+        // Without Redis the gateway asks the database after a few seconds, long before its cache time (300 s) has passed.
+        var keys = gateway.Services.GetRequiredService<Gateway::Fors.Gateway.Authentication.KeyAuthenticator>();
+        await UntilAsync(async () => (await keys.FindAsync(key.Secret, Ct))?.IsUsable(DateTimeOffset.UtcNow) != true, "the revocation is read from the database");
         redis.Restore();
         await UntilAsync(async () => (await SendAsync(client)).Status == HttpStatusCode.Unauthorized, "the key is refused");
     }

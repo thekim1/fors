@@ -65,6 +65,8 @@ export interface AttentionItem {
   retiresOn: string | null
   expiresAt: IsoDateTime | null
   alert: AlertDto | null
+  /** The key is an integration's credential key, which only gateway admins rotate and change. */
+  credentialKey: boolean
 }
 
 /** What needs attention, in the order items of the same severity are listed (docs/admin-ui.md, <i>Needs attention</i>). */
@@ -570,6 +572,7 @@ export interface IntegrationDto {
   name: string
   description: string | null
   ownerTeamId: string
+  /** Null, like the department and who created the integration, for a user who does not see that team. */
   ownerTeamName: string | null
   ownerDepartmentId: string | null
   ownerDepartmentName: string | null
@@ -730,7 +733,7 @@ export interface KeyRequest {
   /** Provider account names the key may use. Empty = all; omitted = unchanged. Only gateway admins change them on an existing key. */
   allowedProviders?: string[] | null
   attachmentPolicy?: AttachmentPolicy | null
-  /** Single IPs or CIDR networks. Empty = any address; omitted = unchanged. */
+  /** Single IPs or CIDR networks. Empty = any address; omitted = unchanged. Refused for an assigned key, whose requests come from the integration. */
   allowedIpRanges?: string[] | null
   /** Omitted = false on create, unchanged on update. */
   allowProviderTools?: boolean | null

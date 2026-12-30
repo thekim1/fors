@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import type { KeyRotationMode, RotateKeyResponse, VirtualKey } from '@/api/types'
 import { useFormErrors } from '@/composables/useFormErrors'
-import { useAuthStore } from '@/stores/auth'
 import { useKeysStore } from '@/stores/keys'
 import { formatDate, formatDateTime, todayIso } from '@/utils/format'
 import { OVERLAP_MS, suggestedExpiry } from '@/utils/keyExpiry'
@@ -17,7 +16,6 @@ const props = defineProps<{ open: boolean; keyData: VirtualKey | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'rotated', result: RotateKeyResponse): void }>()
 
 const keys = useKeysStore()
-const auth = useAuthStore()
 const mode = ref<KeyRotationMode>('Grace24Hours')
 const busy = ref(false)
 const { errors, formError, clear, validate, applyServerError } = useFormErrors({ expiresAt: 'rotate-expires' })
@@ -25,9 +23,6 @@ const { errors, formError, clear, validate, applyServerError } = useFormErrors({
 const expiresAt = ref('')
 /** When the dialog opened: the end of an overlap counts from about now. */
 const openedAt = ref(0)
-
-/** A gateway admin sets an integration's credential key; others may rotate it, and the new key then keeps the expiry. */
-const keepsExpiry = computed(() => props.keyData?.integrationRole === 'Credential' && !auth.isGatewayAdmin)
 
 /** Until when both keys work: the old key's own expiry when that comes first. */
 function overlap(value: KeyRotationMode): string {
@@ -58,7 +53,7 @@ watch(
 
 async function rotate(): Promise<void> {
   if (!props.keyData || busy.value) return
-  const asked = !!props.keyData.expiresAt && !keepsExpiry.value
+  const asked = !!props.keyData.expiresAt
   const expires = dateInputToIso(expiresAt.value)
   if (!validate({ expiresAt: asked && expiresAt.value !== '' && (!expires || expiresAt.value < todayIso()) && 'Choose today or a later date.' })) return
   busy.value = true
@@ -100,20 +95,17 @@ async function rotate(): Promise<void> {
           </span>
         </label>
       </fieldset>
-      <template v-if="keyData?.expiresAt">
-        <p v-if="keepsExpiry" class="m-0 text-small text-fg-2">The new key expires when the old one does, {{ formatDateTime(keyData.expiresAt) }}. Only a gateway admin can change that for an integration’s key.</p>
-        <TextField
-          v-else
-          id="rotate-expires"
-          v-model="expiresAt"
-          type="date"
-          short
-          label="New key expires"
-          :min="todayIso()"
-          :error="errors.expiresAt"
-          :hint="`At the end of this day. The old key expires ${formatDate(keyData.expiresAt)}; the date suggested gives the new key as long a life. Leave empty for no expiry.`"
-        />
-      </template>
+      <TextField
+        v-if="keyData?.expiresAt"
+        id="rotate-expires"
+        v-model="expiresAt"
+        type="date"
+        short
+        label="New key expires"
+        :min="todayIso()"
+        :error="errors.expiresAt"
+        :hint="`At the end of this day. The old key expires ${formatDate(keyData.expiresAt)}; the date suggested gives the new key as long a life. Leave empty for no expiry.`"
+      />
       <p class="text-small text-fg-3">Budgets and spend carry over to the new key.</p>
       <InlineError v-if="formError" :message="formError" />
     </form>

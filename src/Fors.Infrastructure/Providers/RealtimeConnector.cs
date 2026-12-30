@@ -77,6 +77,11 @@ public sealed class RealtimeConnector(ProviderHttpClient http) : IRealtimeConnec
             socket.Dispose();
             return (null, ProviderFailure.Timeout);
         }
+        catch (Exception ex) when (ex is WebSocketException or HttpRequestException && ProviderAddressException.In(ex) is not null)
+        {
+            socket.Dispose();
+            return (null, ProviderFailure.AddressNotAllowed);
+        }
         catch (Exception ex) when (ex is WebSocketException or HttpRequestException)
         {
             var status = (int)socket.HttpStatusCode;

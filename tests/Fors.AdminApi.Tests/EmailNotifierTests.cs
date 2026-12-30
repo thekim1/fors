@@ -211,6 +211,12 @@ public sealed class EmailNotifierTests(AdminFixture fixture) : IAsyncLifetime
     public void Every_kind_has_a_topic_and_a_text_of_its_own_on_one_line_each()
     {
         var kinds = Enum.GetValues<AttentionKind>();
+        foreach (var credential in new[] { true, false })
+        {
+            var expiring = new AttentionItem(AttentionKind.KeyExpiring, AttentionSeverity.Warning, Guid.NewGuid(), "k", "team", ExpiresAt: DateTimeOffset.UnixEpoch, CredentialKey: credential);
+            EmailText.Notification(["a@umea.se"], "Drift", [expiring], null).Body.Contains("ask a gateway admin", StringComparison.Ordinal).ShouldBe(credential);
+        }
+
         kinds.Where(k => EmailText.TopicOf(k) is null).ShouldBe([AttentionKind.EmailFailing]);
         Enum.GetValues<NotificationTopic>().Except(kinds.Select(k => EmailText.TopicOf(k)).OfType<NotificationTopic>()).ShouldBeEmpty();
 

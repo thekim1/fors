@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.DataApi.Feeds;
+using Fors.TestKit;
 
 namespace Fors.DataApi.Tests;
 
@@ -22,9 +23,46 @@ public sealed class DataApiTests(DataApiFixture fixture)
         (await fixture.Client("catalog.read usage.detail").GetAsync("/v1/usage/records?limit=1", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         // Entra ID puts application permissions in a "roles" array.
         (await fixture.Client("security.read", claim: "roles").GetAsync("/v1/security/audit?limit=1", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        // The contract itself is public.
-        (await fixture.Anonymous().GetAsync("/openapi/v1.json", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task The_contract_is_served_only_where_it_is_turned_on()
+    {
+        foreach (var path in new[] { "/openapi/v1.json", "/scalar", "/" })
+        {
+            (await fixture.Anonymous().GetAsync(path, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
+        }
+
+        await using var published = fixture.PublishingItsContract();
+        using var client = published.CreateHttpsClient();
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", Ct));
+        document.RootElement.GetProperty("paths").TryGetProperty("/v1/usage/records", out _).ShouldBeTrue();
+        (await client.GetAsync("/v1/usage/records", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>A deployment does not serve its contract, so integrators read it in the repository.</summary>
+    [Fact]
+    public async Task The_contract_in_the_docs_is_the_one_the_service_describes()
+    {
+        await using var published = fixture.PublishingItsContract();
+        using var client = published.CreateHttpsClient();
+        var document = System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", Ct))!.AsObject();
+        document.Remove("servers"); // the address it was asked on
+        var contract = document.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n";
+        var path = ContractFile();
+        if (Environment.GetEnvironmentVariable("UPDATE_DATA_API_CONTRACT") == "1")
+        {
+            await File.WriteAllTextAsync(path, contract, Ct);
+        }
+
+        (File.Exists(path) ? (await File.ReadAllTextAsync(path, Ct)).ReplaceLineEndings("\n") : "")
+            .ShouldBe(contract, "docs/openapi/data-api.json is out of date: run this test with UPDATE_DATA_API_CONTRACT=1 and commit the file.");
+    }
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string ContractFile([System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "docs", "openapi", "data-api.json"));
 
     [Fact]
     public async Task Usage_feed_pages_by_cursor_until_caught_up()
@@ -298,7 +336,10 @@ public sealed class DataApiTests(DataApiFixture fixture)
         feed.Headers.Contains("Server").ShouldBeFalse();
 
         // Outside /v1 (the contract) responses may be cached, but still may not be framed.
-        using var contract = await fixture.Anonymous().GetAsync("/openapi/v1.json", Ct);
+        await using var published = fixture.PublishingItsContract();
+        using var client = published.CreateHttpsClient();
+        using var contract = await client.GetAsync("/openapi/v1.json", Ct);
+        contract.StatusCode.ShouldBe(HttpStatusCode.OK);
         contract.Headers.GetValues("X-Frame-Options").Single().ShouldBe("DENY");
         (contract.Headers.CacheControl?.NoStore ?? false).ShouldBeFalse();
     }

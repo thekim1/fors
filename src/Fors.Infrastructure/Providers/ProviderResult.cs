@@ -31,6 +31,9 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
     /// <summary>Production refuses to send content or credentials over plain HTTP.</summary>
     public static ProviderFailure HttpsRequired { get; } = new(503, ProviderFailureCause.Misconfigured, "https_required");
 
+    /// <summary>The provider's address is one that must not be called (<see cref="ProviderAddressPolicy"/>). Nothing was sent.</summary>
+    public static ProviderFailure AddressNotAllowed { get; } = new(503, ProviderFailureCause.Misconfigured, "provider_address_not_allowed");
+
     /// <summary>The stored credential cannot be decrypted (Data Protection key ring missing?).</summary>
     public static ProviderFailure CredentialUnavailable { get; } = new(500, ProviderFailureCause.Misconfigured, "credential_unavailable");
 

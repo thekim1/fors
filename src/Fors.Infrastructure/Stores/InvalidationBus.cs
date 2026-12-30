@@ -70,7 +70,9 @@ public sealed partial class RedisInvalidationBus(IConnectionMultiplexer redis, I
 {
     private static readonly RedisChannel Channel = RedisKeys.InvalidateChannel;
 
-    public bool IsConnected => redis.GetSubscriber().IsConnected(Channel);
+    private readonly ISubscriber _state = redis.GetSubscriber(); // asked for every request with a cached key
+
+    public bool IsConnected => _state.IsConnected(Channel);
 
     public Task PublishAsync(InvalidationKind kind, CancellationToken cancellationToken) =>
         redis.GetSubscriber().PublishAsync(Channel, kind.ToString()).AnsweredAsync();

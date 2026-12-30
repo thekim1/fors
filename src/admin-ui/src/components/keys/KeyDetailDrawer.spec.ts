@@ -36,6 +36,14 @@ function mountDrawer(role: string, data: VirtualKey) {
 }
 
 describe('KeyDetailDrawer details', () => {
+  it('sends the reader to the credential key for an assigned key, also when an old version saved addresses on it', () => {
+    const own = mountDrawer('gateway-admin', key({ allowedIpRanges: ['203.0.113.0/24'] }))
+    expect(own.text()).toContain('203.0.113.0/24')
+    const assigned = mountDrawer('gateway-admin', key({ integrationId: 'i1', integrationRole: 'Assigned', allowedIpRanges: ['203.0.113.0/24'] }))
+    expect(assigned.text()).toContain('Set on the integration’s credential key')
+    expect(assigned.text()).not.toContain('203.0.113.0/24')
+  })
+
   it('says who created the key by name, and by id only when no name was recorded', async () => {
     const wrapper = mountDrawer('gateway-admin', key({ createdBy: '7f3c', createdByName: 'Astrid Berg' }))
     expect(wrapper.text()).toContain('Created byAstrid Berg')
@@ -129,6 +137,23 @@ describe('KeyDetailDrawer duplicate', () => {
     }
     expect(await offered('department-admin')).toBe(false)
     expect(await offered('gateway-admin')).toBe(true)
+  })
+
+  it('lets only gateway admins rotate an integration’s credential key, and says so', async () => {
+    const drawer = async (role: string) => {
+      const wrapper = mountDrawer(role, key({ integrationId: 'i1', integrationName: 'RAG', integrationRole: 'Credential' }))
+      await flushPromises()
+      return wrapper
+    }
+    const rotateButton = (wrapper: ReturnType<typeof mountDrawer>) => wrapper.findAll('button').find((b) => b.text().includes('Rotate'))!
+    const manager = await drawer('department-admin')
+    expect(manager.text()).toContain('Only gateway admins can rotate or change')
+    await rotateButton(manager).trigger('click')
+    expect(manager.emitted('rotate')).toBeUndefined()
+    const admin = await drawer('gateway-admin')
+    expect(admin.text()).not.toContain('Only gateway admins can rotate')
+    await rotateButton(admin).trigger('click')
+    expect(admin.emitted('rotate')).toHaveLength(1)
   })
 })
 

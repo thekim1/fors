@@ -16,7 +16,7 @@ const auth = useAuthStore()
 const ui = useUiStore()
 configureClient({
   onUnauthorized: () => auth.setUnauthenticated(),
-  onChangeDelayed: () => ui.notify('Saved. The gateways apply it when their cache refreshes (30 seconds by default).'),
+  onChangeDelayed: () => ui.notify('Saved. The gateways could not be told yet. The admin API keeps trying, and they apply the change within 30 seconds by default.'),
 })
 
 const router = createAppRouter()

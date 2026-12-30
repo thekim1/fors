@@ -285,6 +285,8 @@ Set `FORS_CERTS_DIR`, `FORS_SECRETS_DIR` to absolute operator-managed directorie
 Set `FORS_GATEWAY_PUBLIC_URL` (HTTPS). Sign-in: `FORS_OIDC_AUTHORITY` (HTTPS) and `FORS_OIDC_CLIENT_ID` declare it (empty
 leaves it to the setup wizard, see *First start without an authority*); `FORS_SETUP_REOPEN` (empty) re-opens the wizard.
 Optional `FORS_GATEWAY_BIND/PORT` and `FORS_ADMIN_BIND/PORT` default to loopback:8443/9443.
+`FORS_PROVIDER_ALLOWED_HOSTS` and `FORS_PROVIDER_ALLOW_PRIVATE` limit
+[which addresses a provider may have](network-and-ports.md#which-addresses-a-provider-may-have).
 For [integrations](integrations.md): `FORS_ADMIN_PUBLIC_URL` (gateway `Gateway__AdminUrl`, the admin console's address
 handed to platforms on `/v1/fors/context`; `init-deployment.sh` writes it, empty leaves it out) and
 `FORS_INTEGRATION_REQUESTS_PER_MINUTE` (admin API `Admin__IntegrationRequestsPerMinute`, default 60, per credential key
@@ -351,6 +353,12 @@ keys (the admin API creates and rotates them); the admin role cannot change `Usa
 only the retention function moves.
 Changing password files alone does **not** change existing database role passwords.
 
+Every environment but `Development` needs that certificate (`DataProtection__CertificatePath`), also a test environment
+called `Staging`: without it the services do not start. Outside `Production` a throwaway environment can do without:
+`DataProtection__AllowUnprotectedKeys=true` stores the key ring unencrypted in the database. (`Testing`, the environment of the repository's
+own tests, needs none either.) A certificate added later encrypts the keys made from then on, not the ones already stored: the current key
+stays as it is until the next is made, up to 90 days later.
+
 Register `/signin-oidc` and `/signout-callback-oidc` for the admin public HTTPS origin,
 code+PKCE, `roles` and `departmentCodes` claims. Test all three RBAC roles and department
 scoping. IdP MFA and logout confirmation must be reviewed with users.
@@ -383,10 +391,10 @@ and column by column on tables that hold secrets), so it can be deployed in a di
    the admin UI (*Access → Data API access*). Set `FORS_DATA_PUBLIC_URL` (admin API `DataApi__PublicUrl`) to the
    Data API's public address so the UI can show a ready-made example request.
 3. **Settings** (`DataApi__*` in the service environment; the Compose files expose `FORS_DATA_AUTHORITY`,
-   `FORS_DATA_AUDIENCE`, `FORS_DATA_MINIMUM_GROUP_SIZE` and `FORS_DATA_TIME_ZONE`): `MinimumGroupSize` (5; departments with fewer active keys in a period
+   `FORS_DATA_AUDIENCE`, `FORS_DATA_MINIMUM_GROUP_SIZE`, `FORS_DATA_TIME_ZONE` and `FORS_DATA_PUBLISH_API_REFERENCE`): `MinimumGroupSize` (5; departments with fewer active keys in a period
    are reported without their department), `TimeZone` (Europe/Stockholm; day and month boundaries), `SettleSeconds`
    (60), `MaxPageSize` (10 000), `RequestsPerMinute` per client (600), `Detail__IncludePiiCategories` (false), `AllowKeys` (true; Data API keys),
-   `KeyCacheSeconds` (30; how long a revoked key may still work).
+   `KeyCacheSeconds` (30; how long a revoked key may still work), `PublishApiReference` (false; `/openapi/v1.json` and `/scalar`, without credentials).
 
 Every read is logged as a `data.read` security event (client, path, status, cursor), so the SIEM sees who pulled what.
 
@@ -467,6 +475,19 @@ An unreachable gateway must appear unhealthy/unknown, not as a fabricated versio
 OTel is opt-in through an approved collector endpoint; the hardening override deliberately
 does not deploy/expose a public Aspire dashboard.
 
+### Memory for request bodies
+
+A request's body is held in memory while it is read, checked and sent on. The bodies in progress may together take a quarter of the
+memory .NET may use, about 19 % of the container's limit, or `Gateway__MaxBufferedBodyBytes`. One key may take half of that, but always
+one body of the largest size (128 MB with the default limits), so with less than twice that one key can take most or all of it.
+Buffers are counted at the size they have, which is up to twice the body; copies made while a request is checked and sent on are not
+counted, nor are bodies up to 64 KB. A larger one there is no room for gets 503
+`service_unavailable` with `Retry-After: 5` and the text "busy with other large requests". If that happens in ordinary use, give the
+gateway more memory or add an instance, and limit the requests in progress of the key that sends them. The limit is per instance.
+
+A stream counts as in progress until it ends. The count each instance keeps has no time limit, unlike the shared one in Redis, which
+forgets a request after 15 minutes: a key at its limit of concurrent requests is refused while streams longer than that still run.
+
 ### When Postgres or Redis is down
 
 What the gateway does by itself, and what you do. A request it cannot serve gets 503 `service_unavailable` with `Retry-After: 5`.
@@ -476,7 +497,7 @@ What the gateway does by itself, and what you do. A request it cannot serve gets
 | Keys the gateway has in memory | Work for up to 60 minutes after they were last read from the database (`Gateway__KeyStaleMinutes`, 0-1440), as long as Redis is connected | Refused at once: without the counters no rate limit or budget can be checked |
 | Other keys | 503 after at most 5 seconds | Refused at once |
 | `GET /v1/models` | Works for keys in memory | Works |
-| Revoked or changed keys | A change reaches the gateway over Redis and drops **all** keys from its memory. They are read again when the database is back, and are refused until then | A change is noticed when the connection is back: keys and configuration are then read again |
+| Revoked or changed keys | A change reaches the gateway over Redis and drops **all** keys from its memory. They are read again when the database is back, and are refused until then | A key in memory is used for at most 5 seconds before the database is asked, so a revocation applies within that time. A connection that dies without being closed is noticed after about 20 seconds (`keepAlive` in the Redis connection string, 5 seconds unless set). When the connection is back, keys and configuration are read again |
 | Configuration (models, routes, budgets) | Stays as it was | Stays as it was, and is read again from the database when it is older than 30 seconds |
 | Budgets | Checked as usual. A budget that is used for the first time, or for the first time in its period, needs the database: 503 until it is back, and up to half a minute longer | Not checked, so nothing is let through. The counters are rebuilt from the usage records if Redis lost them |
 | Usage records | Wait in the usage journal in Redis and are written afterwards | Are written to the database |
@@ -496,7 +517,7 @@ If both are away, every model request is refused. When the Redis connection brea
 | 402 budget_exceeded | Inspect every department/team/key budget and rotation lineage; rotation does not reset spend |
 | 429 | RPM/TPM or admin quota; respect Retry-After, do not remove limits to fix a test |
 | Queue grows / DB outage | Restore DB connectivity ([what still works meanwhile](#when-postgres-or-redis-is-down)); bounded queue back-pressures callers |
-| 503 `service_unavailable` | Postgres or Redis cannot be reached from that gateway: see [the table above](#when-postgres-or-redis-is-down). The gateway logs "The database cannot be asked about keys" or "Request … refused: Postgres or Redis cannot be reached" |
+| 503 `service_unavailable` | "Busy with other large requests": see [memory for request bodies](#memory-for-request-bodies). Otherwise Postgres or Redis cannot be reached from that gateway: see [the table above](#when-postgres-or-redis-is-down). The gateway logs "The database cannot be asked about keys" or "Request … refused: Postgres or Redis cannot be reached" |
 | Requests go to an unexpected model | Check the `x-fors-rule` response header and the usage record's `RoutingRuleName`; use the routing rule dry run (`POST /api/routing-rules/test`) with the same headers, key and budget values; look for gateway warnings about ignored rules |
 | A setting such as `temperature` has no effect | The model may not have it: the `x-fors-ignored` response header names the parameters that were left out ([what Claude models take](calling-the-gateway.md#claude-models-through-chat-completions)). One from a request policy only goes to [the kinds of request that have it](admin-api.md#organisation) |
 | Rules not applying after a reorganisation | A rule whose team/department was removed is *orphaned* and disabled until it is reassigned (`GET /api/routing-rules?orphaned=true`) |
@@ -524,7 +545,7 @@ If both are away, every model request is refused. When the Redis connection brea
 | `connection_error:google_token:…` or `http_5xx:google_token` as the last error | The gateway cannot reach `oauth2.googleapis.com`, or it answers with an error. Check the [outgoing addresses](network-and-ports.md#outbound-egress) |
 | `count_tokens:…` as the last error | Only token counting fails: `bedrock-mantle.<region>.api.aws` cannot be reached, the permission `bedrock-mantle:CountTokens` is missing, or AWS does not count for that model |
 | Log "provider … is paused (OutOfCredit)", *Needs attention* shows *Out of credit*, or `out_of_credit` as the last error | The account has no credit or has reached its spending limit. Add credit or raise the limit at the provider, then choose *Close circuit* under **Health & operations** (or wait up to 5 minutes). `CircuitBreaker__AccountPauseDuration` sets the time (`00:00:00` turns the pause off) |
-| Provider keeps failing but its circuit stays closed | Upstream 403/404, `https_required`, `credential_unavailable`, `credential_invalid` (a stored key that is not in the form its authentication needs: enter it again) and `aws_region_unknown` (an address without an AWS region) are configuration errors: requests fall back but the circuit breaker ignores them. Fix the credential, URL or model name |
+| Provider keeps failing but its circuit stays closed | Upstream 403/404, `https_required`, `provider_address_not_allowed` ([which addresses a provider may have](network-and-ports.md#which-addresses-a-provider-may-have)), `credential_unavailable`, `credential_invalid` (a stored key that is not in the form its authentication needs: enter it again) and `aws_region_unknown` (an address without an AWS region) are configuration errors: requests fall back but the circuit breaker ignores them. Fix the credential, URL or model name |
 | A service exits at startup with an options validation error | A required or out-of-range setting, e.g. an `Oidc:Authority` that is set but not an absolute https URL, `Admin:RequestsPerMinute` outside 1–10000, `Gateway:BaseUrl`/`OperationsUrl` not an absolute http(s) URL (admin API), or invalid `Seed:*` settings (migration service). A missing `Oidc:Authority` no longer stops the admin API: see the next row |
 | Sign-in not set up yet: `/bff/user` shows `signIn.configured: false`, `/bff/login` answers `409 sign_in_not_configured`, log "Sign-in refused: sign-in is not configured (no_authority)" | No authority in the deployment and none saved in the setup wizard. Use the setup code from the admin API's output (*First start without an authority*), or set `FORS_OIDC_AUTHORITY`. `invalid_authority`: the saved authority is not an absolute https URL; `unreadable_client_secret`: see the restore notes in *Backup and restore* |
 | No setup code on the admin API's output | Declared deployments never print one (log "The deployment declares the sign-in (Oidc:Authority): setup mode counts as completed" at the first start). Otherwise: setup was completed (re-open with a new `FORS_SETUP_REOPEN`); the hour passed and the admin API has not started since (restart it; a never-completed setup opens a new hour); log "Setup mode would open, but the setup secret (Setup__Secret, at least 32 characters) is missing…": the deployment lacks `secrets/adminapi/Setup__Secret` (re-run `init-deployment.sh`, redeploy the Portainer stack, or `create-secrets.sh`); log "The SignInSettings row is missing…": run the migration service |

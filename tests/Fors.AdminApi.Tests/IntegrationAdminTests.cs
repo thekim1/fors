@@ -29,6 +29,30 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task The_owner_of_an_integration_is_named_only_to_those_who_see_its_team()
+    {
+        using var admin = await fixture.ClientAsync();
+        var platform = await fixture.OrganisationAsync(admin);
+        var integration = await CreateIntegrationAsync(admin, platform.Team);
+        var other = await fixture.OrganisationAsync(admin);
+        foreach (var (role, code, named) in new[] { ("gateway-admin", null, true), ("department-admin", platform.Code, true), ("department-admin", (string?)other.Code, false), ("team-admin", null, false) })
+        {
+            using var client = await fixture.ClientAsync(role, code);
+            using var list = await client.GetAsync("/api/integrations", Ct);
+            var listed = (await AdminFixture.ReadAsync(list)).AsArray().Single(i => i!["id"]!.GetValue<Guid>() == integration)!;
+            using var get = await client.GetAsync($"/api/integrations/{integration}", Ct);
+            foreach (var dto in new[] { listed, await AdminFixture.ReadAsync(get) })
+            {
+                dto["name"].ShouldNotBeNull(); // to choose it for a key
+                foreach (var field in new[] { "ownerTeamName", "ownerDepartmentId", "ownerDepartmentName", "createdBy" })
+                {
+                    (dto[field] is not null).ShouldBe(named, $"{role} {field}");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_department_admin_lists_integrations_and_assigns_a_key_that_has_no_secret()
     {
         using var admin = await fixture.ClientAsync();
@@ -70,6 +94,41 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task An_assigned_key_takes_no_client_addresses_since_they_would_restrict_nothing()
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        var integration = await CreateIntegrationAsync(admin, org.Team);
+        object WithAddresses(string? role, params string[] addresses) => new
+        {
+            teamId = org.Team, name = "Addresses", allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off",
+            integrationId = integration, integrationRole = role, allowedIpRanges = addresses,
+        };
+
+        using (var refused = await admin.PostAsJsonAsync("/api/keys", WithAddresses(null, "203.0.113.0/24"), Ct)) // Assigned is the default role
+        {
+            (await AdminFixture.ReadAsync(refused, HttpStatusCode.BadRequest))["errors"]!["allowedIpRanges"].ShouldNotBeNull();
+        }
+
+        using var create = await admin.PostAsJsonAsync("/api/keys", WithAddresses("Assigned"), Ct);
+        var id = (await AdminFixture.ReadAsync(create, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        (await admin.PutAsJsonAsync($"/api/keys/{id}", WithAddresses("Assigned", "203.0.113.0/24"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // Saved by an earlier version: the next save without addresses clears it.
+        using (var scope = fixture.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == id)
+                .ExecuteUpdateAsync(k => k.SetProperty(x => x.AllowedIpRanges, new List<string> { "203.0.113.0/24" }), Ct);
+        }
+        using var cleared = await admin.PutAsJsonAsync($"/api/keys/{id}", WithAddresses("Assigned"), Ct);
+        (await AdminFixture.ReadAsync(cleared))["allowedIpRanges"]!.AsArray().ShouldBeEmpty();
+
+        // The credential key is the one that is presented, so its list applies.
+        using var credential = await admin.PostAsJsonAsync("/api/keys", WithAddresses("Credential", "203.0.113.0/24"), Ct);
+        (await AdminFixture.ReadAsync(credential, HttpStatusCode.Created))["key"]!["allowedIpRanges"]!.AsArray().Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Credential_keys_are_made_and_changed_by_gateway_admins_in_the_owner_team()
     {
         using var admin = await fixture.ClientAsync();
@@ -95,10 +154,15 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
         key["integrationScopes"]!.AsArray().Select(s => s!.GetValue<string>()).ShouldBe(["usage.read"]);
         var id = key["id"]!.GetValue<Guid>();
 
-        // The department admin may rotate and revoke it, not change it.
+        // The department admin may not change it, nor rotate it: the answer would hold a secret that acts for every department.
         (await departmentAdmin.PutAsJsonAsync($"/api/keys/{id}", Key(platform.Team, integration, requestsPerMinute: 1), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { expiresAt = "2099-01-01T00:00:00Z" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using var rotate = await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately", neverExpires = true }, Ct); // as it already was
+        (await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using (var refused = await departmentAdmin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "Grace24Hours" }, Ct))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await refused.Content.ReadAsStringAsync(Ct)).ShouldNotContain("fors-sk-");
+        }
+        using var rotate = await admin.PostAsJsonAsync($"/api/keys/{id}/rotate", new { mode = "RevokeImmediately" }, Ct);
         var rotated = await AdminFixture.ReadAsync(rotate);
         rotated["key"]!["integrationId"]!.GetValue<Guid>().ShouldBe(integration);
         rotated["key"]!["integrationRole"]!.GetValue<string>().ShouldBe("Credential");
@@ -110,6 +174,10 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
         var second = await CreateIntegrationAsync(admin, platform.Team);
         var newId = rotated["key"]!["id"]!.GetValue<Guid>();
         (await admin.PutAsJsonAsync($"/api/keys/{newId}", Key(platform.Team, second, role: "Credential"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // A leaked key can still be stopped at once by the team that owns it.
+        using var revoke = await departmentAdmin.PostAsync($"/api/keys/{newId}/revoke", null, Ct);
+        (await AdminFixture.ReadAsync(revoke))["status"]!.GetValue<string>().ShouldBe("Revoked");
     }
 
     [Fact]

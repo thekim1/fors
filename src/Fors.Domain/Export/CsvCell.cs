@@ -5,7 +5,7 @@ namespace Fors.Domain.Export;
 /// <summary>
 /// One CSV cell (RFC 4180) for files that end up in spreadsheets. A cell that a spreadsheet would run as a formula
 /// (it starts with = + - @, also after leading spaces, or with a tab or line break) is prefixed with <c>'</c>; numbers such
-/// as <c>-1.5</c> are left alone so they stay numbers. Cells are quoted only when they contain the delimiter, a quote or
+/// as <c>-1.5</c> are left alone so they stay numbers (not <c>-Infinity</c>, which a spreadsheet does not read as one). Cells are quoted only when they contain the delimiter, a quote or
 /// a line break.
 /// </summary>
 public static class CsvCell
@@ -31,7 +31,7 @@ public static class CsvCell
     public static bool IsFormula(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (value.Length == 0 || double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        if (value.Length == 0 || double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
         {
             return false;
         }

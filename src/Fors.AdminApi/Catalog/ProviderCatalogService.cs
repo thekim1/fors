@@ -6,6 +6,7 @@ using Fors.AdminApi.RoutingRules;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Providers;
+using Fors.Infrastructure.Providers;
 using Fors.Infrastructure.Security;
 using Fors.Infrastructure.Stores;
 
@@ -13,7 +14,7 @@ namespace Fors.AdminApi.Catalog;
 
 /// <summary>Providers, model deployments, their prices and route aliases.</summary>
 public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRuleService rules, ModelReferenceService references, CredentialProtector protector, ModelListService modelList,
-    ICircuitBreakerStore circuits, ILogger<ProviderCatalogService> logger)
+    ProviderAddressPolicy addresses, ICircuitBreakerStore circuits, ILogger<ProviderCatalogService> logger)
 {
     public static ProviderCapabilities[] Capabilities(ProviderCapabilities value) =>
         [.. Enum.GetValues<ProviderCapabilities>().Where(c => c != ProviderCapabilities.None && value.HasFlag(c))];
@@ -115,6 +116,7 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
     /// <summary>
     /// Copies the request onto the provider. A <c>null</c> credential keeps the stored one; an empty one removes it. A stored
     /// credential is only kept while the scheme, host and port stay the same, so editing the address cannot send it elsewhere.
+    /// An address that is new must be one a provider may have; what a name resolves to is checked when it is called.
     /// Call <see cref="EnsureResidency"/> once the provider's models are as they will be saved.
     /// </summary>
     public void Apply(ProviderAccount p, ProviderRequest input)
@@ -122,6 +124,12 @@ public sealed partial class ProviderCatalogService(AdminContext ctx, RoutingRule
         if (p.EncryptedCredential is not null && input.Credential is null && ProviderCredential.KeepProblem(p, input) is { } problem)
         {
             throw ProviderCredential.Fault(problem);
+        }
+
+        // An address that was saved before the rule can stay, so that the provider can still be edited or switched off: calls to it are refused.
+        if ((ctx.Db.Entry(p).State is EntityState.Detached or EntityState.Added || !SameOrigin(p.BaseUrl, input.BaseUrl)) && addresses.Problem(new Uri(input.BaseUrl)) is { } refused)
+        {
+            throw ApiFaultException.Validation(new Dictionary<string, string[]> { ["baseUrl"] = [refused] });
         }
 
         p.Name = input.Name; p.DisplayName = input.DisplayName; p.BaseUrl = input.BaseUrl.TrimEnd('/'); p.Type = input.Type; p.AuthMode = input.AuthMode;

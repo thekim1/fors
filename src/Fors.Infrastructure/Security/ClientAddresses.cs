@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Primitives;
@@ -70,17 +72,37 @@ public static class ClientAddresses
     /// <summary>More hops than any real proxy chain; the rest of a longer header is not read.</summary>
     private const int MaxHops = 20;
 
-    // "192.0.2.1", "2001:db8::1", "[2001:db8::1]:443" and "192.0.2.1:1234" (some proxies keep the port).
-    private static bool TryParseHop(ReadOnlySpan<char> entry, out IPAddress address)
+    // "192.0.2.1", "2001:db8::1", "[2001:db8::1]:443" and "192.0.2.1:1234" (some proxies keep the port). The address itself is
+    // read as strictly as the lists it is compared with, so both always mean the same address.
+    private static bool TryParseHop(ReadOnlySpan<char> entry, [NotNullWhen(true)] out IPAddress? address)
     {
-        if (IPEndPoint.TryParse(entry, out var endpoint))
+        address = null;
+        ReadOnlySpan<char> host = entry, port = [];
+        if (entry[0] == '[')
         {
-            address = NetworkRanges.Normalize(endpoint.Address);
-            return true;
+            var end = entry.IndexOf(']');
+            if (end < 0 || !entry[1..end].Contains(':'))
+            {
+                return false;
+            }
+
+            host = entry[1..end];
+            port = entry[(end + 1)..];
+        }
+        else if (entry.IndexOf(':') is var colon and >= 0 && entry.LastIndexOf(':') == colon)
+        {
+            host = entry[..colon];
+            port = entry[colon..];
         }
 
-        address = IPAddress.None;
-        return false;
+        if ((!port.IsEmpty && (port[0] != ':' || !ushort.TryParse(port[1..], NumberStyles.None, CultureInfo.InvariantCulture, out _))) ||
+            !NetworkRanges.TryParseAddress(host, out var parsed))
+        {
+            return false;
+        }
+
+        address = NetworkRanges.Normalize(parsed);
+        return true;
     }
 
     /// <summary>Applies <see cref="SourceAddressMode"/>: truncated keeps IPv4 /24 or IPv6 /48.</summary>

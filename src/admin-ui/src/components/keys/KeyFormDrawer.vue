@@ -77,7 +77,7 @@ const teamOptions = computed(() => {
   if (current && !list.some((o) => o.value === current.teamId)) list.push({ value: current.teamId, label: `${current.departmentName} · ${current.teamName}` })
   return list
 })
-const advancedSummary = computed(() => changedSettings(draft.value, integration.value?.name ?? props.existing?.integrationName ?? props.copyOf?.integrationName))
+const advancedSummary = computed(() => changedSettings(draft.value, role.value, integration.value?.name ?? props.existing?.integrationName ?? props.copyOf?.integrationName))
 
 // Closing with unsaved changes asks first (UiDrawer's `unsaved`); the form's saved state is what it opened with.
 const { changes: unsaved, reset: markSaved } = useDirty(() => ({ ...draft.value }))
@@ -112,7 +112,7 @@ function openForErrors(): void {
 /** Shows what is wrong and moves the focus there; the policy when the form is right, else null. */
 function check() {
   const { canPickProviders, chosenModels } = choices
-  const ok = validate(keyErrors(draft.value, { existing: isEdit.value, credentialOf: credentialOf.value, chosenModels, canPickProviders }))
+  const ok = validate(keyErrors(draft.value, { existing: isEdit.value, credentialOf: credentialOf.value, chosenModels, canPickProviders, assigned: role.value === 'Assigned' }))
   const { policy, errors: wrong } = fromPolicyDraft(draft.value.policy)
   policyErrors.value = wrong
   const badPolicy = (Object.keys(POLICY_FIELDS) as (keyof PolicyErrors)[]).find((k) => wrong[k])
@@ -129,6 +129,8 @@ async function submit(): Promise<void> {
   const { teamId, isEnabled, allProviders, providerNames, integrationId, integrationRole, integrationScopes } = draft.value
   const body = {
     ...fromKeyDraft(draft.value, choices.chosenModels, policy),
+    // An assigned key's requests come from the integration: the form shows no addresses for it, and a copied or older list goes.
+    ...(role.value === 'Assigned' ? { allowedIpRanges: [] } : {}),
     // Someone who cannot pick providers leaves them as they are; a copy must still get them, or it would allow more.
     ...(choices.canPickProviders || (!isEdit.value && props.copyOf) ? { allowedProviders: allProviders ? [] : [...providerNames] } : {}),
     ...(role.value === 'Credential' && auth.isGatewayAdmin ? { integrationScopes: [...integrationScopes] } : {}),

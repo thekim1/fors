@@ -25,6 +25,9 @@ internal sealed record RequestBody(JsonObject Body, long Length, UploadedFiles? 
     /// <summary>What <see cref="Body"/> reads its values from; null for an upload.</summary>
     public PooledJson? Json { get; init; }
 
+    /// <summary>The memory the body is counted for.</summary>
+    public BodyMemory.Hold? Memory { get; init; }
+
     /// <summary>
     /// The files in the request. A JSON body is walked when <paramref name="policy"/> restricts files, and when it is large, so
     /// inline images do not count as text in the token estimate.
@@ -38,12 +41,20 @@ internal sealed record RequestBody(JsonObject Body, long Length, UploadedFiles? 
     /// Returns the buffer of a JSON body before the request ends: a stream can last for minutes and does not need the prompt.
     /// <see cref="Body"/> cannot be read afterwards (<see cref="ObjectDisposedException"/>).
     /// </summary>
-    public void ReleaseJson() => Json?.Dispose();
+    public void ReleaseJson()
+    {
+        if (Json is not null)
+        {
+            Json.Dispose();
+            Memory?.Dispose();
+        }
+    }
 
     public void Dispose()
     {
         Json?.Dispose();
         Upload?.Dispose();
+        Memory?.Dispose();
     }
 }
 
@@ -64,20 +75,39 @@ internal sealed class PooledJson(JsonDocument document, byte[] pooled) : IDispos
 }
 
 /// <summary>Reads a request in its endpoint's <see cref="RequestFormat"/>.</summary>
-public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
+public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options, BodyMemory memory)
 {
-    /// <summary>The request, or the error to refuse it with.</summary>
-    internal async Task<(RequestBody? Request, GatewayError? Error)> ReadAsync(HttpContext http, RequestFormat format, CancellationToken ct)
+    /// <summary>The request, or the error to refuse it with. Its memory counts for <paramref name="keyId"/>.</summary>
+    internal async Task<(RequestBody? Request, GatewayError? Error)> ReadAsync(HttpContext http, RequestFormat format, Guid keyId, CancellationToken ct)
+    {
+        var hold = memory.For(keyId);
+        var kept = false;
+        try
+        {
+            var (request, error) = await ReadAsync(http, format, hold, ct);
+            kept = request is not null;
+            return (request, error);
+        }
+        finally
+        {
+            if (!kept)
+            {
+                hold.Dispose();
+            }
+        }
+    }
+
+    private async Task<(RequestBody? Request, GatewayError? Error)> ReadAsync(HttpContext http, RequestFormat format, BodyMemory.Hold hold, CancellationToken ct)
     {
         if (UploadRules.For(format) is not { } rules)
         {
-            return http.Request.HasJsonContentType() ? await ReadJsonAsync(http.Request, ct) : (null, GatewayError.JsonRequired);
+            return http.Request.HasJsonContentType() ? await ReadJsonAsync(http.Request, hold, ct) : (null, GatewayError.JsonRequired);
         }
 
-        var (fields, files, error) = await MultipartFormReader.ReadAsync(http.Request, rules, AllowBodyOf(http, rules.MaxBytes(options.CurrentValue)), ct);
+        var (fields, files, error) = await MultipartFormReader.ReadAsync(http.Request, rules, AllowBodyOf(http, rules.MaxBytes(options.CurrentValue)), hold, ct);
 
         // Only the form fields count as text: audio is estimated by its length, pictures per picture and documents per page.
-        return error is not null ? (null, error) : (new RequestBody(fields!, fields!.ToJsonString().Length, files), null);
+        return error is not null ? (null, error) : (new RequestBody(fields!, fields!.ToJsonString().Length, files) { Memory = hold }, null);
     }
 
     /// <summary>Raises the server's request body limit to an upload endpoint's own, and returns it.</summary>
@@ -92,7 +122,7 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
     }
 
     /// <summary>Reads the body into one pooled buffer and parses it.</summary>
-    private async Task<(RequestBody? Request, GatewayError? Error)> ReadJsonAsync(HttpRequest request, CancellationToken ct)
+    private async Task<(RequestBody? Request, GatewayError? Error)> ReadJsonAsync(HttpRequest request, BodyMemory.Hold hold, CancellationToken ct)
     {
         try
         {
@@ -102,9 +132,9 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
                 throw new BadHttpRequestException("Request body exceeds configured limit.", StatusCodes.Status413PayloadTooLarge);
             }
 
-            // Read into one pooled buffer sized from Content-Length. The parsed tree reads its values from it, so the request
+            // Read into one pooled buffer. It grows as the bytes arrive, so a Content-Length alone takes no memory. The parsed tree reads its values from it, so the request
             // keeps it (PooledJson) instead of copying a large prompt to the large object heap.
-            var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(request.ContentLength ?? 16 * 1024, 1, maxBodyBytes) + 1);
+            var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(request.ContentLength ?? 16 * 1024, 1, Math.Min(maxBodyBytes, BodyMemory.Uncounted - 1)) + 1);
             var length = 0;
             var kept = false;
             try
@@ -120,7 +150,13 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
 
                     if (length == buffer.Length)
                     {
-                        var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(buffer.Length * 2L, maxBodyBytes + 1));
+                        var size = BodyMemory.NextSize(length, request.ContentLength, maxBodyBytes);
+                        if (!hold.TryGrow(size))
+                        {
+                            return (null, GatewayError.TooManyLargeRequests);
+                        }
+
+                        var larger = ArrayPool<byte>.Shared.Rent((int)size);
                         buffer.AsSpan(0, length).CopyTo(larger);
                         ArrayPool<byte>.Shared.Return(buffer);
                         buffer = larger;
@@ -136,7 +172,7 @@ public sealed class RequestBodyReader(IOptionsMonitor<GatewayOptions> options)
                 }
 
                 kept = true;
-                return (new RequestBody(JsonObject.Create(document.RootElement)!, length) { Json = new PooledJson(document, buffer) }, null);
+                return (new RequestBody(JsonObject.Create(document.RootElement)!, length) { Json = new PooledJson(document, buffer), Memory = hold }, null);
             }
             finally
             {

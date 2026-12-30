@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Fors.Domain.Keys;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Auditing;
 using Fors.Infrastructure.Persistence;
@@ -57,7 +58,8 @@ public sealed class ProvisioningOptions : IValidatableObject
 public sealed partial class IntegrationManifests(
     IOptions<ProvisioningOptions> options,
     IntegrationProvisioner provisioner,
-    CredentialProtector protector,
+    KeySecretProtector protector,
+    VirtualKeyHasher hasher,
     TimeProvider time,
     ILogger<IntegrationManifests> logger)
 {
@@ -131,8 +133,8 @@ public sealed partial class IntegrationManifests(
         if (secret is null)
         {
             // The file is gone: write the key's current secret again, and audit it as a reveal.
-            var stored = await db.VirtualKeys.AsNoTracking().Where(k => k.Id == key.Id).Select(k => k.EncryptedSecret).SingleAsync(ct);
-            secret = protector.Unprotect(stored);
+            var stored = await db.VirtualKeys.AsNoTracking().Where(k => k.Id == key.Id).Select(k => new { k.EncryptedSecret, k.KeyHash }).SingleAsync(ct);
+            secret = protector.Unprotect(stored.EncryptedSecret, stored.KeyHash, hasher);
             if (secret is null)
             {
                 LogNoStoredSecret(logger, manifest, key.Name, integration);
