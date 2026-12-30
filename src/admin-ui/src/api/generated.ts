@@ -733,7 +733,7 @@ export interface KeyRequest {
   /** Provider account names the key may use. Empty = all; omitted = unchanged. */
   allowedProviders?: string[] | null
   attachmentPolicy?: AttachmentPolicy | null
-  /** Single IPs or CIDR networks. Empty = any address; omitted = unchanged. */
+  /** Single IPs or CIDR networks. Empty = any address; omitted = unchanged. Refused for an assigned key, whose requests come from the integration. */
   allowedIpRanges?: string[] | null
   /** Omitted = false on create, unchanged on update. */
   allowProviderTools?: boolean | null

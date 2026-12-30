@@ -36,6 +36,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, KeySec
     {
         var team = await ctx.KeyTeams().SingleOrDefaultAsync(t => t.Id == input.TeamId, ct) ?? throw NotFound.Team();
         var (integration, role) = await IntegrationForNewKeyAsync(input, team, ct);
+        EnsureAddressesApply(role, input);
         var generated = hasher.Generate();
         // An assigned key is used by reference only: its secret is not kept or shown, so nobody can present it.
         var assigned = role == IntegrationRole.Assigned;
@@ -57,6 +58,7 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, KeySec
         var key = await FindAsync(id, ct);
         await ctx.EnsureUnchangedAsync(key.Version, input.Version, AuditEntities.VirtualKey, id, ct);
         EnsureIntegrationUnchanged(key, input);
+        EnsureAddressesApply(key.IntegrationRole, input);
         var before = KeyAudit.Of(key);
         Apply(key, input);
         if (input.IntegrationScopes is { } scopes && !Scopes(scopes).SequenceEqual(key.IntegrationScopes, StringComparer.Ordinal))
@@ -174,6 +176,19 @@ public sealed class KeyService(AdminContext ctx, VirtualKeyHasher hasher, KeySec
         if ((key.IntegrationRole == IntegrationRole.Credential || scopesChanged) && !ctx.IsAdmin)
         {
             throw new ApiFaultException(403, "Only gateway admins can change an integration's credential keys.");
+        }
+    }
+
+    /// <summary>
+    /// An assigned key is never presented: the client address of its requests is the platform's, which the credential key's list
+    /// covers (docs/integrations.md). A list of its own would look like a restriction and be none, so it is refused; an empty one
+    /// clears what an older version saved.
+    /// </summary>
+    private static void EnsureAddressesApply(IntegrationRole role, KeyRequest input)
+    {
+        if (role == IntegrationRole.Assigned && input.AllowedIpRanges is { Count: > 0 })
+        {
+            throw Field("allowedIpRanges", "An assigned key is used through its integration, so client addresses cannot be restricted on it. A gateway admin restricts them on the integration's credential key.");
         }
     }
 

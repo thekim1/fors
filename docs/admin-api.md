@@ -220,7 +220,9 @@ unchanged, `{}` clears it. Both are copied to the replacement key on rotation.)
 (`allowedIpRanges`: client addresses the key may be used from, single IPs or CIDR networks such as `203.0.113.0/24`, at most
 100; empty = any address; omitted on update = unchanged; returned in canonical form, a network with host bits set such as
 `10.20.1.5/16` is refused with 400; copied to the replacement key on rotation. Behind a reverse proxy it needs the proxy in
-[trusted proxies](#settings). Any key manager may set it.)
+[trusted proxies](#settings). Any key manager may set it.
+An assigned key takes no list (400), since its requests come from the integration: leave the field out to keep what an earlier version
+saved, or send `[]` to clear it.)
 (empty `allowedModels` / `allowedResidencies` = all allowed)
 (`attachmentPolicy` omitted = `Allowed` on create, unchanged on update; it is copied to the replacement key on rotation)
 (`allowProviderTools` / `allowProviderStorage` omitted = `false` on create, unchanged on update; copied on rotation; see

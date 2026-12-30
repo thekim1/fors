@@ -94,6 +94,41 @@ public sealed class IntegrationAdminTests(AdminFixture fixture)
     }
 
     [Fact]
+    public async Task An_assigned_key_takes_no_client_addresses_since_they_would_restrict_nothing()
+    {
+        using var admin = await fixture.ClientAsync();
+        var org = await fixture.OrganisationAsync(admin);
+        var integration = await CreateIntegrationAsync(admin, org.Team);
+        object WithAddresses(string? role, params string[] addresses) => new
+        {
+            teamId = org.Team, name = "Addresses", allowedModels = Array.Empty<string>(), allowedResidencies = Array.Empty<string>(), piiPolicy = "Off",
+            integrationId = integration, integrationRole = role, allowedIpRanges = addresses,
+        };
+
+        using (var refused = await admin.PostAsJsonAsync("/api/keys", WithAddresses(null, "203.0.113.0/24"), Ct)) // Assigned is the default role
+        {
+            (await AdminFixture.ReadAsync(refused, HttpStatusCode.BadRequest))["errors"]!["allowedIpRanges"].ShouldNotBeNull();
+        }
+
+        using var create = await admin.PostAsJsonAsync("/api/keys", WithAddresses("Assigned"), Ct);
+        var id = (await AdminFixture.ReadAsync(create, HttpStatusCode.Created))["key"]!["id"]!.GetValue<Guid>();
+        (await admin.PutAsJsonAsync($"/api/keys/{id}", WithAddresses("Assigned", "203.0.113.0/24"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // Saved by an earlier version: the next save without addresses clears it.
+        using (var scope = fixture.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GatewayDbContext>().VirtualKeys.Where(k => k.Id == id)
+                .ExecuteUpdateAsync(k => k.SetProperty(x => x.AllowedIpRanges, new List<string> { "203.0.113.0/24" }), Ct);
+        }
+        using var cleared = await admin.PutAsJsonAsync($"/api/keys/{id}", WithAddresses("Assigned"), Ct);
+        (await AdminFixture.ReadAsync(cleared))["allowedIpRanges"]!.AsArray().ShouldBeEmpty();
+
+        // The credential key is the one that is presented, so its list applies.
+        using var credential = await admin.PostAsJsonAsync("/api/keys", WithAddresses("Credential", "203.0.113.0/24"), Ct);
+        (await AdminFixture.ReadAsync(credential, HttpStatusCode.Created))["key"]!["allowedIpRanges"]!.AsArray().Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Credential_keys_are_made_and_changed_by_gateway_admins_in_the_owner_team()
     {
         using var admin = await fixture.ClientAsync();
