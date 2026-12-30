@@ -80,6 +80,78 @@ public sealed class ModelDiscoveryTests(AdminFixture fixture)
         ]);
     }
 
+    /// <summary>An answer that never ends and does not say so, and counts what was read of it.</summary>
+    private sealed class EndlessAnswer : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Array.Fill(buffer, (byte)' ', offset, count);
+            BytesRead += count;
+            return BytesRead < 1L << 30 ? count : 0; // a gigabyte, so that a missing limit fails the test instead of the machine
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task An_answer_larger_than_the_limit_is_given_up_without_reading_the_rest()
+    {
+        await using var answer = new EndlessAnswer();
+        using var list = new FakeProvider(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(answer) });
+
+        var fault = await Should.ThrowAsync<ApiFaultException>(() => DiscoverAsync(Provider("https://api.example/v1"), list));
+
+        fault.Status.ShouldBe(502);
+        fault.Message.ShouldContain("larger than 16 MB");
+        answer.BytesRead.ShouldBeLessThan(ProviderConnection.MaxAnswerBytes + 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task A_model_whose_details_are_larger_than_the_limit_is_listed_without_them()
+    {
+        await using var answer = new EndlessAnswer();
+        using var ollama = new FakeProvider(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = request.Method == HttpMethod.Get
+                ? new StringContent("""{"models":[{"name":"llama3","model":"llama3"}]}""", Encoding.UTF8, "application/json")
+                : new StreamContent(answer),
+        });
+
+        var models = await DiscoverAsync(Provider("http://ollama.example:11434/v1", ProviderType.Ollama, ProviderAuthMode.None, credential: null), ollama);
+
+        models.Select(m => m.Id).ShouldBe(["llama3"]);
+        answer.BytesRead.ShouldBeInRange(1, 2 * ProviderConnection.MaxDetailBytes);
+    }
+
+    [Fact]
+    public async Task All_answers_of_one_discovery_share_a_limit()
+    {
+        // 200 models with details of just under a megabyte each: those past the limit are listed without details.
+        var padding = new string(' ', ProviderConnection.MaxDetailBytes - 1000);
+        using var ollama = new FakeProvider(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.Method == HttpMethod.Get
+                ? """{"models":[""" + string.Join(',', Enumerable.Range(0, 200).Select(i => $$"""{"model":"m{{i}}"}""")) + "]}"
+                : """{"capabilities":["completion"],"model_info":{"llama.context_length":4096}}""" + padding, Encoding.UTF8, "application/json"),
+        });
+
+        var models = await DiscoverAsync(Provider("http://ollama.example:11434/v1", ProviderType.Ollama, ProviderAuthMode.None, credential: null), ollama);
+
+        models.Length.ShouldBe(200);
+        // Answers read at once each set aside the most they may take, so the last few of the limit can go unused.
+        models.AsEnumerable().Count(m => m.ContextWindow == 4096).ShouldBeInRange(50, ProviderConnection.MaxTotalBytes / padding.Length);
+    }
+
     [Theory]
     [InlineData("https://res.example/openai?api-version=2025-04-01-preview", "https://res.example/openai/models?api-version=2025-04-01-preview")]
     [InlineData("https://res.example/openai/?api-version=1", "https://res.example/openai/models?api-version=1")]
