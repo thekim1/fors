@@ -59,7 +59,7 @@ internal static class MultipartFormReader
                         return (null, null, refused);
                     }
 
-                    var fileName = Path.GetFileName(HeaderUtilities.RemoveQuotes(disposition.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
+                    var fileName = FileName(HeaderUtilities.RemoveQuotes(disposition.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
                     var start = buffer.Length;
                     await buffer.AppendAsync(section.Body, ct);
                     parts.Add(new FormFilePart(name, start, buffer.Length - start, string.IsNullOrWhiteSpace(fileName) ? null : fileName, section.ContentType));
@@ -96,6 +96,9 @@ internal static class MultipartFormReader
             ? (null, null, rules.Missing)
             : (fields, new UploadedFiles(rules.Kind, files, buffer.HandOver()), null);
     }
+
+    /// <summary>The name without any folders, Windows' as well: the provider gets it, whatever the gateway runs on.</summary>
+    private static string? FileName(string? path) => path?[(path.AsSpan().LastIndexOfAny('/', '\\') + 1)..];
 
     /// <summary>
     /// Form values are strings. <c>stream</c> becomes a boolean (the pipeline reads it as one); a repeated name, or one

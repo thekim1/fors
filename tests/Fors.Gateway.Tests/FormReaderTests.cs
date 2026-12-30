@@ -96,6 +96,18 @@ public sealed class FormReaderTests
     }
 
     [Theory]
+    [InlineData("../../a.pdf", "a.pdf")]
+    [InlineData(@"..\..\a.pdf", "a.pdf")]
+    [InlineData(@"C:\Users\someone/a.pdf", "a.pdf")]
+    [InlineData(@"C:\Users\someone\a.pdf", "a.pdf")]
+    public async Task Folders_are_not_passed_on_whatever_system_the_name_is_from(string sent, string expected)
+    {
+        var form = await ReadAsync(UploadRules.Documents, await RequestAsync(("files", "x", sent)), 1024);
+        using var documents = form.Files.ShouldNotBeNull();
+        documents.Files.Single().FileName.ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)] // chunked: the buffer grows as the files come in
     public async Task Many_files_share_one_buffer_about_as_large_as_the_form(bool contentLength)
