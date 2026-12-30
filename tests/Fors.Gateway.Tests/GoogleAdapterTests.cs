@@ -389,6 +389,31 @@ public sealed class GoogleAdapterTests
         images.Ignored.ShouldBe(["background", "output_format", "safety_identifier"]); // moderation has the value it has when it is left out
     }
 
+    [Fact]
+    public async Task More_texts_than_OpenAI_allows_are_refused_before_a_call_is_made()
+    {
+        using var provider = new FakeProvider();
+        var body = new JsonObject { ["model"] = "alias", ["input"] = new JsonArray([.. Enumerable.Repeat("a", 2049).Select(t => JsonValue.Create(t))]) };
+
+        var failure = (await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, body.ToJsonString(), ModelKind.Embedding)).Failure();
+
+        failure.StatusCode.ShouldBe(400);
+        failure.Body!.ShouldContain("at most 2048 texts");
+        provider.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_text_as_many_tokens_is_not_counted_as_many_texts()
+    {
+        using var provider = new FakeProvider();
+        var body = new JsonObject { ["model"] = "alias", ["input"] = new JsonArray([.. Enumerable.Range(1, 3000).Select(t => JsonValue.Create(t))]) };
+
+        var failure = (await provider.SendAsync(ProviderType.Gemini, GeminiApi, "gemini-embedding-2", GatewayEndpoint.Embeddings, body.ToJsonString(), ModelKind.Embedding)).Failure();
+
+        failure.StatusCode.ShouldBe(400);
+        failure.Body!.ShouldContain("texts, not tokens");
+    }
+
     [Theory]
     [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","background":"transparent"}""", "background")]
     [InlineData(GatewayEndpoint.ImageGenerations, """{"model":"alias","prompt":"En fors","output_format":"webp"}""", "output_format")]
