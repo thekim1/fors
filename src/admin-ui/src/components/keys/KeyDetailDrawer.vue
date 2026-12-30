@@ -77,11 +77,14 @@ const menuItems = computed(() => [
   ...(canDuplicate.value ? [{ key: 'duplicate', label: 'Duplicate…', icon: 'content_copy' }] : []),
   { key: 'revoke', label: 'Revoke…', icon: 'block', danger: true, disabled: inactive.value },
 ])
+/** Whoever rotates a credential key sees its new secret, which acts as every key of the integration. */
+const lockedCredential = computed(() => props.keyData?.integrationRole === 'Credential' && !auth.isGatewayAdmin)
 const inactive = computed(() => props.keyData?.status === 'Revoked' || props.keyData?.status === 'Expired')
 const reason = computed(() => {
   if (props.keyData?.status === 'Revoked') return 'This key is revoked, so it can’t be changed.'
   if (props.keyData?.status === 'Expired') return 'This key has expired, so it can’t be rotated or revoked.'
   if (assigned.value) return 'This key has no secret, so it isn’t rotated. Revoke it and create a new one if needed.'
+  if (lockedCredential.value) return 'Only gateway admins can rotate or change an integration’s credential key. You can revoke it.'
   return ''
 })
 </script>
@@ -183,7 +186,7 @@ const reason = computed(() => {
       </DetailSection>
     </template>
     <template #footer>
-      <UiButton icon="autorenew" :disabled="inactive || assigned" @click="emit('rotate')">Rotate</UiButton>
+      <UiButton icon="autorenew" :disabled="inactive || assigned || lockedCredential" @click="emit('rotate')">Rotate</UiButton>
       <UiButton icon="edit" :disabled="keyData?.status === 'Revoked'" @click="emit('edit')">Edit</UiButton>
       <MenuButton
         v-if="keyData" class="ml-auto" :label="MENU.more(keyData.name)"

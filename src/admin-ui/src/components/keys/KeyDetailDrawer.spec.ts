@@ -130,6 +130,23 @@ describe('KeyDetailDrawer duplicate', () => {
     expect(await offered('department-admin')).toBe(false)
     expect(await offered('gateway-admin')).toBe(true)
   })
+
+  it('lets only gateway admins rotate an integration’s credential key, and says so', async () => {
+    const drawer = async (role: string) => {
+      const wrapper = mountDrawer(role, key({ integrationId: 'i1', integrationName: 'RAG', integrationRole: 'Credential' }))
+      await flushPromises()
+      return wrapper
+    }
+    const rotateButton = (wrapper: ReturnType<typeof mountDrawer>) => wrapper.findAll('button').find((b) => b.text().includes('Rotate'))!
+    const manager = await drawer('department-admin')
+    expect(manager.text()).toContain('Only gateway admins can rotate or change')
+    await rotateButton(manager).trigger('click')
+    expect(manager.emitted('rotate')).toBeUndefined()
+    const admin = await drawer('gateway-admin')
+    expect(admin.text()).not.toContain('Only gateway admins can rotate')
+    await rotateButton(admin).trigger('click')
+    expect(admin.emitted('rotate')).toHaveLength(1)
+  })
 })
 
 describe('KeyDetailDrawer residency header', () => {
