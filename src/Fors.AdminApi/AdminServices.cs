@@ -18,6 +18,8 @@ using Fors.AdminApi.RoutingRules;
 using Fors.AdminApi.Security;
 using Fors.AdminApi.Settings;
 using Fors.AdminApi.Setup;
+using Fors.Infrastructure;
+using Fors.Infrastructure.Providers;
 using Fors.Infrastructure.Provisioning;
 
 namespace Fors.AdminApi;
@@ -69,10 +71,12 @@ public static class AdminServices
         services.AddScoped<UsageMetricsService>();
         services.AddScoped<PiiIncidentService>();
 
+        services.AddProviderAddressPolicy();
         services.AddScoped<ProviderCatalogService>();
         // One attempt within discovery's own 20 s timeout: an admin testing a connection should not sit through retries.
         services.AddHttpClient(ModelDiscovery.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) })
+            .ConfigurePrimaryHttpMessageHandler(sp => sp.GetRequiredService<ProviderAddressPolicy>()
+                .Guard(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }))
             .RemoveStandardResilienceHandler();
         services.AddSingleton<AzureRetailPrices>();
         services.AddHttpClient(AzureRetailPrices.HttpClientName);
@@ -108,6 +112,7 @@ public static class AdminServices
         services.AddScoped<SetupTestSignIn>();
         services.AddScoped<SetupService>();
         services.AddHostedService<SetupStartup>();
+        services.AddHostedService<ProviderAddressCheck>();
         services.AddScoped<BrandingService>();
         services.AddSingleton<BrandingCache>();
         services.AddSingleton<ReleaseCheck>();

@@ -11,6 +11,7 @@ using Fors.Domain.Entities;
 using Fors.Infrastructure.Auditing;
 using Fors.Infrastructure.Persistence;
 using Fors.Infrastructure.Stores;
+using Fors.TestKit;
 
 namespace Fors.AdminApi.Tests;
 
@@ -855,6 +856,39 @@ public sealed class AdminApiTests(AdminFixture fixture)
         (await AdminFixture.ReadAsync(withCredential))["hasCredential"]!.GetValue<bool>().ShouldBeTrue();
         using var cleared = await client.PutAsJsonAsync($"/api/providers/{id}", Body("https://third.invalid/v1", ""), TestContext.Current.CancellationToken);
         (await AdminFixture.ReadAsync(cleared))["hasCredential"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Provider_addresses_that_must_not_be_called_are_not_saved_and_not_asked_for_models()
+    {
+        object Body(string baseUrl, bool isEnabled = true, string? name = null) => new
+        {
+            name = name ?? "provider-" + Guid.NewGuid().ToString("N"), baseUrl, type = "OpenAICompatible", authMode = "Bearer", residency = "OnPrem",
+            capabilities = new[] { "ChatCompletions" }, timeoutSeconds = 10, isEnabled,
+        };
+        await using var production = fixture.Derive(b => b.UseSetting("ProviderAddresses:AllowLoopback", "false"));
+        var client = production.CreateHttpsClient();
+        client.DefaultRequestHeaders.Add(HeaderAuthenticationHandler.RoleHeader, "gateway-admin");
+        await client.WithXsrfTokenAsync();
+        foreach (var address in new[] { "http://169.254.169.254/latest/meta-data", "http://127.0.0.1:8099", "http://2130706433:8099", "http://[::1]:8099", "http://localhost:8099/v1" })
+        {
+            using var refused = await client.PostAsJsonAsync("/api/providers", Body(address), TestContext.Current.CancellationToken);
+            (await AdminFixture.ReadAsync(refused, HttpStatusCode.BadRequest))["errors"]!["baseUrl"].ShouldNotBeNull(address);
+        }
+
+        using var ok = await client.PostAsJsonAsync("/api/providers", Body("http://10.20.30.40:8000/v1"), TestContext.Current.CancellationToken);
+        var id = (await AdminFixture.ReadAsync(ok, HttpStatusCode.Created))["id"]!.GetValue<Guid>();
+        using var moved = await client.PutAsJsonAsync($"/api/providers/{id}", Body("http://169.254.169.254/v1"), TestContext.Current.CancellationToken);
+        moved.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // One saved before the rule can still be edited and switched off.
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GatewayDbContext>();
+            await db.ProviderAccounts.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.BaseUrl, "http://127.0.0.1:8099"), TestContext.Current.CancellationToken);
+        }
+        using var off = await client.PutAsJsonAsync($"/api/providers/{id}", Body("http://127.0.0.1:8099", isEnabled: false), TestContext.Current.CancellationToken);
+        (await AdminFixture.ReadAsync(off))["isEnabled"]!.GetValue<bool>().ShouldBeFalse();
     }
 
     [Theory]

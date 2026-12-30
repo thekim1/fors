@@ -157,6 +157,30 @@ it whenever a provider is added. Known hosts, as examples from the documentation
 | Ollama Cloud | `ollama.com` | `DevSeeder.cs`, [providers and models](providers-and-models.md#list-prices) |
 | On-prem Ollama, vLLM, Speaches, a guard model | Your server's HTTPS address and port | Ports are the server's own: **not set by the gateway; agree with infra** |
 
+#### Which addresses a provider may have
+
+A gateway admin enters the provider's address, and the gateway sends prompts and the provider's credential there and hands
+the answer to clients. The gateway and the admin API therefore refuse some addresses themselves, in addition to your firewall:
+
+| Address | Refused | Setting (gateway and admin API) |
+|---|---|---|
+| Link-local (`169.254.0.0/16`, `fe80::/10`), the clouds' metadata services, multicast, reserved | Always | – |
+| Loopback: the gateway's own container or machine | In production | `FORS_PROVIDER_ALLOW_LOOPBACK=true` → `ProviderAddresses__AllowLoopback` allows it |
+| Private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`) | Not by default: on-prem servers and private endpoints are there | `FORS_PROVIDER_ALLOW_PRIVATE=false` → `ProviderAddresses__AllowPrivate` |
+| Any host outside a list | When there is a list | `FORS_PROVIDER_ALLOWED_HOSTS` → `ProviderAddresses__AllowedHosts`: host names separated by commas, `*.example.com` for every name below it |
+
+Set `FORS_PROVIDER_ALLOWED_HOSTS` when you know which providers will be used, and `FORS_PROVIDER_ALLOW_PRIVATE=false` when none
+is on-prem or behind a private endpoint. The list must hold every host the tables above name for a provider: for Foundry also
+`<resource>.services.ai.azure.com`, for Amazon Bedrock also `bedrock.<region>.amazonaws.com` (lists the models) and
+`bedrock-mantle.<region>.api.aws`. `oauth2.googleapis.com` is always allowed. An entry that is not a
+host name (with `https://`, a port or a final dot) stops the services at their start.
+
+A name is judged by the addresses it resolves to each time a connection is made, and the connection goes to the address that
+was judged. A refused provider fails with `provider_address_not_allowed`, and requests go to the next provider of the route.
+The admin API writes a warning at its start for every enabled provider whose address, as entered, is refused. When the
+services reach providers through an HTTP proxy (`HTTPS_PROXY`), the proxy resolves the names: the gateway then checks only
+addresses written as numbers and the list, so refuse the rest in the proxy.
+
 Providers authenticate with an API key or bearer token in a header, Amazon Bedrock also with a signature made with a stored access key, and Vertex AI with
 tokens for a stored service account key. The gateway does not fetch tokens from Entra ID or an instance metadata service for providers (`ProviderAuthMode` in
 `src/Fors.Domain/ProviderEnums.cs`).

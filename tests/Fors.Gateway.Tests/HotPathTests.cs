@@ -138,7 +138,7 @@ public sealed class HotPathTests(GatewayFixture fixture)
     [Fact]
     public async Task Streamed_calls_do_not_ask_for_compression()
     {
-        using var http = new ProviderHttpClient();
+        using var http = new ProviderHttpClient(new ProviderAddressPolicy(new ProviderAddressOptions(), isProduction: false));
         (await RawRequestHeadersAsync(http.StreamClient)).ShouldNotContain("accept-encoding", Case.Insensitive);
         (await RawRequestHeadersAsync(http.Client)).ShouldContain("accept-encoding", Case.Insensitive);
     }

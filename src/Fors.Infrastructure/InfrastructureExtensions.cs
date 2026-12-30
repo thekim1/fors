@@ -154,10 +154,20 @@ public static class InfrastructureExtensions
         return builder;
     }
 
+    /// <summary>Which addresses providers may have, from the configuration section <c>ProviderAddresses</c>.</summary>
+    public static IServiceCollection AddProviderAddressPolicy(this IServiceCollection services)
+    {
+        services.AddOptions<ProviderAddressOptions>().BindConfiguration(ProviderAddressOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        services.TryAddSingleton(sp => new ProviderAddressPolicy(
+            sp.GetRequiredService<IOptions<ProviderAddressOptions>>().Value, sp.GetRequiredService<IHostEnvironment>().IsProduction()));
+        return services;
+    }
+
     public static IServiceCollection AddProviderAdapters(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(sp => new ProviderHttpClient(sp.GetRequiredService<IHostEnvironment>().IsProduction())
+        services.AddProviderAddressPolicy();
+        services.TryAddSingleton(sp => new ProviderHttpClient(sp.GetRequiredService<ProviderAddressPolicy>(), sp.GetRequiredService<IHostEnvironment>().IsProduction())
         {
             Time = sp.GetRequiredService<TimeProvider>(),
         });
