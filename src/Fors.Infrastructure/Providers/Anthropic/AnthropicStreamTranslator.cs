@@ -12,10 +12,6 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
 
     private readonly Dictionary<int, int> _toolIndexByBlock = [];
     private readonly ChatChunkWriter _chunks = new(created);
-    private long _inputTokens;
-    private long _cachedTokens;
-    private long _cacheWriteTokens;
-    private long _outputTokens;
 
     /// <summary>
     /// One Anthropic event in, the OpenAI chunks it becomes out. The events of a stream's body (text and tool-argument
@@ -164,11 +160,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 _chunks.Model = message?["model"]?.GetValue<string>();
                 if (UsageParser.TryRead(message?["usage"], out var startUsage))
                 {
-                    _inputTokens = startUsage.InputTokens;
-                    _cachedTokens = startUsage.CachedInputTokens;
-                    _cacheWriteTokens = startUsage.CacheWriteInputTokens;
-                    _outputTokens = startUsage.OutputTokens;
-                    Update();
+                    UsageParser.Apply(usage, startUsage);
                 }
 
                 yield return _chunks.Role();
@@ -207,13 +199,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 break;
 
             case "message_delta":
-                if (data["usage"]?["output_tokens"] is { } outTokens)
-                {
-                    _outputTokens = UsageParser.Long(outTokens);
-                    usage.ReasoningTokens = UsageParser.Reasoning(data["usage"]?["output_tokens_details"]);
-                    Update();
-                }
-
+                UsageParser.ApplyAnthropicDelta(usage, data["usage"]);
                 var stop = AnthropicTranslator.MapStopReason(data["delta"]?["stop_reason"]?.GetValue<string>());
                 if (stop is not null)
                 {
@@ -225,7 +211,7 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
             case "message_stop":
                 if (includeUsage)
                 {
-                    yield return _chunks.Usage(new Domain.Usage.TokenUsage(_inputTokens, _cachedTokens, _outputTokens));
+                    yield return _chunks.Usage(new Domain.Usage.TokenUsage(usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens));
                 }
 
                 yield return new SseEvent(null, SseEvent.Done);
@@ -236,14 +222,5 @@ public sealed class AnthropicStreamTranslator(UsageAccumulator usage, bool inclu
                 yield return new SseEvent(null, SseEvent.Done);
                 break;
         }
-    }
-
-    private void Update()
-    {
-        usage.InputTokens = _inputTokens;
-        usage.CachedInputTokens = _cachedTokens;
-        usage.CacheWriteInputTokens = _cacheWriteTokens;
-        usage.OutputTokens = _outputTokens;
-        usage.Reported = true;
     }
 }

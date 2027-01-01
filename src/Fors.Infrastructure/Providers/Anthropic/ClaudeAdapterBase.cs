@@ -142,9 +142,7 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
                 }
                 else if (type == "message_delta" && data["usage"]?["output_tokens"] is { } outTokens)
                 {
-                    acc.OutputTokens = UsageParser.Long(outTokens);
-                    acc.ReasoningTokens = UsageParser.Reasoning(data["usage"]?["output_tokens_details"]);
-                    acc.Reported = true;
+                    UsageParser.ApplyAnthropicDelta(acc, data["usage"]);
                 }
                 else if (type == "content_block_delta" && (data["delta"]?["text"]) is JsonValue t && t.TryGetValue<string>(out var text))
                 {
