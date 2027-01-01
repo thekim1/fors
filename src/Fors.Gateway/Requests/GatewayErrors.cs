@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Domain.Providers;
+using Fors.Infrastructure.Providers.Anthropic;
 
 namespace Fors.Gateway.Requests;
 
@@ -56,6 +57,9 @@ public static class GatewayErrorCodes
 /// </summary>
 public sealed record GatewayError(int StatusCode, string Code, string Message)
 {
+    /// <summary>Whether the same request may succeed in a while (<c>x-should-retry</c>, which the SDKs of Anthropic follow).</summary>
+    public bool ShouldRetry { get; init; } = StatusCode is 429 or >= 500;
+
     // Authentication
     public static GatewayError InvalidApiKey { get; } = new(401, GatewayErrorCodes.InvalidApiKey,
         "The API key is missing or invalid. Send it as 'Authorization: Bearer fors-sk-…'.");
@@ -149,7 +153,7 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
     public static GatewayError EndpointNotSupported(string name) => new(400, GatewayErrorCodes.InvalidRequest,
         $"The model '{name}' cannot be used with this endpoint.");
     public static GatewayError RuleTargetsUnusable(string model) => new(503, GatewayErrorCodes.NoEligibleProvider,
-        $"The routing rule for '{model}' points to models that do not exist or cannot be used with this endpoint.");
+        $"The routing rule for '{model}' points to models that do not exist or cannot be used with this endpoint.") { ShouldRetry = false };
     public static GatewayError MaxResidencyNotMet(string model, DataResidency ceiling) => new(403, GatewayErrorCodes.MaxResidencyNotMet,
         $"No provider for '{ModelNames.Truncate(model)}' is configured at or below the residency '{ceiling}' that the request allows.");
     public static GatewayError NoProviderWithin(string model, DataResidency ceiling) => new(503, GatewayErrorCodes.NoEligibleProvider,
@@ -160,7 +164,7 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
         $"This API key requires the {GatewayHeaders.MaxResidency} header (OnPrem, Eu or External).");
     public static GatewayError NoEligibleProvider(bool onPremOnly) => new(503, GatewayErrorCodes.NoEligibleProvider, onPremOnly
         ? "The request contains personal data and may only be sent to a local (on-prem) model, but this alias has none."
-        : "No available provider can handle the request for this alias within the key's restrictions.");
+        : "No available provider can handle the request for this alias within the key's restrictions.") { ShouldRetry = false };
 
     // Limits and budgets
     public static GatewayError ContextTooLong(string model, long estimatedTokens, int largestWindow) => new(400, GatewayErrorCodes.ContextLengthExceeded,
@@ -170,7 +174,7 @@ public sealed record GatewayError(int StatusCode, string Code, string Message)
     public static GatewayError ContentBlocked(string flags) => new(400, "content_blocked",
         $"The request was refused by the content guard ({flags}).");
     public static GatewayError AnswerBlocked(string flags) => new(502, "content_blocked",
-        $"The answer was withheld by the content guard ({flags}).");
+        $"The answer was withheld by the content guard ({flags}).") { ShouldRetry = false }; // another answer would be paid for too
     public static GatewayError ContentGuardUnavailable { get; } = new(503, "content_guard_unavailable",
         "The content guard is unavailable and this key's requests must be checked. Try again later.");
     public static GatewayError TooManyConcurrentRequests(int max) => new(429, GatewayErrorCodes.RateLimited,
@@ -286,24 +290,24 @@ public static class GatewayErrors
         };
     }
 
-    public static Task WriteAsync(HttpContext http, GatewayEndpoint endpoint, GatewayError error, string docsUrl)
-    {
-        ArgumentNullException.ThrowIfNull(error);
-        return WriteAsync(http, endpoint, error.StatusCode, error.Code, error.Message, docsUrl);
-    }
-
-    public static async Task WriteAsync(HttpContext http, GatewayEndpoint endpoint, int status, string code, string message, string docsUrl)
+    public static async Task WriteAsync(HttpContext http, GatewayEndpoint endpoint, GatewayError error, string docsUrl)
     {
         ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(error);
         if (http.Response.HasStarted)
         {
             return;
         }
 
         var requestId = RequestIdMiddleware.Get(http);
-        http.Response.StatusCode = status;
+        if (GatewayEndpoints.Info(endpoint).IsAnthropic)
+        {
+            http.Response.Headers[AnthropicProtocol.ShouldRetryHeader] = AnthropicProtocol.ShouldRetry(error.ShouldRetry);
+        }
+
+        http.Response.StatusCode = error.StatusCode;
         http.Response.ContentType = "application/json; charset=utf-8";
-        await http.Response.WriteAsync(Create(endpoint, status, code, message, requestId, docsUrl).ToJsonString(), http.RequestAborted);
+        await http.Response.WriteAsync(Create(endpoint, error.StatusCode, error.Code, error.Message, requestId, docsUrl).ToJsonString(), http.RequestAborted);
     }
 
     private static string TypeFor(int status, GatewayEndpoint endpoint) => status switch

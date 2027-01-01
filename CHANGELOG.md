@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Claude Code, the Agent SDK and Anthropic's SDK work better through `/v1/messages`.** No migration. **Rolling update: yes.**
+  - `anthropic-beta`, `anthropic-version` and `?beta=true` are sent on to Anthropic and Azure AI Foundry; they were dropped, so a request that needed a beta failed. Only [betas that the gateway
+    knows](docs/admin-api.md#anthropic-betas) are, and those of provider tools and storage only for keys that allow them. `x-fors-ignored` names the others.
+  - The answer has the provider's `anthropic-ratelimit-*`, `retry-after` and `x-should-retry`, never the ids of the organisation or workspace. The gateway's own errors on Anthropic's endpoints have
+    `x-should-retry`, so that a client does not repeat a request that cannot succeed.
+  - `all_providers_failed` has `Retry-After`, on every endpoint, when the providers said how long to wait.
+  - Errors of `/v1/messages/count_tokens` have Anthropic's shape, and refusals of both endpoints have `error.details.error_code`.
+  - **Fix: streams in which Claude used tools that Anthropic runs were charged too little.** The input and cache tokens that the last events of such a stream report are now counted. Costs that are already
+    recorded do not change.
+  - Claude Code's session id keeps a conversation on one server, as `x-fors-session` does.
+  - `x-fors-ignored` is also there when a provider refuses the request.
 - **Tighter limits and safer defaults.** No migration. **Rolling update: yes.** Some defaults change: read the [upgrade guide](docs/upgrade-guide.md#next-release) first.
   - *Providers*: link-local addresses, and in production loopback ones, are refused as a provider's address, also when a name resolves to them. `FORS_PROVIDER_ALLOWED_HOSTS` names the
     allowed hosts, and `FORS_PROVIDER_ALLOW_PRIVATE=false` refuses private addresses. A refused call has the error code `provider_address_not_allowed`, and the admin API

@@ -186,7 +186,7 @@ flight, and prefers the faster, healthier, less busy one. Use it for the same mo
 keep the default `Weighted` when the shares must follow the weights exactly (a 90/10 canary), because the scores move
 traffic away from the weights.
 A request with the header `x-fors-session` (any id of the conversation, at most 200 characters), or OpenAI's
-`prompt_cache_key` body parameter, goes first to the same target of each priority every time (rendezvous hashing, by
+`prompt_cache_key` body parameter, or the `x-claude-code-session-id` that Claude Code sends by itself, goes first to the same target of each priority every time (rendezvous hashing, by
 weight), whatever the balancing mode, so a vLLM or Ollama server's prompt (prefix) cache is reused across the turns of a
 conversation. Sessions are spread over the targets by weight; when a target goes away only its sessions move.
 Duplicates are removed. The existing failover behaviour is unchanged: transient and provider-configuration failures

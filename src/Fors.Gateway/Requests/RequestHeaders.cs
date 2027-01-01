@@ -1,11 +1,15 @@
 using Microsoft.Extensions.Primitives;
 using Fors.Domain;
+using Fors.Domain.Entities;
+using Fors.Domain.Providers;
 using Fors.Domain.Routing;
+using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Providers.Anthropic;
 using Fors.Infrastructure.Security;
 
 namespace Fors.Gateway.Requests;
 
-/// <summary>Reads the gateway's own request headers (<see cref="GatewayHeaders"/>).</summary>
+/// <summary>Reads the request headers the gateway knows: its own (<see cref="GatewayHeaders"/>) and those of Anthropic's API.</summary>
 internal static class RequestHeaders
 {
     /// <summary>
@@ -49,6 +53,25 @@ internal static class RequestHeaders
 
         ceiling = parsed;
         return null;
+    }
+
+    /// <summary>
+    /// What a client of the Messages API may choose by headers and query: the API version and the betas its key allows. No other <c>anthropic-*</c>
+    /// header is read: <c>anthropic-workspace-id</c> and <c>anthropic-user-profile-id</c> would choose a workspace and who is billed with the
+    /// gateway's credential.
+    /// </summary>
+    internal static AnthropicRequestOptions ReadAnthropic(HttpRequest request, VirtualKey key)
+    {
+        var leftOut = new HashSet<string>(StringComparer.Ordinal);
+        var betas = AnthropicBetas.Select(request.Headers[AnthropicProtocol.BetaHeader], key.AllowProviderTools, key.AllowProviderStorage, leftOut);
+        string? version = request.Headers[ProviderAuth.AnthropicVersionHeader];
+        if (version is not null && !AnthropicProtocol.Versions.Contains(version))
+        {
+            version = null;
+            leftOut.Add(ProviderAuth.AnthropicVersionHeader);
+        }
+
+        return new AnthropicRequestOptions(version, betas, request.Query["beta"] == "true", leftOut);
     }
 
     internal static string Shorten(string value) => value.Length > 100 ? value[..100] : value;

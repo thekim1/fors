@@ -1,10 +1,15 @@
 using System.Buffers;
 using Fors.Domain;
 using Fors.Domain.Usage;
+using Fors.Infrastructure.Providers.Anthropic;
 
 namespace Fors.Infrastructure.Providers;
 
-public abstract class ProviderResult;
+public abstract class ProviderResult(IReadOnlyDictionary<string, string>? responseHeaders = null)
+{
+    /// <summary>Provider headers the gateway passes on (for example speech's <c>X-Audio-Duration-Seconds</c>, or Anthropic's rate limits).</summary>
+    public IReadOnlyDictionary<string, string>? ResponseHeaders { get; init; } = responseHeaders;
+}
 
 /// <summary>Why a provider attempt failed, which decides what the gateway does next (see <see cref="ProviderFailure"/>).</summary>
 public enum FailureKind
@@ -102,8 +107,19 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
     /// </summary>
     public bool PausesProvider => Cause is ProviderFailureCause.CredentialRejected or ProviderFailureCause.OutOfCredit;
 
+    /// <summary>
+    /// The same request may succeed later without anyone changing anything. Not so for a rejected credential, an account without credit or a wrong
+    /// configuration, nor when the provider itself said <c>x-should-retry: false</c>.
+    /// </summary>
+    public bool MayPass => Kind == FailureKind.Transient
+        && !(ResponseHeaders?.TryGetValue(AnthropicProtocol.ShouldRetryHeader, out var retry) == true && retry == AnthropicProtocol.ShouldRetry(false));
+
     /// <summary>The same failure with another error body (translated to the client API's shape).</summary>
-    public ProviderFailure WithBody(string body, string contentType) => new(StatusCode, Cause, Reason, body, contentType, RetryAfter) { AnotherMayAccept = AnotherMayAccept };
+    public ProviderFailure WithBody(string body, string contentType) => new(StatusCode, Cause, Reason, body, contentType, RetryAfter) { AnotherMayAccept = AnotherMayAccept, ResponseHeaders = ResponseHeaders };
+
+    /// <summary>The same failure with the headers of the provider's answer that the client gets.</summary>
+    public ProviderFailure WithHeaders(IReadOnlyDictionary<string, string>? headers) =>
+        headers is null ? this : new(StatusCode, Cause, Reason, Body, ContentType, RetryAfter) { AnotherMayAccept = AnotherMayAccept, ResponseHeaders = headers };
 
     /// <summary>A failure for an upstream HTTP error status, with the provider's error body when there is one.</summary>
     public static ProviderFailure FromStatus(int status, string? body = null, string? contentType = null, TimeSpan? retryAfter = null)
@@ -120,7 +136,7 @@ public sealed class ProviderFailure(int statusCode, ProviderFailureCause cause, 
 /// Transcriptions may also be plain text, SRT or WebVTT; <see cref="ContentType"/> is then the provider's.
 /// </summary>
 public sealed class ProviderJsonResult(int statusCode, ReadOnlyMemory<byte> body, TokenUsage usage, byte[]? pooled = null, string? contentType = null,
-        IReadOnlyDictionary<string, string>? responseHeaders = null) : ProviderResult, IDisposable
+        IReadOnlyDictionary<string, string>? responseHeaders = null) : ProviderResult(responseHeaders), IDisposable
 {
     private byte[]? _pooled = pooled;
 
@@ -130,9 +146,6 @@ public sealed class ProviderJsonResult(int statusCode, ReadOnlyMemory<byte> body
 
     /// <summary>Null means <c>application/json</c>.</summary>
     public string? ContentType { get; } = contentType;
-
-    /// <summary>Provider headers the gateway passes on (for example speech's <c>X-Audio-Duration-Seconds</c>).</summary>
-    public IReadOnlyDictionary<string, string>? ResponseHeaders { get; } = responseHeaders;
 
     public void Dispose()
     {

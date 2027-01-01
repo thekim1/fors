@@ -35,6 +35,9 @@ public static class GatewayHeaders
     /// <summary>Request header: a session or conversation id that keeps the session on one target (prompt cache reuse).</summary>
     public const string Session = "x-fors-session";
 
+    /// <summary>Request header that Claude Code sends by itself: its session, used like <see cref="Session"/> when the client sends none.</summary>
+    public const string ClaudeCodeSession = "x-claude-code-session-id";
+
     /// <summary>
     /// Request header: the highest residency the request may go to (<c>OnPrem</c>, <c>Eu</c> or <c>External</c>). It only
     /// narrows the key's residencies; <see cref="Residency"/> reports where the request went.

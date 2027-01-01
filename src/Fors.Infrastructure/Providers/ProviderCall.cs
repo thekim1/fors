@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Fors.Domain;
 using Fors.Domain.Entities;
+using Fors.Infrastructure.Providers.Anthropic;
 
 namespace Fors.Infrastructure.Providers;
 
@@ -10,7 +11,7 @@ namespace Fors.Infrastructure.Providers;
 /// its first event; zero for no limit of its own. <see cref="StreamIdleTimeout"/> is how long it may send nothing at all, from its headers on;
 /// zero for no limit. A complete answer larger than <see cref="MaxAnswerBytes"/> is a failure. <see cref="PolicyParameters"/> names the parameters of
 /// the body that the key's or team's request policy set, not the client. <see cref="Ignored"/> gets the names of those that the model does not have and
-/// that the adapter therefore left out.
+/// that the adapter therefore left out. <see cref="Anthropic"/> is what a client of the Messages API asked for outside the body.
 /// </summary>
 public sealed record ProviderCall(
     ProviderAccount Provider,
@@ -26,7 +27,8 @@ public sealed record ProviderCall(
     TimeSpan StreamIdleTimeout = default,
     int MaxAnswerBytes = ProviderCall.DefaultMaxAnswerBytes,
     IReadOnlySet<string>? PolicyParameters = null,
-    ISet<string>? Ignored = null)
+    ISet<string>? Ignored = null,
+    AnthropicRequestOptions? Anthropic = null)
 {
     /// <summary>Room for ten large pictures as base64.</summary>
     public const int DefaultMaxAnswerBytes = 256 * 1024 * 1024;

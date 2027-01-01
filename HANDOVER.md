@@ -55,6 +55,8 @@ model is decided only in `BedrockEndpoint` and `VertexEndpoint` (Domain); `Provi
   through Converse, PDFs on the Gemini API, and the exact words of errors that should name a parameter.
 - **A new version of Claude:** see in Anthropic's migration guide what it refuses, and add it to `ClaudeModel` (Domain) and `ClaudeModelTests`. A version it does not know counts as the newest, so
   what one version refused is not sent to the next.
+- **A new beta or API version of Anthropic's:** `anthropic-beta` and `anthropic-version` are allowlists (`AnthropicBetas` in Domain, `AnthropicProtocol.Versions`), since a beta can open a way past a
+  key's models, tools, storage or costs. Add one after reading what it opens, with the table in [Admin API](docs/admin-api.md#anthropic-betas). What Claude Code sends by default is in `AnthropicBetasTests`.
 - **A new parameter in a provider's API** that only one kind of request has: add it to `EndpointSettings` (Domain). Otherwise a request policy that sets it stops the key's other
   requests.
 - **A new model family** on Bedrock's OpenAI-compatible API needs a line in `BedrockEndpoint`; until then it is called through Converse. The lists of parameters are in

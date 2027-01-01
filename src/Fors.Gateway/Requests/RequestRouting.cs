@@ -60,7 +60,7 @@ public sealed class RequestRouting(
 
     /// <summary>
     /// What keeps a conversation on one server (so its prompt cache is reused): the <c>x-fors-session</c> header, else
-    /// OpenAI's <c>prompt_cache_key</c> body parameter. Null when the client sends neither. Scoped to the key, so two
+    /// OpenAI's <c>prompt_cache_key</c> body parameter, or the session id of Claude Code. Null when the client sends none. Scoped to the key, so two
     /// applications using the same session name do not share a target by accident (they would not share a cache either).
     /// </summary>
     internal static string? SessionAffinity(HttpContext http, JsonObject body, VirtualKey key)
@@ -69,6 +69,11 @@ public sealed class RequestRouting(
         if (string.IsNullOrEmpty(session) && body["prompt_cache_key"] is JsonValue v && v.TryGetValue<string>(out var cacheKey))
         {
             session = cacheKey;
+        }
+
+        if (string.IsNullOrEmpty(session))
+        {
+            session = http.Request.Headers[GatewayHeaders.ClaudeCodeSession].ToString();
         }
 
         return string.IsNullOrEmpty(session) || session.Length > 200 ? null : $"{key.Id:N}:{session}";

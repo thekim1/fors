@@ -1,10 +1,12 @@
 using System.Buffers;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Fors.Domain.Entities;
+using Fors.Infrastructure.Providers;
 
 namespace Fors.Gateway.Requests;
 
-/// <summary>Writes the gateway's own response headers (<see cref="GatewayHeaders"/>).</summary>
+/// <summary>Writes the gateway's own response headers (<see cref="GatewayHeaders"/>) and those it passes on from a provider.</summary>
 internal static class ResponseHeaders
 {
     private const int MaxIgnored = 20;
@@ -33,6 +35,15 @@ internal static class ResponseHeaders
         if (string.Join(", ", names) is { Length: > 0 } value)
         {
             http.Response.Headers[GatewayHeaders.Ignored] = value;
+        }
+    }
+
+    /// <summary>The headers of the provider's answer that the client gets.</summary>
+    internal static void SetPassedOn(HttpContext http, ProviderResult answer)
+    {
+        foreach (var (name, value) in answer.ResponseHeaders ?? ReadOnlyDictionary<string, string>.Empty)
+        {
+            http.Response.Headers[name] = value;
         }
     }
 

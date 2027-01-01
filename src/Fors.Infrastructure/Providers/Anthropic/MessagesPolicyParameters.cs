@@ -17,8 +17,11 @@ internal static class MessagesPolicyParameters
         "prompt_cache_key", "prompt_cache_options", "prompt_cache_retention", "reasoning_effort", "response_format", "safety_identifier", "seed", "stop", "top_logprobs", "user", "verbosity",
         "chat_template_kwargs", "extra_body", "min_p", "repetition_penalty");
 
-    /// <summary>Those of <paramref name="written"/>, the names that the policy set in <paramref name="body"/>, that the model does not take. Null when it takes them all.</summary>
-    public static IReadOnlySet<string>? NotTaken(JsonObject body, IReadOnlySet<string>? written, string modelName)
+    /// <summary>
+    /// Those of <paramref name="written"/>, the names that the policy set in <paramref name="body"/>, that the model does not take in the API version
+    /// <paramref name="version"/> (null for the usual one). Null when it takes them all.
+    /// </summary>
+    public static IReadOnlySet<string>? NotTaken(JsonObject body, IReadOnlySet<string>? written, string modelName, string? version = null)
     {
         if (written is not { Count: > 0 } || ClaudeModel.Of(modelName) is not { IsClaude: true } model)
         {
@@ -27,7 +30,7 @@ internal static class MessagesPolicyParameters
 
         var thinking = (body["thinking"] as JsonObject)?["type"];
         // Up to Claude 4.6, a temperature cannot be set together with top_p, or while the model thinks.
-        var takesSampling = model.TakesSampling && (thinking is null || ChatContent.IsText(thinking, "disabled"));
+        var takesSampling = model.TakesSampling && version != AnthropicProtocol.VersionWithoutSampling && (thinking is null || ChatContent.IsText(thinking, "disabled"));
         var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in written)
         {

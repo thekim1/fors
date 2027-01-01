@@ -240,7 +240,7 @@ public sealed class RealtimeRequestHandler(
             lastFailure = failure;
         }
 
-        await refusals.RejectAllFailedAsync(http, state, candidates.Count, route.ModelName, lastFailure);
+        await refusals.RejectAllFailedAsync(http, state, candidates.Count, route.ModelName, lastFailure is null ? [] : [lastFailure]);
         return null;
     }
 

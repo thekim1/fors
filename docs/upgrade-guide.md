@@ -25,6 +25,9 @@ See [runbook](runbook.md) for the actual deployment procedure.
   - **Trusted proxies, lists of client addresses and `X-Forwarded-For`** take only complete addresses. Lists that were saved earlier are not changed: look for numbers with a zero in front
     (`010.0.0.1`), which were read as another address than they look like. The migration service stops at an integration manifest that has one.
   - **Scripts that send `allowedIpRanges` for an assigned key** get 400. Leave the field out, or send `[]` to clear an old list, and set the addresses on the integration's credential key.
+  - **Applications that use Anthropic's SDK on `/v1/messages`** now get the API version and the betas they ask for, where Fors used to send `2023-06-01` and no betas. Version `2026-10-21` refuses
+    `temperature`, `top_p` and `top_k` with 400 (Fors leaves out those that a request policy sets), and a beta that was without effect starts to work. Only
+    [some betas](admin-api.md#anthropic-betas) are sent on; the answer's `x-fors-ignored` names the others.
 - **Set `FORS_ADMIN_SIGNIN_HOSTS`** to your admin host (Kubernetes: `Admin__SignInHosts`): whole names, no `*`. `init-deployment.sh` sets it, also when you run it again on an installation without the
   line; in Portainer and Kubernetes you set it yourself.
 - **Consider `FORS_PROVIDER_ALLOWED_HOSTS`** with the hosts of your providers, and `FORS_PROVIDER_ALLOW_PRIVATE=false` when none of them is on-prem (Kubernetes: `ProviderAddresses__AllowedHosts`,

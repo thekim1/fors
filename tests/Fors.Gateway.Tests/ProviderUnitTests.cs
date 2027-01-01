@@ -312,6 +312,24 @@ public sealed class ProviderUnitTests
         usage.ToTokenUsage(99).ShouldBe(new TokenUsage(15, 5, 8));
     }
 
+    [Theory]
+    [InlineData("""{"input_tokens":null,"cache_read_input_tokens":null,"cache_creation_input_tokens":null,"output_tokens":40}""", 66, 50, 4, 40, 9)]
+    [InlineData("""{"output_tokens":40,"output_tokens_details":null}""", 66, 50, 4, 40, 9)]
+    [InlineData("""{"input_tokens":0,"cache_read_input_tokens":0,"output_tokens":40}""", 66, 50, 4, 40, 9)] // some compatible servers
+    [InlineData("""{"input_tokens":30,"cache_read_input_tokens":120,"cache_creation_input_tokens":10,"output_tokens":85,"output_tokens_details":{"thinking_tokens":60}}""", 160, 120, 10, 85, 60)]
+    [InlineData("""{"cache_read_input_tokens":120}""", 136, 120, 4, 1, 9)]
+    [InlineData("null", 66, 50, 4, 1, 9)]
+    public void Anthropic_message_delta_has_the_counts_so_far_and_keeps_those_it_does_not_mention(string delta, long input, long cached, long written, long output, long reasoning)
+    {
+        var usage = new UsageAccumulator();
+        AnthropicAdapter.Passthrough(new SseEvent("message_start",
+            """{"type":"message_start","message":{"usage":{"input_tokens":12,"cache_read_input_tokens":50,"cache_creation_input_tokens":4,"output_tokens":1,"output_tokens_details":{"thinking_tokens":9}}}}"""), usage);
+
+        AnthropicAdapter.Passthrough(new SseEvent("message_delta", $$$"""{"type":"message_delta","usage":{{{delta}}}}"""), usage);
+
+        usage.ToTokenUsage(0).ShouldBe(new TokenUsage(input, cached, output, CacheWriteInputTokens: written, ReasoningTokens: reasoning));
+    }
+
     [Fact]
     public async Task Sse_reader_handles_comments_crlf_multiline_and_final_event()
     {

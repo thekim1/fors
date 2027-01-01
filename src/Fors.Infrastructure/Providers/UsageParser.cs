@@ -129,6 +129,35 @@ public static class UsageParser
         acc.Reported = true;
     }
 
+    /// <summary>
+    /// The usage of a <c>message_delta</c> event. Its counts are those of the whole message so far, not additions, and the last event has the final
+    /// ones. Input and cache counts are only there (and not null) when they have grown since <c>message_start</c>, as with tools that Anthropic runs; a
+    /// server that sends 0 for them has not taken tokens back.
+    /// </summary>
+    public static void ApplyAnthropicDelta(UsageAccumulator acc, JsonNode? usage)
+    {
+        ArgumentNullException.ThrowIfNull(acc);
+        if (usage is not JsonObject u)
+        {
+            return;
+        }
+
+        var uncached = Math.Max(acc.InputTokens - acc.CachedInputTokens - acc.CacheWriteInputTokens, Long(u["input_tokens"]));
+        acc.CachedInputTokens = Math.Max(acc.CachedInputTokens, Long(u["cache_read_input_tokens"]));
+        acc.CacheWriteInputTokens = Math.Max(acc.CacheWriteInputTokens, Long(u["cache_creation_input_tokens"]));
+        acc.InputTokens = uncached + acc.CachedInputTokens + acc.CacheWriteInputTokens;
+        if (u["output_tokens"] is { } output)
+        {
+            acc.OutputTokens = Long(output);
+            acc.Reported = true;
+        }
+
+        if (u["output_tokens_details"] is JsonObject details)
+        {
+            acc.ReasoningTokens = Reasoning(details);
+        }
+    }
+
     /// <summary>The reasoning part of the output: OpenAI's <c>reasoning_tokens</c> or Anthropic's <c>thinking_tokens</c>.</summary>
     internal static long Reasoning(JsonNode? outputDetails) =>
         outputDetails is JsonObject d ? Long(d["reasoning_tokens"] ?? d["thinking_tokens"]) : 0;

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using Fors.Domain;
 using Fors.Domain.Entities;
 using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Providers.Anthropic;
 using Fors.Infrastructure.Providers.OpenAI;
 
 namespace Fors.Gateway.Tests;
@@ -83,6 +84,39 @@ public sealed class ProviderTransportTests
             new JsonObject { ["model"] = "test" }, false, null, false);
         var failure = (await adapter.SendAsync(call, TestContext.Current.CancellationToken)).ShouldBeOfType<ProviderFailure>();
         failure.RetryAfter.ShouldBe(TimeSpan.FromSeconds(45));
+    }
+
+    [Theory]
+    [InlineData("https://api.anthropic.com/v1/", "https://api.anthropic.com/v1/messages?beta=true")]
+    [InlineData("https://res.services.ai.azure.com/anthropic/v1?api-version=2025-01-01", "https://res.services.ai.azure.com/anthropic/v1/messages?api-version=2025-01-01&beta=true")]
+    public void An_extra_query_follows_that_of_the_base_url(string baseUrl, string expected) =>
+        ProviderTransport.BuildUri(baseUrl, "messages", "beta=true").ToString().ShouldBe(expected);
+
+    [Fact]
+    public void Anthropics_answer_headers_are_passed_on_by_name_and_only_when_well_formed()
+    {
+        using var response = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+        foreach (var (name, value) in new[]
+        {
+            ("X-Should-Retry", "FALSE"), ("Anthropic-Ratelimit-Requests-Remaining", "14"), ("anthropic-ratelimit-unified-status", "allowed"),
+            ("anthropic-ratelimit-tokens-limit", new string('9', 257)), ("anthropic-ratelimit-tokens-reset", "a\u0001b"), ("anthropic-ratelimit-tokens-remaining", "å"),
+            ("anthropic-organization-id", "org"), ("anthropic-workspace-id", "wrkspc"), ("Set-Cookie", "sid=1"), ("x-fors-provider", "other"),
+        })
+        {
+            response.Headers.TryAddWithoutValidation(name, value).ShouldBeTrue();
+        }
+
+        AnthropicProtocol.ResponseHeaders(response, TimeSpan.FromMilliseconds(2300))!.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => $"{h.Key}={h.Value}").ShouldBe(
+            ["anthropic-ratelimit-requests-remaining=14", "anthropic-ratelimit-unified-status=allowed", "retry-after=3", "x-should-retry=false"]);
+    }
+
+    [Fact]
+    public void Without_headers_to_pass_on_there_are_none()
+    {
+        using var response = new HttpResponseMessage();
+        response.Headers.TryAddWithoutValidation("x-should-retry", "maybe");
+
+        AnthropicProtocol.ResponseHeaders(response, null).ShouldBeNull();
     }
 
     private sealed class StatusHandler(System.Net.HttpStatusCode status, string retryAfter) : HttpMessageHandler
