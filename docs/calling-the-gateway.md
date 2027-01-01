@@ -161,7 +161,8 @@ names it. The policy's `reasoning_effort` sets Claude's effort (`output_config.e
 Headers of Anthropic's API: `anthropic-version`, `anthropic-beta` and `client.beta` (`?beta=true`) work when Anthropic or Azure AI Foundry serves the model.
 Only betas that the gateway knows, and your key allows, are sent on ([which](admin-api.md#anthropic-betas)); `x-fors-ignored` names those left out. The answer has Anthropic's
 `anthropic-ratelimit-*`, which are the limits of the organisation's account and not of your key, and `x-should-retry`, which the SDK follows.
-Claude Code's session keeps a conversation on one server by itself.
+Claude Code's session keeps a conversation on one server by itself. To run `claude -p` in CI, or the Claude Agent SDK, with a key:
+[CI and agents without a person](claude-apps-gateway.md#ci-and-agents-without-a-person).
 
 On Amazon Bedrock and Vertex AI, Claude lacks some of it: pictures and documents by address (send them in the request), the Files API, MCP servers, and tools that
 Anthropic runs, except web search on Vertex AI.

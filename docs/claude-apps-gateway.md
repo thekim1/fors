@@ -2,7 +2,7 @@
 
 **Status: proposal (2026-12-16).** Claude Code and Claude Desktop reach Claude through Anthropic’s
 [Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway), hosted by the organisation as a deployment of its own, separate from
-Fors. Fors keeps every other kind of AI traffic, including applications that use Claude models. The two share the identity
+Fors. Fors keeps every other kind of AI traffic, including applications, CI jobs and agents that use Claude models. The two share the identity
 provider, provider accounts and monitoring, but not hosts, databases, network zones, releases or the request path.
 
 What it looks like to administrators and developers: [user flow](claude-apps-gateway-user-flow.md). Routing a developer’s
@@ -11,20 +11,26 @@ Claude subscription through Fors was considered and is not pursued (the analysis
 
 Based on Anthropic’s documentation read on 2026-12-16 ([overview](https://code.claude.com/docs/en/claude-apps-gateway),
 [configuration](https://code.claude.com/docs/en/claude-apps-gateway-config), [rollout](https://code.claude.com/docs/en/llm-gateway-rollout))
-and the source of Fors at `e038e13`. Nothing here has been tested.
+and the source of Fors at `e038e13`; what is said about CI, seats and subscriptions is from 2027-01-01. Nothing here has been tested.
 
 ## Which traffic goes where
 
-| Client | Route | Paid by |
-|---|---|---|
-| Claude Code (terminal, IDE) and Claude Desktop, centrally managed | Claude apps gateway → Foundry or Anthropic API | The organisation’s provider account |
-| Claude Team or Enterprise seats, if the organisation allows them | Directly to Anthropic, governed in the Claude admin console | The seats |
-| Applications: Källa, chatbots, in-house agents, OpenAI-compatible clients, also when they use Claude models | Fors | The organisation’s provider accounts, through Fors budgets |
-| Other coding tools that speak the OpenAI API | Fors | As above |
+| Client | Signs in with | Route | Paid by |
+|---|---|---|---|
+| Claude Code (terminal, IDE) and Claude Desktop, centrally managed | The developer’s work account, in a browser | Claude apps gateway → Foundry or Anthropic API | The organisation’s provider account |
+| Claude Team or Enterprise seats, if the organisation allows them | The seat’s claude.ai account | Directly to Anthropic, governed in the Claude admin console | The seats |
+| CI jobs with `claude -p`, services built with the Claude Agent SDK, standalone agents | A Fors key for each pipeline or service | Fors ([how](#ci-and-agents-without-a-person)) | The organisation’s provider accounts, through Fors budgets |
+| Applications: Källa, chatbots, OpenAI-compatible clients, also when they use Claude models | A Fors key, or an [integration](integrations.md)’s | Fors | As above |
+| Other coding tools that speak the OpenAI API | A Fors key | Fors | As above |
 
-The split is by **client**, not by model: an application that uses Claude stays in Fors with its budgets, residency
-rules and PII rules. The apps gateway cannot carry a subscription (“[a gateway sign-in takes the place of a Claude for Teams
-or Enterprise login](https://code.claude.com/docs/en/claude-apps-gateway)”), so seat usage never passes through either gateway.
+The split is by **who signs in**, not by model: a person signs in to the apps gateway, a program has a key in Fors, with its
+budgets, residency rules and PII rules. Neither gateway carries a subscription:
+
+- **Apps gateway:** “[a gateway sign-in takes the place of a Claude for Teams or Enterprise
+  login](https://code.claude.com/docs/en/claude-apps-gateway)”.
+- **Fors:** while Claude Code has a gateway credential, such as a Fors key, it does not send a claude.ai login saved on the machine, and
+  the subscription is not charged. Only `ANTHROPIC_BASE_URL` without a credential keeps the subscription in use
+  ([subscriptions and gateways](https://code.claude.com/docs/en/llm-gateway#subscriptions-and-gateways)), and Fors refuses that login, since it is not a Fors key.
 
 ```mermaid
 flowchart LR
@@ -35,12 +41,14 @@ flowchart LR
     subgraph Applications
         K[Källa]
         A[Other applications]
+        CI[CI jobs and agents]
     end
     IdP[(Identity provider)]
     CLI -->|SSO token| AG[Claude apps gateway]
     DT -->|SSO token| AG
     K -->|Fors key| F[Fors]
     A -->|Fors key| F
+    CI -->|Fors key| F
     AG -.->|sign-in, groups| IdP
     F -.->|admin sign-in, groups| IdP
     AG --> FD[Foundry EU / Anthropic API]
@@ -151,12 +159,20 @@ Developer machines get, through managed settings: `forceLoginMethod: "gateway"`,
 `parentSettingsBehavior: "merge"` and `allowedProviders: ["gateway"]` (Claude Code 2.1.285 or later), which makes Claude Code
 refuse any other destination ([client-side managed settings](https://code.claude.com/docs/en/claude-apps-gateway-config#client-side-managed-settings),
 [`allowedProviders`](https://code.claude.com/docs/en/settings-reference#allowedproviders)). Keep `allowedProviders` off the gateway host: `claude gateway` refuses to run on a machine
-that sets it. Claude Desktop gets `bootstrapUrl` (`<public_url>/user/bootstrap`) in its managed configuration, and the
+that sets it. Keep `forceLoginMethod` and `forceLoginOrgUUID` out of the policies in `gateway.yaml`, or a developer with an Anthropic API key on the
+machine [cannot start Claude Code](https://code.claude.com/docs/en/claude-apps-gateway-config#set-gateway-sign-in-keys-in-a-managed-source), even when signed in.
+Claude Desktop gets `bootstrapUrl` (`<public_url>/user/bootstrap`) in its managed configuration, and the
 policy opts its users in with a `desktop` key. `bootstrapUrl` puts Desktop in third-party mode, but users can still
 choose a Claude.ai sign-in at the login screen; `deploymentMode: "3p"` (Claude Desktop 4.16336.0 or later; for older
 versions `disableDeploymentModeChooser: true`) removes that choice. Both are MDM keys ([Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration#deploymentmode)).
 See [connect Claude Desktop](https://code.claude.com/docs/en/claude-apps-gateway-config#connect-claude-desktop-to-a-claude-apps-gateway),
 [Claude Desktop overlay](https://code.claude.com/docs/en/claude-apps-gateway-config#claude-desktop-overlay)).
+
+**Claude seats need a device profile of their own**, if the organisation allows them. `allowedProviders: ["gateway"]` refuses a session that is
+signed in to claude.ai, Cowork in Claude Desktop included, and adding `"anthropic"` to the list would let every machine with that profile go directly to
+Anthropic ([`allowedProviders`](https://code.claude.com/docs/en/settings-reference#allowedproviders)). The seat profile has `allowedProviders: ["anthropic"]`, and
+`forceLoginMethod: "claudeai"` with `forceLoginOrgUUID`, which refuses claude.ai logins to other organisations, private ones among them
+([restrict login to your organization](https://code.claude.com/docs/en/authentication#restrict-login-to-your-organization)).
 
 ## What is shared with Fors
 
@@ -182,6 +198,55 @@ Fors’s own request path does not change. Compared with Anthropic’s [gateway 
 - [ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) keeps only `error_code` of `error.details` in client errors;
 - an upstream `429` or `5xx` counts as transient, so once fallback is exhausted the client gets Fors’s
   `all_providers_failed` instead of the provider’s status and body.
+
+## CI and agents without a person
+
+The apps gateway has no service tokens: a person approves each sign-in in a browser. Anthropic’s advice is to
+[point CI directly at the provider](https://code.claude.com/docs/en/claude-apps-gateway#ci-pipelines-and-remote-machines). In this plan those jobs go through Fors instead, as [another LLM
+gateway](https://code.claude.com/docs/en/llm-gateway), so that each has a key, a budget and usage of its own. The cost is the protocol gaps [above](#what-is-shared-with-fors): pin the version of
+Claude Code, and try a new one against Fors before the pipelines get it.
+
+### Connect
+
+```bash
+export ANTHROPIC_BASE_URL=https://llm.example.org     # Fors, without /v1
+export ANTHROPIC_API_KEY="$FORS_API_KEY"              # from the CI system's secrets
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+claude --bare -p "Summarise README.md" --allowedTools "Read"
+```
+
+- **`--bare`** keeps the hooks and MCP servers that a repository brings from running ([bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)).
+- **Models:** give the models or routes in Fors the IDs that Claude Code sends, such as `claude-sonnet-4-6`. Otherwise name Fors’s in
+  `ANTHROPIC_MODEL`, and in `ANTHROPIC_DEFAULT_HAIKU_MODEL` for background tasks; Claude Code then guesses what the model can do
+  ([unrecognized model IDs](https://code.claude.com/docs/en/llm-gateway-protocol#settings-for-unrecognized-model-ids)).
+- **Agent SDK:** the same variables. In TypeScript `options.env` replaces the whole environment, so include `process.env` in it
+  ([Agent SDK](https://code.claude.com/docs/en/llm-gateway-connect#agent-sdk)). A service for others uses a key, never a claude.ai login
+  ([authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)).
+- **GitHub Actions:** set the variables in the step’s `env` and leave out the input `anthropic_api_key`, which overrides them
+  ([GitHub Actions](https://code.claude.com/docs/en/llm-gateway-connect#github-actions)).
+- **Cost per run:** `ANTHROPIC_CUSTOM_HEADERS="x-fors-run-id: <the run’s id>"` stores the id with the usage.
+- **Other agents** use Anthropic’s or OpenAI’s SDK: [Call the gateway](calling-the-gateway.md). A platform that runs agents for several departments is an
+  [integration](integrations.md), with a key and a budget for each.
+
+### Keep the sign-in settings off the runners
+
+`forceLoginMethod`, `forceLoginGatewayUrl` and `allowedProviders: ["gateway"]` are for developer machines only. Where `forceLoginMethod` is set,
+Claude Code [exits at startup](https://code.claude.com/docs/en/errors#administrator-policy-requires-a-cloud-gateway-sign-in) when it finds an API key. To hold a runner to Fors, set `allowedProviders: ["customEndpoint"]` in its managed
+settings, with `ANTHROPIC_BASE_URL` in the same file’s `env` ([roll out a gateway](https://code.claude.com/docs/en/llm-gateway#roll-out-a-gateway)).
+
+On a developer’s machine it is the other way round: `claude -p` and the Agent SDK use the developer’s sign-in to the apps gateway, with its policy and
+spend limits, and need no Fors key.
+
+### The key
+
+- **One for each pipeline or service**, with only the models and residencies it needs, and its client addresses if they are fixed.
+- **Limits, since no one is watching:** a budget, *Tokens per minute* and *Requests at once*. When the budget is used up, Fors answers `402` with
+  `x-should-retry: false`. Over a limit it answers `429`, which Claude Code [retries](https://code.claude.com/docs/en/errors#automatic-retries), up to 10 times by default.
+- **Nothing that changes the body:** no request policy on the key or its team, and not *Redact* for [personal data](personal-data.md). Anthropic asks
+  gateways to [inspect without modifying](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs). Change the *On-prem* that a new key starts with too: it keeps a
+  request with personal data from Claude in the cloud. *Block* also stops a run on a false positive.
+- **Provider tools off**, unless web search is approved for the job. Claude Code’s `WebSearch` is then refused, so deny it in the
+  [permissions](https://code.claude.com/docs/en/permissions).
 
 ## Deployment
 
@@ -339,6 +404,8 @@ Review it with the owner of policy changes before the pilot, and adjust it after
   (version checks, telemetry, release notes, the fast-mode check) and also auto-updates, which suits pinned versions.
   It does not turn off the WebFetch domain check, which still calls `api.anthropic.com`; `skipWebFetchPreflight: true`
   does ([traffic outside the gateway path](https://code.claude.com/docs/en/llm-gateway-connect#turn-off-traffic-outside-the-gateway-path), [data usage](https://code.claude.com/docs/en/data-usage)).
+  A policy reaches only clients that have signed in, and Claude Code sends startup events to Anthropic before that: also put
+  `DISABLE_TELEMETRY=1` in the `env` of the machines’ managed settings ([client analytics](https://code.claude.com/docs/en/gateways#configure-separately-from-the-gateway)).
 - **Locks:** so developers’ own settings cannot override the baseline ([restrict parent settings](https://code.claude.com/docs/en/claude-apps-gateway#restrict-parent-settings)).
 
 ### Change control
@@ -377,6 +444,7 @@ Agree targets before the pilot; measure them from the apps gateway’s telemetry
 - Spend in the apps gateway agrees with the provider’s invoice and with Fors’s prices.
 - A load test with `load_test_mode` at the expected number of developers.
 - Fors’s traffic and reports are unchanged.
+- A CI job with a Fors key completes a `claude -p` run with tool calls, and stops when its budget is used up.
 
 ### Production readiness
 
@@ -441,15 +509,18 @@ The cost is that compatibility work and a dependency on every Claude Code releas
 ## Not yet verified
 
 - The configuration sketch has not been run; its keys come from Anthropic’s configuration reference.
-- Anthropic’s documentation was read on 2026-12-16 only. Read it again before the pilot: the gateway changes with
+- Anthropic’s documentation was read on 2026-12-16, and for CI, seats and subscriptions on 2027-01-01. Read it again before the pilot: the gateway changes with
   Claude Code’s releases.
 - The Azure test layout is a translation of Anthropic’s AWS and Google Cloud examples, not a layout Anthropic documents.
+- Claude Code and the Agent SDK have not been run against Fors, nor is it known that Claude Code stops at once on Fors’s `402`: Anthropic calls
+  `x-should-retry` [one input](https://code.claude.com/docs/en/llm-gateway-protocol#response-headers) to that decision.
 - Nothing in this plan has been tested.
 
 ## Sources
 
-Anthropic’s documentation, read on 2026-12-16:
+Anthropic’s documentation, read on 2026-12-16 (the parts on CI, seats and subscriptions on 2027-01-01):
 
+- [Run Claude Code through a gateway](https://code.claude.com/docs/en/gateways): choosing a gateway, subscriptions, and what is configured elsewhere.
 - [Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway): what it is, prerequisites, connecting developers and Claude Desktop, what is enforced,
   what the organisation can see, availability and limitations.
 - [Deployment and operations](https://code.claude.com/docs/en/claude-apps-gateway-deploy): addresses, container image, health, logs, outages, PostgreSQL, upgrades and the
@@ -466,4 +537,5 @@ Anthropic’s documentation, read on 2026-12-16:
 - [Gateway compatibility guide](https://code.claude.com/docs/en/llm-gateway-protocol): the protocol a gateway in front of Claude Code must keep.
 - [Connect Claude Code to a gateway](https://code.claude.com/docs/en/llm-gateway-connect): surfaces, and traffic outside the gateway path.
 - [Settings reference: `allowedProviders`](https://code.claude.com/docs/en/settings-reference#allowedproviders).
+- [Run Claude Code programmatically](https://code.claude.com/docs/en/headless), [authentication](https://code.claude.com/docs/en/authentication) and the [error reference](https://code.claude.com/docs/en/errors): `claude -p`, restricted logins and retries.
 - [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance): licence and [authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).

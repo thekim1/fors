@@ -11,7 +11,7 @@ named here are from Anthropic’s documentation as of 2026-12-16.
 | Claude apps gateway | Gateway administrators, deployed separately from Fors | Signs developers in, pushes Claude Code and Desktop settings, enforces models and spend limits, calls the provider. |
 | Provider account (Foundry EU or Anthropic API) | The organisation | Runs the model and bills the organisation. |
 | Claude Code and Claude Desktop | The developer, configured by managed settings | Send every request to the apps gateway with a short-lived sign-on token. |
-| Fors | Gateway administrators | Unchanged: applications such as Källa keep using Fors keys, also for Claude models. |
+| Fors | Gateway administrators | Unchanged: applications such as Källa keep using Fors keys, also for Claude models. So do CI jobs and agents that no person signs in to. |
 
 ## 1. One-time setup (administrators)
 
@@ -27,10 +27,11 @@ named here are from Anthropic’s documentation as of 2026-12-16.
    shared collector.
 5. **Spend limits:** in Claude Desktop, as a member of the gateway-admin group, set limits per group and, if wanted, per
    user ([`admin`](https://code.claude.com/docs/en/claude-apps-gateway-config#admin)).
-6. **Managed settings for developer machines** (MDM or configuration management;
+6. **Managed settings for developer machines**, not for CI runners or Claude seats ([below](#outside-this-setup)) (MDM or configuration management;
    [client-side managed settings](https://code.claude.com/docs/en/claude-apps-gateway-config#client-side-managed-settings)):
    - Claude Code: `forceLoginMethod: "gateway"`, `forceLoginGatewayUrl: https://claude-gateway.example.org`,
-     `parentSettingsBehavior: "merge"`, `allowedProviders: ["gateway"]`, kept off the gateway host, where `claude gateway` refuses to run with it
+     `parentSettingsBehavior: "merge"`, `allowedProviders: ["gateway"]`, kept off the gateway host, where `claude gateway` refuses to run with it,
+     and `DISABLE_TELEMETRY=1` in `env`, for the time before the first sign-in
    - Claude Desktop: `bootstrapUrl: https://claude-gateway.example.org/user/bootstrap`, and `deploymentMode: "3p"`
      (`disableDeploymentModeChooser: true` before Desktop 4.16336.0) so users cannot choose a Claude.ai sign-in instead
      ([Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration#deploymentmode))
@@ -97,8 +98,11 @@ Fors takes no part in this request. An application’s request to Fors is unchan
 
 ## Outside this setup
 
+- **CI jobs, services built with the Claude Agent SDK and standalone agents** cannot sign in to the apps gateway. They use a Fors key
+  ([CI and agents without a person](claude-apps-gateway.md#ci-and-agents-without-a-person)). `claude -p` on a developer’s own machine uses the developer’s sign-in.
 - **Claude Team or Enterprise seats**, if the organisation allows them, go directly to Anthropic and are governed in the
-  Claude admin console. A machine signed in through the apps gateway does not use a seat.
+  Claude admin console. A machine signed in through the apps gateway does not use a seat, so seat holders’ machines get
+  [a device profile of their own](claude-apps-gateway.md#configuration-sketch).
 - **Claude Code on the web and Claude Tag** are not part of a gateway deployment
   ([cloud sessions, Claude Tag and Remote Control](https://code.claude.com/docs/en/llm-gateway-connect#cloud-sessions-claude-tag-and-remote-control)).
 - **Direct calls from Claude Code:** background traffic, the fast-mode availability check and the WebFetch domain check go
@@ -107,6 +111,6 @@ Fors takes no part in this request. An application’s request to Fors is unchan
 
 ## Sources
 
-Anthropic’s documentation, read on 2026-12-16: [Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway),
+Anthropic’s documentation, read on 2026-12-16 (CI, seats and telemetry on 2027-01-01): [Claude apps gateway](https://code.claude.com/docs/en/claude-apps-gateway),
 [its configuration](https://code.claude.com/docs/en/claude-apps-gateway-config), [spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits), [Claude Desktop configuration](https://claude.com/docs/third-party/claude-desktop/configuration), [deployment and operations](https://code.claude.com/docs/en/claude-apps-gateway-deploy), [Roll out a gateway](https://code.claude.com/docs/en/llm-gateway-rollout), [Connect Claude Code to a gateway](https://code.claude.com/docs/en/llm-gateway-connect) and the
 [settings reference](https://code.claude.com/docs/en/settings-reference#allowedproviders). The plan lists them by topic: [Sources](claude-apps-gateway.md#sources).
