@@ -21,16 +21,33 @@ public sealed class ProviderErrorsTests
             """)).ShouldBeTrue(body);
     }
 
-    [Fact]
-    public void Anthropic_clients_get_the_anthropic_shape()
+    [Theory]
+    [InlineData(GatewayEndpoint.AnthropicMessages)]
+    [InlineData(GatewayEndpoint.AnthropicCountTokens)]
+    public void Anthropic_clients_get_the_anthropic_shape_with_the_error_code(GatewayEndpoint endpoint)
     {
-        const string provider = """{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"},"request_id":"req_upstream"}""";
+        const string provider = """
+            {"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large",
+              "details":{"error_code":"image_dimensions\u001b_too_large","deployment":"internal-deployment-7"},
+              "innererror":{"resource":"internal-resource"}},"request_id":"req_upstream","organization":"org-internal-42"}
+            """;
 
-        var body = JsonNode.Parse(ProviderErrors.ClientBody(GatewayEndpoint.AnthropicMessages, provider, "req-1"))!;
+        var body = ProviderErrors.ClientBody(endpoint, provider, "req-1");
 
-        body["type"]!.GetValue<string>().ShouldBe("error");
-        body["error"]!["message"]!.GetValue<string>().ShouldBe("max_tokens: too large");
-        body["request_id"]!.GetValue<string>().ShouldBe("req-1");
+        JsonNode.DeepEquals(JsonNode.Parse(body), JsonNode.Parse("""
+            {"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large","details":{"error_code":"image_dimensions _too_large"}},"request_id":"req-1"}
+            """)).ShouldBeTrue(body);
+    }
+
+    [Theory]
+    [InlineData("\"text\"")]
+    [InlineData("""{"error_code":{"nested":"x"}}""")]
+    [InlineData("""{"other":"x"}""")]
+    public void Details_without_an_error_code_are_left_out(string details)
+    {
+        var body = ProviderErrors.ClientBody(GatewayEndpoint.AnthropicMessages, $$$"""{"error":{"type":"invalid_request_error","message":"No","details":{{{details}}}}}""", "req-1");
+
+        JsonNode.Parse(body)!["error"]!.AsObject().ContainsKey("details").ShouldBeFalse(body);
     }
 
     [Theory]

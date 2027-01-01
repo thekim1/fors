@@ -45,7 +45,8 @@ public sealed partial class ProviderAttempts(
         var body = request.Body;
         var candidates = route.Candidates;
         var clientWantsStreamUsage = (body["stream_options"] as JsonObject)?["include_usage"] is JsonValue iu && iu.TryGetValue<bool>(out var wants) && wants;
-        ProviderFailure? lastFailure = null;
+        var anthropic = GatewayEndpoints.Info(state.Endpoint).IsAnthropic ? RequestHeaders.ReadAnthropic(http.Request, state.Key!) : null;
+        List<ProviderFailure>? failures = null;
         var retry = options.CurrentValue.Retry;
         var retriesLeft = retry.MaxRetries;
         var attempt = 0;
@@ -60,8 +61,8 @@ public sealed partial class ProviderAttempts(
 
             if (!outcomes.TryGetCredential(snapshot, provider, out var credential))
             {
-                lastFailure = ProviderFailure.CredentialUnavailable;
-                outcomes.RecordAttempt(deployment, lastFailure, followed: i < candidates.Count - 1);
+                (failures ??= []).Add(ProviderFailure.CredentialUnavailable);
+                outcomes.RecordAttempt(deployment, ProviderFailure.CredentialUnavailable, followed: i < candidates.Count - 1);
                 continue;
             }
 
@@ -93,7 +94,7 @@ public sealed partial class ProviderAttempts(
                         options.CurrentValue.PromptCaching,
                         // Only while another provider can take over: a slow answer is better than none.
                         state.Streamed && i < candidates.Count - 1 ? options.CurrentValue.StreamStartTimeout : TimeSpan.Zero,
-                        options.CurrentValue.StreamIdleTimeout, options.CurrentValue.MaxResponseBodyBytes, state.PolicyParameters, ignored), ct);
+                        options.CurrentValue.StreamIdleTimeout, options.CurrentValue.MaxResponseBodyBytes, state.PolicyParameters, ignored, anthropic), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -111,7 +112,7 @@ public sealed partial class ProviderAttempts(
                 lease.Complete(result is not ProviderFailure { Kind: not FailureKind.ClientError }, time.GetElapsedTime(sent, answered));
             }
 
-            if (result is not ProviderFailure)
+            if (result is not ProviderFailure { CanFallBack: true })
             {
                 ResponseHeaders.SetIgnored(http, ignored);
             }
@@ -123,7 +124,7 @@ public sealed partial class ProviderAttempts(
                     var last = i == candidates.Count - 1;
                     var again = last && failure.IsRetryable && retriesLeft > 0;
                     await outcomes.RecordFailureAsync(state, deployment, failure, followed: !last || again);
-                    lastFailure = failure;
+                    (failures ??= []).Add(failure);
                     if (again)
                     {
                         var delay = RetryDelay(retry, retry.MaxRetries - retriesLeft);
@@ -162,14 +163,15 @@ public sealed partial class ProviderAttempts(
         }
 
         // 10. Every candidate failed.
-        await refusals.RejectAllFailedAsync(http, state, attempt, route.ModelName, lastFailure);
+        await refusals.RejectAllFailedAsync(http, state, attempt, route.ModelName, failures ?? []);
     }
 
     /// <summary>A request the provider refused (e.g. an invalid parameter): retrying elsewhere would fail the same way.</summary>
     private async Task RelayClientErrorAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderFailure failure, CatalogSnapshot snapshot, CancellationToken ct)
     {
         ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
-        // Only the provider's message, type, code and param are passed on (ProviderErrors).
+        ResponseHeaders.SetPassedOn(http, failure);
+        // Only the provider's message, type, code and param are passed on, and Anthropic's error_code (ProviderErrors).
         http.Response.StatusCode = failure.StatusCode;
         http.Response.ContentType = "application/json; charset=utf-8";
         await http.Response.WriteAsync(ProviderErrors.ClientBody(state.Endpoint, failure.Body, state.RequestId), ct);
@@ -205,13 +207,7 @@ public sealed partial class ProviderAttempts(
         http.Response.StatusCode = json.StatusCode;
         http.Response.ContentType = json.ContentType ?? "application/json";
         http.Response.ContentLength = json.Body.Length;
-        if (json.ResponseHeaders is not null)
-        {
-            foreach (var (name, value) in json.ResponseHeaders)
-            {
-                http.Response.Headers[name] = value;
-            }
-        }
+        ResponseHeaders.SetPassedOn(http, json);
         await http.Response.Body.WriteAsync(json.Body, CancellationToken.None);
         await accounting.AccountAsync(state, deployment, usage, json.StatusCode, RequestOutcome.Success, null, snapshot);
     }
@@ -220,6 +216,7 @@ public sealed partial class ProviderAttempts(
     private async Task RelayStreamAsync(HttpContext http, RequestState state, ModelDeployment deployment, ProviderStreamResult result, CatalogSnapshot snapshot, CancellationToken ct)
     {
         ResponseHeaders.SetRouting(http, deployment, state.Fallbacks);
+        ResponseHeaders.SetPassedOn(http, result);
         http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
         http.Response.StatusCode = 200;
         http.Response.ContentType = "text/event-stream; charset=utf-8";

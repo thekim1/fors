@@ -732,9 +732,17 @@ and invalidate the gateway catalogue.
   `x-fors-max-residency` ([residency ceiling](#residency-ceiling-per-request)), `x-fors-on-behalf-of` (an integration's
   credential key makes the request as one of its assigned keys, echoed on the answer), `x-fors-run-id` and `x-fors-step`
   (opaque ids stored on the usage record), `x-fors-stream-cost: 1` (a streamed answer ends with `: fors-cost-usd=…`); see
-  [integrations](integrations.md).
+  [integrations](integrations.md). `x-claude-code-session-id`, which Claude Code sends, is used as `x-fors-session` when there is no other session.
+- Anthropic's protocol, on `/v1/messages` and `/v1/messages/count_tokens` ([betas](#anthropic-betas)): of the request, `anthropic-version` (`2023-06-01`,
+  the default, or `2026-10-21`), `anthropic-beta` and the query `?beta=true` are sent on to a provider of type Anthropic. No other `anthropic-*` header is:
+  `anthropic-workspace-id` and `anthropic-user-profile-id` would choose a workspace, or who is billed, with the gateway's credential. Of the answer, `anthropic-ratelimit-*`,
+  `retry-after` (whole seconds) and `x-should-retry` of the provider that answered are passed back, also on a stream and on a refusal; the ids of the
+  organisation and workspace and cookies are not. The gateway's own errors on these endpoints have `x-should-retry` too: `true` for what may pass (429, 500, 503 and most 502, 504),
+  `false` for the rest, such as `budget_exceeded` or an answer that the content guard withheld.
+- `all_providers_failed` has `Retry-After` when every failure that may pass said how long to wait: the shortest of them. On Anthropic's endpoints `x-should-retry` is `false` when no failure
+  may pass, as when the provider's credential is rejected or its account has no credit.
 - Response headers: `x-request-id`, `x-fors-provider`, `x-fors-model`, `x-fors-residency` (`OnPrem`, `Eu` or `External`: the
-  residency of the model that answered, its own or its provider's), `x-fors-fallbacks`, `x-fors-cost-usd`, `x-fors-ignored` (parameters that the model does not have and that were left out),
+  residency of the model that answered, its own or its provider's), `x-fors-fallbacks`, `x-fors-cost-usd`, `x-fors-ignored` (parameters that the model does not have and that were left out, and Anthropic betas that were not sent on),
   `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests`, `x-fors-budget-remaining-usd`,
   `x-fors-rule` (id(s) of the routing rule(s) that applied; see [routing rules](routing-rules.md)), `x-fors-pii` ([personal data](personal-data.md)), `x-fors-guard` ([content guard](content-guard.md)).
 - Every error code with its status and what to do about it: [error codes](errors.md). Error body (OpenAI style): `{ "error": { "message", "type", "code", "request_id", "doc_url" } }` (English `message`;
@@ -795,7 +803,8 @@ gateway does not understand is refused, never ignored.
   update an older gateway instance ignores the request header (and a model's own residency).
 - Outgoing requests to providers carry `User-Agent: Fors-LlmGateway/<version>`.
   A provider-side refusal is returned with the provider's status, but only its `message`, `type`, `code` and `param`, in
-  the client's error shape (OpenAI, or Anthropic on `/v1/messages`) with the gateway's `request_id`; the rest of the
+  the client's error shape (OpenAI, or Anthropic on `/v1/messages` and `/v1/messages/count_tokens`, there with `details.error_code` when the
+  provider gave one) with the gateway's `request_id`; the rest of the
   provider's body (inner errors, deployment or organisation names) is dropped, and a body that is not JSON becomes
   *The provider rejected the request.* (`provider_rejected`). The gateway raises three itself, with the field in `param`,
   when it cannot translate a Chat Completions request for the model
@@ -805,6 +814,18 @@ gateway does not understand is refused, never ignored.
   request. An audio upload with no `file`, or
   one that is not `multipart/form-data`, gets `invalid_request` (400) or `unsupported_media_type` (415); one over the
   limit gets `request_too_large` (413).
+
+### Anthropic betas
+A beta opens fields of the Messages API, and some of them reach past what a key may do. So the gateway sends on the betas it knows,
+in any dated version, and leaves the others out of `anthropic-beta`. `x-fors-ignored` names those. Anthropic normally refuses a request that uses the fields of such a beta.
+A feature that Anthropic has released for a model needs no beta there, so this does not stop it.
+
+| Betas | Sent on |
+|---|---|
+| `claude-code`, `interleaved-thinking`, `context-management`, `context-1m`, `effort`, `per-turn-control`, `mid-conversation-tool-changes`, `mid-conversation-system-clear-at`, `mid-conversation-output-config`, `thinking-token-count`, `thinking-display-updates`, `advanced-tool-use`, `fine-grained-tool-streaming`, `token-efficient-tools`, `structured-outputs`, `task-budgets`, `extended-cache-ttl`, `output-128k`, `output-300k`, `computer-use`, `dangerous-tool-use`, `afk-mode` | Always |
+| `mcp-client`, `code-execution`, `inline-tools` (defines tools, also Anthropic's own, inside `messages`) | With `allowProviderTools` |
+| `files-api`, `message-threads` | With `allowProviderStorage` |
+| Every other, among them `server-side-fallback` and `advisor-tool` (run another model than the key may use), `fast-mode` (another price) and `compact` (tokens that the usage does not count) | Never |
 
 ### Live audio (realtime)
 WebSocket endpoints speaking the OpenAI Realtime protocol (JSON events, audio as base64), relayed to the provider:

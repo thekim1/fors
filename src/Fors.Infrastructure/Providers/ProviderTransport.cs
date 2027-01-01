@@ -65,7 +65,13 @@ public static class ProviderAuth
             credential = null;
         }
 
-        Apply(provider, credential, request.Headers, static (headers, name, value) => headers.TryAddWithoutValidation(name, value));
+        Apply(provider, credential, request.Headers, static (headers, name, value) =>
+        {
+            if (!headers.Contains(name)) // the client may have chosen the API version
+            {
+                headers.TryAddWithoutValidation(name, value);
+            }
+        });
     }
 
     /// <summary>
@@ -174,15 +180,16 @@ public static class ProviderTransport
 
     /// <summary>
     /// <paramref name="path"/> appended to the base URL's path. A query string on the base URL (e.g. Azure's
-    /// <c>api-version</c>) is kept after it.
+    /// <c>api-version</c>) is kept after it, and <paramref name="extraQuery"/> follows.
     /// </summary>
-    public static Uri BuildUri(string baseUrl, string path)
+    public static Uri BuildUri(string baseUrl, string path, string? extraQuery = null)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
         var query = baseUrl.IndexOf('?', StringComparison.Ordinal);
-        return query < 0
-            ? new Uri(baseUrl.TrimEnd('/') + "/" + path)
-            : new Uri(baseUrl[..query].TrimEnd('/') + "/" + path + baseUrl[query..]);
+        var address = query < 0
+            ? baseUrl.TrimEnd('/') + "/" + path
+            : baseUrl[..query].TrimEnd('/') + "/" + path + baseUrl[query..];
+        return new Uri(extraQuery is null ? address : address + (query < 0 ? "?" : "&") + extraQuery);
     }
 
     /// <summary>

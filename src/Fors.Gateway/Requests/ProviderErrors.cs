@@ -7,7 +7,8 @@ namespace Fors.Gateway.Requests;
 
 /// <summary>
 /// What a client sees when a provider refuses its request (a 4xx that another provider would refuse too): the provider's
-/// message, type, code and param in the client API's error shape. Everything else a provider puts in its error body (inner
+/// message, type, code and param in the client API's error shape, and for clients of Anthropic's API <c>details.error_code</c>, which they
+/// recognise an error by. Everything else a provider puts in its error body (inner
 /// errors, deployment names, organisation ids, regions) stays out. The body is not logged: providers may quote the request.
 /// </summary>
 public static class ProviderErrors
@@ -17,7 +18,7 @@ public static class ProviderErrors
 
     public static string ClientBody(GatewayEndpoint endpoint, string? providerBody, string requestId)
     {
-        string? message = null, type = null, code = null, param = null;
+        string? message = null, type = null, code = null, param = null, errorCode = null;
         try
         {
             if (!string.IsNullOrWhiteSpace(providerBody) && JsonNode.Parse(providerBody) is JsonObject root)
@@ -28,6 +29,7 @@ public static class ProviderErrors
                 type = Text(error["type"]);
                 code = Text(error["code"]);
                 param = Text(error["param"]);
+                errorCode = Text((error["details"] as JsonObject)?["error_code"]);
             }
         }
         catch (JsonException)
@@ -35,12 +37,18 @@ public static class ProviderErrors
             // Not JSON (an HTML error page from a proxy, say): only the default message is passed on.
         }
 
-        if (endpoint == GatewayEndpoint.AnthropicMessages)
+        if (GatewayEndpoints.Info(endpoint).IsAnthropic)
         {
+            var anthropic = new JsonObject { ["type"] = type ?? "invalid_request_error", ["message"] = message ?? DefaultMessage };
+            if (errorCode is not null)
+            {
+                anthropic["details"] = new JsonObject { ["error_code"] = errorCode };
+            }
+
             return new JsonObject
             {
                 ["type"] = "error",
-                ["error"] = new JsonObject { ["type"] = type ?? "invalid_request_error", ["message"] = message ?? DefaultMessage },
+                ["error"] = anthropic,
                 ["request_id"] = requestId,
             }.ToJsonString();
         }

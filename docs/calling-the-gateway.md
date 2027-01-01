@@ -158,6 +158,11 @@ SDK too.
 Your request goes on as you wrote it. Only what the key's or team's request policy adds is left out, when the model does not take it; `x-fors-ignored` then
 names it. The policy's `reasoning_effort` sets Claude's effort (`output_config.effort`).
 
+Headers of Anthropic's API: `anthropic-version`, `anthropic-beta` and `client.beta` (`?beta=true`) work when Anthropic or Azure AI Foundry serves the model.
+Only betas that the gateway knows, and your key allows, are sent on ([which](admin-api.md#anthropic-betas)); `x-fors-ignored` names those left out. The answer has Anthropic's
+`anthropic-ratelimit-*`, which are the limits of the organisation's account and not of your key, and `x-should-retry`, which the SDK follows.
+Claude Code's session keeps a conversation on one server by itself.
+
 On Amazon Bedrock and Vertex AI, Claude lacks some of it: pictures and documents by address (send them in the request), the Files API, MCP servers, and tools that
 Anthropic runs, except web search on Vertex AI.
 
@@ -277,7 +282,7 @@ Each entry has a `fors` object with its kind, where it runs, its context window,
 | `x-fors-provider`, `x-fors-model` | Who answered |
 | `x-fors-residency` | Where it ran: `OnPrem`, `Eu` or `External` |
 | `x-fors-fallbacks` | How many providers were tried before the one that answered |
-| `x-fors-ignored` | Parameters that the model does not have and that were left out, such as `frequency_penalty, temperature` (*from 0.17.1*). One that changes nothing, such as `n: 1`, is not named |
+| `x-fors-ignored` | Parameters that the model does not have and that were left out, such as `frequency_penalty, temperature` (*from 0.17.1*), and Anthropic betas that were not sent on. One that changes nothing, such as `n: 1`, is not named |
 | `x-fors-rule` | The [routing rules](routing-rules.md) that applied |
 | `x-fors-cost-usd` | The cost in USD, on complete answers (for streams, see below) |
 | `x-fors-budget-remaining-usd` | What is left of the tightest budget |

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fors.Domain;
 using Fors.Infrastructure.Providers.Amazon;
+using Fors.Infrastructure.Providers.Anthropic;
 using Fors.Infrastructure.Providers.Google;
 
 namespace Fors.Infrastructure.Providers;
@@ -49,6 +50,18 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// </summary>
     protected virtual HttpContent Content(ProviderCall call, JsonObject body) => new PooledJsonContent(body);
 
+    /// <summary>Headers of a provider's own, added before the credential.</summary>
+    protected virtual void AddHeaders(HttpRequestMessage request, ProviderCall call)
+    {
+    }
+
+    /// <summary>The headers of a provider's answer that the client gets; null for the endpoints that pass none on.</summary>
+    protected static IReadOnlyDictionary<string, string>? ClientHeaders(HttpResponseMessage response, ProviderCall call, TimeSpan? retryAfter = null)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        return GatewayEndpoints.Info(call.Endpoint).IsAnthropic ? AnthropicProtocol.ResponseHeaders(response, retryAfter) : null;
+    }
+
     /// <summary>
     /// As above with any request content (the multipart upload of the audio endpoints), and with <paramref name="streams"/> when the provider does not
     /// send a stream as server-sent events. The content is disposed.
@@ -69,6 +82,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
         }
 
+        AddHeaders(request, call);
         HttpResponseMessage response;
         try
         {
@@ -113,7 +127,8 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
                 // The status decides what happens next; only the provider's message is lost.
             }
 
-            return (null, Failure(call.Provider.Type, response, errorBody, ProviderTransport.RetryAfter(response, http.Time.GetUtcNow())));
+            var retryAfter = ProviderTransport.RetryAfter(response, http.Time.GetUtcNow());
+            return (null, Failure(call.Provider.Type, response, errorBody, retryAfter).WithHeaders(ClientHeaders(response, call, retryAfter)));
         }
     }
 
@@ -130,8 +145,9 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
     /// the client as received. Returns a failure as <see cref="ReadCompleteAsync"/> does.
     /// </summary>
     protected static Task<ProviderResult> ReadJsonResultAsync(HttpResponseMessage response, ProviderCall call, CancellationToken timeout, CancellationToken cancellationToken) =>
-        ReadCompleteAsync(response, call, 0,
-            static (response, buffer, length, _) => new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadUsage(buffer.AsSpan(0, length)), buffer),
+        ReadCompleteAsync(response, call, ClientHeaders(response, call),
+            static (response, buffer, length, headers) =>
+                new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), ProviderJson.ReadUsage(buffer.AsSpan(0, length)), buffer, responseHeaders: headers),
             timeout, cancellationToken);
 
     /// <summary>
@@ -311,7 +327,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             {
                 var stream = Decoded(await response.Content.ReadAsStreamAsync(token), response.Content.Headers.ContentEncoding);
                 events = (streams ?? StreamFormat.ServerSentEvents).Read(stream, token, idle, call.MaxAnswerBytes).GetAsyncEnumerator(CancellationToken.None);
-                failure = await events.MoveNextAsync() ? StreamErrors.Read(events.Current) : ProviderFailure.EmptyStream;
+                failure = await events.MoveNextAsync() ? StreamErrors.Read(events.Current)?.WithHeaders(ClientHeaders(response, call)) : ProviderFailure.EmptyStream;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -338,7 +354,7 @@ public abstract class ProviderAdapterBase(ProviderHttpClient http) : IProviderAd
             }
 
             opened = true;
-            return new ProviderStreamResult(Relay(events!, usage, transform, limited, idle), usage, response);
+            return new ProviderStreamResult(Relay(events!, usage, transform, limited, idle), usage, response) { ResponseHeaders = ClientHeaders(response, call) };
         }
         finally
         {

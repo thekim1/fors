@@ -54,7 +54,7 @@ flowchart LR
 
 - **Anthropic supports and tests this layout.** The apps gateway goes straight to the Anthropic API, Foundry or
   Bedrock, and Anthropic keeps it compatible with each Claude Code release. Behind Fors, a client release can break on
-  anything Fors changes or drops: today `anthropic-beta`, error details and model IDs.
+  anything Fors changes or drops: today betas it does not know, most error details and model IDs.
 - **Fors needs almost no code change.** No header forwarding for Claude Code, no error pass-through, no Claude model
   aliases and no per-developer attribution.
 - **Per-developer data stays out of Fors.** The apps gateway has per-user identity, spend limits and telemetry.
@@ -175,14 +175,11 @@ The two are compatible where it helps operations, and kept apart where coupling 
 
 Fors’s own request path does not change. Compared with Anthropic’s [gateway compatibility guide](https://code.claude.com/docs/en/llm-gateway-protocol), Fors’s
 `/v1/messages` has gaps that matter to any client using Anthropic’s protocol through Fors, and would matter to Claude Code
-[in front of Fors](#in-front-of-fors-instead). They are independent improvements, not part of this plan:
+[in front of Fors](#in-front-of-fors-instead). They are not part of this plan:
 
-- the client’s query string (`?beta=true`) is not forwarded: [ProviderTransport.BuildUri](../src/Fors.Infrastructure/Providers/ProviderTransport.cs)
-  keeps only the provider address’s own query;
-- `anthropic-*` request headers are not forwarded ([request headers](https://code.claude.com/docs/en/llm-gateway-protocol#request-headers));
-- upstream response headers (`retry-after`, `x-should-retry`, `anthropic-ratelimit-*`) are not passed on, for errors or
-  streams ([response headers](https://code.claude.com/docs/en/llm-gateway-protocol#response-headers));
-- [ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) drops `error.details` from client errors;
+- of the `anthropic-*` request headers only `anthropic-version` and the [betas that Fors knows](admin-api.md#anthropic-betas) are forwarded, while the
+  guide asks for all ([request headers](https://code.claude.com/docs/en/llm-gateway-protocol#request-headers));
+- [ProviderErrors](../src/Fors.Gateway/Requests/ProviderErrors.cs) keeps only `error_code` of `error.details` in client errors;
 - an upstream `429` or `5xx` counts as transient, so once fallback is exhausted the client gets Fors’s
   `all_providers_failed` instead of the provider’s status and body.
 
@@ -412,9 +409,9 @@ If developer traffic must pass Fors’s controls (PII blocking, one budget syste
 only in Fors), the apps gateway can use Fors as its upstream: a [`provider: anthropic` upstream](https://code.claude.com/docs/en/claude-apps-gateway-config#anthropic-api) whose `base_url` is Fors,
 with a Fors key as `api_key`. This needs, in Fors:
 
-1. The protocol gaps [listed above](#what-is-shared-with-fors) closed: the query string, `anthropic-*` request headers
-   (without them, requests that use beta fields fail with `400`; [beta header and body field pairs](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs)),
-   upstream response headers, `error.details`, and the provider’s own `429` and `5xx` passed through
+1. The protocol gaps [listed above](#what-is-shared-with-fors) closed: betas that Fors does not know
+   (without them, requests that use their fields fail with `400`; [beta header and body field pairs](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs)),
+   and the provider’s own `429` and `5xx` passed through
    ([automatic retry and error forwarding](https://code.claude.com/docs/en/llm-gateway-protocol#automatic-retry-and-error-forwarding)).
 2. Provider tools: Claude Code’s server-side tools (web search, web fetch, tool search) are refused unless the key has
    *Allow provider tools* ([ProviderFeaturePolicy](../src/Fors.Domain/Providers/ProviderFeaturePolicy.cs)). Tool search

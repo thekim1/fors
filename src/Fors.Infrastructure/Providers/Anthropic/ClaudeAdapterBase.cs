@@ -26,7 +26,7 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
             {
                 body = AnthropicRequestTranslator.Translate(body, call.Deployment.UpstreamModel, call.PromptCaching, platform.FetchesUrls, call.Deployment.ModelName, call.Ignored);
             }
-            else if (MessagesPolicyParameters.NotTaken(body, call.PolicyParameters, call.Deployment.ModelName) is { } notTaken)
+            else if (MessagesPolicyParameters.NotTaken(body, call.PolicyParameters, call.Deployment.ModelName, platform.Version is null ? call.Anthropic?.Version : null) is { } notTaken)
             {
                 leaveOut = notTaken;
                 add = MessagesPolicyParameters.Effort(body, notTaken, call.Deployment.ModelName);
@@ -97,18 +97,18 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
 
         using (response)
         {
-            return await ReadCompleteAsync(response!, call, read,
-                static (response, buffer, length, read) =>
+            return await ReadCompleteAsync(response!, call, (read, headers: ClientHeaders(response!, call)),
+                static (response, buffer, length, state) =>
                 {
                     using var document = JsonDocument.Parse(buffer.AsMemory(0, length)); // validates; throws for invalid JSON
-                    if (read is null)
+                    if (state.read is null)
                     {
-                        return new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), default, buffer);
+                        return new ProviderJsonResult((int)response.StatusCode, buffer.AsMemory(0, length), default, buffer, responseHeaders: state.headers);
                     }
 
-                    var answer = read(document.RootElement);
+                    var answer = state.read(document.RootElement);
                     System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
-                    return new ProviderJsonResult((int)response.StatusCode, answer, default);
+                    return new ProviderJsonResult((int)response.StatusCode, answer, default, responseHeaders: state.headers);
                 },
                 timeout.Token, cancellationToken);
         }
@@ -140,7 +140,7 @@ public abstract class ClaudeAdapterBase(ProviderHttpClient http, TimeProvider ti
                 {
                     UsageParser.Apply(acc, u);
                 }
-                else if (type == "message_delta" && data["usage"]?["output_tokens"] is { } outTokens)
+                else if (type == "message_delta")
                 {
                     UsageParser.ApplyAnthropicDelta(acc, data["usage"]);
                 }

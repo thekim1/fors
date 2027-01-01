@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Fors.Domain;
 using Fors.Domain.Usage;
 using Fors.Infrastructure.Providers;
+using Fors.Infrastructure.Providers.Anthropic;
 using Fors.Infrastructure.Stores;
 
 namespace Fors.Gateway.Requests;
@@ -37,12 +38,21 @@ public sealed partial class RequestRefusals(RequestAccounting accounting, IOptio
     /// <summary>
     /// Every attempt failed (<paramref name="candidates"/> counts retries too): 504 when the last one timed out, else 502. The usage record names the last provider tried
     /// (nothing is charged), so a provider that is down shows up in the provider statistics instead of only in its circuit.
+    /// A provider that is paused is tried last, so the last failure does not say whether the request is worth another try: any that may pass does.
+    /// <c>Retry-After</c> is the shortest wait that one of those asked for, when each of them asked for one.
     /// </summary>
-    internal async Task RejectAllFailedAsync(HttpContext http, RequestState state, int candidates, string modelName, ProviderFailure? lastFailure)
+    internal async Task RejectAllFailedAsync(HttpContext http, RequestState state, int candidates, string modelName, IReadOnlyList<ProviderFailure> failures)
     {
+        var lastFailure = failures.Count == 0 ? null : failures[^1];
+        var passing = failures.Where(f => f.MayPass).ToList();
+        if (passing.Count > 0 && passing.All(f => f.RetryAfter is not null))
+        {
+            http.Response.Headers.RetryAfter = AnthropicProtocol.WholeSeconds(passing.Min(f => f.RetryAfter!.Value));
+        }
+
         state.Fallbacks = Math.Max(0, candidates - 1);
         http.Response.Headers[GatewayHeaders.Fallbacks] = state.Fallbacks.ToString(CultureInfo.InvariantCulture);
-        var error = GatewayError.AllProvidersFailed(lastFailure?.StatusCode == 504, candidates, modelName, lastFailure?.Reason);
+        var error = GatewayError.AllProvidersFailed(lastFailure?.StatusCode == 504, candidates, modelName, lastFailure?.Reason) with { ShouldRetry = passing.Count > 0 };
         await GatewayErrors.WriteAsync(http, state.Endpoint, error, options.CurrentValue.ErrorDocsUrl);
         await accounting.AccountAsync(state, state.Deployment, default, error.StatusCode, RequestOutcome.ProviderError, error.Code, null);
     }
