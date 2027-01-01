@@ -53,6 +53,9 @@
   - Embeddings from any other provider that reports no tokens are charged by the size of the request instead of nothing, as reranking is.
 
   Costs that are already recorded do not change. No migration. **Rolling update: yes.**
+- **Security updates (admin UI tooling).** The admin UI's build and test tools no longer pull in `glob`, `minimatch` and `@isaacs/nonrecursive-glob-match` versions with the advisories
+  GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3, GHSA-p9q2-3w37-w9wr, GHSA-69rp-mmxg-f33g and GHSA-x3pc-7mcg-p4r2 (none is in the shipped bundle):
+  `package.json` overrides them to `glob` 15.0.14 and `minimatch` 11.0.26. No migration and no configuration change. **Rolling update: yes.**
 
 ## 0.17.1 - 2026-12-25
 
